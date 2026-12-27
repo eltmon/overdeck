@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Issue } from '../../tracker/interface.js';
 
-import { collectOpenBacklog, openProjectIssues } from '../backlog-input.js';
+import { backlogOrderKey, collectOpenBacklog, openProjectIssues } from '../backlog-input.js';
 
 type ProjectConfig = import('../../projects.js').ProjectConfig;
 let findProject: (path: string) => ProjectConfig | null = () => null;
@@ -216,5 +216,46 @@ describe('openProjectIssues (PAN-6981, PAN-1999)', () => {
     ];
     const result = openProjectIssues(raw, 'overdeck');
     expect(result.map((issue) => issue.ref)).toEqual(['PAN-12']);
+  });
+});
+
+describe('backlogOrderKey (PAN-7460)', () => {
+  const ONE = makeIssue({ ref: 'PAN-1', labels: ['Area:UI', 'bug'], priority: 3 });
+  const TWO = makeIssue({ id: '2', ref: 'PAN-2', title: 'Issue Two' });
+  const base = () => backlogOrderKey([ONE, TWO]);
+
+  it('is a sha256 hex string', () => {
+    expect(base()).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('ignores updatedAt, issue order, label order and label case', () => {
+    expect(backlogOrderKey([{ ...ONE, updatedAt: '2031-01-01T00:00:00Z' }, TWO])).toBe(base());
+    expect(backlogOrderKey([TWO, ONE])).toBe(base());
+    expect(backlogOrderKey([{ ...ONE, labels: ['BUG', 'area:ui'] }, TWO])).toBe(base());
+  });
+
+  it.each([
+    'in-progress', 'In Review', 'planned', 'merged', 'needs-close-out', 'in-planning', 'ready-for-merge',
+    'closed-out', 'todo', 'review: approved', 'review: failed', 'merge-agent', 'auto-merge', 'hold-for-uat',
+    'ready', 'released', 'parked', 'needs-design', 'needs-discussion', 'vetoed', 'objection',
+  ])('ignores the %s label', (label) => {
+    expect(backlogOrderKey([{ ...ONE, labels: [...ONE.labels, label] }, TWO])).toBe(base());
+  });
+
+  it('ignores a closed issue, so closing one changes the key', () => {
+    const closed = makeIssue({ id: '3', ref: 'PAN-3', state: 'closed' });
+    expect(backlogOrderKey([ONE, TWO, closed])).toBe(base());
+    expect(backlogOrderKey([ONE, { ...TWO, state: 'closed' }])).not.toBe(base());
+  });
+
+  it.each([
+    ['an added issue', [ONE, TWO, makeIssue({ id: '3', ref: 'PAN-3' })]],
+    ['a title', [{ ...ONE, title: 'Renamed' }, TWO]],
+    ['a body', [{ ...ONE, description: 'New body.' }, TWO]],
+    ['a priority', [{ ...ONE, priority: 1 }, TWO]],
+    ['a removed priority', [{ ...ONE, priority: undefined }, TWO]],
+    ['a blocks-main label', [{ ...ONE, labels: [...ONE.labels, 'blocks-main'] }, TWO]],
+  ])('changes with %s', (_what, issues) => {
+    expect(backlogOrderKey(issues)).not.toBe(base());
   });
 });
