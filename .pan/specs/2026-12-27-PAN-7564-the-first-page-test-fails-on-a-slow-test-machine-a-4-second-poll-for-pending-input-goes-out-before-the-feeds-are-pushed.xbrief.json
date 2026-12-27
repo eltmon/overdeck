@@ -4,17 +4,17 @@
     "created": "2026-12-27T10:01:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7564: The first-page test fails on a slow test machine: a 4-second poll for pending input goes out before the feeds are pushed",
-    "updated": "2026-12-27T10:02:00.230Z"
+    "updated": "2026-12-27T10:02:17.008Z"
   },
   "plan": {
     "id": "pan-7564",
     "title": "The first-page test fails on a slow test machine: a 4-second poll for pending input goes out before the feeds are pushed",
-    "status": "proposed",
+    "status": "running",
     "uid": "ef77be17-2444-44a6-bd65-1b188ad1b6d4",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T10:01:47Z",
-    "updated": "2026-12-27T10:02:00.230Z",
+    "updated": "2026-12-27T10:02:17.008Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7564",
@@ -117,5 +117,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
