@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7478",
   "created": "2026-12-27T00:45:52.003Z",
-  "updated": "2026-12-27T00:54:47.813Z",
+  "updated": "2026-12-27T00:54:49.060Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "red-main-states.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "child-sessions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T00:54:49.060Z"
     }
   }
 }
