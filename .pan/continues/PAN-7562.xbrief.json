@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7562",
   "created": "2026-12-27T09:51:54.252Z",
-  "updated": "2026-12-27T10:00:28.235Z",
+  "updated": "2026-12-27T10:00:28.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "stalled-since.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T10:00:28.235Z"
+    },
+    "left-list-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7562",
+      "claimedAt": "2026-12-27T10:00:28.621Z"
     }
   }
 }
