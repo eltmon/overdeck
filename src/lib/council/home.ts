@@ -10,7 +10,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { access, mkdir, readdir, readFile, rmdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -56,6 +56,8 @@ export interface CouncilRound {
   at: string;
   /** Each member's last report number when the round began; only later reports answer it. */
   after: Record<string, number>;
+  /** The commit the tree was moved to for this round. */
+  commit?: string;
 }
 
 export function newCouncilId(now: Date = new Date(), random: () => string = () => randomBytes(2).toString('hex')): string {
@@ -130,8 +132,14 @@ export async function readStartFailure(id: string, letter: string): Promise<stri
   return (await readOrNull(join(councilDir(id), `failed-${letter}.txt`)))?.trim() ?? null;
 }
 
-export async function writeRound(id: string, round: CouncilRound): Promise<void> {
-  await writeFile(join(councilDir(id), `round-${round.n}.json`), `${JSON.stringify(round, null, 2)}\n`, { flag: 'wx' });
+/** Refuses to begin the same round twice, unless `replace` corrects one that this caller has just begun. */
+export async function writeRound(id: string, round: CouncilRound, options: { replace?: boolean } = {}): Promise<void> {
+  await writeFile(join(councilDir(id), `round-${round.n}.json`), `${JSON.stringify(round, null, 2)}\n`, { flag: options.replace ? 'w' : 'wx' });
+}
+
+/** Takes back a round that reached no member. */
+export async function deleteRound(id: string, n: number): Promise<void> {
+  await unlink(join(councilDir(id), `round-${n}.json`));
 }
 
 /** The rounds that have begun, first to last. */
@@ -235,6 +243,21 @@ export async function createTree(input: CreateTreeInput): Promise<CouncilTree> {
     throw error;
   }
   return { tree, commits, warnings };
+}
+
+/** Whether every repository of the tree is still there. */
+export async function treeExists(council: Pick<CouncilFacts, 'tree' | 'commits'>): Promise<boolean> {
+  return (await Promise.all(Object.keys(council.commits).map((path) => exists(join(council.tree, path, '.git'))))).every(Boolean);
+}
+
+/** Moves the tree of a project with one repository to `ref` and returns the commit. Refuses changed files. */
+export async function moveTree(council: Pick<CouncilFacts, 'tree' | 'commits'>, ref: string): Promise<string> {
+  if (!('.' in council.commits)) throw new Error('--at names one commit, but this council reads several repositories.');
+  if (!(await commitExists(council.tree, ref))) throw new Error(`Commit ${ref} is not in ${council.tree}; fetch it first.`);
+  if (await git(council.tree, 'status', '--porcelain')) throw new Error(`The tree ${council.tree} has changed files, so it cannot move to ${ref}.`);
+  const commit = await git(council.tree, 'rev-parse', '--verify', `${ref}^{commit}`);
+  await git(council.tree, 'checkout', '--quiet', '--detach', commit);
+  return commit;
 }
 
 /** Removes a council's tree. Never forced: with changed files it stays, and the returned message names it. */

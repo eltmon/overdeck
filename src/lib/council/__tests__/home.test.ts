@@ -15,12 +15,14 @@ import {
   councilWorkers,
   createTree,
   listCouncils,
+  moveTree,
   newCouncilId,
   readBrief,
   readCouncil,
   readRounds,
   readStartFailure,
   removeTree,
+  treeExists,
   workerIssueId,
   writeCouncil,
   writeRound,
@@ -196,6 +198,20 @@ describe('council tree', () => {
     await expect(createTree({ councilId: '20261227-0002', project: several, issueId: null, at: api.ahead })).rejects.toThrow(/2 repositories/);
     expect(await removeTree(result)).toBeNull();
     expect(existsSync(result.tree)).toBe(false);
+  });
+
+  it('moves the tree to another commit, but not with changed files', async () => {
+    const { fetched, ahead } = repository(projectPath);
+    const council = await createTree({ councilId: '20261227-0001', project: project(), issueId: null, at: fetched });
+    expect(await moveTree(council, 'origin/main').catch(String)).toBe(fetched);
+    git(projectPath, 'fetch', '-q');
+    expect(await moveTree(council, 'origin/main')).toBe(ahead);
+    expect(git(council.tree, 'rev-parse', 'HEAD')).toBe(ahead);
+    await expect(moveTree(council, 'nope')).rejects.toThrow(/nope is not in/);
+    writeFileSync(join(council.tree, 'new.txt'), 'x');
+    await expect(moveTree(council, fetched)).rejects.toThrow(/changed files/);
+    expect(await treeExists(council)).toBe(true);
+    expect(await treeExists({ ...council, tree: join(root, 'gone') })).toBe(false);
   });
 
   it('removes a clean tree and keeps one with changed files', async () => {

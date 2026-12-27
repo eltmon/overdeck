@@ -1,5 +1,5 @@
 /**
- * `pan council members | start | wait | show | list | stop` (PAN-7669).
+ * `pan council members | start | wait | round | show | list | stop` (PAN-7669).
  *
  * A council asks several models the same question; its members run as read-only workers. Answers and lists go
  * to stdout, everything else to stderr. Exit codes of `wait`:
@@ -17,9 +17,10 @@ import { basename } from 'node:path';
 import type { Command } from 'commander';
 
 import { exitCli } from '../exit.js';
-import { listCouncils, readCouncil, type CouncilFacts, type CouncilMember } from '../../lib/council/home.js';
+import { listCouncils, readCouncil, readRounds, type CouncilFacts, type CouncilMember } from '../../lib/council/home.js';
 import { resolveRoster, type Roster, type RosterDeps } from '../../lib/council/roster.js';
-import { readMembers, startCouncil, stopCouncil, waitForCouncil, type MemberState, type RunDeps } from '../../lib/council/run.js';
+import { startRound, type RoundDeps } from '../../lib/council/round.js';
+import { readMembers, startCouncil, stopCouncil, waitForCouncil, type MemberState } from '../../lib/council/run.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../lib/flywheel/constants.js';
 import { resolveIssueId } from '../../lib/issue-id.js';
 import { getProjectSync, resolveProjectFromIssueSync, resolveProjectKeyForCwdAsync, type ProjectConfig } from '../../lib/projects.js';
@@ -29,7 +30,7 @@ export const COUNCIL_EXIT = { ok: 0, error: 1, noAnswer: 2, working: 3 } as cons
 
 export interface CouncilCliDeps {
   roster: RosterDeps;
-  run: RunDeps;
+  run: RoundDeps;
   getProject: (key: string) => ProjectConfig | null;
   resolveIssueProject: (issueId: string) => { projectKey: string; projectPath: string } | null;
   projectKeyForCwd: () => Promise<string | null>;
@@ -185,11 +186,22 @@ export async function councilWaitCommand(id: string, options: { timeout?: string
   return members.some((member) => member.answer) ? COUNCIL_EXIT.ok : COUNCIL_EXIT.noAnswer;
 }
 
+export async function councilRoundCommand(id: string, options: { brief?: string; at?: string }, deps: CouncilCliDeps): Promise<number> {
+  if (!mayStartCouncil(deps.env)) throw new Error(OPERATOR_ONLY);
+  const facts = await requireCouncil(id);
+  const brief = options.brief ? await deps.readFile(options.brief) : undefined;
+  const { round, asked, problems } = await startRound(facts, { ...(brief ? { brief } : {}), ...(options.at ? { at: options.at } : {}) }, deps.run);
+  for (const problem of problems) deps.stderr(problem);
+  deps.stderr(`Round ${round.n} went to ${asked.join(', ')}. Wait for the answers with: pan council wait ${id}`);
+  return COUNCIL_EXIT.ok;
+}
+
 export async function councilShowCommand(id: string, options: { json?: boolean }, deps: CouncilCliDeps): Promise<number> {
   const facts = await requireCouncil(id);
   const members = await readMembers(facts, deps.run);
+  const rounds = await readRounds(id);
   if (options.json) {
-    deps.stdout(JSON.stringify({ ...facts, members: facts.members.map((member, index) => ({ ...member, ...members[index] })) }, null, 2));
+    deps.stdout(JSON.stringify({ ...facts, rounds, members: facts.members.map((member, index) => ({ ...member, ...members[index] })) }, null, 2));
     return COUNCIL_EXIT.ok;
   }
   const commits = Object.entries(facts.commits).map(([path, commit]) => (path === '.' ? commit : `${path} ${commit}`)).join(', ');
@@ -197,6 +209,7 @@ export async function councilShowCommand(id: string, options: { json?: boolean }
     `Council ${facts.id}: ${facts.title}`,
     `${facts.kind} about ${facts.issueId ?? facts.projectKey}, asked ${facts.createdAt}, reading ${commits}`,
     ...facts.members.map(memberLine),
+    ...rounds.map((round) => `round ${round.n}, asked ${round.at}${round.commit ? `, reading ${round.commit}` : ''}: ${Object.keys(round.after).join(', ')}`),
     '',
     answersText(members),
   ].join('\n'));
@@ -268,6 +281,13 @@ export function registerCouncilCommands(program: Command, deps: () => CouncilCli
     .description('Wait for the answers and print them (exit 0 at least one answer, 2 none, 3 still working, 1 error)')
     .option('--timeout <seconds>', 'Stop waiting after this many seconds (exit 3; the members keep working)')
     .action((id: string, options: { timeout?: string }) => run((d) => councilWaitCommand(id, options, d)));
+
+  council
+    .command('round <id>')
+    .description('Show each member the others\' answers without names and ask again (a question at most twice in all, a review three times)')
+    .option('--brief <file>', 'What to look at in this round')
+    .option('--at <ref>', 'Move the tree of a review to this commit first')
+    .action((id: string, options: { brief?: string; at?: string }) => run((d) => councilRoundCommand(id, options, d)));
 
   council
     .command('show <id>')

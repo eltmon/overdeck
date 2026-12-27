@@ -48,7 +48,7 @@ export interface RunDeps {
   removeTree?: typeof removeCouncilTree;
 }
 
-async function defaultIsAlive(id: string): Promise<LivenessVerdict> {
+export async function defaultIsAlive(id: string): Promise<LivenessVerdict> {
   const { isAlive } = await import('../agents/liveness.js');
   return isAlive(id);
 }
@@ -58,7 +58,7 @@ async function defaultStopWorker(id: string): Promise<void> {
   await Effect.runPromise(stopAgent(id, 'operator'));
 }
 
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -193,6 +193,8 @@ export interface MemberState {
   model: string;
   maker: string;
   workerId: string | null;
+  /** The number of its newest report of any status, 0 without one. */
+  reportSeq: number;
   state: 'answered' | 'no-answer' | 'working';
   /** The answer in the current round, or the last one of a member that a later round could not reach. */
   answer: WorkerReport | null;
@@ -214,7 +216,7 @@ export async function readMembers(
   const round = (await readRounds(facts.id)).at(-1);
   return Promise.all(facts.members.map(async ({ letter, model, maker }): Promise<MemberState> => {
     const worker = workers.get(letter);
-    const base = { letter, model, maker, workerId: worker?.id ?? null, answer: null, earlier: false, reason: null, text: null };
+    const base = { letter, model, maker, workerId: worker?.id ?? null, reportSeq: worker?.latestReport?.seq ?? 0, answer: null, earlier: false, reason: null, text: null };
     const none = (reason: string, text: string | null = null): MemberState => ({ ...base, state: 'no-answer', reason, text });
 
     const startFailure = await readStartFailure(facts.id, letter);

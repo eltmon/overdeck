@@ -13,6 +13,7 @@ import {
   OPERATOR_ONLY,
   councilListCommand,
   councilMembersCommand,
+  councilRoundCommand,
   councilShowCommand,
   councilStartCommand,
   councilStopCommand,
@@ -144,6 +145,25 @@ describe('pan council start', () => {
     for (const env of [{}, { OVERDECK_CONVERSATION: 'conv-1' }, { OVERDECK_SESSION_TYPE: 'work' }, { OVERDECK_SESSION_TYPE: 'plan' }]) {
       expect(mayStartCouncil(env)).toBe(true);
     }
+  });
+});
+
+describe('pan council round', () => {
+  it('asks the live members again, says who, and is refused to a pipeline agent', async () => {
+    const fake = makeDeps();
+    await start(fake);
+    const id = fake.out[0]!;
+    fake.answer('A');
+    fake.answer('B');
+    const messageAgent = vi.fn(async (_id: string, _text: string) => ({ delivered: true, queuedToMail: false }));
+    const deps = { ...fake.deps, run: { ...fake.deps.run, messageAgent, treeExists: async () => true } };
+    await expect(councilRoundCommand(id, {}, { ...deps, env: { OVERDECK_SESSION_TYPE: 'review' } })).rejects.toThrow(OPERATOR_ONLY);
+    expect(messageAgent).not.toHaveBeenCalled();
+    expect(await councilRoundCommand(id, { brief: 'more.md' }, deps)).toBe(COUNCIL_EXIT.ok);
+    expect(messageAgent.mock.calls.every(([, text]) => text.includes('from more.md'))).toBe(true);
+    expect(fake.log.at(-1)).toContain('Round 2 went to A, B.');
+    await councilShowCommand(id, {}, deps);
+    expect(fake.out.at(-1)).toMatch(/round 2, asked .*: A, B/);
   });
 });
 
