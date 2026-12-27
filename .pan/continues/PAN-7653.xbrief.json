@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7653",
   "created": "2026-12-27T19:58:10Z",
-  "updated": "2026-12-27T19:58:10Z",
+  "updated": "2026-12-27T20:03:11.821Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,49 +27,64 @@
   ],
   "items": {
     "nothing": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "nothing.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "nothing.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "nothing.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "nothing.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "nothing.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "names": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "names.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "names.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "pulse": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "pulse.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "pulse.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
     }
   }
 }
