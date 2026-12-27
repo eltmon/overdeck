@@ -2,7 +2,8 @@
  * A further round of a council (PAN-7669): each member that still runs gets the others' last answers under
  * letters, without model names and without its own, and says what it now thinks.
  */
-import { senderFromEnv, type PromptSender } from '../terminal-backends/prompt-guard.js';
+import { senderFromEnv } from '../terminal-backends/prompt-guard.js';
+import type { PromptSender } from '../terminal-backends/types.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 import { deleteRound, moveTree, readRounds, treeExists, writeRound, type CouncilFacts, type CouncilRound } from './home.js';
 import { defaultIsAlive, message, readMembers, type MemberState, type RunDeps } from './run.js';
