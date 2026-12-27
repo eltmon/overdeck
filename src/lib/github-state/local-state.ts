@@ -37,6 +37,16 @@ export type LocalPullRequest = PrRecord & {
 /** `issuesChangedAt` of a repository without issues. GitHub said so, which differs from "not known". */
 export const NO_ISSUES = 'none';
 
+export interface LocalDefaultBranch {
+  sha: string;
+  checks: 'success' | 'failure' | 'pending' | 'none';
+  /**
+   * The id of the folder `.github/workflows`, null without one (PAN-7477). Left out when GitHub did not
+   * say, and when the project's CI runs on another branch.
+   */
+  workflows?: string | null;
+}
+
 export interface GitHubLocalState {
   /** False until GitHub's first answer after a start, and while a copy of the state is too old to say what changed. */
   current: () => boolean;
@@ -49,7 +59,7 @@ export interface GitHubLocalState {
   /** GitHub's `updatedAt` of the repository's most recently changed issue: it moves when any issue changes. `NO_ISSUES` when it has none. */
   issuesChangedAt: (repository: string) => LocalAnswer<string> | null;
   /** Head commit and rolled-up CI state of the default branch. */
-  defaultBranch: (repository: string) => LocalAnswer<{ sha: string; checks: 'success' | 'failure' | 'pending' | 'none' }> | null;
+  defaultBranch: (repository: string) => LocalAnswer<LocalDefaultBranch> | null;
   /** Ask for a pulse soon; several requests become one. Resolves when it has been applied, or could not be made. */
   refresh: (options?: { repository?: string }) => Promise<void>;
   /** Somebody waits on this repository, so it is asked about more often until the returned function is called. */

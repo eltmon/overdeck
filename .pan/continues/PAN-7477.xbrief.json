@@ -1,0 +1,70 @@
+{
+  "version": "1",
+  "issueId": "PAN-7477",
+  "created": "2026-12-27T00:59:54Z",
+  "updated": "2026-12-27T00:59:54Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The id is the mark, not the proof: a workflow can exist without a file on the default branch, so the 404 of GitHub keeps deciding.",
+      "recordedAt": "2026-12-27T00:59:54Z"
+    },
+    {
+      "id": "D2",
+      "summary": "When the watched branch is not the default branch, the folder of the default branch says nothing about it, so the commit stays the mark.",
+      "recordedAt": "2026-12-27T00:59:54Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A longer pulse query could cost more or fail.",
+      "mitigation": "Measured: 1 point as before. A part that GitHub cannot answer is left out, like every other part."
+    }
+  ],
+  "items": {
+    "pulse": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "pulse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "pulse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "kept": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "kept.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "kept.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "kept.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
+    }
+  }
+}
