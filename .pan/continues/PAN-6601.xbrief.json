@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6601",
   "created": "2026-12-27T22:46:23.509Z",
-  "updated": "2026-12-27T22:59:44.445Z",
+  "updated": "2026-12-27T22:59:44.863Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "slack-relay.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "wiring-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:59:44.863Z"
     }
   }
 }
