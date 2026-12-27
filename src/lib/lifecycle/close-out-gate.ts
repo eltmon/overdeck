@@ -14,6 +14,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { MORE_THAN_ONE_PAGE, readCheckRunsOf, readCloseOutFacts, type AskGitHub, type CloseOutFacts, type Fact } from './close-out-facts.js';
+import { commitIsMerged, defaultHoldDeps, listPullRequests, readIssueHistory, type CloseOutHoldDeps, type PullRequestText } from './close-out-holds.js';
 import { listClosingPullRequests, readClosingPullRequest, defaultClosingPullRequestDeps } from './dod-closing-pr.js';
 import {
   checkMainVerifyRow, checkMergedRow, checkPostMergeRow, checkReviewRow, checkTestsRow, checkVerificationRow, configuredMainVerifyChecks,
@@ -72,6 +73,34 @@ export async function pullRequestOf(facts: CloseOutFacts, issueId: string): Prom
     return prs.filter(({ number }) => number === chosen?.number);
   });
   return { issueId: id, pr: chooseAmongBranches(ofBranch.map((pr) => ({ pr, state: pr.state, mergedAt: pr.mergedAt ?? null })))?.pr ?? null };
+}
+
+/** The dependencies of `readCloseOutHolds`, reading from the facts. */
+export function holdDepsOf(facts: CloseOutFacts, { github }: { github: NonNullable<LifecycleContext['github']> }): Partial<CloseOutHoldDeps> {
+  const slug = `${github.owner}/${github.repo}`.toLowerCase();
+  const text = ({ number, title, body, headRefName, mergedAt, isCrossRepository }: IssuePullRequestData): PullRequestText => (
+    { number, title, body, headRefName, mergedAt: mergedAt ?? null, isCrossRepository });
+  return {
+    listClosingPullRequests: (of) => known(facts.closing, () => listClosingPullRequests(of)),
+    readHistory: async () => {
+      if ('error' in facts.events) throw new Error(facts.events.error);
+      return readIssueHistory(facts.events.value.labeled, facts.events.value.reopened);
+    },
+    listPullRequests: async (of, which) => {
+      // Another repository, and a part with more than one page, are read as before.
+      const before = () => listPullRequests(of, which, defaultHoldDeps);
+      if (of.toLowerCase() !== slug) return before();
+      if (which === 'open') return known<PullRequestText[]>(facts.open, before);
+      const onBranch = facts.onBranch.get(which.mergedFrom);
+      return onBranch && 'value' in onBranch ? onBranch.value.filter(({ state }) => state === 'MERGED').map(text) : known<PullRequestText[]>(onBranch, before);
+    },
+    listRemoteBranches: (path, pattern) => known(
+      'value' in facts.pushed ? { value: facts.pushed.value.map(({ name, sha }) => `${sha}\trefs/heads/${name}`).join('\n') } : facts.pushed,
+      () => defaultHoldDeps.listRemoteBranches(path, pattern),
+    ),
+    commitIsMerged: async (of, sha) => (of.toLowerCase() === slug && 'value' in facts.pushed && facts.pushed.value.some((branch) => branch.sha === sha && branch.mergedIn.length > 0))
+      || commitIsMerged(of, sha),
+  };
 }
 
 /** The dependencies of `evaluateDodGate`, reading from the facts. */
