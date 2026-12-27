@@ -4,17 +4,17 @@
     "created": "2026-12-27T02:02:20Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7439: One reader and one connection to GitHub for server, Deacon and agents",
-    "updated": "2026-12-27T02:02:32.076Z"
+    "updated": "2026-12-27T02:03:01.912Z"
   },
   "plan": {
     "id": "pan-7439",
     "title": "One reader and one connection to GitHub for server, Deacon and agents",
-    "status": "proposed",
+    "status": "running",
     "uid": "85f76749-c160-402e-bbea-2a3d4d791e04",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T02:02:20Z",
-    "updated": "2026-12-27T02:02:32.076Z",
+    "updated": "2026-12-27T02:03:01.912Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7439",
@@ -638,5 +638,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
