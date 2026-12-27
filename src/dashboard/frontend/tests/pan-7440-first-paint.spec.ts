@@ -40,22 +40,22 @@ test('the first page asks for each small status and each model list once', async
     if (origin === dashboard.baseUrl && pathname.startsWith('/api/')) asked.push(`${request.method()} ${pathname}${pathname === '/api/page-status' ? search : ''}`);
   });
   await page.goto(`${dashboard.baseUrl}/`, { waitUntil: 'commit' });
-  await page.waitForTimeout(WINDOW_MS); // wall-clock-ok: the window in which requests are counted
+  await page.waitForTimeout(WINDOW_MS); // wall-clock-ok: the window of the upper limits, which a slow machine cannot break
+  const inWindow = [...asked];
 
-  const inWindow = asked.length;
+  const count = (path: string, entries = asked) => entries.filter((entry) => entry === `GET ${path}`).length;
+  console.log(`[pan-7440] ${inWindow.length} API requests in the first ${WINDOW_MS / 1000} s:\n${[...new Set(inWindow)].sort().map((entry) => `  ${inWindow.filter((other) => other === entry).length} ${entry}`).join('\n')}`);
 
-  const count = (path: string) => asked.filter((entry) => entry === `GET ${path}`).length;
-  console.log(`[pan-7440] ${inWindow} API requests in the first ${WINDOW_MS / 1000} s:\n${[...new Set(asked)].sort().map((entry) => `  ${asked.filter((other) => other === entry).length} ${entry}`).join('\n')}`);
-
+  // The limits hold for the window: what must not be asked, or not more often.
   // Without a session cookie the first read gets 401 and is sent once more after the mint,
   // unless the session was there before the server judged it.
-  expect(count('/api/page-status?small=1')).toBeGreaterThanOrEqual(1);
-  expect(count('/api/page-status?small=1')).toBeLessThanOrEqual(2);
-  expect(count('/api/needs-you/feeds')).toBeGreaterThan(0);
-  expect(IN_A_BUNDLE.filter((path) => count(path) > 0)).toEqual([]);
-  // The policy is asked for after the model list has answered. On a loaded machine a new server takes
-  // 5 s for that list, so the request can fall after the window (PAN-7493).
-  await expect.poll(() => count('/api/settings/harness-policy'), { timeout: 30_000 }).toBeGreaterThan(0);
+  expect(count('/api/page-status?small=1', inWindow)).toBeLessThanOrEqual(2);
+  expect(IN_A_BUNDLE.filter((path) => count(path, inWindow) > 0)).toEqual([]);
+  expect(inWindow.length).toBeLessThanOrEqual(MOST_REQUESTS);
+
+  // What must be asked is waited for (#7508): the policy follows the answer of the model list, and a
+  // new server on a loaded machine takes 5 s or more for that.
+  const mustBeAsked = ['/api/page-status?small=1', '/api/needs-you/feeds', ...MODEL_LISTS];
+  await expect.poll(() => mustBeAsked.filter((path) => count(path) === 0), { timeout: 30_000 }).toEqual([]);
   expect(Object.fromEntries(MODEL_LISTS.map((path) => [path, count(path)]))).toEqual(Object.fromEntries(MODEL_LISTS.map((path) => [path, 1])));
-  expect(inWindow).toBeLessThanOrEqual(MOST_REQUESTS);
 });
