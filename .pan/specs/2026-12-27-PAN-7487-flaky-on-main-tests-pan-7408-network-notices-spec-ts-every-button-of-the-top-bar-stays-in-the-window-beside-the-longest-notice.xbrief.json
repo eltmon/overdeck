@@ -1,0 +1,84 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:30:00Z",
+    "updated": "2026-12-27T12:20:17.313Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7487"
+  },
+  "plan": {
+    "id": "pan-7487",
+    "title": "Top notices fit a phone window, so the page cannot be scrolled sideways",
+    "status": "running",
+    "uid": "7def0b2f-c382-4c48-9440-45987163097c",
+    "created": "2026-12-27T12:30:00Z",
+    "updated": "2026-12-27T12:20:17.313Z",
+    "narratives": {
+      "Problem": "Two failures of tests/pan-7408-network-notices.spec.ts. (1) Run 52028151617 failed at 00:12 UTC on the time at 1366 px: the midnight bug that #7482 repaired. (2) Run 52105234246 failed with viewport ratio 0.8678160905838013 for the Network section. The menu was not taller: a notice of the top row (sync banner, 546 px in a 390 px window) has no width cap, so the app column is wider than the window. overflow-hidden hides it, but scroll-into-view still scrolls it: a retried Playwright click with center alignment scrolls 67 px, which leaves exactly 302 of the section's 348 px in the window. A user meets the same: the banner button is off screen, and focusing it shifts the whole page.",
+      "Proposal": "In AppChrome cap every item of the system-notices-row at the row width (max-width 100 percent), so a long notice takes its own row and truncates. One row-level class covers present and future banners. In the spec give fixed answers for every machine-dependent notice and for system health, with the long notices present, and assert that the column is not wider than the window and that the Network notice stays whole after the scroll a click retry does. Risk: a banner with shrink-0 children wider than the window would still overflow inside its own box; the spec asserts the buttons are in the window.",
+      "NonGoals": "No change to the health menu, the notice texts, or the overflow mode of the app column."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "notices-fit-phone",
+        "title": "Cap the top notices at the window width and pin the spec's content",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/App/AppChrome.tsx give the system-notices-row the class [&>*]:max-w-full. In tests/pan-7408-network-notices.spec.ts answer the machine-dependent routes with fixed data and add the phone assertions. Add changelog.d/pan-7487.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7487",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts",
+            "changelog.d/pan-7487.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7408-network-notices.spec.ts"
+          ],
+          "expected_outputs": [
+            "all tests of pan-7408-network-notices.spec.ts pass"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "notices-fit-phone.ac1",
+            "title": "Given a 390 px window with long top notices, no element of the app column reaches past the window and each notice button is inside it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit-phone.ac2",
+            "title": "Given those notices, the health dot scrolled into view as a click retry does and the menu opened, the whole Network notice is in the window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit-phone.ac3",
+            "title": "Given any machine or time of day, the pages of pan-7408-network-notices.spec.ts show the same fixed health snapshot and the same top notices",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7487-top-notices-fit-a-phone-window-so-the-page-cannot-be-scrolled-sideways.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

@@ -1,0 +1,46 @@
+{
+  "version": "1",
+  "issueId": "PAN-7487",
+  "created": "2026-12-27T12:20:20.851Z",
+  "updated": "2026-12-27T12:32:46.743Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T12:32Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T12:32:46.743Z"
+    }
+  ],
+  "items": {
+    "notices-fit-phone": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7487",
+      "claimedAt": "2026-12-27T12:20:20.851Z",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T12:32:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7487\n\n# Review — PAN-7487\n## Verdict: CHANGES REQUESTED — the Linear sign-in notice still widens a 390 px page by 43 px, so the page shifts and the Network notice is cut (AC1, AC2)\n## Context\n- Run ID: agent-pan-7487-review-4f48a1b8\n- Manifest: .pan/review/agent-pan-7487-review-4f48a1b8/context.json\n- Branch / workspace: feature/pan-7487, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7487\n- PR: https://github.com/eltmon/overdeck/pull/7588\n- HEAD reviewed: 4f48a1b8058c4bdb6f56c4295ab59a2928d2acb2\n- Base / prior cycle SHA: 12e075e162155a403e66af0968ad79ef10c0ff7b / none\n\n## Blocking Findings\n### [requirements] The Linear sign-in notice still widens the phone page — `src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx:151`\n- Severity: !\n- Classification / requirement scope: implementation defect (incomplete fix); in_pr_scope. The input itself is older code. This PR's AC1 (\"no element of the app column reaches past the window and each notice button is inside it\"), its plan (\"one row-level class covers present and future banners\") and its changelog (\"Each notice now fits the window\") commit to the result.\n- Trigger and changed-code connection: `LinearMcpAuthBanner` is a child of the row changed at `AppChrome.tsx:76`. The new `[&>*]:max-w-full` caps its outer box, but not what is inside. The \"Paste the callback URL\" row holds an `<input class=\"flex-1 max-w-xl ...\">` without `min-w-0`, so the input keeps its intrinsic width, beside a `shrink-0` button. The disclosure around it is open by default when the host is not loopback (`LinearMcpAuthBanner.tsx:143`), which is how a phone reaches the dashboard. The notice appears when an agent is blocked on Linear sign-in.\n- Expected / observed / impact: at 390 px, with only this notice present:\n\n  | | sideways scroll | \"Submit callback URL\" right edge | Network notice shown after center scroll and click |\n  |---|---|---|---|\n  | HEAD | 43 px | 433 px | 93.7 % (left edge at -22 px) |\n  | HEAD, input `min-width: 0` | 0 | 374 px | 100 % |\n  | no notice (control) | 0 | n/a | 100 % |\n\n  This is the defect of this issue, smaller: the page shifts sideways, and the Network notice and the health menu are cut at the left. AC1 and AC2 fail for this notice.\n- Evidence: runtime reproduction on an isolated dashboard with the built page of this branch, using the same `scrollIntoView` center scroll as the PR's spec; the screenshot shows the shifted page. Limitation: the probe ran on 127.0.0.1 and opened the disclosure by script. That it is open by default on a phone is read from the source. An attempt with a mapped non-loopback plain-HTTP host stopped at the page's error screen, cause not investigated.\n- Fix: add `min-w-0` to the input at `LinearMcpAuthBanner.tsx:156`. Add this notice, with its disclosure open, to the phone assertions of the spec (`linear-mcp-auth` status `active` with one blocked agent).\n\n## Non-blocking Findings\n### [requirements] The phone assertion covers two of the row's notices — `src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts:176`\n- Severity: ~ ; validation gap; in_pr_scope\n- Only the sync and conversation-search notices are shown. The conversation-search one already fitted without the cap (390 px in the probe), so the sync notice alone exercises the fix. This is how the blocker was missed.\n\n### [correctness] 320 px is still slightly too narrow — `src/dashboard/frontend/src/App/AppChrome.tsx:128`\n- Severity: ? ; pre-existing; outside the ACs, which name 390 px\n- With no notice at all the column is 12 px too wide at 320 px. The Codex notice makes it 21 px.\n\n### [correctness] Two notices are not answered by the spec — `src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts:83`\n- Severity: ? ; hypothesis\n- The restart-approval and GitHub rate-limit notices come from the event store, not from a route. The isolated dashboard has its own Overdeck home and `HOME`, so I found no path by which this machine's state reaches them, and saw neither in any run.\n\n## Coverage\nChanged files:\n- `src/dashboard/frontend/src/App/AppChrome.tsx`: reviewed. The class is generated in the built CSS. No banner in the row sets a max-width of its own on its root. At 1440 px two notices still share one line.\n- `src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts`: reviewed. Route names match the callers (`/api/health`, `/api/system/health` and the others); `page-status` is turned off, so the fixed answers are used.\n- `changelog.d/pan-7487.md`: reviewed, format correct. Its last sentence is true once the blocker is fixed.\n- `.pan/specs/...PAN-7487...xbrief.json`, `.pan/continues/PAN-7487.xbrief.json`: reviewed, planning records only.\n\nDimensions:\n- Correctness: one blocker, above. All notices of the row were traced in source.\n- Security: no new input, route, secret or dependency. No finding.\n- Performance: one CSS rule. No finding.\n- Requirements and UX: below. NonGoals respected: health menu, notice texts and overflow mode are unchanged.\n\nNotices measured alone at 390 px, item width and sideways scroll:\n\n| Notice | without cap | HEAD |\n|---|---|---|\n| Sync failed | 852 px, 462 px | 390 px, 0 |\n| Codex sign-in | 1326 px, 936 px | 390 px, 0 |\n| Claude Code upgrade | 1332 px, 942 px | 390 px, 0 |\n| Setup checklist (collapsed) | 906 px, 516 px | 390 px, 0 |\n| Conversation search | 390 px, 0 | 390 px, 0 |\n| Linear sign-in, disclosure closed | 724 px, 334 px | 390 px, 0 |\n| Linear sign-in, disclosure open | 2580 px, 2190 px | 390 px, **43 px** |\n\nNot measured: restart approval, GitHub rate limit, file watchers, HTTPS address. In source each is a `flex flex-1` strip with a truncating text, like the sync notice. The held-start notice is covered by the existing spec.\n\nAcceptance criteria:\n- AC1 (nothing past the window, buttons inside): **unmet**. Met for the other notices measured; fails for the Linear notice.\n- AC2 (whole Network notice after the center scroll): **unmet** with the Linear notice (93.7 %); met with the two notices the spec shows.\n- AC3 (same health and notices on any machine and at any time): met. Health and the notice routes are fixed, the clock is fixed, and the four time cases pass.\n\nIssue comment: the author's explanation (cut at the side, not taller) agrees with the code and with this reproduction. I did not check the claim that #7482 repaired the first failure against that job's log; the midnight cases of the spec pass.\n\n## Verification\n- `npx playwright test tests/pan-7408-network-notices.spec.ts`: 7 of 7 passed, run by me on the workspace build of 07:16 to 07:22. That build includes the `AppChrome` class. The later merge of main changed no frontend file.\n- Three isolated layout probes in the session scratchpad; results above. No tracked file changed.\n- CI, looked at once: `dist` and `integrations` passed, the test, lint and build jobs were pending. Unverified, not a blocker.\n- Workspace verification for this HEAD had started and had no result yet.\n- `lint:effect-diagnostics`: not applicable (one CSS class and a Playwright spec).\n- CodeRabbit: skipped, no findings.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7487/.pan/review/agent-pan-7487-review-4f48a1b8/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7487 -m \"Fixed review issues\"`"
+    }
+  ]
+}
