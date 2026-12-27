@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { AgentSnapshot, DisplayCurrency, SessionNode } from '@overdeck/contracts';
+import { indexPanesByAgentKey, type AgentSnapshot, type DisplayCurrency, type SessionNode } from '@overdeck/contracts';
 import { isClosedIssue } from '../../lib/pipeline-state';
 import { formatCost as formatMoneyCost, useMoneyFormat } from '../../lib/displayCurrency';
 import { selectIssues, useBackendPanes, useDashboardStore, useDerivedIssueState } from '../../lib/store';
@@ -90,7 +90,9 @@ export function toSessionNode(section: ActivitySection): SessionNode {
     startedAt: section.startedAt,
     duration: section.duration,
     status: normalizeAgentStatus(section.status),
-    presence: normalizePresence(section.status),
+    presence: section.presence ?? normalizePresence(section.status),
+    planningComplete: section.planningComplete,
+    runningBackgroundTaskCount: section.runningBackgroundTaskCount,
     role: section.role,
     roundMetadata: section.roundMetadata ? {
       ...section.roundMetadata,
@@ -239,10 +241,13 @@ const PANE_ROLE_BY_SESSION_TYPE: Partial<Record<SessionNode['type'], BackendPane
   test: 'test',
 };
 
-/** The backend owns harness and model — match this session's row to its pane. */
+/**
+ * The backend owns harness and model — match this session's row to its pane by
+ * agent id, a live pane before an exited one of the same agent (PAN-7454).
+ */
 function findPaneForSession(session: SessionNode, panes: readonly BackendPane[]): BackendPane | undefined {
   const role = PANE_ROLE_BY_SESSION_TYPE[session.type];
-  return panes.find((pane) => pane.id === session.sessionId || pane.terminalId === session.tmuxSession)
+  return indexPanesByAgentKey(panes).get(session.sessionId)
     ?? (role ? panes.find((pane) => pane.role === role) : undefined);
 }
 

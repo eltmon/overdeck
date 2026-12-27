@@ -3,6 +3,7 @@ import type {
   PipelineStageChangedProperties,
   TelemetryModelFamily,
 } from '@overdeck/contracts';
+import { readKnownPipelineMembership } from '../cloister/issue-state-index.js';
 import {
   readPipelineTelemetryAgentState,
   type PipelineTelemetryAgentState,
@@ -10,6 +11,7 @@ import {
 import {
   getAnalyticsClientTypeForProcess,
   getAnalyticsService,
+  isTelemetryOn,
   trackAnalyticsTask,
 } from './service.js';
 const HARNESSES = new Set<Harness>(['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity']);
@@ -17,25 +19,6 @@ const HARNESSES = new Set<Harness>(['claude-code', 'pi', 'ohmypi', 'codex', 'acp
 export interface PipelineTelemetryContext {
   harness: Harness;
   model: TelemetryModelFamily;
-}
-
-type PipelineMembershipReader = (issueId: string) => Promise<boolean>;
-
-async function readCanonicalPipelineMembership(issueId: string): Promise<boolean> {
-  const [membershipModule, gatherModule, issueProjectsModule] = await Promise.all([
-    import('../pipeline-membership.js'),
-    import('../pipeline-membership-gather.js'),
-    import('../overdeck/issue-projects.js'),
-  ]);
-  const project = issueProjectsModule.resolveProjectForIssue(issueId);
-  if (!project) return false;
-  const signals = await gatherModule.gatherProjectLensSignals(project);
-  const issueSignals = signals.find(
-    (candidate) => candidate.issueId.toUpperCase() === issueId.toUpperCase(),
-  );
-  return issueSignals
-    ? membershipModule.resolvePipelineMembership(issueSignals).inPipeline
-    : false;
 }
 
 export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
@@ -50,12 +33,20 @@ export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
   return 'other';
 }
 
+/**
+ * Harness and model come from the state file of the issue's work agent, and only
+ * after the dashboard confirmed that the issue is in the pipeline, so a leftover
+ * file cannot supply them. PAN-7462: the dashboard answers from what it holds; a
+ * report never causes a request to a tracker or a forge. What is not known is not
+ * reported. With telemetry off, nothing is read.
+ */
 export async function resolvePipelineTelemetryContext(
   issueId: string,
   readAgent: (agentId: string) => PipelineTelemetryAgentState | null = readPipelineTelemetryAgentState,
-  readMembership: PipelineMembershipReader = readCanonicalPipelineMembership,
+  isOn: () => boolean = isTelemetryOn,
+  readMembership: (issueId: string) => Promise<boolean | null> = readKnownPipelineMembership,
 ): Promise<PipelineTelemetryContext | null> {
-  if (!await readMembership(issueId)) return null;
+  if (!isOn() || await readMembership(issueId) !== true) return null;
   const state = readAgent(`agent-${issueId.toLowerCase()}`);
   if (
     !state?.harness ||

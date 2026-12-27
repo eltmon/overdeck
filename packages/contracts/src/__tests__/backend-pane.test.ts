@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { indexPanesByAgentKey, isActiveReviewerPane, paneAgentKey, type BackendPane } from "../backend-pane"
+import {
+  indexPanesByAgentKey,
+  isActiveReviewerPane,
+  isTerminalHandle,
+  paneAgentKey,
+  terminalHandle,
+  type BackendPane,
+} from "../backend-pane"
+import type { SessionNode } from "../types"
 
 function pane(overrides: Partial<BackendPane> = {}): BackendPane {
   return {
@@ -15,12 +23,12 @@ function pane(overrides: Partial<BackendPane> = {}): BackendPane {
 
 describe("paneAgentKey", () => {
   it("prefers agentId over terminalId and id", () => {
-    const p = pane({ id: "wKZ:p3", terminalId: "term_65c8b78d3f05a5df", agentId: "agent-pan-4311" })
+    const p = pane({ id: "wKZ:p3", terminalId: terminalHandle("term_65c8b78d3f05a5df"), agentId: "agent-pan-4311" })
     expect(paneAgentKey(p)).toBe("agent-pan-4311")
   })
 
   it("falls back to terminalId when agentId is absent", () => {
-    const p = pane({ id: "wKZ:p3", terminalId: "term_65c8b78d3f05a5df", agentId: undefined })
+    const p = pane({ id: "wKZ:p3", terminalId: terminalHandle("term_65c8b78d3f05a5df"), agentId: undefined })
     expect(paneAgentKey(p)).toBe("term_65c8b78d3f05a5df")
   })
 
@@ -72,6 +80,22 @@ describe("isActiveReviewerPane", () => {
   it("is false for work, plan and conversation roles, and for no role, even while working", () => {
     for (const role of ["work", "plan", "conversation", undefined] as const) {
       expect(isActiveReviewerPane(pane({ role, state: "working" }))).toBe(false)
+    }
+  })
+})
+
+describe("TerminalHandle (PAN-7454)", () => {
+  it("cannot be used as a session name", () => {
+    const live: BackendPane | undefined = pane({ terminalId: terminalHandle("term_66390d8e1e6bbb2") })
+    // @ts-expect-error a handle is not a session name; typecheck:contracts fails when it becomes a plain string again
+    const tmuxSession: SessionNode["tmuxSession"] = live?.terminalId ?? "agent-pan-7431-review"
+    expect(tmuxSession).toBe("term_66390d8e1e6bbb2")
+  })
+
+  it("recognises a Herdr handle and no agent, conversation or tmux name", () => {
+    expect(isTerminalHandle("term_66390d8e1e6bbb2")).toBe(true)
+    for (const name of ["agent-pan-7431-review", "planning-pan-7431", "conv-20261226-1", "term_", "term_notes", "my-term_66390d8e"]) {
+      expect(isTerminalHandle(name)).toBe(false)
     }
   })
 })

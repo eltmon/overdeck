@@ -274,6 +274,28 @@ describe('Cost Calculation Accuracy', () => {
     });
   });
 
+  describe('Cache writes of both durations (PAN-7459)', () => {
+    it('prices the 1-hour part and the rest at their own rates, whatever cacheTTL says', () => {
+      const pricing = getPricing('anthropic', 'claude-opus-5-6')!;
+      const usage = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 100_000, cacheWrite1hTokens: 60_000, cacheTTL: '5m' as const };
+      // 60K at $8/MTok + 40K at $5/MTok
+      expect(calculateCost(usage, pricing)).toBeCloseTo(0.48 + 0.2, 6);
+      expect(calculateCost({ ...usage, cacheWrite1hTokens: 0, cacheTTL: '1h' }, pricing)).toBeCloseTo(0.5, 6);
+    });
+
+    it('applies the long-context multiplier of Haiku 5.5 to both parts', () => {
+      const pricing = getPricing('anthropic', 'claude-haiku-5-5')!;
+      const usage = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 200_000, cacheWrite1hTokens: 100_000 };
+      // (100K at $0.20/MTok + 100K at $0.125/MTok) x 5
+      expect(calculateCost(usage, pricing)).toBeCloseTo((0.02 + 0.0125) * 5, 6);
+    });
+
+    it('uses the 5-minute rate when a model has no 1-hour rate', () => {
+      const pricing: ModelPricing = { provider: 'custom', model: 'x', inputPer1k: 0, outputPer1k: 0, cacheWrite5mPer1k: 0.002, currency: 'USD' };
+      expect(calculateCost({ inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1000, cacheWrite1hTokens: 1000 }, pricing)).toBe(0.002);
+    });
+  });
+
   describe('Edge Cases', () => {
     it('should handle zero tokens', () => {
       const pricing = getPricing('anthropic', 'claude-sonnet-4');

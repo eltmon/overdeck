@@ -14,10 +14,16 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'o', repo: id.startsWith('AAA') ? 'a' : 'b', prefix: id.slice(0, 3), number: Number(id.slice(4)) }),
 }));
 
+// The shared service gets the same empty cache as the one below.
+vi.mock('../cache-service.js', () => ({ CacheService: class { getBackoffMs = () => 0; getSuspensionMs = () => 0; getStale = () => null; } }));
+
+import { readKnownPipelineMembership } from '../../../../lib/cloister/issue-state-index.js';
 import { GitHubQuotaPausedError } from '../../../../lib/github-quota/pause-gate.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../lib/orders/resolver.js';
+import { readIssueStatesQuery } from '../../routes/issue-read.js';
 import { IssueDataService } from '../issue-data-service.js';
+import { getSharedIssueService, startSharedIssueService } from '../issue-service-singleton.js';
 import { _resetIssueLookupsForTests, missingIssueFailureKind } from '../issue-title-fallback.js';
 
 const ids = Array.from({ length: 300 }, (_, index) => `${index % 2 ? 'AAA' : 'BBB'}-${index + 1}`);
@@ -77,6 +83,12 @@ describe('order-book lookups (PAN-7396)', () => {
       }, 100));
     });
     service = new IssueDataService({ getBackoffMs: () => 0, getSuspensionMs: () => 0, getStale: () => null } as never);
+    withoutPolls(service);
+    await service.start();
+  });
+
+  /** Its first poll ends with `endPoll`. */
+  function withoutPolls(service: IssueDataService): void {
     const inner = service as unknown as Record<string, () => unknown>;
     vi.spyOn(inner, 'ensureShadowStateLoaded').mockResolvedValue(undefined);
     vi.spyOn(inner, 'schedulePlanningRefreshForIssues').mockReturnValue(undefined);
@@ -84,8 +96,7 @@ describe('order-book lookups (PAN-7396)', () => {
     const poll = new Promise<void>((resolve) => { endPoll = resolve; });
     vi.spyOn(inner, 'pollGitHub').mockReturnValue(poll);
     for (const name of ['pollLinear', 'pollRally', 'pollJira']) vi.spyOn(inner, name).mockResolvedValue(undefined);
-    await service.start();
-  });
+  }
 
   afterEach(() => {
     service.stop();
@@ -131,6 +142,25 @@ describe('order-book lookups (PAN-7396)', () => {
     expect(new Set(service.issueStates(ids.slice(0, 80).map((id) => id.toLowerCase())).values())).toEqual(new Set(['closed']));
     await vi.advanceTimersByTimeAsync(3_600_000);
     service.issueStates(ids.slice(0, 80));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+  });
+
+  it('PAN-7462: the pipeline question about an issue that no poll holds asks no tracker', async () => {
+    service.stop();
+    service = getSharedIssueService();
+    withoutPolls(service);
+    await startSharedIssueService();
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    // Over the local address, and inside the dashboard.
+    expect(readIssueStatesQuery('AAA-2', true)).toMatchObject({ status: 200, states: { 'AAA-2': 'unknown' } });
+    await readKnownPipelineMembership('AAA-4');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.runGh).not.toHaveBeenCalled();
+
+    // The plain question still has it read for the next time.
+    readIssueStatesQuery('AAA-2');
     await vi.advanceTimersByTimeAsync(1_000);
     expect(mocks.runGh).toHaveBeenCalledTimes(1);
   });

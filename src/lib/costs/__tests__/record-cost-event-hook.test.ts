@@ -4,11 +4,13 @@
  * line it appends (PAN-6056).
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { openDatabase } from '../../database/driver.js';
 
 const REPO_ROOT = resolve(__dirname, '../../../..');
 const HOOK = join(REPO_ROOT, 'sync-sources/hooks/record-cost-event.ts');
@@ -158,5 +160,68 @@ describe('record-cost-event hook and a transcript that is being written (PAN-717
     await runHook(transcript, hookEnv({}));
     expect(recorded()).toEqual(['req-1', 'req-2']);
     expect(offset()).toBe(Buffer.byteLength(first + second));
+  }, 60_000);
+});
+
+describe('record-cost-event hook and advisor calls (PAN-7459)', () => {
+  const ADVISED = 'req_011CiJNn9kQK6mdZNonQxiGV';
+
+  function initOverdeckDb(): string {
+    const dbPath = join(home, '.overdeck', 'overdeck.db');
+    mkdirSync(join(home, '.overdeck'), { recursive: true });
+    const db = openDatabase(dbPath);
+    try {
+      for (const statement of readFileSync(join(REPO_ROOT, 'drizzle/overdeck/0000_overdeck_init.sql'), 'utf8').split('--> statement-breakpoint')) {
+        if (statement.trim()) db.exec(statement);
+      }
+    } finally {
+      db.close();
+    }
+    return dbPath;
+  }
+
+  function query(dbPath: string, sql: string): Array<Record<string, unknown>> {
+    const db = openDatabase(dbPath, { readOnly: true });
+    try {
+      return db.prepare(sql).all() as Array<Record<string, unknown>>;
+    } finally {
+      db.close();
+    }
+  }
+
+  function writeAdvisedRequest(): string {
+    const lines = readFileSync(join(__dirname, 'fixtures/claude/advisor-session.jsonl'), 'utf-8').split('\n');
+    const path = join(home, 'transcript.jsonl');
+    writeFileSync(path, `${lines.filter((line) => line.includes(ADVISED)).join('\n')}\n`);
+    return path;
+  }
+
+  it('records one request and one advisor event in both stores, also when it runs twice from the start', async () => {
+    const dbPath = initOverdeckDb();
+    const transcript = writeAdvisedRequest();
+    await runHook(transcript, hookEnv({ OVERDECK_SESSION_TYPE: 'work' }));
+    // A lost offset and seen list: cost_events alone must stop the second run.
+    rmSync(join(home, '.overdeck', 'costs', 'state'), { recursive: true, force: true });
+    await runHook(transcript, hookEnv({ OVERDECK_SESSION_TYPE: 'work' }));
+
+    expect(archiveLines()).toMatchObject([
+      { requestId: ADVISED, sessionType: 'work', model: 'claude-opus-5-6', input: 4, output: 609, cacheRead: 292912, cacheWrite: 3543, cacheWrite1h: 2952, contextTokens: 148525 },
+      { requestId: `${ADVISED}#advisor-1`, sessionType: 'advisor', model: 'claude-fable-5-2', input: 148425, output: 5993, cost: 1.42712, cacheWrite1h: 0, accountKey: 'claude:native', issueId: 'ZZTEST-1' },
+    ]);
+    expect(archiveLines()[1]).not.toHaveProperty('contextTokens');
+    expect(query(dbPath, 'SELECT request_id, session_type, model, input + output + cache_read + cache_write AS tokens, cache_write_1h, context_tokens FROM cost_events ORDER BY id')).toEqual([
+      { request_id: ADVISED, session_type: 'work', model: 'claude-opus-5-6', tokens: 297068, cache_write_1h: 2952, context_tokens: 148525 },
+      { request_id: `${ADVISED}#advisor-1`, session_type: 'advisor', model: 'claude-fable-5-2', tokens: 154418, cache_write_1h: 0, context_tokens: null },
+    ]);
+  }, 60_000);
+
+  it('appends no line for a request that cost_events already holds', async () => {
+    const dbPath = initOverdeckDb();
+    const db = openDatabase(dbPath);
+    db.prepare('INSERT INTO cost_events (ts, request_id) VALUES (?, ?)').run(Date.now(), 'req-known');
+    db.close();
+    await runHook(writeTranscript('claude-opus-5-6', 'req-known'), hookEnv({}));
+    expect(archiveLines()).toEqual([]);
+    expect(query(dbPath, 'SELECT request_id FROM cost_events')).toEqual([{ request_id: 'req-known' }]);
   }, 60_000);
 });

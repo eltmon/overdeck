@@ -17,6 +17,13 @@ vi.mock('../../../../lib/agents.js', () => ({
   getAgentState: vi.fn(() => null),
 }));
 
+const background = vi.hoisted(() => ({ count: vi.fn(async () => 0), transcript: null as string | null }));
+vi.mock('../../services/conversation/background-task-count.js', () => ({ countRunningBackgroundTasks: background.count }));
+vi.mock('../jsonl-resolver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../jsonl-resolver.js')>();
+  return { ...actual, resolveJsonlPath: async (...args: Parameters<typeof actual.resolveJsonlPath>) => background.transcript ?? actual.resolveJsonlPath(...args) };
+});
+
 const PROJECT_KEY = 'overdeck';
 const ISSUE_ID = 'pan-830';
 const WORKSPACE_PATH = '/home/testuser/Projects/overdeck/workspaces/feature-pan-830';
@@ -322,6 +329,32 @@ describe('buildReviewerNodes (PAN-830)', () => {
     expect(correctnessNode.status).toBe('running');
     expect(correctnessNode.presence).toBe('idle');
     expect(correctnessNode.tmuxSession).toBe(correctness);
+  });
+
+  it('PAN-7454: an idle reviewer carries the commands it still has running, a working one does not', async () => {
+    const correctness = getReviewerSessionName('correctness', PROJECT_KEY, ISSUE_ID);
+    const security = getReviewerSessionName('security', PROJECT_KEY, ISSUE_ID);
+    await seedStateRow('correctness');
+    await seedStateRow('security');
+    await writeFile(join(agentsDir, correctness, 'reviewer-signaled'), '');
+    background.transcript = '/t.jsonl';
+    background.count.mockResolvedValue(1);
+    try {
+      const nodes = await buildReviewerNodes({
+        issueId: ISSUE_ID,
+        projectKey: PROJECT_KEY,
+        workspacePath: WORKSPACE_PATH,
+        tmuxSessionNames: new Set([correctness, security]),
+        startedAt: '2026-01-01T00:00:00Z',
+        status: 'running',
+        agentsDirOverride: agentsDir,
+      });
+      const count = (role: ConvoyRole) => nodes.find((n) => n.role === role)?.runningBackgroundTaskCount;
+      expect([count('correctness'), count('security')]).toEqual([1, undefined]);
+    } finally {
+      background.transcript = null;
+      background.count.mockResolvedValue(0);
+    }
   });
 
   it('marks presence "ended" when no tmux session exists', async () => {

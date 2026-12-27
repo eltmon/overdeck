@@ -12,6 +12,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { ISSUE_STATES_PER_REQUEST } from '../../../lib/cloister/issue-state-index.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { jsonResponse } from '../http-helpers.js';
+import { knownPipelineMembership } from '../services/known-pipeline-membership.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { missingIssueFailureKind } from '../services/issue-title-fallback.js';
 import { httpHandler } from './http-handler.js';
@@ -48,13 +49,23 @@ const getIssueRoute = HttpRouter.add(
   })),
 );
 
-/** PAN-7396: `ids` is a comma-separated list. Answers from the rows held now and never waits for a tracker. */
-export function readIssueStatesQuery(ids: string | null): { status: 200; states: Record<string, string> } | { status: 400; error: string } {
+/**
+ * PAN-7396: `ids` is a comma-separated list. Answers from the rows held now and never waits for a tracker.
+ * PAN-7462: with `pipeline`, also whether each is in the pipeline; one that is not known is left out, and no tracker is asked for the next time either.
+ */
+export function readIssueStatesQuery(ids: string | null, pipeline = false): { status: 200; states: Record<string, string>; inPipeline?: Record<string, boolean> } | { status: 400; error: string } {
   const wanted = (ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
   if (wanted.length === 0) return { status: 400, error: 'ids is required' };
   if (wanted.length > ISSUE_STATES_PER_REQUEST) return { status: 400, error: `At most ${ISSUE_STATES_PER_REQUEST} ids` };
   // One odd ID must not cost the caller the answers about the others.
-  return { status: 200, states: Object.fromEntries(getSharedIssueService().issueStates(wanted.filter((id) => parseIssueId(id)))) };
+  const valid = wanted.filter((id) => parseIssueId(id)).map((id) => id.toUpperCase());
+  const states = Object.fromEntries(getSharedIssueService().issueStates(valid, { heldOnly: pipeline }));
+  if (!pipeline) return { status: 200, states };
+  const known = valid.flatMap((id) => {
+    const is = knownPipelineMembership(id, states[id]);
+    return is === null ? [] : [[id, is] as const];
+  });
+  return { status: 200, states, inPipeline: Object.fromEntries(known) };
 }
 
 const getIssueStatesRoute = HttpRouter.add(
@@ -62,8 +73,9 @@ const getIssueStatesRoute = HttpRouter.add(
   '/api/issues/states',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const answer = readIssueStatesQuery(new URL(request.url, 'http://localhost').searchParams.get('ids'));
-    return answer.status === 200 ? jsonResponse({ states: answer.states }) : jsonResponse({ error: answer.error }, { status: 400 });
+    const { searchParams } = new URL(request.url, 'http://localhost');
+    const answer = readIssueStatesQuery(searchParams.get('ids'), searchParams.get('pipeline') === '1');
+    return answer.status === 200 ? jsonResponse({ states: answer.states, ...(answer.inPipeline ? { inPipeline: answer.inPipeline } : {}) }) : jsonResponse({ error: answer.error }, { status: 400 });
   })),
 );
 

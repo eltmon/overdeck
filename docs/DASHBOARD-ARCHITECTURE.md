@@ -91,11 +91,27 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `terminalReconnectPolicy.ts`: delays are 1s, 2s, 4s, then a flat 5s.
 - Reconnect state stays outside xterm scrollback in a status overlay; exhaustion keeps
   the terminal mounted and offers a manual Reconnect action.
-- Close code `4404` means the tmux session is still gone after the server-side wait and
-  is fatal: the overlay says "This session has ended". Close code `4504` means Herdr did not
-  answer, so the client names the backend and keeps retrying (PAN-7053). Close code `4503` means the dashboard is gracefully restarting, so the UI
-  shows calm "Dashboard restarting" copy and uses the same patient reconnect policy;
-  `handleShutdownSignal` broadcasts `4503` before server teardown.
+- The close code is the server's answer, and the page repeats what it says
+  (`lib/terminalCloseStatus.ts`, PAN-7454). Only a close without an answer reads "Connection lost":
+
+  | Close | Text on the page | Retries |
+  |---|---|---|
+  | `1000` (the session stopped) | "Checking whether this session is still running…" | yes, the patient policy |
+  | first `4404 session-not-found` | "Checking whether this session is still running…" | once, after 3 s (a respawn may bring the pane back) |
+  | second `4404`, this terminal showed output before | "This session has ended." | no; **Try again** |
+  | second `4404`, no output yet | "There is no terminal for this session." | no; **Try again** |
+  | `4404 stale-terminal-handle` | "This tab's terminal is gone. Open the agent from its issue." | no |
+  | `4503` (planned restart, sent by `handleShutdownSignal`) | "Dashboard restarting — reconnecting automatically…" | yes, the patient policy |
+  | `4504` (Herdr did not answer, PAN-7053) | names Herdr as the backend that does not answer | yes, the patient policy |
+  | `1006`, `1008` and any other | "Connection lost — reconnecting…" | yes, the patient policy |
+
+  When the terminal is gone, the host adds a way out, such as **Open conversation** (`wayOut`).
+  An open terminal stays when its session ends, and a fresh one attaches when that session runs again
+  (`lib/useKeptTerminal.ts`).
+- The session is an agent name. A saved Herdr handle (`term_…`) attaches to the agent whose live pane
+  carries it; without one the server closes with `4404 stale-terminal-handle`.
+- The server logs one line for every terminal it closes, with the session, the code and the reason
+  (`closeTerminal` in `ws-terminal-close.ts`), except for its own planned restart.
 - PTY waits for the tmux session to exist (`sessionExists` + respawn-pending waits) before spawning
 - Attach uses a deterministic snapshot protocol: the server sends a `snapshot` control frame,
   the client acks `ready`, and only then does live data flow (`readyForLiveData` in XTerminal.tsx);
@@ -682,7 +698,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4463,7 +4479,7 @@ root renders so App's first tab is already `usage`.
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (stored cost above 0) × `advisor` (calls to an advisor model, PAN-7459), kept 91 days; an hour that contains a local midnight
   (half-hour time zones) is split into two rows, one per local day, so
   "today" is exact there too; a line without a parseable `ts` lands in
   hour -1, which every period counts. It does not
@@ -4473,6 +4489,23 @@ root renders so App's first tab is already `usage`.
   1 GB. They count only for the same file (inode), when it is not shorter than the kept offset, the 4 KB before
   that offset are the same, and the time zone and the days to keep are. Otherwise, or with more than 16 MB unread,
   the database worker reads every line (`rebuildUsageLedger`), never the main thread, unless the worker fails.
+  `KeptLedger.version` is 2 since PAN-7459: raise it when `fold` changes what a row holds.
+- **Cache-write durations** (PAN-7459). A row's `cacheWrite1h` is the part of `cacheWrite` written for 1 hour, and
+  `cacheWriteUnknown` the part of priced Claude lines that have no `cacheWrite1h` field. Above 0, after summing, the
+  page says "At least this much" and marks the day with `≥`; `getCostForIssueAggregate` applies the same rule in SQL
+  (`cost_events.cache_write_1h IS NULL`). A line with `correction: 'cache-ttl'` adds its `cost` and `cacheWrite1h`,
+  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request.
+- **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
+  `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
+  for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
+  adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
+  and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
+  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
+  request ids of another file, and only the filled columns keep that file from correcting them again. So before its
+  correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
+  file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
+  marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

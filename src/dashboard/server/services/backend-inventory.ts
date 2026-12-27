@@ -22,6 +22,7 @@
  */
 
 import { Effect } from 'effect';
+import { terminalHandle } from '@overdeck/contracts';
 import type {
   AgentRole,
   AgentState,
@@ -142,7 +143,7 @@ function tmuxProbeToPane(
     model: 'unknown',
     state,
     stateSince,
-    terminalId: probe.session,
+    terminalId: terminalHandle(probe.session),
   };
   if (parsed.issue) pane.issue = parsed.issue;
   if (probe.cwd) pane.workspace = probe.cwd;
@@ -344,7 +345,7 @@ export class BackendPaneCache {
           model: 'unknown',
           state: 'unknown',
           stateSince: now,
-          terminalId: event.terminalId ?? event.paneId,
+          terminalId: terminalHandle(event.terminalId ?? event.paneId),
           ...(event.agentId ? { agentId: event.agentId } : {}),
         };
         this.panes.set(event.paneId, created);

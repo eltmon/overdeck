@@ -15,7 +15,7 @@ import { statSync } from 'node:fs';
 
 import type { CostBatchResult } from '../overdeck/cost.js';
 import type { CostEvent } from './events.js';
-import { extractCostEventFromLine, type ClaudeLineContext } from './claude-cost-lines.js';
+import { extractCostEventsFromLine, type ClaudeLineContext } from './claude-cost-lines.js';
 import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset } from './skip-cache.js';
 import { streamCompleteLines, TRANSCRIPT_STREAM_CHUNK_BYTES } from './transcript-line-stream.js';
@@ -111,12 +111,10 @@ export async function reconcileClaudeTranscriptFile(
   const read = await streamCompleteLines(
     transcriptPath,
     async (line) => {
-      const event = extractCostEventFromLine(line, ctx);
-      if (event) {
-        extracted++;
-        pending.push(event);
-        if (pending.length >= flushEvents) await flush();
-      }
+      const events = extractCostEventsFromLine(line, ctx);
+      extracted += events.length;
+      pending.push(...events);
+      if (pending.length >= flushEvents) await flush();
     },
     { startOffset, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
   );

@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "issueId": "PAN-7454",
+  "created": "2026-12-26T22:50:46.038Z",
+  "updated": "2026-12-27T00:00:52.136Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T00:00Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T00:00:52.136Z"
+    }
+  ],
+  "items": {
+    "agent-names-not-handles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T22:50:46.038Z",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "agent-names-not-handles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "agent-names-not-handles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "agent-names-not-handles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "agent-names-not-handles.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "agent-names-not-handles.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "terminal-says-why": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T23:03:59.171Z",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "terminal-says-why.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "terminal-says-why.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "terminal-says-why.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "terminal-says-why.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "terminal-says-why.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "session-row-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T23:13:40.706Z",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "session-row-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "session-row-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "session-row-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "session-row-words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "session-row-words.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:19:15.601Z"
+    },
+    "terminal-proof-on-herdr": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T23:19:16.086Z",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T00:00:52Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7454\n\n# Review — PAN-7454\n## Verdict: CHANGES REQUESTED — an open terminal keeps saying \"This session has ended.\" after its agent is resumed or restarted, and never reconnects by itself\n## Context\n- Run ID: agent-pan-7454-review-0b3cb7b2\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7454/.pan/review/agent-pan-7454-review-0b3cb7b2/context.json\n- Branch / workspace: feature/pan-7454, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7454\n- PR: https://github.com/eltmon/overdeck/pull/7469\n- HEAD reviewed: 0b3cb7b2f674102d34c20426023d224f3b72420d\n- Base / prior cycle SHA: 405f349a0deafedd4675e51199e7550070dce533 / none (first cycle)\n\n## Blocking Findings\n### [correctness] The terminal of a restarted agent stays on \"This session has ended.\" — `src/dashboard/frontend/src/lib/useKeptTerminal.ts:12`\n- Severity: !\n- Classification / requirement scope: implementation defect, regression against the base; in_pr_scope (FR-5, decision D-5 '\"ended\" needs proof', AC 7).\n- Trigger and changed-code connection:\n  1. The operator has the Terminal view of an agent open, in the issue page or drawer (`DrawerAgentSession.tsx`, `terminalName`) or in the session panel (`SessionPanel.tsx`, `terminalName`).\n  2. The agent ends. The server closes with 1000, then twice with 4404. `XTerminal` reaches `next: 'stop'` and shows `ended`.\n  3. The session list reports the end. Before this change the host then unmounted `XTerminal`. `useKeptTerminal` now keeps it mounted.\n  4. The agent runs again under the same name. This happens through **Resume session**, the button this PR puts in that same banner, through `StartAgentCta` in the drawer, or when the pipeline starts the next review cycle as `agent-<issue>-review`.\n  5. The host reports the session live. `useKeptTerminal` returns the same `kept` object, `sessionName` does not change, and the drawer's `key` is still `agent.id`. So `connect` keeps its identity, the mount effect does not run again, and no socket opens.\n- Expected / observed / impact: Expected: the terminal attaches to the running agent, as it does on the base. Observed: the banner says \"This session has ended.\" for as long as the view stays open, while the row and the header beside it say \"working\". The operator who clicks **Resume session** sees nothing happen in the terminal. The only way out is **Try again**, or leaving the view and coming back. This is the untrue sentence about a running reviewer that the issue asks to remove.\n- Evidence: runtime reproduction in a scratch folder, no tracked file changed. The real `DrawerAgentSession` and the real `XTerminal` ran with a mocked WebSocket, for `running` → 1000, 4404, 4404 → `stopped` → `running` → 120 s. The control was the base version of `DrawerAgentSession` with this branch's `XTerminal`.\n  - Base host: opens a new socket after the resume. The evidence is the passing assertion `newSockets > 0`; its log line was not captured. The base code agrees: `isEndedAgent(agent) ? <label> : <XTerminal …>` unmounts the terminal at the end and mounts a new one when the agent is live again.\n  - This branch: `{\"atEnd\":{\"sockets\":3,\"text\":\"This session has ended.\"},\"afterResume\":{\"newSockets\":0,\"text\":\"This session has ended.\"}}` (assertion fails).\n  - Limits: `SessionPanel` was traced statically. It uses the same hook and gives `XTerminal` no key. The probe does not include a real Herdr.\n- Fix: reconnect when the host reports the session live again after an end. For example, let `useKeptTerminal` also return a generation that rises on ended → live, and use it in the `key` of `XTerminal` in both hosts. Or pass a `live` prop, and let `XTerminal` start a fresh attempt when it turns true while the status is `ended` or `not-found`. Do not remount on live → ended, because that loses the last output. Add a test per host (or one for the hook plus one for `XTerminal`) for live → ended → live, asserting a new socket and no \"has ended\" banner. The present tests stop at the end of the session.\n\n## Non-blocking Findings\n### [requirements] The pull request text does not record the fault-injection run — PR #7469\n- Severity: ~\n- Classification: validation gap; in_pr_scope (AC 17).\n- The criterion says \"the pull request text records this run\". The PR text holds only the four checked items. The run is recorded in the author's comment on issue #7454 (expected `agent-trm-9454-review`, received `term_66391e7074be83`), so the evidence exists, in another place. `pan review discussion` left out one text of the PR; by its author that is the CodeRabbit comment, not the description. The behaviour half of the criterion is met and only the place of the record is wrong, so this alone would not block. Copy that sentence, and the pictures WI-4 asks to attach, into the PR text.\n\n### [requirements] \"waiting for its tests\" cannot appear on a convoy reviewer row — `src/dashboard/server/routes/reviewer-tree.ts`\n- Severity: ?\n- Classification: specification defect; in_pr_scope.\n- D-7 and the new table in `docs/ISSUE-VIEW.md` name reviewers, but WI-3 limits the server helper to planning, work, review and test rows. `buildReviewerNodes` never sets `runningBackgroundTaskCount`, so an idle reviewer with a running command says \"idle\". Either set the count there or take \"reviewer\" out of the docs row.\n\n### [style] Broken indentation — `src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx`\n- Severity: ?\n- `) : section ? (` in the `conversation-header` branch starts in column 0.\n\n### Pre-existing, reported by the author\n- \"View Terminal\" in a session row's menu shows nothing on main already. So **Open conversation** in `TerminalPane` has a unit test only.\n\n## Coverage\nChanged-file ledger (76 files):\n\n| Files | Result |\n|---|---|\n| `packages/contracts/src/backend-pane.ts`, `types.ts` | reviewed; the opaque type rejects the faulty assignment, the wire stays a string |\n| `src/dashboard/server/routes/{command-deck,projects,session-tree-specialists}.ts` | reviewed; agent names in all three places, count only for idle live agents |\n| `src/dashboard/server/routes/resources/{agents-stats,held-by-issue}.ts`, `src/dashboard/server/read-model.ts`, `services/backend-inventory.ts` | reviewed; type changes, join by `paneAgentKey` |\n| `src/dashboard/server/{ws-terminal,ws-terminal-close,ws-terminal-heartbeat,pty-hub,pty-hub-attach}.ts`, `services/terminal-service.ts` | reviewed; all closes logged, error texts out of the close frame, handle resolved through the live pane |\n| `src/lib/flywheel/board.ts`, `src/lib/overdeck/{derived-issue-state,derived-pane-text}.ts` | reviewed; both sources of tmux panes (`tmuxProbeToPane` and `TmuxBackend.list`) set `agentId` to the session name, which is also `id`, for every agent, so API-error detection on tmux still works |\n| Frontend `lib/{sessionActivityWords,sessionPanelView,terminalCloseStatus,useSessionActivityWords}.ts`, `types.ts` | reviewed; no finding |\n| Frontend `lib/useKeptTerminal.ts`, `SessionPanel.tsx`, `DrawerAgentSession.tsx`, `XTerminal.tsx` | reviewed; blocking finding |\n| Frontend `XTerminalStatusBanner`, `TerminalPane`, `FlywheelConversationPane`, `IssueDetail`, `IssueSessionList`, `AgentStepRow`, `IssueBannerSlot`, `useIssueView`, `useNeedsYouActions`, `queries.ts`, `StoppedAgentsBanner`, God View `liveness.ts` | reviewed; no finding |\n| `command-deck.module.css`, `agentsLane.module.css` | reviewed with the pictures; no finding |\n| 23 test, spec and fixture files | reviewed; the live → ended → live case is missing |\n| `docs/*.md`, `.overdeck/context/codebase/concerns.md`, `changelog.d/pan-7454.md`, 4 pictures | reviewed |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read in full; the two JSON files are planning artifacts, code review not applicable |\n\nDimensions:\n- **Correctness:** one blocking finding. Remaining uses of `terminalId` were listed and checked; none reaches the page as a session name.\n- **Security:** no finding. The gates in front of the socket were read for a handle that stands in for a name. The member gate refuses a handle. The linked-machine and isolated-agent fences refuse the whole path, whatever the name. The one gate on the name is the one-time token of `reauth-*` sessions: those are plain tmux sessions (`createSession` in `codex-auth.ts`) without a `term_…` handle or an agent id, so a handle cannot reach them. Device revocation still closes the socket, now with a log line.\n- **Performance:** no finding. The background count uses the existing incremental scanner (64-entry LRU) and runs only for idle agents. `useActivityQuery` shares its query key, so there is no new request.\n- **Requirements / UX:** see the matrix.\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1, 2 | met | `session-tree-specialists.test.ts`, `command-deck.test.ts`, browser spec case \"no session route answers with a terminal handle\" |\n| 3 | met | `@ts-expect-error` in `backend-pane.test.ts`; `typecheck:contracts` passes |\n| 4 | met | `useIssueView.test.tsx`, Herdr and tmux panes |\n| 5 | met | read-model, God View and banner tests |\n| 6 | met | `XTerminal.test.tsx`, browser spec, picture |\n| 7 | met as written, but the offered **Resume session** leads into the blocking finding | `SessionPanel`, `DrawerAgentSession`, `FlywheelConversationPane` and `TerminalPane` tests, browser spec |\n| 8 | met | `terminal-attach-target.test.ts`, browser spec |\n| 9 | met | `ws-terminal-close-log.test.ts` |\n| 10 | met | table in `docs/DASHBOARD-ARCHITECTURE.md` |\n| 11, 12 | met | `sessionActivityWords.test.ts`, `AgentStepRow.test.tsx`, `IssueSessionList.test.tsx`, pictures |\n| 13 | met | CSS, picture `session-rows.png`, width check in the browser spec |\n| 14 | met | server route tests |\n| 15 | met; reviewer wording advisory above | `docs/ISSUE-VIEW.md` |\n| 16, 18 | met | browser spec on CI for this commit |\n| 17 | partly met: the run is recorded on the issue, not in the PR text | author's comment on #7454 |\n| 19 | met by reading | `isolated-herdr.ts`, `pan-7454-agent-terminals.spec.ts` |\n| 20 | met | pictures opened, docs section and changelog read |\n\n## Verification\n- Scratch probe (Vitest, fake timers): base host reconnects, this branch does not. See the blocking finding.\n- Changed server and contract tests, 6 files: 76 passed.\n- Changed frontend tests, 10 files: 239 passed. The other changed frontend tests were read, not run here; the three `test-frontend` CI jobs passed.\n- `npm run typecheck:contracts`: exit 0.\n- `npm run lint:effect-diagnostics`: exit 0, 217 known findings, none new.\n- CI on this PR, read without waiting: `lint`, `build`, `test-frontend` (1 to 3), `test-browser` and `test-e2e-shard (2/4)`, the shard that `run-playwright-ci.mjs --dry-run` assigns the new spec to, passed (its log was not readable here, so the shard result is the evidence). Pending when read: `test-e2e-shard` 1, 3 and 4, `test-shard` 1 and 3, `bare-host-linux`. Those are unverified.\n- Not run here: the browser spec itself, because it needs a full build and CI had run it. The full `npm run typecheck` was left to the verification gate.\n- No CodeRabbit or Semgrep findings in the manifest. One PR text of an untrusted account was left out by `pan review discussion`.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7454/.pan/review/agent-pan-7454-review-0b3cb7b2/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7454 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { useState } from 'react';
+import { render as rtlRender, screen, fireEvent, within, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
@@ -51,9 +52,11 @@ vi.mock('../../chat/ChatMarkdown', () => ({
   ),
 }));
 
+/** Each mount of the real terminal opens its own socket. */
+const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../XTerminal', () => ({
-  XTerminal: ({ sessionName }: { sessionName: string }) => (
-    <div data-testid="x-terminal">{sessionName}</div>
+  XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
+    <div data-testid="x-terminal" data-mount={useState(() => ++terminalMounts.count)[0]}>{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -186,6 +189,40 @@ describe('SessionPanel', () => {
     fireEvent.click(screen.getByText('Terminal'));
     fireEvent.click(screen.getByText('Conversation'));
     expect(screen.getByTestId('chat-markdown')).toBeInTheDocument();
+  });
+
+  it('PAN-7454: a terminal that is gone offers the conversation, and Resume only for a work session', () => {
+    const { unmount } = render(<SessionPanel issueId="PAN-1" session={makeSession({ type: 'work', hasJsonl: true })} />);
+    fireEvent.click(screen.getByText('Terminal'));
+    const terminal = within(screen.getByTestId('x-terminal'));
+    expect(terminal.getByTestId('session-resume-button')).toBeInTheDocument();
+    fireEvent.click(terminal.getByRole('button', { name: 'Open conversation' }));
+    expect(screen.getByTestId('conversation-panel')).toBeInTheDocument();
+    unmount();
+
+    render(<SessionPanel issueId="PAN-1" session={makeSession({ sessionId: 'sess-test', type: 'test', hasJsonl: false })} />);
+    fireEvent.click(screen.getByText('Terminal'));
+    expect(within(screen.getByTestId('x-terminal')).queryByRole('button')).toBeNull();
+    expect(screen.queryByTestId('session-resume-button')).toBeNull();
+  });
+
+  it('PAN-7454: keeps an open terminal when the session list reports the end first', () => {
+    let setEnded!: (ended: boolean) => void;
+    function Host() {
+      const [ended, set] = useState(false);
+      setEnded = set;
+      return <SessionPanel issueId="PAN-1" session={makeSession({ hasJsonl: true, ...(ended ? { presence: 'ended' as const, tmuxSession: undefined } : {}) })} />;
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('Terminal'));
+    const mount = () => Number(screen.getByTestId('x-terminal').getAttribute('data-mount'));
+    const first = mount();
+    act(() => setEnded(true));
+    expect(mount()).toBe(first);
+    expect(within(screen.getByTestId('x-terminal')).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+    // Resumed: a fresh terminal attaches to the agent that runs now.
+    act(() => setEnded(false));
+    expect(mount()).toBe(first + 1);
   });
 
   it('persists view toggle to localStorage per session', () => {

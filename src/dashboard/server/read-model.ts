@@ -21,6 +21,7 @@ import {
   MAX_DIAGNOSTIC_ENTRIES,
   createIssueDelta,
   getIssueKey,
+  paneAgentKey,
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
 } from '@overdeck/contracts';
@@ -330,8 +331,8 @@ export type PaneInventoryTrust = 'trusted' | 'unavailable';
 /**
  * Agent rows as the terminal backend sees them. A row claiming to be live with
  * no live pane reads `stopped` (or `unknown` while the inventory has never
- * answered). Panes match the way `GET /api/agents` matches them — the pane's
- * terminal id (or pane id) is the agent id — plus the pane's `agentId` token.
+ * answered). Panes match by `paneAgentKey`: the agent id, never a Herdr handle
+ * (PAN-7454); on tmux a pane's agent id is its session name.
  * There is no issue+role fallback: a dead and a live agent of one issue share
  * issue and role, and the fallback would report the dead one running.
  */
@@ -343,8 +344,7 @@ export function deriveServedAgentStatuses(
   const livePaneAgentIds = new Set<string>();
   for (const pane of Object.values(panesById)) {
     if (pane.state === 'exited') continue;
-    livePaneAgentIds.add(pane.terminalId ?? pane.id);
-    if (pane.agentId) livePaneAgentIds.add(pane.agentId);
+    livePaneAgentIds.add(paneAgentKey(pane));
   }
   return agents.map((stored) => {
     // #4105: a row restored from an older event may carry only the deprecated

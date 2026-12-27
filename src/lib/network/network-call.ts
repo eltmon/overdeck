@@ -11,7 +11,8 @@
  *   must not block a person; and it goes ahead of background work.
  * - `pulse`: the few reads that keep the dashboard's state current. Sent in
  *   low-data mode, held back while the host is unreachable.
- * - `background`: everything else. Refused in low-data mode and while the host is unreachable.
+ * - `background`: everything else. Refused in low-data mode and while the host is unreachable. After a start it waits
+ *   until it is known what changed (`first-answer.ts`, PAN-7441).
  *
  * The lane comes from the call, else from the nearest `withNetworkLane`, else
  * it is the process default: `background`, or `foreground` in the CLI. A caller
@@ -22,6 +23,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { noteAnswered, noteUnreachable, releaseTurn, takeTurn } from './breaker.js';
 import { isLowData, pendingDataMode } from './data-mode.js';
 import { isConnectionFailure, isServerAnswer } from './failure.js';
+import { firstAnswer, resetFirstAnswerForTests, type FirstAnswer } from './first-answer.js';
 
 export type NetworkLane = 'foreground' | 'pulse' | 'background';
 
@@ -85,11 +87,12 @@ export class NetworkPausedError extends Error {
   /** ISO time before which asking again is pointless. */
   readonly until: string;
 
-  constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy' | 'budget', untilMs: number) {
+  constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy' | 'budget' | 'not-yet', untilMs: number) {
     super(reason === 'offline' ? `${host} is not reachable; not asked again yet`
       : reason === 'low-data' ? `${host} not asked: low-data mode is on`
         : reason === 'budget' ? `${host} not asked: the budget for automatic requests is used up`
-          : `${host} not asked: too many requests are waiting`);
+          : reason === 'not-yet' ? `${host} not asked: what changed is not known yet`
+            : `${host} not asked: too many requests are waiting`);
     this.name = 'NetworkPausedError';
     this.until = new Date(untilMs).toISOString();
   }
@@ -167,6 +170,20 @@ function refuseWhenPaused(host: string, lane: NetworkLane): void {
   if (lane === 'background' && isLowData()) throw new NetworkPausedError(host, 'low-data', Date.now() + LOW_DATA_RETRY_MS);
 }
 
+/** Resolves when the first answer after a start came, and throws `NetworkPausedError` when the wait for it brought none. */
+export async function untilFirstAnswer(host: string, wait: Promise<FirstAnswer>, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  const answer = await new Promise<FirstAnswer>((resolve, reject) => {
+    const onAbort = () => reject(signal!.reason);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    void wait.then((came) => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(came);
+    });
+  });
+  if (!answer.came) throw new NetworkPausedError(host, 'not-yet', answer.retryAt);
+}
+
 export interface NetworkCallOptions {
   host: string;
   lane?: NetworkLane;
@@ -181,6 +198,9 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
   const lane = options.lane ?? currentNetworkLane() ?? defaultLane;
   const pendingMode = lane === 'foreground' ? null : pendingDataMode();
   if (pendingMode) await pendingMode;
+  // Before a slot is taken: the request everybody waits for needs one.
+  const first = lane === 'background' ? firstAnswer(host) : null;
+  if (first) await untilFirstAnswer(host, first, signal);
   refuseWhenPaused(host, lane);
   const release = await acquire(host, lane, signal);
   const lease = { live: true };
@@ -218,5 +238,6 @@ export function networkLoad(host: string): { running: number; waiting: number } 
 
 export function resetNetworkCallsForTests(): void {
   slotsByHost.clear();
+  resetFirstAnswerForTests();
   defaultLane = 'background';
 }

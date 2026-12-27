@@ -16,6 +16,7 @@ import {
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
+import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds } from './reviewer-tree.js';
 
@@ -52,6 +53,11 @@ export async function treeRowAwaitingInput(input: {
   if (input.screen) return detectAwaitingInputFromPane(input.screen, { isPlanning: input.isPlanning });
   const live = input.tmuxSessionNames.has(input.agentId) || (input.pane !== undefined && input.pane.state !== 'exited');
   return live ? (input.detect ?? detectAwaitingInputForAgent)(input.agentId, { isPlanning: input.isPlanning }) : null;
+}
+
+/** A pane's harness, or the recorded one while the pane reports none. */
+export function paneHarness(pane: BackendPane | undefined, recorded: string | null | undefined): string | undefined {
+  return (pane?.harness && pane.harness !== 'unknown' ? pane.harness : recorded) ?? undefined;
 }
 
 interface BuildSpecialistSessionNodesOptions {
@@ -130,19 +136,20 @@ export async function buildSpecialistSessionNodes(
       type: 'review',
       sessionId: reviewSessionName,
       model: (reviewPane?.model && reviewPane.model !== 'unknown' ? reviewPane.model : state?.model) || 'specialist',
-      harness: (reviewPane?.harness && reviewPane.harness !== 'unknown' ? reviewPane.harness : state?.harness),
+      harness: paneHarness(reviewPane, state?.harness),
       startedAt,
       endedAt: reviewIsLive ? undefined : state?.stoppedAt,
       duration: 0,
       status,
       presence,
+      runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, paneHarness(reviewPane, state?.harness), jsonlPath),
       roundMetadata: await readSynthesisRounds(issueId, projectKey) as SessionNode['roundMetadata'],
       awaitingInput: awaitingInput !== undefined ? awaitingInput !== null : reviewPane?.state === 'blocked',
       awaitingInputPrompt: awaitingInput?.prompt,
       awaitingInputReason: awaitingInput?.reason,
       pendingInputKinds: snapshot?.pendingInputKinds ? [...snapshot.pendingInputKinds] : undefined,
       hasJsonl: !!jsonlPath,
-      tmuxSession: reviewIsLive ? (reviewPane?.terminalId ?? reviewSessionName) : undefined,
+      tmuxSession: reviewIsLive ? reviewSessionName : undefined,
     });
 
     const reviewerNodes = await buildReviewerNodes({
@@ -170,11 +177,12 @@ export async function buildSpecialistSessionNodes(
     const jsonlPath = await resolveJsonlPath(testSessionName, workspacePath);
     const awaitingInput = awaitingInputFromProjection(testSessionName, agentSnapshotsById);
     const snapshot = agentSnapshotsById?.get(testSessionName);
+    const presence: SessionNodePresence = testIsLive ? (testPane ? presenceForPaneState(testPane.state) : 'active') : 'ended';
     sections.push({
       type: 'test',
       sessionId: testSessionName,
       model: (testPane?.model && testPane.model !== 'unknown' ? testPane.model : state?.model) || 'specialist',
-      harness: (testPane?.harness && testPane.harness !== 'unknown' ? testPane.harness : state?.harness),
+      harness: paneHarness(testPane, state?.harness),
       startedAt: testPane?.stateSince
         ? new Date(testPane.stateSince).toISOString()
         : state?.startedAt ?? new Date(0).toISOString(),
@@ -183,13 +191,14 @@ export async function buildSpecialistSessionNodes(
       status: normalizeAgentStatus(
         testIsLive ? 'running' : derived?.pr?.checks === 'green' ? 'passed' : 'failed',
       ),
-      presence: testIsLive ? (testPane ? presenceForPaneState(testPane.state) : 'active') : 'ended',
+      presence,
+      runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, paneHarness(testPane, state?.harness), jsonlPath),
       awaitingInput: awaitingInput !== undefined ? awaitingInput !== null : testPane?.state === 'blocked',
       awaitingInputPrompt: awaitingInput?.prompt,
       awaitingInputReason: awaitingInput?.reason,
       pendingInputKinds: snapshot?.pendingInputKinds ? [...snapshot.pendingInputKinds] : undefined,
       hasJsonl: !!jsonlPath,
-      tmuxSession: testIsLive ? (testPane?.terminalId ?? testSessionName) : undefined,
+      tmuxSession: testIsLive ? testSessionName : undefined,
     });
   }
 

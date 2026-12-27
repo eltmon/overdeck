@@ -33,6 +33,8 @@ import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useDashboardStore } from '../../lib/store';
 import { useSessionNodeOutcome } from '../../lib/useSessionOutcome';
 import type { SessionOutcome } from '../../lib/sessionOutcome';
+import type { SessionActivityTone, SessionActivityWords } from '../../lib/sessionActivityWords';
+import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useResolvedModels, resolveWorkTypeKey } from '../../lib/useResolvedModels';
 import { useAvailableModels, type Harness, type ModelGroup } from '../shared/ModelPicker';
@@ -241,6 +243,14 @@ function deriveDotStatus(runtime: AgentRuntimeSnapshot | undefined, presence: Se
   if (activity) return activityToStatus(activity);
   return presenceToStatus(presence);
 }
+
+const COCKPIT_TONE_CLASS: Record<SessionActivityTone, string> = { quiet: 'muted', live: 'info', waiting: 'warn', attention: 'bad' };
+const RAIL_TONE_CLASS: Record<SessionActivityTone, string> = {
+  quiet: '',
+  live: railStyles.sessionWordsLive,
+  waiting: railStyles.sessionWordsWaiting,
+  attention: railStyles.sessionWordsAttention,
+};
 
 const PHASE_ICON: Record<WorkingPhase, LucideIcon> = {
   init: Loader2,
@@ -568,21 +578,13 @@ export function AgentStepRow({
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
   const agentCost = useAgentCost(issueId, session.sessionId);
   const { display } = useMoneyFormat();
-  // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
-  // bare status word for an ended session; null while the session is live.
+  // PAN-4290: how an ended session ended, for the tooltip and the dot; null while it is live.
   const outcome = useSessionNodeOutcome(session, issueId);
   const statusCssKey = (isStopping && isLive) ? 'stopping' : session.awaitingInput ? 'waiting' : (activity ?? session.status);
-  const displayStatus = (isStopping && isLive)
-    ? 'stopping'
-    : session.awaitingInput
-      ? 'waiting'
-      : outcome
-        ? outcome.label
-        : (activity ?? session.status);
-
-  const isLiveActivity = isLive && (
-    statusCssKey === 'running' || statusCssKey === 'working' || statusCssKey === 'thinking' || statusCssKey === 'starting'
-  );
+  // PAN-7454: what the session does now, or how it ended, the same in every row.
+  const activityWords = useSessionActivityWords(session, issueId);
+  const words: SessionActivityWords = isStopping && isLive ? { text: 'Stopping…', tone: 'quiet' } : activityWords;
+  const isLiveActivity = words.tone === 'live';
 
   const workTypeKey = resolveWorkTypeKey(session);
   const defaultModel = workTypeKey ? (resolvedModels[workTypeKey] ?? null) : null;
@@ -659,14 +661,6 @@ export function AgentStepRow({
     </span>
   );
 
-  const statusClassForCockpit = outcome
-    ? (outcome.tone === 'attention' ? 'bad' : 'muted')
-    : statusCssKey === 'running' || statusCssKey === 'working' || statusCssKey === 'thinking' || statusCssKey === 'starting'
-      ? 'info'
-      : statusCssKey === 'error'
-        ? 'bad'
-        : 'muted';
-
   const renderContextMenu = () => (
     <ContextMenuContent data-section={SECTIONS.contextMenu}>
       {canPause && (
@@ -725,7 +719,7 @@ export function AgentStepRow({
     const cockpitButton = (
       <button
         type="button"
-        title={`${sessionLabel} — ${displayStatus}`}
+        title={`${sessionLabel} — ${words.text}`}
         className={`${cockpitStyles.row} ${isSelected ? cockpitStyles.sel : ''}`}
         onClick={() => onClick?.()}
       >
@@ -753,8 +747,8 @@ export function AgentStepRow({
           <span className={cockpitStyles.l2}>
             <span className={cockpitStyles.model} data-section={SECTIONS.model}>{sessionModel || 'default model'}</span>
             <span className={cockpitStyles.sub} data-section={SECTIONS.duration}>{duration}</span>
-            <span className={`${cockpitStyles.status} ${cockpitStyles[statusClassForCockpit]}`} data-section={SECTIONS.status}>
-              {displayStatus}
+            <span className={`${cockpitStyles.status} ${cockpitStyles[COCKPIT_TONE_CLASS[words.tone]]}`} data-section={SECTIONS.status}>
+              {words.text}
             </span>
           </span>
         </span>
@@ -783,7 +777,7 @@ export function AgentStepRow({
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
         <button
-          className={`${railStyles.sessionNode} ${isSelected ? railStyles.sessionNodeSelected : ''} ${flashClass}`}
+          className={`${railStyles.sessionNode} ${railStyles.sessionNodeTwoLine} ${isSelected ? railStyles.sessionNodeSelected : ''} ${flashClass}`}
           onClick={() => onClick?.()}
           onDoubleClick={() => {
             if (session.type === 'planning' && issueId) {
@@ -813,46 +807,44 @@ export function AgentStepRow({
           <span className={railStyles.sessionLabel} data-section={SECTIONS.label} title={sessionLabelTitle}>
             {sessionLabel}
           </span>
-          {sessionModel && (
-            <span className={railStyles.sessionModel} data-section={SECTIONS.model} title={sessionLabelTitle}>
-              {sessionModel}
+          <span className={railStyles.sessionTrailing}>
+            {limitEntry && <UsageLimitMark entry={limitEntry} size={12} />}
+            {session.awaitingInput === true && (
+              <AwaitingInputIndicator
+                kinds={session.pendingInputKinds}
+                size={12}
+                onClick={() => requestAskUserQuestionReopen(session.sessionId)}
+              />
+            )}
+            {cost && (
+              <span
+                className={railStyles.sessionDuration}
+                data-section={SECTIONS.cost}
+                title={isLive && session.duration != null && session.duration > 0
+                  ? `Cost of this agent so far. Running for ${formatDuration(session.duration)}.`
+                  : 'Cost of this agent.'}
+              >
+                {cost}
+              </span>
+            )}
+            {!cost && isLive && session.duration != null && session.duration > 0 && (
+              <span className={railStyles.sessionDuration} data-section={SECTIONS.duration}>{formatDuration(session.duration)}</span>
+            )}
+          </span>
+          <span className={railStyles.sessionSecondLine}>
+            <span className={`${railStyles.sessionWords} ${RAIL_TONE_CLASS[words.tone]}`} data-section={SECTIONS.status} title={statusTitle}>
+              {words.text}
             </span>
-          )}
-          {subtitle && (
-            <span className={railStyles.sessionSubtitle}>{subtitle}</span>
-          )}
-          <LiveLastHeard lastActivity={lastActivity} />
-          {limitEntry && <UsageLimitMark entry={limitEntry} size={12} />}
-          {session.awaitingInput === true && (
-            <AwaitingInputIndicator
-              kinds={session.pendingInputKinds}
-              size={12}
-              onClick={() => requestAskUserQuestionReopen(session.sessionId)}
-            />
-          )}
-          {(Boolean(outcome) || !['stopped', 'unknown', 'idle', 'completed', 'running', 'working', 'thinking', 'paused'].includes(String(statusCssKey))) && (
-            <span
-              className={`${railStyles.sessionStatus} ${outcome ? (outcome.tone === 'attention' ? railStyles.sessionStatus_error : '') : (railStyles[`sessionStatus_${statusCssKey}`] ?? '')}`}
-              data-section={SECTIONS.status}
-              title={statusTitle}
-            >
-              {displayStatus}
-            </span>
-          )}
-          {cost && (
-            <span
-              className={railStyles.sessionDuration}
-              data-section={SECTIONS.cost}
-              title={isLive && session.duration != null && session.duration > 0
-                ? `Cost of this agent so far. Running for ${formatDuration(session.duration)}.`
-                : 'Cost of this agent.'}
-            >
-              {cost}
-            </span>
-          )}
-          {!cost && isLive && session.duration != null && session.duration > 0 && (
-            <span className={railStyles.sessionDuration} data-section={SECTIONS.duration}>{formatDuration(session.duration)}</span>
-          )}
+            <LiveLastHeard lastActivity={lastActivity} ended={!isLive} />
+            {subtitle && (
+              <span className={railStyles.sessionSubtitle}>{subtitle}</span>
+            )}
+            {sessionModel && (
+              <span className={railStyles.sessionModel} data-section={SECTIONS.model} title={sessionLabelTitle}>
+                {sessionModel}
+              </span>
+            )}
+          </span>
         </button>
       </ContextMenuTrigger>
       {showMenu && renderContextMenu()}
@@ -860,13 +852,14 @@ export function AgentStepRow({
   );
 }
 
-function LiveLastHeard({ lastActivity }: { lastActivity?: string }): JSX.Element | null {
+function LiveLastHeard({ lastActivity, ended }: { lastActivity?: string; ended: boolean }): JSX.Element | null {
   const now = useSharedTick();
   if (!lastActivity) return null;
   const ms = now.getTime() - new Date(lastActivity).getTime();
   if (ms < 1000) return null;
   const label = formatRelativeTime(lastActivity, now);
-  const color = stalenessColor(ms);
+  // An ended session is not overdue: its age is a fact, not a warning (PAN-7454).
+  const color = ended ? 'var(--muted-foreground)' : stalenessColor(ms);
   return (
     <span
       style={{ fontSize: 10, fontVariantNumeric: 'tabular-nums', color, flexShrink: 0 }}

@@ -174,7 +174,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 | `agent_question_answered` | `subject_kind=decision_subject; answer_type=answer_type; question_count=count_bucket` | An operator answered an agent question. |
 | `server_boot` | `project_count=count_bucket; active_agent_count=count_bucket` | A dashboard server reached the listening state. |
 | `cli_command_run` | `verb=cli_verb; ok=boolean; duration_ms=duration_bucket` | A CLI command completed. |
-| `pipeline_stage_changed` | `stage=pipeline_stage; harness=harness; model=model_family` | An issue crossed a pipeline funnel stage. |
+| `pipeline_stage_changed` | `stage=pipeline_stage; harness=harness; model=model_family` | An issue crossed a pipeline funnel stage. Harness and model come from the state file of its work agent only. The event is sent only for an issue that the dashboard server holds as in the pipeline, and never causes a request to a tracker. |
 | `github_quota_sample` | one per line: [`github_quota_sample` properties](#github_quota_sample-properties) | Hourly: this install's GitHub API points per caller in the last hour, the lowest remaining GraphQL and REST budget, and refusals, all bucketed. |
 | `github_rate_limited` | `caller=github_caller; kind=rate_limit_kind; own_usage_low=boolean` | GitHub refused a call for a rate limit (at most one per 10 minutes per install). |
 | `instance_heartbeat` | `project_count=count_bucket; active_agent_count=count_bucket; dashboard_running=boolean` | At most once per 24 hours: this install is in use, and whether a dashboard sent it. |
@@ -1035,7 +1035,11 @@ Raw counts and timings are never sent; GitHub quota points and remaining
 values are sent only as the buckets above. Pipeline attribution is emitted only
 after the canonical pipeline-membership resolver confirms that the issue is in
 the pipeline, so a stale or orphaned agent's on-disk state cannot supply
-harness or model metadata for an issue that already left the pipeline.
+harness or model metadata for an issue that already left the pipeline. The
+confirmation comes from the membership that the dashboard server already holds.
+It causes no request to GitHub or another tracker. When the server does not know
+the issue, or cannot be asked, no event is sent. With telemetry off, neither the
+membership nor the agent's state is read for this.
 
 ## Overdeck Anywhere events
 
