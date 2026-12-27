@@ -20,13 +20,20 @@
  * decided nothing takes it over ({@link keepable}). Whoever asks for a review again
  * gets a new one: a reviewer's pane stays open after its turn (PAN-1131), so a
  * live pane never says that a review is still going on.
+ *
+ * When the verification fails, the reviewer is stopped, also when it only waited
+ * for this retry, and also when the retry moved the commit (PAN-7428). A review
+ * that somebody else has started since is never stopped.
  */
+import { getAgentState } from '../agents/agent-state-read.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
+import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { readEarlyReview, writeEarlyReview, type EarlyReview } from './early-review-admission.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { listReviewRunRecords, newestDispatch } from './review-run-records.js';
 import { clearVerificationDispatchOwed } from './verification-worker-supervisor.js';
 
 export interface EarlyReviewDeps {
@@ -34,7 +41,14 @@ export interface EarlyReviewDeps {
   readHead: (issueId: string, workspacePath: string) => Promise<HeadAnchor | undefined>;
   readRunHead8: (issueId: string, workspacePath: string) => Promise<string>;
   recordHeld: typeof recordHeldVerdict;
-  stopReviewers: (issueId: string) => Promise<{ killed: string[]; failed: string[] }>;
+  /** The run the issue's reviewer works on, by the server's record and by its own state; undefined where one does not say. */
+  reviewedRuns: (issueId: string) => Array<string | undefined>;
+  /** `mayStop` is asked again directly before each reviewer is closed. */
+  stopReviewers: (issueId: string, mayStop: () => boolean) => Promise<{ killed: string[]; failed: string[] }>;
+}
+
+function known<T>(read: () => T): T | undefined {
+  try { return read(); } catch { return undefined; }
 }
 
 const defaultDeps: EarlyReviewDeps = {
@@ -42,13 +56,21 @@ const defaultDeps: EarlyReviewDeps = {
   readHead: (issueId, workspacePath) => snapshotWorkspaceHeads(issueId, workspacePath).catch(() => undefined),
   readRunHead8: deriveReviewRunHead8,
   recordHeld: recordHeldVerdict,
-  stopReviewers: async (issueId) => (await import('./review-agent.js')).killAllReviewerSessions(undefined, issueId),
+  reviewedRuns: (issueId) => [
+    known(() => newestDispatch(listReviewRunRecords(issueId))?.record.runId),
+    known(() => getAgentState(`agent-${issueId.toLowerCase()}-review`)?.reviewRunId),
+  ],
+  stopReviewers: async (issueId, mayStop) => (await import('./review-agent.js')).killAllReviewerSessions(undefined, issueId, mayStop),
 };
 
-async function earlyReviewAtHead(issueId: string, workspacePath: string, deps: Pick<EarlyReviewDeps, 'readHead'>): Promise<EarlyReview | null> {
+function startedEarlyReview(issueId: string, workspacePath: string): EarlyReview | null {
   const early = readEarlyReview(issueId);
-  if (!early || early.startFailed || early.workspacePath !== workspacePath) return null;
-  return await deps.readHead(issueId, workspacePath) === early.head ? early : null;
+  return early && !early.startFailed && early.workspacePath === workspacePath ? early : null;
+}
+
+async function earlyReviewAtHead(issueId: string, workspacePath: string, deps: Pick<EarlyReviewDeps, 'readHead'>): Promise<EarlyReview | null> {
+  const early = startedEarlyReview(issueId, workspacePath);
+  return early && await deps.readHead(issueId, workspacePath) === early.head ? early : null;
 }
 
 const isStart = (entry: PipelineJournalEntry): boolean => entry.type === 'verification.started' && entry.source === 'request-review';
@@ -103,13 +125,17 @@ async function stateOf(early: EarlyReview, deps: EarlyReviewDeps): Promise<Early
   return liveness && !liveness.alive && isConfirmedDead(liveness) ? 'ended' : 'running';
 }
 
+/** Whether a verification was decided since the review started. A red CI run alone decides nothing. */
+function decidedSince(entries: readonly PipelineJournalEntry[], early: EarlyReview): boolean {
+  const startedAt = Date.parse(early.startedAt);
+  return entries.some((entry) => Date.parse(entry.at) >= startedAt
+    && (entry.type === 'verification.passed' || (entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci')));
+}
+
 /** Whether a retried verification may take the review over: it has no answer, and no verification of its commit was decided since it started. */
 async function keepable(early: EarlyReview, deps: EarlyReviewDeps): Promise<boolean> {
   const state = await stateOf(early, deps);
-  if (state === 'held') return true;
-  const startedAt = Date.parse(early.startedAt);
-  return state === 'running' && !readPipelineJournal(early.workspacePath).some((entry) => Date.parse(entry.at) >= startedAt
-    && (entry.type === 'verification.passed' || (entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci')));
+  return state === 'held' || (state === 'running' && !decidedSince(readPipelineJournal(early.workspacePath), early));
 }
 
 /**
@@ -166,13 +192,26 @@ export async function settleEarlyReview(issueId: string, workspacePath: string, 
   return true;
 }
 
-/** Verification failed: its head gets no verdict, so its reviewer stops at once. */
+/**
+ * Verification failed: the commit it was for gets no verdict, so its reviewer stops at once.
+ *
+ * Every start of a review in this process holds the guard, so none can begin between the question whose review runs and
+ * the stop. The deacon process has its own guard; for it, `mayStop` is asked again directly before each close.
+ */
 export async function stopEarlyReview(issueId: string, workspacePath: string, overrides: Partial<EarlyReviewDeps> = {}): Promise<void> {
   const deps = { ...defaultDeps, ...overrides };
-  const early = await earlyReviewAtHead(issueId, workspacePath, deps);
-  if (!early || await stateOf(early, deps) !== 'running') return;
-  if (!belongsToNewest(readPipelineJournal(workspacePath), early) && !await keepable(early, deps)) return;
-  const { killed, failed } = await deps.stopReviewers(issueId);
-  if (killed.length > 0) console.log(`[early-review] ${issueId}: verification failed, stopped ${killed.join(', ')}`);
-  if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is not recorded`);
+  await withReviewLifecycleGuard(issueId, async () => {
+    const early = startedEarlyReview(issueId, workspacePath);
+    if (!early || await stateOf(early, deps) !== 'running') return;
+    const entries = readPipelineJournal(workspacePath);
+    // The newest verification has journaled its own failure by now; only what was decided before it says that the review was over.
+    if (!belongsToNewest(entries, early) && decidedSince(entries.slice(0, entries.findLastIndex(isStart)), early)) return;
+    // The verification merges the target branch before its checks, so its commit may be another one than the review's.
+    const sameCommit = await deps.readHead(issueId, workspacePath) === early.head;
+    const mayStop = (): boolean => deps.reviewedRuns(issueId).every((run) => run === early.runId || (sameCommit && run === undefined));
+    if (!mayStop()) return;
+    const { killed, failed } = await deps.stopReviewers(issueId, mayStop);
+    if (killed.length > 0) console.log(`[early-review] ${issueId}: verification failed, stopped ${killed.join(', ')}`);
+    if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is not recorded`);
+  });
 }
