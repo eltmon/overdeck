@@ -8,6 +8,8 @@ import {
   tryResolveProjectTrackerType,
 } from '../../../lib/pipeline-membership-gather.js';
 import { recordMembershipTrackerSkip } from '../../../lib/github-quota/skipped-projects.js';
+import { askOnceMore, limitRefusedUntil } from '../../../lib/github-quota/second-try.js';
+import { isDeliberate } from '../../../lib/network/network-call.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { resolvePipelineMembership, type IssueLensSignals, type PipelineMembership } from '../../../lib/pipeline-membership.js';
 
@@ -75,10 +77,22 @@ interface MembershipSnapshot {
   lastError?: string;
   lastErrorReason?: MembershipUnavailableReason;
   lastErrorAt?: number;
+  /** The limit for looks refused it until then. Until then only a person's page asks again (PAN-7668). */
+  notBefore?: number | null;
 }
 
 const membershipSnapshots = new Map<string, MembershipSnapshot>();
+/** Those that the limit refused, for one second try of them all. */
+const refused = new Map<string, () => Promise<void>>();
 const scheduleMembershipRefresh = createPromiseConcurrencyLimiter(PIPELINE_PROJECT_CONCURRENCY);
+
+async function refreshRefused(): Promise<void> {
+  const refreshes = [...refused.values()];
+  refused.clear();
+  await Promise.all(refreshes.map((refresh) => refresh()));
+}
+
+const isHeld = (snapshot: MembershipSnapshot | undefined, now: number): boolean => now < (snapshot?.notBefore ?? 0) && !isDeliberate();
 
 function refreshMembershipSnapshot(
   project: ProjectConfig,
@@ -103,6 +117,7 @@ function refreshMembershipSnapshot(
     snapshot.lastError = undefined;
     snapshot.lastErrorReason = undefined;
     snapshot.lastErrorAt = undefined;
+    snapshot.notBefore = null;
   }).catch((error: unknown) => {
     // Keep the last successful snapshot; a cold caller remains unavailable.
     // Record and log the failure — a swallowed boot-warm failure previously
@@ -112,6 +127,9 @@ function refreshMembershipSnapshot(
       ? error.reason
       : 'gather_failed';
     snapshot.lastErrorAt = now();
+    const again = askOnceMore('the pipeline lists', error, refreshRefused);
+    if (again !== null) refused.set(project.path, () => refreshMembershipSnapshot(project, snapshot, getMembership, now));
+    snapshot.notBefore = again ?? limitRefusedUntil(error);
     console.warn(
       `[pipeline-membership] refresh failed for ${project.name ?? project.path}; keeping last-good snapshot:`,
       snapshot.lastError,
@@ -150,7 +168,7 @@ export function getPipelineMembershipSnapshotsForProjects(
   const results = readPipelineMembershipSnapshotsForProjects(projects);
   for (const project of projects) {
     const snapshot = membershipSnapshots.get(project.path);
-    if (!snapshot?.refresh && (!snapshot || now() - snapshot.refreshedAt >= PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS)) {
+    if (!snapshot?.refresh && !isHeld(snapshot, now()) && (!snapshot || now() - snapshot.refreshedAt >= PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS)) {
       const current = snapshot ?? { value: [], refreshedAt: 0 };
       membershipSnapshots.set(project.path, current);
       void refreshMembershipSnapshot(project, current, getMembership, now);
@@ -168,14 +186,14 @@ export async function getPipelineMembershipSnapshotsForResourceDiscovery(
   return Promise.all(projects.map(async (project) => {
     const existing = membershipSnapshots.get(project.path);
     if (existing?.refreshedAt) {
-      if (now() - existing.refreshedAt >= PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS) {
+      if (now() - existing.refreshedAt >= PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS && !isHeld(existing, now())) {
         void refreshMembershipSnapshot(project, existing, getMembership, now);
       }
       return { project, memberships: existing.value };
     }
     const snapshot = existing ?? { value: [], refreshedAt: 0 };
     membershipSnapshots.set(project.path, snapshot);
-    await refreshMembershipSnapshot(project, snapshot, getMembership, now);
+    if (!isHeld(snapshot, now())) await refreshMembershipSnapshot(project, snapshot, getMembership, now);
     return snapshot.refreshedAt
       ? { project, memberships: snapshot.value }
       : {

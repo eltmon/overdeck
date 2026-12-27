@@ -68,9 +68,9 @@ describe('the first 5 minutes', () => {
   it('says when asking again may help', () => {
     const budget = budgetFor(true);
     askTimes(budget, 'pulse', 20);
-    // After 5:00 a place comes back every 5 s; background reads leave one to the pulse.
+    // After 5:00 a place comes back every 5 s. The first is for the pulse, and background reads leave it one more.
     expect(budget.enter(callOf('pulse'))).toBe(START + 5 * MINUTE + 5_000);
-    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 10_000);
+    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 15_000);
   });
 
   it('records 3 places for 3 pages and none for a call that sent nothing; pages of work take none', () => {
@@ -104,10 +104,28 @@ describe('the places of the start (PAN-7648)', () => {
       expect(budget.freePlaces()).toBe(1);
       expect(askTimes(budget, 'background', 2)).toBe(1);
     }
-    // The last one is for the pulse. After the start a background look finds a place 10 seconds later.
-    expect(budget.enter(callOf('background'))).toBe(at(5, 10));
+    // The last one is for the pulse. After the start a background look finds a place 15 seconds later, also when a pulse was first.
+    expect(budget.enter(callOf('background'))).toBe(at(5, 15));
     expect(askTimes(budget, 'pulse', 2)).toBe(1);
     expect(budget.report().automatic).toBe(20);
+  });
+
+  it('each caller that waits is told a time of its own, and finds a place then, also with a pulse in each minute (PAN-7668)', () => {
+    const budget = budgetFor(true);
+    vi.setSystemTime(at(3, 10));
+    askTimes(budget, 'pulse', 17);
+    expect(ask(budget, 'background', 'close-out')).toBe(true);
+    const callers: GitHubQuotaCaller[] = ['close-out', 'pr-facts', 'ci-repair', 'ui', 'issue-poller'];
+    const told = callers.map((caller) => budget.enter(callOf('background', caller))!);
+    expect(told).toEqual([at(4), at(5, 15), at(5, 20), at(5, 25), at(5, 30)]);
+    // Who asks again before its time keeps it, and the pulse does not wait behind them.
+    expect(budget.enter(callOf('background', 'ui'))).toBe(told[3]);
+    vi.setSystemTime(at(5, 5));
+    expect(ask(budget, 'pulse')).toBe(true);
+    for (const [index, caller] of callers.entries()) {
+      vi.setSystemTime(Math.max(told[index]!, at(5, 5)));
+      if (index > 0) expect([caller, ask(budget, 'background', caller)]).toEqual([caller, true]);
+    }
   });
 
   it('a pulse in each minute has its place, whatever background looks take', () => {
@@ -167,17 +185,18 @@ describe('how long a look is missing (PAN-7648)', () => {
 
   it('one that is refused twice is missing until the next place of its caller, and was not made', async () => {
     const budget = await full();
-    ask(budget, 'background', 'close-out');
     ask(budget, 'background', 'pr-facts');
-    await vi.advanceTimersByTimeAsync(40_000);
-    // Close-out had the one place that came free.
-    expect(looks(budget)).toMatchObject({ made: 16, longestGapCaller: 'close-out' });
+    await vi.advanceTimersByTimeAsync(39_000);
+    // More pulses than one in a minute take the place that comes free.
+    ask(budget, 'pulse');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(looks(budget)).toMatchObject({ made: 16, longestGapCaller: 'pr-facts' });
     await vi.advanceTimersByTimeAsync(60_000);
     // Still missing: the gap reaches until now.
     expect(looks(budget)).toMatchObject({ made: 16, longestGapMs: 100_000, longestGapCaller: 'pr-facts' });
     expect(ask(budget, 'background', 'pr-facts')).toBe(true);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(looks(budget)).toMatchObject({ wanted: 18, made: 17, refused: 2, longestGapMs: 100_000 });
+    expect(looks(budget)).toMatchObject({ wanted: 18, made: 17, refused: 1, longestGapMs: 100_000 });
   });
 
   it('a refused look that sent nothing was none: neither wanted nor refused nor missing (PAN-7653)', async () => {

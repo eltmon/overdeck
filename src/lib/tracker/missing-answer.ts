@@ -13,7 +13,7 @@ import { NetworkPausedError } from '../network/network-call.js';
 
 const MAX_DEPTH = 6;
 
-function* causesOf(error: unknown): Generator<object> {
+export function* causesOf(error: unknown): Generator<object> {
   let current = error;
   for (let depth = 0; depth < MAX_DEPTH && current !== null && typeof current === 'object'; depth += 1) {
     yield current;

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 const mockResolveTrackerTypeSync = vi.fn();
 const mockResolveGitHubIssueSync = vi.fn();
@@ -27,9 +27,11 @@ vi.mock('../../../../lib/tracker/factory.js', () => ({
 vi.mock('../../../../lib/tracker/github-issue-batch.js', () => ({ ISSUES_PER_REQUEST: 100, readGitHubIssueBatch: (refs: unknown) => mockReadBatch(refs) }));
 
 // Import once at module scope; vi.mock hoisting ensures mocks are wired.
-const { resolveMissingIssueTitles, resolveMissingIssue, missingIssueFailureKind, readIssueNow } = await import('../issue-title-fallback.js');
+const { resolveMissingIssueTitles, resolveMissingIssue, resolveMissingIssues, missingIssueFailureKind, readIssueNow, _resetIssueLookupsForTests } = await import('../issue-title-fallback.js');
 
 const { Effect } = await import('effect');
+const { NetworkPausedError } = await import('../../../../lib/network/network-call.js');
+const { resetSecondTriesForTests } = await import('../../../../lib/github-quota/second-try.js');
 const { IssueNotFoundError } = await import('../../../../lib/tracker/interface.js');
 
 function issueEffect(title: string) {
@@ -338,5 +340,42 @@ describe('readIssueNow (PAN-7353)', () => {
 
     mockGetIssue.mockReturnValue(issueEffectWithState('Back', 'open'));
     expect(await readIssueNow('MIN-7302')).toMatchObject({ state: 'open' });
+  });
+});
+
+describe('refused by the limit for looks (PAN-7668)', () => {
+  const refused = () => new NetworkPausedError('api.github.com', 'budget', Date.now() + 20_000);
+  const found = (refs: Array<{ number: number }>) => Promise.resolve(refs.map(({ number }) => ({ kind: 'found', issue: { title: `t${number}`, state: 'open' } })));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    _resetIssueLookupsForTests();
+    mockResolveTrackerTypeSync.mockReset().mockReturnValue('github');
+    mockResolveGitHubIssueSync.mockReset().mockImplementation((id: string) => ({ isGitHub: true, owner: 'o', repo: 'r', number: Number(id.split('-')[1]) }));
+    mockReadBatch.mockReset();
+  });
+  afterEach(() => { resetSecondTriesForTests(); vi.useRealTimers(); });
+
+  it('the tickets of a refused question are asked for once more at the named time, also a known one that may be old', async () => {
+    mockReadBatch.mockImplementation(found);
+    await resolveMissingIssues(['PAN-1']);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    mockReadBatch.mockRejectedValueOnce(refused());
+    await resolveMissingIssues(['PAN-1', 'PAN-2'], { rereadOpen: true });
+    expect(missingIssueFailureKind('PAN-2')).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(19_000);
+    await resolveMissingIssues(['PAN-2']);
+    expect(mockReadBatch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(mockReadBatch).toHaveBeenCalledTimes(3);
+    expect(mockReadBatch.mock.calls[2]![0]).toHaveLength(2);
+    expect((await resolveMissingIssues(['PAN-2'])).get('PAN-2')).toMatchObject({ title: 't2' });
+    expect(mockReadBatch).toHaveBeenCalledTimes(3);
+  });
+
+  it('refused twice they wait until somebody needs them again', async () => {
+    mockReadBatch.mockImplementation(async () => { throw refused(); });
+    await resolveMissingIssues(['PAN-3']);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(mockReadBatch).toHaveBeenCalledTimes(2);
   });
 });
