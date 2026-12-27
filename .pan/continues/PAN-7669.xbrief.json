@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7669",
   "created": "2026-12-27T22:43:41.261Z",
-  "updated": "2026-12-27T22:46:17.848Z",
+  "updated": "2026-12-27T22:47:53.943Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-27T22:46:17.263Z"
     },
     "council-roster": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7669",
-      "claimedAt": "2026-12-27T22:46:17.848Z"
+      "claimedAt": "2026-12-27T22:46:17.848Z",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
     }
   }
 }
