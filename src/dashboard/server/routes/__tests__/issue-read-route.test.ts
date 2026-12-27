@@ -142,7 +142,7 @@ describe('GET /api/issues/states (PAN-7396)', () => {
     mocks.issueStates.mockReturnValue(new Map([['PAN-1', 'closed'], ['PAN-2', 'unknown']]));
     const res = await call('/api/issues/states?ids=PAN-1,PAN-2,%3F');
     expect(res).toEqual({ status: 200, json: { states: { 'PAN-1': 'closed', 'PAN-2': 'unknown' } } });
-    expect(mocks.issueStates).toHaveBeenCalledWith(['PAN-1', 'PAN-2']);
+    expect(mocks.issueStates).toHaveBeenCalledWith(['PAN-1', 'PAN-2'], { heldOnly: false });
     expect(mocks.backfillIssue).not.toHaveBeenCalled();
   });
 
