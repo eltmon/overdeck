@@ -99,6 +99,36 @@ describe('readWorkedIssues', () => {
     expect(await read('builder')).toEqual([{ issueId: 'PAN-1', at: at(20), by: 'commits' }]);
   });
 
+  it('counts a commit that a branch without an issue also holds', async () => {
+    seed('builder');
+    git('switch', '-q', '-c', 'feature/pan-1');
+    commit(10, 'conv-builder');
+    git('branch', 'wip');
+    commit(20, null);
+    expect(await read('builder')).toEqual([{ issueId: 'PAN-1', at: at(10), by: 'commits' }]);
+  });
+
+  it('counts a commit for both issues of a stack, the base first', async () => {
+    seed('builder');
+    git('switch', '-q', '-c', 'feature/pan-1');
+    commit(10, 'conv-builder');
+    git('switch', '-q', '-c', 'feature/pan-2');
+    commit(20, 'conv-other');
+    expect(await read('builder')).toEqual([
+      { issueId: 'PAN-1', at: at(10), by: 'commits' },
+      { issueId: 'PAN-2', at: at(10), by: 'commits' },
+    ]);
+  });
+
+  it('reads a clone whose project path starts with ~', async () => {
+    seed('builder');
+    git('switch', '-q', '-c', 'feature/pan-1');
+    commit(10, 'conv-builder');
+    vi.stubEnv('HOME', fixture.home);
+    project.path = '~/clone';
+    expect(await read('builder')).toEqual([{ issueId: 'PAN-1', at: at(10), by: 'commits' }]);
+  });
+
   it('puts the issue it went on to first, and joins the evidence of one issue', async () => {
     seed('builder', { issueId: 'PAN-1' });
     link('builder', 71, 'feature/pan-1', { minutes: 15 });
@@ -155,6 +185,7 @@ describe('readWorkedIssues', () => {
     try {
       const first = await read('builder');
       expect(started.length).toBeGreaterThan(0);
+      expect(started.length).toBeLessThanOrEqual(2);
       started.length = 0;
       expect(await read('builder')).toEqual(first);
       expect(started).toEqual([]);

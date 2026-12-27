@@ -6,7 +6,7 @@
  * "who worked on this issue" for one issue page; this read answers the reverse
  * for a page of conversation rows, by the same rule:
  *
- * - `commits`: it signed a commit on a branch of the issue, pushed or not.
+ * - `commits`: it signed a commit that a branch of the issue holds, pushed or not.
  * - `pull-request`: it opened the issue's pull request or was given it.
  * - `issue`: it is linked to the issue.
  *
@@ -19,6 +19,7 @@ import type { PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import { isFlywheelConversationName } from '../flywheel/constants.js';
 import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
+import { expandHome } from '../projects/path-containment.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import type { LegacyConversation } from './conversations.js';
 import { gitRefusalLasts } from './feature-branch-cache.js';
@@ -55,29 +56,57 @@ function issueOfBranch(branch: string): string | null {
   return /^(?:(?:feature|strike)\/)?([a-z][a-z0-9]*-\d+)(?:-|$)/i.exec(branch)?.[1]?.toUpperCase() ?? null;
 }
 
-/** The signed commits on the clone's branches that the target branch does not have. */
+/**
+ * The signed commits on the clone's branches that the target branch does not have.
+ *
+ * A commit counts for every issue whose branch holds it. The issue whose branches
+ * hold fewer commits comes first: that is the base of a stack.
+ */
 async function readSignedWork({ repoPath, targetBranch }: Clone): Promise<SignedWork[]> {
   const target = `refs/remotes/origin/${targetBranch}`;
-  const refs = (await git(repoPath, [
-    'for-each-ref', '--sort=-committerdate', '--count=500', `--no-merged=${target}`, '--format=%(refname)', ...BRANCH_PATTERNS,
-  ])).split('\n').filter(Boolean);
-  if (refs.length === 0) return [];
-  const log = await git(repoPath, [
-    'log', ...refs, '--not', target, '--no-merges', '--since=30.days', '--max-count=2000',
-    '--format=%S%x1f%ct%x1f%(trailers:key=Overdeck-Conversation,valueonly,separator=%x2C)', '--',
+  const refs = await git(repoPath, [
+    'for-each-ref', '--sort=-committerdate', '--count=500', `--no-merged=${target}`, '--format=%(objectname) %(refname)', ...BRANCH_PATTERNS,
   ]);
-  const newest = new Map<string, SignedWork>();
-  for (const line of log.split('\n')) {
-    const [ref = '', seconds = '', signers = ''] = line.split('\x1f');
+  const tipsByIssue = new Map<string, Set<string>>();
+  for (const line of refs.split('\n')) {
+    const [tip = '', ref = ''] = line.split(' ');
     const issueId = issueOfBranch(ref.replace(/^refs\/(?:heads|remotes\/origin)\//, ''));
-    const atMs = Number(seconds) * 1000;
-    if (!issueId || !atMs) continue;
-    for (const session of signers.split(',').map((signer) => signer.trim()).filter(Boolean)) {
-      const key = `${session}\0${issueId}`;
-      if (atMs > (newest.get(key)?.atMs ?? 0)) newest.set(key, { session, issueId, atMs });
-    }
+    if (issueId) tipsByIssue.set(issueId, (tipsByIssue.get(issueId) ?? new Set()).add(tip));
   }
-  return [...newest.values()];
+  if (tipsByIssue.size === 0) return [];
+
+  // By object name, so that a branch that moves between the two gits changes nothing.
+  // The merges stay in, because the walk below needs their parents.
+  const log = await git(repoPath, [
+    'log', ...new Set([...tipsByIssue.values()].flatMap((tips) => [...tips])), '--not', target, '--since=30.days', '--max-count=4000',
+    '--format=%H%x1f%P%x1f%ct%x1f%(trailers:key=Overdeck-Conversation,valueonly,separator=%x2C)', '--',
+  ]);
+  const commits = new Map<string, { parents: string[]; atMs: number; signers: string[] }>();
+  for (const line of log.split('\n')) {
+    const [hash = '', parents = '', seconds = '', signers = ''] = line.split('\x1f');
+    if (!hash) continue;
+    commits.set(hash, {
+      parents: parents.split(' ').filter(Boolean),
+      atMs: Number(seconds) * 1000,
+      signers: signers.split(',').map((signer) => signer.trim()).filter(Boolean),
+    });
+  }
+
+  const byIssue = [...tipsByIssue].map(([issueId, tips]) => {
+    const newest = new Map<string, number>();
+    const visited = new Set<string>();
+    const open = [...tips];
+    for (let hash = open.pop(); hash !== undefined; hash = open.pop()) {
+      const commit = commits.get(hash);
+      if (!commit || visited.has(hash)) continue;
+      visited.add(hash);
+      open.push(...commit.parents);
+      if (commit.parents.length > 1) continue;
+      for (const session of commit.signers) newest.set(session, Math.max(commit.atMs, newest.get(session) ?? 0));
+    }
+    return { held: visited.size, work: [...newest].map(([session, atMs]): SignedWork => ({ session, issueId, atMs })) };
+  });
+  return byIssue.sort((a, b) => a.held - b.held).flatMap(({ work }) => work);
 }
 
 /** A clone that git cannot read has no signed work. */
@@ -96,8 +125,8 @@ async function signedWorkOf(clone: Clone): Promise<readonly SignedWork[]> {
 function clonesOf(row: LegacyConversation): Clone[] {
   const project = (row.projectKey ? getProjectSync(row.projectKey) : null) ?? findProjectByPath(row.cwd);
   if (!project) return [];
-  // The issue ID only names a source branch, which is not used here.
-  return resolveConfiguredRepos(row.projectKey ?? project.name, project.path, project, row.issueId ?? '');
+  // `~` is expanded here, because the memo reads the path too. The issue ID only names a source branch, which is not used here.
+  return resolveConfiguredRepos(row.projectKey ?? project.name, expandHome(project.path), project, row.issueId ?? '');
 }
 
 /** The issues that the live conversations among `rows` worked on. `links` holds their pull requests, by name. */
