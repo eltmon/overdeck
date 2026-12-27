@@ -1,0 +1,84 @@
+{
+  "version": "1",
+  "issueId": "PAN-7660",
+  "created": "2026-12-27T20:57:46Z",
+  "updated": "2026-12-27T20:57:46Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A mark of its own, and not just the old record: the patrol of a red main and the refill take a record for the state of now, and would ask GitHub again or hold merges.",
+      "recordedAt": "2026-12-27T20:57:46Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Kept when the event arrives and not at each refill: a deploy often follows a merge within minutes, and a refill comes every 15.",
+      "recordedAt": "2026-12-27T20:57:46Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Somebody takes the old state for the current one.",
+      "mitigation": "The chip names the commit and says from before the restart. The real one follows within 2 minutes, or with the first message of GitHub."
+    }
+  ],
+  "items": {
+    "record": {
+      "status": "pending"
+    },
+    "record.ac1": {
+      "status": "pending"
+    },
+    "record.ac2": {
+      "status": "pending"
+    },
+    "record.ac3": {
+      "status": "pending"
+    },
+    "keep": {
+      "status": "pending"
+    },
+    "keep.ac1": {
+      "status": "pending"
+    },
+    "keep.ac2": {
+      "status": "pending"
+    },
+    "keep.ac3": {
+      "status": "pending"
+    },
+    "keep.ac4": {
+      "status": "pending"
+    },
+    "decide": {
+      "status": "pending"
+    },
+    "decide.ac1": {
+      "status": "pending"
+    },
+    "decide.ac2": {
+      "status": "pending"
+    },
+    "chip": {
+      "status": "pending"
+    },
+    "chip.ac1": {
+      "status": "pending"
+    },
+    "chip.ac2": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
