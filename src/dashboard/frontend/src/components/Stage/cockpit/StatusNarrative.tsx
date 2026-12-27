@@ -169,9 +169,10 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
 
   const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, now: now.getTime(), asked })
 
-  if (!model.headline) return null
+  // PAN-7434: the Overview Status section has a heading, so it never has nothing under it.
+  if (!model.headline && part !== 'next') return null
 
-  const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
+  const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.headline ? model.next : 'Checking where this issue stands.'}</span>
   if (part === 'next') return nextLine
 
   const heldForYou = issue?.state === 'merged' && !trackerClosed && issue.closeOut?.needsYou === true
