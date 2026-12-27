@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7487",
   "created": "2026-12-27T12:20:20.851Z",
-  "updated": "2026-12-27T12:20:20.851Z",
+  "updated": "2026-12-27T12:23:05.776Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "notices-fit-phone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7487",
-      "claimedAt": "2026-12-27T12:20:20.851Z"
+      "claimedAt": "2026-12-27T12:20:20.851Z",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
+    },
+    "notices-fit-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:23:05.776Z"
     }
   }
 }
