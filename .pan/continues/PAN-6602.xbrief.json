@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6602",
   "created": "2026-12-27T23:46:18.289Z",
-  "updated": "2026-12-27T23:46:18.290Z",
+  "updated": "2026-12-27T23:49:52.480Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "answer-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6602",
-      "claimedAt": "2026-12-27T23:46:18.289Z"
+      "claimedAt": "2026-12-27T23:46:18.289Z",
+      "doneAt": "2026-12-27T23:49:52.479Z"
+    },
+    "answer-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:52.479Z"
+    },
+    "answer-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:52.479Z"
+    },
+    "answer-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:52.479Z"
+    },
+    "answer-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:52.479Z"
+    },
+    "answer-doors.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:52.479Z"
     }
   }
 }
