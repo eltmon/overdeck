@@ -1,0 +1,73 @@
+{
+  "version": "1",
+  "issueId": "PAN-7517",
+  "created": "2026-12-27T04:12:05Z",
+  "updated": "2026-12-27T04:12:05Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The folder itself says whether something is left to do, so the clean-up needs no memory.",
+      "recordedAt": "2026-12-27T04:12:05Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Settled is final after the merge: the process already treats it so, and only forgets it at a restart.",
+      "recordedAt": "2026-12-27T04:12:05Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The journal is the record of this job already (PAN-5218), and it goes with the workspace, as the job does.",
+      "recordedAt": "2026-12-27T04:12:05Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A settled entry that is wrong would lose a finding.",
+      "mitigation": "It is written only where the process decides settled today, from a complete answer of GitHub."
+    },
+    {
+      "id": "H2",
+      "summary": "A folder that gets a new lock later would be skipped.",
+      "mitigation": "Each start looks at the folder again. Only the question to GitHub is left out while there is nothing to remove."
+    }
+  ],
+  "items": {
+    "nothing-left": {
+      "status": "pending"
+    },
+    "nothing-left.ac1": {
+      "status": "pending"
+    },
+    "nothing-left.ac2": {
+      "status": "pending"
+    },
+    "nothing-left.ac3": {
+      "status": "pending"
+    },
+    "settled-stays": {
+      "status": "pending"
+    },
+    "settled-stays.ac1": {
+      "status": "pending"
+    },
+    "settled-stays.ac2": {
+      "status": "pending"
+    },
+    "settled-stays.ac3": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
