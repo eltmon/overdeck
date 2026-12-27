@@ -265,6 +265,10 @@ export interface ComposerPromptEditorProps {
   skillRecents?: readonly string[];
   /** PAN-6034: called with the bare skill name after a skill row from either menu is inserted. */
   onSkillInserted?: (name: string) => void;
+  /** PAN-7493: ARIA attributes for a host with its own label or suggestion list; absent = none. */
+  aria?: { label?: string; labelledBy?: string; autoComplete?: 'list'; controls?: string; activeDescendant?: string };
+  /** PAN-7493: true while an `@`, `$` or `/` menu is on screen. */
+  onMenuOpenChange?: (open: boolean) => void;
 }
 
 export interface ComposerMenuChromeInput {
@@ -430,6 +434,8 @@ export function ComposerPromptEditor({
   menuChrome,
   skillRecents,
   onSkillInserted,
+  aria,
+  onMenuOpenChange,
 }: ComposerPromptEditorProps) {
   const draft = loadDraft(conversationName);
 
@@ -666,6 +672,11 @@ export function ComposerPromptEditor({
     tabSelects: false,
   });
 
+  const menuOnScreen = mentionVisible || (isSlashMenuVisible && filteredCommands.length > 0);
+  useEffect(() => {
+    onMenuOpenChange?.(menuOnScreen);
+  }, [menuOnScreen, onMenuOpenChange]);
+
   return (
     <div style={{ position: 'relative' }}>
       <LexicalComposer key={conversationName} initialConfig={initialConfig}>
@@ -679,10 +690,15 @@ export function ComposerPromptEditor({
                 className={styles.composerEditable}
                 onPaste={onPaste}
                 data-testid={contentEditableTestId}
+                ariaLabel={aria?.label}
+                ariaLabelledBy={aria?.labelledBy}
+                ariaAutoComplete={aria?.autoComplete}
+                ariaControls={aria?.controls}
+                ariaActiveDescendant={aria?.activeDescendant}
                 aria-placeholder={effectivePlaceholder}
                 placeholder={() =>
                   !text ? (
-                    <div className={styles.composerPlaceholder}>{effectivePlaceholder}</div>
+                    <div className={styles.composerPlaceholder} data-composer-placeholder="">{effectivePlaceholder}</div>
                   ) : null
                 }
               />
