@@ -65,17 +65,18 @@
 .fav { flex: none; display: flex; color: var(--primary); }
 
 .meta {
+  --meta-lh: 15px;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 15px;
+  height: var(--meta-lh);
   font-size: 10px;
-  line-height: 15px;
+  line-height: var(--meta-lh);
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 /* An item that does not fit wraps onto a hidden second line: dropped whole, never cut (D-11). */
-.items { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; height: 15px; overflow: hidden; }
+.items { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; height: var(--meta-lh); overflow: hidden; }
 .items > * { flex: none; }
 .lead { color: inherit; text-decoration: none; }
 .lead:hover { color: var(--foreground); text-decoration: underline; }
@@ -93,6 +94,11 @@
   border-radius: 4px;
 }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A bordered item is as high as the line, border included. Alone on the line it shortens its text. */
+.items > .chip { flex: 0 1 auto; box-sizing: border-box; height: var(--meta-lh); }
+.items > .chip, .items > .badge { line-height: calc(var(--meta-lh) - 2px); }
+.chip > svg { flex: none; } /* else the icon shrinks before the text does */
+.chipOnline { border-color: transparent; background: var(--surface-remote); }
 
 .note { display: flex; align-items: flex-start; gap: 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
 .note > svg { flex: none; margin-top: 3px; }
@@ -218,7 +224,7 @@
 .phone.phoneArchiveLine { --py: 12px; --cy: 22px; font-size: 13px; }
 /* A 44 px tap target that keeps the 14 px chevron column, so the spine stays put. */
 .phoneChevron { height: 44px; min-width: 44px; margin: calc((var(--lh) - 44px) / 2) -15px; }
-.phone .meta, .phone .items { height: 18px; line-height: 18px; font-size: 12px; }
+.phone .meta { --meta-lh: 18px; font-size: 12px; }
 .phone .note { line-height: 18px; font-size: 12px; }
 .phone .note > svg { margin-top: 4px; }
 .phone .role { font-size: 11.5px; }

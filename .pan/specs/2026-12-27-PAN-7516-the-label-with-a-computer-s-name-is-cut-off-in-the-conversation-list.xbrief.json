@@ -1,0 +1,153 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7516: The label with a computer's name is cut off in the conversation list",
+    "updated": "2026-12-27T04:26:26.123Z"
+  },
+  "plan": {
+    "id": "pan-7516",
+    "title": "The label with a computer's name is cut off in the conversation list",
+    "status": "running",
+    "uid": "1396af7b-6a11-4b1b-929f-0d7149a0ce8e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T04:25:00Z",
+    "updated": "2026-12-27T04:26:26.123Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7516",
+        "label": "PAN-7516",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation-list",
+      "css",
+      "linked-machines"
+    ],
+    "narratives": {
+      "Problem": "In a conversation row, the label with the other computer's name is up to 4 px higher than its line, which hides what overflows, so its lower edge is cut off; in a narrow column its right edge is cut off too.",
+      "Proposal": "Make every bordered item of the meta line exactly as high as the line, let a label that is alone on the line shorten its text with an ellipsis, and prove it with a browser test in the three themes.",
+      "NonGoals": "- Do not make any conversation row or the meta line higher.\n- Do not change what the meta line shows, the order of its items, or which item is dropped first.\n- Do not change the machine label in the conversation header (ConversationMachineBanner, .conversationBranchChip).\n- Do not change the pull request mark, the model tag or the lane line of a lane row.\n- Do not change the texts of the note line or the tooltips.\n- Do not record docs/design/pan-7134/look-baseline.json again.\n- Do not add rows to tests/fixtures/conversation-thread-rows.ts.\n- Do not add a setting or a flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The label becomes as high as the line (15 px, phone 18 px); the line and the row do not grow.",
+        "rationale": "PRD D-2. The issue asks for the same distance to the next line as other rows."
+      },
+      {
+        "summary": "The machine label uses the shared .chip style of the thread stylesheet instead of its own classes.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "When the label is alone on the line it shortens its text with an ellipsis; a label after other items still drops whole.",
+        "rationale": "PRD D-3. The issue allows both."
+      },
+      {
+        "summary": "The vault, 'continued on' and schedule labels and the lane badge are fixed in the same change.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The online label keeps its tint without a visible border, and on the phone the machine label takes the 12 px text of its line.",
+        "rationale": "PRD D-5 and D-6."
+      },
+      {
+        "summary": "200 % zoom is tested as a 720 x 450 context with deviceScaleFactor 2, with the left side open as a drawer.",
+        "rationale": "That is the layout a 1440 x 900 window gets at 200 %; Playwright cannot set the browser's own zoom."
+      }
+    ],
+    "items": [
+      {
+        "id": "labels-fit-meta-line",
+        "title": "Labels in a conversation row fit their line at every width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T04:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/LinkedConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "src/dashboard/frontend/tests/pan-7516-machine-label.spec.ts",
+            "docs/screenshots/pan-7516/*.png",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "changelog.d/pan-7516.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7516-machine-label.spec.ts tests/pan-7110-conversation-thread.spec.ts tests/pan-7134-theme-parity.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ConversationRow.linked.test.tsx and ConversationRowContent.test.tsx pass",
+            "pan-7516-machine-label.spec.ts, pan-7110-conversation-thread.spec.ts and pan-7134-theme-parity.spec.ts pass against the fixed build; the box tests of pan-7516-machine-label.spec.ts fail against the build before the change",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7516.md: take the before pictures from the unfixed build, then make every bordered item of the meta line as high as the line, let a label that is alone shorten its text, and prove it in the browser."
+        },
+        "items": [
+          {
+            "id": "labels-fit-meta-line.ac1",
+            "title": "Given rows with an offline and an online machine label, a vault, a 'continued on' and a schedule label and a lane badge, when the list renders at 200, 240, 264, 300, 350, 420 and 480 px in Blueprint, Broadsheet and Ledger, light and dark, then each label's box lies inside the box of its line on all four sides or the label is dropped whole, and its text is not cut at the top or bottom; the browser test applies the same check at 200 % zoom and on the phone at 390 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "labels-fit-meta-line.ac2",
+            "title": "Given a computer's name that does not fit, such as Edwards-MacBook-Air in a 200 px column, when the row renders, then the label shortens the name with an ellipsis, preserves its 10 px icon and both side borders, and never disappears from a linked row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "labels-fit-meta-line.ac3",
+            "title": "Given a row with a label and a row without one, when both render at any of these widths, then both rows have the same height (43 px, with a note 58 px; on the phone 56 px and 74 px) and the note line starts at the same distance below the meta line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "labels-fit-meta-line.ac4",
+            "title": "Given the offline label in Broadsheet and Ledger, when pan-7134-theme-parity.spec.ts compares it with the unchanged look-baseline.json, then it returns no difference in color, border, radius or font size; in all six looks pan-7516-machine-label.spec.ts reads a transparent border color and a background that is not transparent on the online label, together with the data-theme it measured.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "labels-fit-meta-line.ac5",
+            "title": "The branch creates 12 pictures in docs/screenshots/pan-7516 (before and after, three themes, light and dark) in which the cut lower edge shows only in the before set, and the Conversation Tree section of STYLE-GUIDE.md states that a bordered item produces no overflow because it is as high as the line, and that a label alone on the line shortens its text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7516-the-label-with-a-computer-s-name-is-cut-off-in-the-conversation-list.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
