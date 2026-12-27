@@ -41,3 +41,12 @@ The file viewers bundle these third-party packages, each loaded only when its vi
 - [`saxes`](https://github.com/lddubeau/saxes) (ISC), the streaming XML parser the office archive bounding uses.
 
 `heic-to` is not bundled, because it is licensed LGPL-3.0, so the image viewer has no HEIC/HEIF decoder.
+
+## Council
+
+Overdeck's [council](../features/council.mdx) (`pan council` and `/pan-council`, PAN-7669) takes its idea from two projects:
+
+- Theo Browne's `council` skill in [tstack](https://github.com/t3dotgg/tstack), licensed MIT: models of several providers judge the same work, in rounds.
+- vulonviing's [t3-code-addons](https://github.com/vulonviing/t3-code-addons), "Model Council": two to five models give independent opinions, then judge each other's, and one answer comes out.
+
+Overdeck's code and texts are written from scratch. No code or text of either project is copied.
