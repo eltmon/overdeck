@@ -84,7 +84,9 @@ describe('what a workflow_run event said (PAN-7561)', () => {
     recordCommitSuite('acme/web', 'main', sha, { id, workflowPath: `.github/workflows/${file}`, status, conclusion, createdAt: at, updatedAt: at });
   const headFor = (id: number, sha: string, completed = false) => ciHeadForSuite('acme/web', 'main', { id, sha, completed });
 
-  it('names the commit that has CI, and nobody asks GitHub', async () => {
+  it('names the commit that has CI, and nobody asks GitHub after the first read', async () => {
+    await record();
+    state.sent = [];
     said('2', 'b', 'ci.yml', '2026-12-27T09:00:00Z');
     said('3', 'c', 'guard.yml', '2026-12-27T09:05:00Z'); // A commit that starts no CI.
     expect(await headFor(2, 'b')).toBe('b');
@@ -95,8 +97,13 @@ describe('what a workflow_run event said (PAN-7561)', () => {
   });
 
   it('is needed: a suite whose workflow no event named is asked about, and a repository without the workflow as well', async () => {
-    said('1', 'a', 'ci.yml', '2026-12-26T20:00:00Z', 'completed', 'success'); // An older commit is no answer.
+    state.runs = [run(1, 'a', 'success')];
+    await record();
+    state.sent = [];
+    // The commit that the ring knows with CI is an older one, and no answer.
+    state.runs = [run(2, 'b', 'failure'), ...state.runs];
     recordCommitSuite('acme/web', 'main', 'b', { id: '2', status: 'completed', conclusion: 'failure' });
+    mainRunsMoved('acme/web', 'main', 'b', { id: '2', status: 'completed', conclusion: 'failure' });
     expect(await webhook()).toBe('b');
     expect(state.sent).toHaveLength(1);
     resetWebhookKnownFactsForTests();
@@ -107,12 +114,34 @@ describe('what a workflow_run event said (PAN-7561)', () => {
     expect(await headFor(5, 'b')).toBe('branch-head');
   });
 
+  it('is not enough while a newer commit has a suite that nobody named', async () => {
+    await record();
+    state.sent = [];
+    said('2', 'b', 'ci.yml', '2026-12-26T20:10:00Z', 'completed', 'failure');
+    recordCommitSuite('acme/web', 'main', 'c', { id: '3', status: 'in_progress', conclusion: null, createdAt: '2026-12-27T09:00:00Z' });
+    mainRunsMoved('acme/web', 'main', 'c', { id: '3', status: 'in_progress', conclusion: null });
+    state.runs = [run(3, 'c', null), ...state.runs];
+    expect(await headFor(2, 'b', true)).toBe('c');
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it('is not enough after a start: the late end of an older run does not make its commit the head', async () => {
+    state.runs = [run(3, 'c', null), run(2, 'b', 'success')];
+    said('2', 'b', 'ci.yml', '2026-12-27T09:00:00Z', 'completed', 'success');
+    expect(await headFor(2, 'b', true)).toBe('c');
+    expect(state.sent).toHaveLength(1);
+  });
+
   it('agrees with the pulse, or the runs are read', () => {
     const agrees = (rollup: 'success' | 'failure' | 'pending' | 'none' | undefined, sha = 'b') => eventsAgree('acme/web', 'main', sha, rollup);
     const all = () => (['pending', 'success', 'failure', 'none', undefined] as const).filter((rollup) => agrees(rollup));
     expect(all()).toEqual([]);
     said('2', 'b', 'ci.yml', '2026-12-27T09:00:00Z');
     expect(all()).toEqual(['pending']);
+    // Another workflow failed. GitHub says `failure` only when nothing runs, so then the end of the first one got lost.
+    said('3', 'b', 'guard.yml', '2026-12-27T09:10:00Z', 'completed', 'failure');
+    expect(all()).toEqual(['pending']);
+    said('3', 'b', 'guard.yml', '2026-12-27T09:15:00Z', 'completed', 'success');
     said('2', 'b', 'ci.yml', '2026-12-27T09:20:00Z', 'completed', 'success');
     expect(all()).toEqual(['success']);
     said('3', 'b', 'guard.yml', '2026-12-27T09:20:00Z', 'completed', 'failure');

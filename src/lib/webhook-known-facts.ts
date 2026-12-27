@@ -55,7 +55,7 @@ const askedSuites = new Set<string>();
  * ended: GitHub may list the push run only after the suite's first event.
  *
  * PAN-7561: a `workflow_run` event names the workflow of its suite, and the ring of commits has it. Once it knows this
- * suite's, it also knows the newest commit with a CI run, because that run sent an event as well.
+ * suite's, and the runs were read since the start, it also knows the newest commit with a CI run: that run was listed or sent an event.
  */
 export async function ciHeadForSuite(repository: string, branch: string, suite: { id: number | string; sha: string; completed: boolean }): Promise<string | null> {
   const of = `${repository}@${branch}`.toLowerCase();

@@ -161,6 +161,7 @@ describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
   describe('the pulse after an action of ours (PAN-7561)', () => {
     it.each([
       ['a merge that a webhook reported', { type: 'merge.completed', data: { sourceBranch: 'feature/pan-7' } }, 'merged', 0],
+      ['a merge on a branch that merged before', { type: 'merge.completed', data: { sourceBranch: 'feature/pan-7' } }, 'merged long ago', 1],
       ['a merge that no webhook reported yet', { type: 'merge.completed', data: { sourceBranch: 'feature/pan-7' } }, 'open', 1],
       ['a merge without a branch', { type: 'merge.completed' }, 'merged', 1],
       ['an approval', { type: 'review.verdict', data: { verdict: 'APPROVED' } }, 'merged', 1],
@@ -168,7 +169,7 @@ describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
       mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
       mocks.gitHubRepoForListing.mockResolvedValue('o/r');
       const refresh = vi.fn(async () => undefined);
-      const pullRequestByHead = vi.fn(() => ({ value: { state }, confirmedAt: 0, restored: false }));
+      const pullRequestByHead = vi.fn(() => ({ value: { state: state.split(' ')[0], mergedAt: new Date(Date.now() - (state === 'merged' ? 5_000 : 86_400_000)).toISOString() }, confirmedAt: 0, restored: false }));
       const withdraw = setGitHubLocalState({ refresh, pullRequestByHead } as never);
       invalidatePullRequestListingOnApproval({ ...entry, issueId: 'PAN-7' });
       await new Promise(setImmediate);

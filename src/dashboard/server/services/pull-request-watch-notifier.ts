@@ -107,8 +107,10 @@ function ownerKey(owner: PullRequestWatchOwner): string {
   return `${owner.agentKind}:${owner.agentId}`;
 }
 
-/** Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5). */
-/** `told`: whoever watches it was already told that its checks passed. */
+/**
+ * Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5).
+ * `told`: whoever watches it was already told that its checks passed.
+ */
 export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string; told: boolean }>> {
   const watches = await listPullRequestWatches();
   const byKey = new Map<string, { host: string; repository: string; number: number; url: string; told: boolean }>();
