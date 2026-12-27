@@ -39,7 +39,8 @@ const GITHUB = 'https://api.github.com';
 /** The server's local door (PAN-7439), and the header that says here whose call a request is. The server drops it. */
 const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
-const FIRST = 'acme/r1';
+export const FIRST = 'acme/r1';
+export const WEBHOOK_SECRET = 'simulated';
 const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
 const prefixOf = (index: number) => `ST${String.fromCharCode(65 + index)}`;
@@ -68,10 +69,20 @@ export interface ReceivedRequest {
   call: BudgetCall | null;
   /** The server sent it for another process. */
   forwarded: boolean;
+  /** The functions that asked, nearest first, as the ledger names them. */
+  by: string;
+  /** When it left (ms). */
+  at: number;
 }
 
-interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
+export interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
 
+/** The frames of the door itself. */
+const AT_THE_DOOR = new Set(['enter', 'sendWithinBudget', 'watchDoor']);
+/** GitHub counts whole seconds. */
+export const gitHubTime = (): string => new Date().toISOString().replace(/\.\d+Z$/, 'Z'); // wall-clock-ok: the faked clock
+const labelId = (name: string): string => `label-${name}`;
+const labelName = (id: string): string => id.slice('label-'.length);
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
 const noRows = { totalCount: 0, nodes: [], pageInfo: LAST_PAGE };
 /** File, name and crypto requests that Node handed to its thread pool. */
@@ -82,7 +93,9 @@ const processName = () => (currentProcess()?.name ?? null) as ProcessName | null
 /** The requests of `gh` are found by the process that sent them, those of `fetch` by the tally around it. */
 type Sender = { tally: WireTally | null; from: ProcessName | null };
 /** `asker`: who asked the server to send it. */
-type Received = { what: string; sender: Sender; asker?: Sender };
+type Received = { what: string; at: number; sender: Sender; asker?: Sender };
+/** A call at the door, and the functions that made it. */
+type NamedCall = { call: BudgetCall; by: string };
 
 export class StartWorld {
   readonly github = new SimulatedGitHub();
@@ -96,7 +109,7 @@ export class StartWorld {
   readonly repositories: string;
 
   #received: Received[] = [];
-  readonly #callOf = new Map<WireTally, BudgetCall>();
+  readonly #callOf = new Map<WireTally, NamedCall>();
   readonly #tally = new AsyncLocalStorage<WireTally>();
   readonly #children = new Map<ChildProcess, Sender>();
   readonly #undo: Array<() => void> = [];
@@ -107,6 +120,11 @@ export class StartWorld {
   #idleSince = -Infinity;
   #answers = 0;
   #server: Server | null = null;
+  /** GitHub also tells of what Overdeck itself wrote. */
+  onTicketWritten: ((action: string, ticket: Record<string, unknown>) => void) | null = null;
+  /** The relay of GitHub's messages runs. The server sees it with its first sample of the computer, 15 seconds after a start. */
+  relayRuns = false;
+  serverStartedAt = 0;
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
@@ -142,14 +160,26 @@ export class StartWorld {
     return { ...real, withWireTally: (tally, run) => real.withWireTally(tally, () => this.#tally.run(tally, run)) };
   }
 
-  /** Notes for each tally which call it counted. */
-  watchDoor(door: BudgetDoor): BudgetDoor {
+  /** A sampler that never looks at this computer. It knows of the relay alone. */
+  healthSampler<Create extends (...args: never[]) => { getSnapshot: () => unknown }>(create: Create): Create {
+    return ((...args: never[]) => Object.assign(create(...args), { getSnapshot: () => {
+      const isRunning = this.relayRuns && Date.now() - this.serverStartedAt >= 15_000; // wall-clock-ok: the faked clock
+      return { freshness: { status: isRunning ? 'fresh' : 'measuring', observedAt: new Date().toISOString() }, metrics: { accepted: { services: [{ id: 'smee-relay', status: 'running' }] } } };
+    } })) as unknown as Create;
+  }
+
+  /** Notes for each tally which call it counted, and who made it. `callSite` is that of the process: it remembers callers. */
+  watchDoor(door: BudgetDoor, callSite: () => string | undefined): BudgetDoor {
+    const names = new WeakMap<BudgetCall, string>();
     return {
       from: door.from,
       enforced: door.enforced,
-      enter: (call) => door.enter(call),
+      enter: (call) => {
+        names.set(call, (callSite() ?? '').split('<').filter((name) => !AT_THE_DOOR.has(name)).join('<'));
+        return door.enter(call);
+      },
       settle: (call, sent) => {
-        this.#callOf.set(sent, call);
+        this.#callOf.set(sent, { call, by: names.get(call) ?? '' });
         door.settle(call, sent);
       },
     };
@@ -159,10 +189,11 @@ export class StartWorld {
   takeReceived(): ReceivedRequest[] {
     const callOf = ({ tally }: Sender) => (tally && this.#callOf.get(tally)) ?? null;
     // The server sends its own calls and those of others: without a call of its own it is the asker's.
-    const received = this.#received.map(({ what, sender, asker }) => {
+    const received = this.#received.map(({ what, at, sender, asker }) => {
       const forwarded = asker !== undefined && callOf(sender) === null;
       const by = forwarded ? asker : sender;
-      return { what, from: by.from, call: callOf(by), forwarded };
+      const named = callOf(by);
+      return { what, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
     });
     this.#received = [];
     return received;
@@ -267,7 +298,8 @@ export class StartWorld {
     if (!this.unknown.includes(what)) this.unknown.push(what);
   }
 
-  #restIssue(repository: string, { number, state, labels, updatedAt }: Issue): Record<string, unknown> {
+  /** A ticket as the REST API and the messages of GitHub carry it. */
+  restIssue(repository: string, { number, state, labels, updatedAt }: Issue): Record<string, unknown> {
     return {
       id: number, number, state, title: `Issue ${number}`, body: '', labels: labels.map((name) => ({ name })), updated_at: updatedAt, created_at: updatedAt,
       closed_at: state === 'closed' ? updatedAt : null, state_reason: null, html_url: `https://github.com/${repository}/issues/${number}`,
@@ -298,12 +330,12 @@ export class StartWorld {
       const { state = 'open', labels, since } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
       return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.#restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.restIssue(name, issue)));
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {
       const found = this.issues.get(name)!.find(({ number }) => number === Number(issue[1]));
-      return found ? ok(this.#restIssue(name, found)) : missing;
+      return found ? ok(this.restIssue(name, found)) : missing;
     }
     if (rest === '/branches/main') return ok({ name: 'main', commit: { sha: repository.head.sha } });
     if (/^\/actions\/workflows\/[^/]+\/runs$/.test(rest) || rest === '/actions/runs') {
@@ -316,6 +348,11 @@ export class StartWorld {
       }] });
     }
     if (/^\/pulls\/\d+\/(?:reviews|comments|files|commits)$/.test(rest)) return ok([]);
+    const head = url.searchParams.get('head');
+    if (rest === '/pulls' && head !== null) {
+      const rows = repository.prs.filter((pr) => pr.branch === head.replace(/^[^:]+:/, '') && (url.searchParams.get('state') === 'all' || (pr.state ?? 'open') === 'open'));
+      return ok(rows.map(({ number }) => this.github.answerRest(name, `repos/${name}/pulls/${number}`)!.body));
+    }
     if (/^\/pulls(?:\/\d+)?$/.test(rest) || /^\/commits\/[^/]+\/(?:check-runs|status)$/.test(rest)) {
       const answer = this.github.answerRest(name, url.pathname + url.search);
       return answer === null ? missing : { status: 200, body: answer.body, next: answer.nextPath };
@@ -330,12 +367,22 @@ export class StartWorld {
   #graphqlIssue(repository: string, { number, state, labels, updatedAt }: Issue): GraphqlObject {
     const pr = this.github.repositories.get(repository)!.prs.find((candidate) => candidate.branch === branchOf(number) && candidate.state === 'merged');
     return {
-      id: `issue-${number}`, databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
+      __typename: 'Issue', id: `issue-${number}`, databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
       closedAt: state === 'closed' ? updatedAt : null, url: `https://github.com/${repository}/issues/${number}`, author: { login: 'octo' },
-      assignees: { nodes: [] }, labels: { totalCount: labels.length, nodes: labels.map((name) => ({ id: `label-${name}`, name })) }, comments: { totalCount: 0, nodes: [] },
-      closedByPullRequestsReferences: { nodes: pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : [] },
+      assignees: { nodes: [] }, labels: { totalCount: labels.length, pageInfo: LAST_PAGE, nodes: labels.map((name) => ({ id: labelId(name), name, color: '', description: '' })) }, comments: { totalCount: 0, nodes: [] },
+      closedByPullRequestsReferences: ((closers) => ({ totalCount: closers.length, nodes: closers }))(pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : []),
       timelineItems: { nodes: [] }, repository: { nameWithOwner: repository },
     };
+  }
+
+  /** Changes of a ticket by its GraphQL id. Tickets of the first repository only. */
+  #changeTicket(input: unknown, labels: (issue: Issue, ids: string[]) => string[], state?: Issue['state']): GraphqlObject | null {
+    const { labelableId, issueId, labelIds = [] } = input as { labelableId?: string; issueId?: string; labelIds?: string[] };
+    const issue = this.issues.get(FIRST)!.find(({ number }) => `issue-${number}` === (labelableId ?? issueId));
+    if (!issue) return null;
+    Object.assign(issue, { labels: labels(issue, labelIds), updatedAt: gitHubTime(), ...(state ? { state } : {}) });
+    this.onTicketWritten?.(state ? 'reopened' : 'labeled', this.restIssue(FIRST, issue));
+    return { clientMutationId: null };
   }
 
   #graphqlPullRequest(repository: string, { number, state = 'open', branch = '', sha = `sha-${number}`, updatedAt = '', reviewDecision = null, mergeable = true }: SimulatedPr): GraphqlObject {
@@ -348,7 +395,7 @@ export class StartWorld {
       createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null, mergeStateStatus: 'CLEAN',
       additions: 1, deletions: 0, changedFiles: 1, files: noRows, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', id: 'U_1', login: 'octo', name: 'Octo' },
       reviewDecision, mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING', isCrossRepository: false,
-      commits: { nodes: [{ commit: { oid: sha, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
+      commits: { totalCount: 1, pageInfo: LAST_PAGE, nodes: [{ commit: { oid: sha, messageHeadline: `PR ${number}`, messageBody: '', authors: noRows, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
       repository: { nameWithOwner: repository }, headRepository: { name, owner: { login: owner } }, reviewThreads: noRows,
       reviews: noRows, comments: noRows, reviewRequests: noRows, labels: noRows, closingIssuesReferences: noRows,
     };
@@ -366,7 +413,11 @@ export class StartWorld {
       nameWithOwner: repository, hasIssuesEnabled: true,
       defaultBranchRef: { name: 'main', target: { oid: head.sha } },
       ref: { branchProtectionRule: null },
-      label: ({ name }) => ({ id: `label-${String(name)}` }),
+      label: ({ name }) => ({ id: labelId(String(name)) }),
+      issueOrPullRequest: ({ number }) => {
+        const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
+        return issue ? this.#graphqlIssue(repository, issue) : null;
+      },
       refs: ({ query, first }) => connection(prs.filter((pr) => (pr.state ?? 'open') === 'open' && pr.branch.includes(String(query)))
         .map((pr) => ({ name: pr.branch, target: { __typename: 'Commit', oid: pr.sha, associatedPullRequests: { totalCount: 1, nodes: [this.#graphqlPullRequest(repository, pr)] } } })), first),
       issue: ({ number }) => {
@@ -400,6 +451,9 @@ export class StartWorld {
           const repository = `${String(owner)}/${String(name)}`.toLowerCase();
           return this.github.repositories.has(repository) ? this.#graphqlRepository(repository) : null;
         },
+        addLabelsToLabelable: ({ input }) => this.#changeTicket(input, (issue, ids) => [...new Set([...issue.labels, ...ids.map(labelName)])]),
+        removeLabelsFromLabelable: ({ input }) => this.#changeTicket(input, (issue, ids) => issue.labels.filter((name) => !ids.includes(labelId(name)))),
+        reopenIssue: ({ input }) => this.#changeTicket(input, (issue) => issue.labels, 'open'),
         // Only the issues that a merged pull request closes are searched, and those here carry the label already.
         search: () => ({ issueCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }),
       }) };
@@ -427,7 +481,7 @@ export class StartWorld {
       const body = request.method === 'GET' ? '' : await request.text();
       this.#publish(url, request.method);
       const what = body.includes('"query"') ? `POST graphql ${body.replace(/\\n|\s+/g, ' ').slice(0, 160)}` : `${request.method} ${url.pathname}${url.search}`;
-      this.#received.push({ what, sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
+      this.#received.push({ what, at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
       return this.#answerFetch(request, url, body);
     } finally {
       this.#fetches -= 1;
@@ -588,7 +642,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
         const { stdout, stderr, code, urls } = this.#runGh(args);
         const pid = Number(request.url!.slice(1));
         const sender = [...this.#children].find(([child]) => child.pid === pid)?.[1] ?? { tally: null, from: null };
-        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, sender });
+        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, at: Date.now(), sender });
         const id = String(this.#answers += 1);
         writeFileSync(join(answers, `${id}.out`), stdout);
         writeFileSync(join(answers, `${id}.err`), stderr);
@@ -676,6 +730,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     mkdirSync(app, { recursive: true });
     writeFileSync(join(app, 'app-id'), '1');
     writeFileSync(join(app, 'installation-id'), '1');
+    writeFileSync(join(app, 'webhook-secret'), WEBHOOK_SECRET);
     writeFileSync(join(app, 'private-key.pem'), generateKeyPairSync('rsa', { modulusLength: 2_048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }));
     writeFileSync(join(this.home, 'projects.yaml'), `projects:\n${projects.join('')}`);
     writeFileSync(join(this.home, 'config.yaml'), 'tracker_keys:\n  github: ghp_simulated\n');
@@ -704,7 +759,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const budget = await import('../../src/lib/github-quota/budget.js');
   const link = await import('../../src/lib/github-quota/budget-link.js');
   const stopBudget = link.startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
-  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
+  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
 
   const { existsSync } = await import('node:fs');
   const { createOverdeckDatabase } = await import('../../scripts/create-overdeck-db.js');
@@ -718,6 +773,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const stops: Array<() => unknown> = [];
   const { startKeptAnswers } = await import('../../src/dashboard/server/services/kept-answers-start.js');
   startKeptAnswers({ isPeerDashboard: false });
+  world.serverStartedAt = Date.now();
   const { startGitHubQuotaServices } = await import('../../src/dashboard/server/services/github-quota-services.js');
   stops.push(startGitHubQuotaServices({ isPeerDashboard: false }));
   const { handleLocalState } = await import('../../src/dashboard/server/routes/github-state.js');
@@ -800,7 +856,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
     send: (message) => { server.answerDeacon(structuredClone(message), (answer) => { listener(structuredClone(answer)); }); },
     onMessage: (next) => { listener = next; },
   });
-  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
+  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
   const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
   const closeLocalDoor = useLocalGitHubDoor('deacon');
   (await import('../../src/lib/github-quota/run-gh.js')).answerGhApiReadsInProcess();
@@ -867,12 +923,15 @@ export async function openWorld(root: string): Promise<StartWorld> {
   await world.build();
   const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
   vi.doMock('../../src/lib/network/wire-count.js', () => shared);
+  const sampler = await vi.importActual<typeof import('../../src/lib/system-health/sampler.js')>('../../src/lib/system-health/sampler.js');
+  vi.doMock('../../src/lib/system-health/sampler.js', () => ({ ...sampler, createSystemHealthSampler: world.healthSampler(sampler.createSystemHealthSampler) }));
   return world;
 }
 
 export async function closeWorld(world: StartWorld): Promise<void> {
   await world.close();
   vi.doUnmock('../../src/lib/network/wire-count.js');
+  vi.doUnmock('../../src/lib/system-health/sampler.js');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
