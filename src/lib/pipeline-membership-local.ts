@@ -8,7 +8,7 @@
  */
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
-import { changedSince, noteIssueChanges, resetIssueChangesForTests, withChanges } from './issue-changes.js';
+import { changedSince, keepIssueChanges, noteIssueChanges, withChanges } from './issue-changes.js';
 import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { noteIssueStates } from './known-closed-issues.js';
@@ -29,6 +29,7 @@ let registered: () => readonly MembershipRepository[] = () => [];
 /** Only the dashboard calls this: one process writes the file. `repositories` are asked about together. */
 export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => []): void {
   kept = next;
+  keepIssueChanges(next);
   registered = repositories;
 }
 
@@ -262,6 +263,6 @@ export function mergedHeadsPerChange(
 export function resetMembershipLocalForTests(): void {
   batch = newBatch();
   keptStates.clear();
-  resetIssueChangesForTests();
+  keepIssueChanges(kept);
   keptHeads.clear();
 }

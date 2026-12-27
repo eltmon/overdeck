@@ -1,7 +1,7 @@
 /** PAN-7496: what changed since a moment, or "not known". */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { changedSince, noteIssueChanges, resetIssueChangesForTests, withChanges, type IssueState } from '../issue-changes.js';
+import { changedSince, keepIssueChanges, noteIssueChanges, withChanges, type IssueState } from '../issue-changes.js';
 
 const REPO = 'acme/r1';
 const rows = (issues: Record<number, IssueState>) => Object.entries(issues).map(([number, state]) => ({ number: Number(number), state }));
@@ -12,7 +12,8 @@ const known = (at: number) => {
 };
 
 describe('changedSince (PAN-7496)', () => {
-  beforeEach(resetIssueChangesForTests);
+  beforeEach(() => { vi.useFakeTimers({ now: 1_000 }); keepIssueChanges(null); });
+  afterEach(() => { keepIssueChanges(null); vi.useRealTimers(); });
 
   it('gives every issue that changed after a moment, over answers that follow each other', () => {
     note(100, 200, { 1: 'open' });
@@ -46,6 +47,24 @@ describe('changedSince (PAN-7496)', () => {
     note(195, 300, { 2: 'closed', 5: 'open' });
     expect(Object.fromEntries(withChanges(new Map<number, IssueState>([[2, 'open'], [5, 'closed']]), changedSince(REPO, 50)!))).toEqual({ 2: 'closed', 5: 'open' });
     expect(changedSince(REPO, 250)!.allOpen).toBeNull();
+  });
+
+  it('goes on after a restart, and forgets what is older than any kept answer', () => {
+    const entries = new Map<string, { value: unknown; at: number }>();
+    const store = { get: (key: string) => entries.get(key) ?? null, set: (key: string, _: string, value: unknown) => { entries.set(key, { value: structuredClone(value), at: 0 }); } };
+    keepIssueChanges(store);
+    note(100, 200, { 1: 'closed' });
+    keepIssueChanges(store);
+    expect(known(150)).toEqual({ 1: 'closed' });
+    note(195, 300, { 2: 'open' });
+    expect(changedSince(REPO, 150)).toMatchObject({ complete: true, until: 300 });
+    expect(known(150)).toEqual({ 1: 'closed', 2: 'open' });
+
+    const week = 7 * 24 * 60 * 60_000;
+    vi.setSystemTime(week + 250);
+    note(295, week + 250, { 3: 'open' });
+    expect(known(249)).toBeNull();
+    expect(known(250)).toEqual({ 2: 'open', 3: 'open' });
   });
 
   it('without such a list an issue that no change names keeps its state', () => {
