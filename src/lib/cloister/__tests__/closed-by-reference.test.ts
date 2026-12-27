@@ -24,8 +24,8 @@ const overdeck = { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' };
 type Kept = NonNullable<Parameters<typeof listClosedByReferenceIssues>[1]>['kept'] & object;
 /** What `KeptAnswers` does, without its file. */
 function keptInMemory(): Kept {
-  const entries = new Map<string, { mark: string; value: AutoCloseOutCandidate[]; at: number }>();
-  return { get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value, at: 0 }) };
+  const entries = new Map<string, { mark: string; value: never; at: number }>();
+  return { get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value: structuredClone(value) as never, at: 0 }) };
 }
 
 function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[]; changeMark?: (slug: string) => string | null | undefined; kept?: Kept } = {}) {
@@ -33,6 +33,10 @@ function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof o
 }
 const ids = async (nodes: unknown[], workspaces?: string[]) =>
   (await listClosedByReferenceIssues(0, deps(async () => page(nodes), { workspaces }))).map(({ issueId }) => issueId);
+
+/** The answer about what changed since the last look, for one repository. */
+const changed = (nodes: unknown[]) => JSON.stringify({ data: { r0: { issues: { pageInfo: { hasNextPage: false }, nodes }, merged: { nodes: [] } } } });
+const asksForChanges = (args: string[]) => args.some((arg) => arg.includes('filterBy'));
 
 beforeEach(resetClosedByReferenceForTests);
 
@@ -88,7 +92,7 @@ describe('listClosedByReferenceIssues', () => {
 
     it('only after its issues or its main branch changed, and gives the found ones in between', async () => {
       let mark = 'a';
-      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const gh = vi.fn(async (args: string[]) => (asksForChanges(args) ? changed([]) : page([issue(1, [PR_7230])])));
       const d = deps(gh, { changeMark: () => mark });
       for (let pass = 0; pass < 20; pass += 1) expect(await listClosedByReferenceIssues(pass * scan, d)).toHaveLength(1);
       expect(gh).toHaveBeenCalledTimes(1);
@@ -98,7 +102,7 @@ describe('listClosedByReferenceIssues', () => {
     });
 
     it('not after a restart, when nothing changed meanwhile (PAN-7419)', async () => {
-      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const gh = vi.fn(async (args: string[]) => (asksForChanges(args) ? changed([]) : page([issue(1, [PR_7230])])));
       const kept = keptInMemory();
       await listClosedByReferenceIssues(0, deps(gh, { changeMark: () => 'a', kept }));
       resetClosedByReferenceForTests();
