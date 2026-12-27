@@ -158,7 +158,7 @@ describe('replayDeferredReviewVerdict (PAN-4263)', () => {
     expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({
       level: 'warn',
       issueId: ISSUE,
-      message: expect.stringContaining('could not be recorded after 7 attempts'),
+      message: expect.stringMatching(new RegExp(`could not be recorded after 7 attempts\\. Request the review again on the issue page, or run pan review request ${ISSUE}\\.$`)),
     }));
   });
 

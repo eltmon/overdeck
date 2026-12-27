@@ -361,6 +361,7 @@ describe('recoverUndispatchedReviews', () => {
     expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
     expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/giving up\. Request the review again on the issue page, or run pan review request PAN-4221\.$/) }));
 
     expect(await recoverUndispatchedReviews(NOW + MINUTE)).toEqual([]);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
@@ -390,18 +391,20 @@ describe('recoverUndispatchedReviews', () => {
     const first = await recoverUndispatchedReviews(NOW);
     expect(first).toEqual([`recoverUndispatchedReviews: PAN-4221: the review route refused deacon-lite's re-request of the undispatched review — ${reason}`]);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
-    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-4221' }));
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-4221', message: expect.stringMatching(/Commit the changes\.+ Request the review again on the issue page, or run pan review request PAN-4221\.$/) }));
 
     // Past the cooldown, the same tail is retried but not announced again.
     expect(await recoverUndispatchedReviews(NOW + 61 * MINUTE)).toEqual([]);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
 
-    // A new decline is a new tail: announced once more.
+    // A new decline is a new tail: announced once more. The breaker stops the CLI verb too, so only the button is named.
+    mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, buttonOnly: true, reason: 'Circuit breaker triggered' });
     vi.setSystemTime(NOW + 62 * MINUTE);
     appendPipelineEntry(workspace, { type: 'review.resume-declined', issueId: 'PAN-4221', source: 'verification-adoption', data: { reason: 'x', head: HEAD } });
     expect(await recoverUndispatchedReviews(NOW + 130 * MINUTE)).toHaveLength(1);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.emitActivityEntry).toHaveBeenLastCalledWith(expect.objectContaining({ details: 'Circuit breaker triggered', message: expect.stringMatching(/triggered\. Request the review again on the issue page\.$/) }));
   });
 
   // PAN-5925: the journal is agent-writable, so a forged `review.resume-declined`

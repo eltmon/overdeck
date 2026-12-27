@@ -11,6 +11,7 @@ import {
   type FeedIssueRow,
   type FeedSourceEvent,
 } from "../activity-feed"
+import { redMainEntryId, redMainWord } from "../red-main-entry"
 
 const at = (time: string) => `2026-12-18T${time}:00.000Z`
 const NOW = Date.parse(at("23:00"))
@@ -458,6 +459,20 @@ describe("composeFeed", () => {
     const clear = (id: string): FeedSourceEvent => ({ ...entry("10:00", { id, audience: "diagnostic", message: "Over" }), timestamp: new Date(threeDays).toISOString() })
     for (const id of ids) fold.apply(clear(id))
     expect(fold.rows()).toEqual([])
+  })
+
+  it("a red main stays in the feed until it is green, unlike the news about it (PAN-7478)", () => {
+    const fold = createActivityFeedFold()
+    const id = redMainEntryId("O/r", 77, "again")
+    fold.apply(entry("10:00", { id, audience: "feed", needsYou: true, message: "main is broken" }))
+    fold.apply(entry("10:00", { id: "red-main-ended:O/r:aaa", audience: "feed", message: "main is green again" }))
+    const threeDays = Date.parse(at("10:00")) + 3 * 24 * 60 * 60 * 1000
+    expect(fold.prune(threeDays)).toEqual(["entry:red-main-ended:O/r:aaa"])
+    expect(composeFeed(fold.rows(), { now: threeDays }).needsYou.map((row) => row.key)).toEqual([`entry:${id}`])
+    expect(fold.prune(threeDays + 30 * 24 * 60 * 60 * 1000)).toEqual([])
+    expect([redMainWord(fold.rows(), "o/R"), redMainWord(fold.rows(), "o/other")]).toEqual(["stuck", null])
+    fold.apply(entry("10:01", { id, audience: "diagnostic", message: "Over" }))
+    expect(redMainWord(fold.rows(), "O/r")).toBeNull()
   })
 
   it("an issue that comes back after its row aged out reads the same as after a restart", () => {

@@ -61,7 +61,6 @@ export type PendingInputKind =
   | 'askUserQuestion'
   | 'permissionRequest'
   | 'exitPlanMode'
-  | 'enterPlanMode'
   | 'sessionResume'
   | 'rateLimit'
   // PAN-3113 — a blocking numbered-choice menu parsed from a claude-code
@@ -713,7 +712,6 @@ export async function computeAgentEnrichment(
     const menu = await deftMenuQuestion(agentId, jsonlPath ?? (() => getAgentJsonlPath(agentId))).catch(() => null)
     if (menu) pendingQuestions.push(menu)
   }
-  const enterPlanModeOpen = scan.enterPlanModeOpen
   const exitPlanModePending = scan.exitPlanModePending
   if (pendingQuestions.length > 0 && startedAt) {
     const agentStartTime = new Date(startedAt).getTime()
@@ -833,7 +831,6 @@ export async function computeAgentEnrichment(
       pendingAskUserQuestion = toPendingAskUserQuestion(pendingQuestions[0])
     }
     if (exitPlanModePending) pendingInputKinds.push('exitPlanMode')
-    if (enterPlanModeOpen && !exitPlanModePending) pendingInputKinds.push('enterPlanMode')
     // Only when nothing more specific is open — an agent parked on a permission
     // prompt is idle too, and must read as the permission, not as a bare turn-end.
     if (turnEndedWaiting && pendingInputKinds.length === 0) pendingInputKinds.push('agentTurnEnded')

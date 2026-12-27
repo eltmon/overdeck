@@ -1041,7 +1041,7 @@ describe('recoverStalledReviews — synthesis recovery', () => {
     expect(mocks.redispatchReviewSynthesis).toHaveBeenCalledTimes(1);
     const last = readPipelineJournal(workspace).at(-1);
     expect(last).toMatchObject({ type: 'review.synthesis-gave-up', issueId: 'PAN-3705', data: { runId: RUN_ID, attempts: 3 } });
-    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-3705' }));
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-3705', message: expect.stringMatching(/giving up\. Request the review again on the issue page, or run pan review request PAN-3705\.$/) }));
 
     // The give-up entry is the tail now: no more patrols for this issue.
     await vi.advanceTimersByTimeAsync(61 * MINUTE);
