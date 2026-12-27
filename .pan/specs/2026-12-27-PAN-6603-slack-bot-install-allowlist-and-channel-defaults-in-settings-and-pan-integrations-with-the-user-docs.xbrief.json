@@ -1,0 +1,588 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:34:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6603: Slack bot: install, allowlist and channel defaults in Settings and pan integrations, with the user docs",
+    "updated": "2026-12-27T23:40:01.462Z"
+  },
+  "plan": {
+    "id": "pan-6603",
+    "title": "Slack bot: install, allowlist and channel defaults in Settings and pan integrations, with the user docs",
+    "status": "proposed",
+    "uid": "445d47ab-77f4-4574-9574-4f7a90a22dfe",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T23:34:22Z",
+    "updated": "2026-12-27T23:40:01.462Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6603",
+        "label": "PAN-6603",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "slack",
+      "integrations",
+      "settings",
+      "cli",
+      "docs"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-facing feature over surfaces that already exist: 11 of the 34 files are tests, 2 are generated command lists and 11 are docs, changelog or skill text. The install, the member picker and the channel editor share one route file, one panel and one API client, so sibling issues would edit the same files in turn, and the docs page needs all three. The issue's own criteria and its one docs page span the panel, the routes and the CLI, so the CLI and docs items ship with them.",
+      "canonicalFilename": "2026-12-27-PAN-6603-slack-bot-install-allowlist-and-channel-defaults-in-settings-and-pan-integrations-with-the-user-docs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The machine can run Slack requests, but nobody can install the Slack app, choose who may use it or set a channel's project without the overdeck.ai protocol and a hand edit of config.yaml.",
+      "Proposal": "The existing integration routes, the Integrations panel and pan integrations learn Slack beside Linear, starting an install turns on Slack requests on this machine, and a channel editor writes the existing channel map.",
+      "NonGoals": "- Questions and permission prompts by direct message (PAN-6602)\n- Registering the Slack app, setting Worker secrets, or any check against the real Slack (PAN-6604)\n- Any change in services/connect, or in packages/contracts beyond the regenerated command list\n- A change to the shape or meaning of integrations.slack.delegation and integrations.slack.channel_projects\n- A switch in Settings that turns Slack or Linear requests on or off\n- Turning Slack requests off, or clearing channel defaults, when a workspace is uninstalled\n- A pan command for channel defaults\n- Defaults for direct messages, or reading direct messages from Slack's channel list\n- Editing channel defaults of another machine\n- A health check that hides Install Slack while overdeck.ai does not offer the app\n- A feature flag or a new config key\n- Changes to Linear or Jira behavior, texts or CLI output beyond those the PRD names (NFR-1)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The opt-in is written when the install URL has arrived, not when the install ends",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A Slack reconnect turns the opt-in on too, also after a hand-set false; uninstalling leaves it",
+        "rationale": "PRD D-2: the issue says that installing turns it on, and install and reconnect are one route"
+      },
+      {
+        "summary": "While overdeck.ai does not offer the Slack app, the button stays and answers with its own message",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The channel routes and the editor work only on the machine that gets the workspace's events",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The provider name shows on rows only when the account has a Slack install",
+        "rationale": "PRD D-10: this meets both the scope line and the criterion that a Linear-only account stays as it is"
+      },
+      {
+        "summary": "delegation.slack is added to the list answer, also for a Linear-only account",
+        "rationale": "PRD NFR-1: an added field changes nothing that reads the answer today"
+      },
+      {
+        "summary": "allow, disallow and uninstall find the only install by themselves and take an optional --provider",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "The page describes approvals by DM only if PAN-6602 is merged when the docs are written",
+        "rationale": "PRD checkpoint WI-6"
+      },
+      {
+        "summary": "The skill text goes into pan-help, because no skill names pan integrations today",
+        "rationale": "PRD WI-4"
+      }
+    ],
+    "items": [
+      {
+        "id": "slack-install",
+        "title": "Start a Slack install or reconnect from Settings, and turn on Slack requests on this machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6603",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/integrations/slack-settings.ts",
+            "src/lib/integrations/__tests__/slack-settings.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/integrations/__tests__/slack-settings.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "slack-settings.test.ts, both anywhere-integrations route tests and IntegrationsPanel.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "slack-members",
+            "slack-channel-defaults"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6603.md: add the config door, let the install route take slack, and give the panel Install Slack, provider names and the Slack line."
+        },
+        "items": [
+          {
+            "id": "slack-install.ac1",
+            "title": "Given Slack requests are off or set to false by hand, when POST /api/anywhere/integrations/install gets { \"provider\": \"slack\" } and overdeck.ai answers with a URL, then the route sends one slack install frame, returns the URL, and integrations.slack.delegation is true in the global config.yaml with every comment and other key preserved; the next list answer has delegation.slack true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install.ac2",
+            "title": "When overdeck.ai answers with an error or is offline, the route returns that error and config.yaml keeps its bytes; for slack, integration_not_configured returns 503 with \"overdeck.ai does not offer the Slack app yet\", which the panel shows in a toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install.ac3",
+            "title": "Given a config.yaml with a YAML error or an integrations block that the loader refuses, when a Slack install starts, then the route returns 422 config_invalid without the install URL and the file keeps its bytes. A value that is already set causes no write.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install.ac4",
+            "title": "Given a list with a Slack install, the panel shows the provider name on every install row, the Slack line for a Slack install that sends events to this machine, and Slack's own texts for Reconnect, Continue to Slack and the uninstall confirmation. Reconnect on a Slack row starts a slack install.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install.ac5",
+            "title": "Given only Linear installs, the panel shows the same rows and delegation line as before, plus the Install Slack button; IntegrationsPanel.test.tsx passes with no change to a Linear case except the two panel texts that the PRD names, and a linear install start writes no config.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-members",
+        "title": "Pick people of the Slack workspace for the allowlist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6603",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx"
+          ],
+          "expected_outputs": [
+            "slack-web-api.test.ts, both route tests and IntegrationAllowlist.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6603.md: list the Slack members through the bot token and let the members route and the allowlist editor use them."
+        },
+        "items": [
+          {
+            "id": "slack-members.ac1",
+            "title": "Given users.list pages with a deactivated account, a bot, USLACKBOT, a person with is_app_user true and a person without a display name, listSlackMembers returns only the two people, sorted by name, with the names of PRD D-8 cleaned of control characters and cut to 128 characters.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-members.ac2",
+            "title": "listSlackMembers sends form-encoded requests with limit=200 and the cursor of the page before, stops after 10 pages, and returns truncated true only when a cursor is left.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-members.ac3",
+            "title": "GET /api/anywhere/integrations/slack/:workspaceId/members returns the people on the target machine, 409 not_target_machine with \"Only <machine> can read the Slack member list\" elsewhere without a token request, and 502 slack_<code> when Slack fails; no log line contains a name or the token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-members.ac4",
+            "title": "On a Slack install, Allow on a person sends one allowlist POST to the slack path; on another machine the editor shows the Slack text, and a truncated list shows the pan integrations allow hint. The Linear member texts and tests are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-channel-defaults",
+        "title": "See and set each Slack channel's default project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6603",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/integrations/slack-settings.ts",
+            "src/lib/integrations/__tests__/slack-settings.test.ts",
+            "src/lib/config-yaml/integrations.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SlackChannelDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SlackChannelDefaults.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/integrations/__tests__/slack-settings.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SlackChannelDefaults.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/lib/config-yaml/__tests__/integrations.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "The five feature test files pass",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and the integrations config test pass",
+            "The React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6603.md: list the bot's channels, add the two channel routes and build the Channel defaults editor on a Slack row."
+        },
+        "items": [
+          {
+            "id": "slack-channel-defaults.ac1",
+            "title": "GET /api/anywhere/integrations/slack/:workspaceId/channels on the target machine returns the bot's public and private channels by name, the stored channel map and the registered projects; the request to Slack names only public_channel,private_channel and leaves archived channels out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-channel-defaults.ac2",
+            "title": "Given the real config loader and a temporary home, POST …/channels with a registered project saves it, the next GET returns it, and factory-slack's config read gives the same project for that channel; projectKey null deletes the entry. Comments and other keys in config.yaml survive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-channel-defaults.ac3",
+            "title": "POST …/channels rejects an extra or missing field, a malformed channel id and an unregistered project with 400, an unknown install with 404 and a machine that is not the target with 409, and writes nothing; both routes refuse a request from a linked machine with 403 and carry Cache-Control: no-store.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-channel-defaults.ac4",
+            "title": "The editor is closed at first and loads nothing until **Channel defaults** opens it; a select change sends one POST and then shows the stored project, a failed POST shows a toast and the stored value again, and Ask in the thread clears the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-channel-defaults.ac5",
+            "title": "The editor shows stored entries that match no listed channel by their id with a way to clear them, and an unregistered project key as an option; on another machine it shows where the defaults are kept and sends no request. A Linear row shows no Channel defaults button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-cli",
+        "title": "Slack in pan integrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6603",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "sync-sources/skills/pan-help/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes",
+            "The slash-command manifest matches the CLI",
+            "The help stubs match the CLI"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-6603.md: add --provider, resolve Linear and Slack installs, print Slack rows, and regenerate the command lists."
+        },
+        "items": [
+          {
+            "id": "integrations-cli.ac1",
+            "title": "pan integrations install --provider slack sends { \"provider\": \"slack\" } and prints the link once and that Slack requests are now on; without --provider it sends linear and prints the same text as before; an unknown provider exits 1 and sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac2",
+            "title": "Given one Slack install and no Linear one, allow, disallow and uninstall --yes each send one request to the slack path without --provider or --workspace and exit 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac3",
+            "title": "Given a Linear and a Slack install that share a name, a verb without --provider exits 1, prints both with provider and id, and sends no write; --provider slack or the workspace id picks one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac4",
+            "title": "Given a list with a Slack install, pan integrations list prints the provider name on each install line, the Slack line for an install that sends events to this machine, and install --provider slack as the way to reconnect a Slack install.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac5",
+            "title": "Every existing case in tests/unit/cli/integrations.test.ts passes unchanged, and pan-help's SKILL.md shows the Slack install and allow commands.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Check the Slack panel in a browser at phone and desktop width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6603",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6603-slack-integrations.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-6603-slack-integrations.spec.ts tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "expected_outputs": [
+            "Both specs pass at 390 px and 1440 px in light and dark"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-6603.md: add a Playwright spec with an isolated dashboard and browser context whose intercepted routes keep what was saved."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "At 390 px and 1440 px, light and dark, in a new isolated browser context each, the spec presses Install Slack and the new tab opens the install URL, adds a Slack person to the allowlist and sets a channel's default project; after a page reload the install, the person and the project all show.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "In each of the four runs the page shows no sideways scroll with the channel editor open, and the spec saves a screenshot under test-results/pan-6603/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given only Linear installs, the panel shows no provider name, no Slack line and no Channel defaults button, and pan-6528-integrations-panel.spec.ts passes with only its two changed texts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-docs",
+        "title": "The Slack page and the pages that say Slack cannot be connected",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:34:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6603",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/slack.mdx",
+            "docs.json",
+            "configuration/bots.mdx",
+            "configuration/issue-trackers.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "features/issue-pipeline.mdx",
+            "reference/settings.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6603.md",
+            "changelog.d/pan-6601.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-6603.md: write configuration/slack.mdx, correct the pages that this change makes false, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "slack-docs.ac1",
+            "title": "configuration/slack.mdx, listed in docs.json after the Linear agent page, covers install, mentions and direct messages, channel defaults with a worked example, the allowlist, questions and approvals, offline behavior, the 15-message thread limit and what overdeck.ai stores.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-docs.ac2",
+            "title": "The page shows that starting a Slack install or reconnect on a machine turns on integrations.slack.delegation there, also after a hand-set false and also when nobody finishes the link, that uninstalling leaves the two config keys in place, and how to turn requests off without uninstalling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-docs.ac3",
+            "title": "The page describes approvals by direct message only when PAN-6602 is merged; otherwise it shows the fallback sentence of the PRD checkpoint. While PAN-6604 is open it shows what the install answers until overdeck.ai offers the app.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-docs.ac4",
+            "title": "A search of configuration/, features/, docs/CONNECT-SERVICE.md and changelog.d/ returns no claim that a Slack workspace cannot be connected or that the machine has no Slack handler; bots.mdx shows a link to the Slack page and still says that Discord and Telegram have no native integration.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-docs.ac5",
+            "title": "changelog.d/pan-6603.md contains one New entry that npm run lint:docs accepts (the command exits 0).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "slack-install",
+        "to": "slack-members",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-members",
+        "to": "slack-channel-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-install",
+        "to": "slack-channel-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-channel-defaults",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-install",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
