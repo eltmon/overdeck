@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7624",
+  "created": "2026-12-27T16:57:19.350Z",
+  "updated": "2026-12-27T16:57:19.350Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T16:57:19.350Z"
+    }
+  }
+}
