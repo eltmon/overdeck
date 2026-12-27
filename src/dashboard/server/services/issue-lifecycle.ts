@@ -210,10 +210,10 @@ export const IssueLifecycleLive = Layer.effect(
     const github = yield* GitHubClient;
     const rally = yield* RallyClient;
 
-    /** PAN-7381: the labels the issue has now, so that only what changes is written. Null when they could not be read: then all are. */
-    const currentLabels = (issue: { owner: string; repo: string; number: number }): Effect.Effect<ReadonlySet<string> | null> =>
+    /** PAN-7381: what the issue has now, so that only what changes is written. Null when it could not be read: then all is. */
+    const currentIssue = (issue: { owner: string; repo: string; number: number }): Effect.Effect<{ labels: ReadonlySet<string>; closed: boolean } | null> =>
       github.getIssue(issue.owner, issue.repo, issue.number).pipe(
-        Effect.map(({ labels }): ReadonlySet<string> | null => new Set(labels.map(({ name }) => name))),
+        Effect.map(({ labels, state }): { labels: ReadonlySet<string>; closed: boolean } | null => ({ labels: new Set(labels.map(({ name }) => name)), closed: state === 'closed' })),
         Effect.catch(() => Effect.succeed(null)),
       );
 
@@ -237,22 +237,29 @@ export const IssueLifecycleLive = Layer.effect(
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             const labelOps = GITHUB_STATE_LABELS[state];
-            const current = yield* currentLabels(ghInfo);
-            for (const label of labelOps.add.filter((name) => !current?.has(name))) {
-              const metadata = githubLabelMetadata(label);
-              yield* github.ensureLabel(ghInfo.owner, ghInfo.repo, label, metadata.color, metadata.description);
-              yield* github.addLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
-            }
-            for (const label of labelOps.remove.filter((name) => current?.has(name) ?? true)) {
-              yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
-            }
-            if (state === 'closed' || state === 'canceled') {
-              yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);
-            } else {
-              // Reopen the issue if it's currently closed (e.g. reopening after incorrect merge)
-              yield* github.reopenIssue(ghInfo.owner, ghInfo.repo, ghInfo.number).pipe(
-                Effect.catch(() => Effect.void) // Non-fatal if already open
-              );
+            const closes = state === 'closed' || state === 'canceled';
+            // PAN-7541: all in one write, where the client can do that and GitHub said how the issue is now.
+            const written = github.writeState && !closes
+              ? yield* github.writeState(ghInfo.owner, ghInfo.repo, ghInfo.number, { add: labelOps.add.map((name) => ({ name, ...githubLabelMetadata(name) })), remove: labelOps.remove })
+              : false;
+            if (!written) {
+              const current = yield* currentIssue(ghInfo);
+              for (const label of labelOps.add.filter((name) => !current?.labels.has(name))) {
+                const metadata = githubLabelMetadata(label);
+                yield* github.ensureLabel(ghInfo.owner, ghInfo.repo, label, metadata.color, metadata.description);
+                yield* github.addLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
+              }
+              for (const label of labelOps.remove.filter((name) => current?.labels.has(name) ?? true)) {
+                yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
+              }
+              if (closes) {
+                yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);
+              } else if (current?.closed ?? true) {
+                // GitHub may have closed it with the merge, or somebody by mistake. After the labels: see issue-state-write.ts.
+                yield* github.reopenIssue(ghInfo.owner, ghInfo.repo, ghInfo.number).pipe(
+                  Effect.catch(() => Effect.void) // Non-fatal: an issue that could not be read may be open.
+                );
+              }
             }
           } else if (trackerType === 'jira') {
             // The seam never rejects, so a Jira write cannot fail the merge handoff (D-8).
@@ -317,8 +324,8 @@ export const IssueLifecycleLive = Layer.effect(
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             // Remove workflow labels then close
-            const current = yield* currentLabels(ghInfo);
-            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge'].filter((name) => current?.has(name) ?? true)) {
+            const current = yield* currentIssue(ghInfo);
+            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge'].filter((name) => current?.labels.has(name) ?? true)) {
               yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
             yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);

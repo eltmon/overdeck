@@ -1556,6 +1556,18 @@ cannot accept a DoD miss. For an open epic the merge agent still removes the sta
 (`postMergeLabelSkipReason` in `src/lib/cloister/merge-agent.ts`, `addMergedLabel: false` in
 `cleanupMergedLabels`), because those labels map the tracker state to done (PAN-5279).
 
+For an ordinary GitHub ticket the step after a merge asks GitHub once and sends one write (PAN-7541,
+`src/lib/cloister/merged-ticket-write.ts`, `src/lib/lifecycle/issue-state-write.ts`): `merged` and
+`verifying-on-main` on, the workflow labels off, and reopened when GitHub closed it with the merge. The
+reopen comes after the labels, because the close-out takes a reopen without `verifying-on-main` right
+before it for that of a person. GitHub closes a ticket 1 or 2 seconds after the merge of a pull request
+with a closing word. So one that was still open, and has such a pull request, is looked at once more
+after 10 seconds and reopened if it is closed by then. Only a missing `verifying-on-main` fails the step; everything else is a
+warning. After a lost connection GitHub is asked before anything is sent again. The two single steps
+(`cleanupMergedLabels`, then the transition) still run for an open epic (only the first), for an issue
+that spans projects, and when GitHub does not say how the ticket is now. Every status change reopens a
+ticket only when it is closed, or could not be read.
+
 Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge, retrying once after
 1 s (`src/lib/lifecycle/dod-pr-read.ts`). A read that fails twice is a `MISS` whose observed text is
 `pull request read failed on the forge after 2 attempts: <error>` — never `no pull request found`, which

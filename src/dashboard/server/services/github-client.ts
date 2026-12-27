@@ -11,6 +11,7 @@ import { familyForRestPath, opForRestPath } from '../../../lib/github-quota/fami
 import { recordPatResponse } from '../../../lib/github-quota/rest-meter.js';
 import { withRequestLimit } from '../../../lib/time-limit.js';
 import { getGitHubConfig } from './tracker-config.js';
+import type { StateLabel } from '../../../lib/lifecycle/issue-state-write.js';
 import {
   IssueNotFound,
   RateLimited,
@@ -106,6 +107,17 @@ export interface GitHubClientShape {
     color?: string,
     description?: string,
   ) => Effect.Effect<GitHubLabel, GitHubClientError>;
+
+  /**
+   * PAN-7541: sets and takes off labels and reopens a closed issue, in one write. False when GitHub did not say how the
+   * issue is now: then nothing was written, and the single calls do it. A client without it always uses those.
+   */
+  readonly writeState?: (
+    owner: string,
+    repo: string,
+    number: number,
+    change: { readonly add: readonly StateLabel[]; readonly remove: readonly string[] },
+  ) => Effect.Effect<boolean, GitHubClientError>;
 
   /**
    * Add a comment to an issue.
