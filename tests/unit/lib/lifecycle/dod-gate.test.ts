@@ -94,7 +94,7 @@ describe('Definition-of-Done status rows', () => {
       statusCheckRollup: [{ name: 'test', status: 'IN_PROGRESS' }],
     } as Partial<IssuePullRequestData>));
     expect(await checkReviewRow(issueId, source)).toMatchObject({ status: 'miss', observed: 'PR #42 reviewDecision: none' });
-    expect(await checkTestsRow(issueId, source)).toMatchObject({ status: 'miss', observed: 'PR #42 checks: 1 of 1 check(s) still running: test still running' });
+    expect(await checkTestsRow(issueId, source)).toMatchObject({ status: 'miss', observed: 'PR #42 checks: 1 of 1 check(s) not finished: test still running' });
   });
 
   it('accepts a missing verification artifact when merged work is green on main', async () => {

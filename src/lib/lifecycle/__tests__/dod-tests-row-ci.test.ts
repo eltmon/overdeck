@@ -26,9 +26,9 @@ const wsl = check('wsl', 'CANCELLED', AFTER, '2026-12-27T11:54:25Z');
 
 describe('a project whose tests run on CI', () => {
   it('passes on its test job, and names the check that is not part of it (PAN-7562)', async () => {
-    expect(await row([check('lint'), ...tests, check('CodeRabbit', 'CANCELLED', AFTER), wsl], true)).toEqual({
+    expect(await row([check('lint'), ...tests, check('CodeRabbit', 'CANCELLED', AFTER, AFTER), wsl], true)).toEqual({
       status: 'pass',
-      observed: 'PR #7569 checks: test job passed; not part of the tests: wsl cancelled after 35 min (ended after the merge)',
+      observed: 'PR #7569 checks: test job passed; not part of the tests: CodeRabbit cancelled (ended after the merge), wsl cancelled after 35 min (ended after the merge)',
     });
   });
 
@@ -36,6 +36,19 @@ describe('a project whose tests run on CI', () => {
     expect(await row([...tests, check('lint', 'FAILURE'), running('windows (pwsh)')], true)).toEqual({
       status: 'pass',
       observed: 'PR #7569 checks: test job passed; not part of the tests: lint failure after 8 min, windows (pwsh) still running',
+    });
+  });
+
+  it('names every check that is not green, however many', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'CodeRabbit'];
+    const { status, observed } = await row([...tests, ...names.map((name) => check(name, 'TIMED_OUT'))], true);
+    expect(status).toBe('pass');
+    for (const name of names) expect(observed).toContain(`${name} timed out after 8 min`);
+  });
+
+  it('passes with a skipped part, as the merge gate does, and names it', async () => {
+    expect(await row([check('test-shard (1/2)'), check('test-shard (2/2)', 'SKIPPED')], true)).toEqual({
+      status: 'pass', observed: 'PR #7569 checks: test job passed (skipped: test-shard (2/2))',
     });
   });
 
@@ -61,16 +74,10 @@ describe('any other project', () => {
     });
   });
 
-  it('is not held by a check that ended after the merge without a verdict, but by one that failed or was cancelled before', async () => {
-    expect(await row([check('unit'), wsl], false)).toEqual({
-      status: 'pass',
-      observed: 'PR #7569 checks: all 1 check(s) green; not counted: wsl cancelled after 35 min (ended after the merge)',
+  it('is held by any of them, also when it ended after the merge: it may have been the tests', async () => {
+    expect(await row([check('lint'), check('unit', 'CANCELLED', AFTER)], false)).toEqual({
+      status: 'miss',
+      observed: 'PR #7569 checks: 1 of 2 check(s) not green: unit cancelled after 42 min (ended after the merge)',
     });
-    expect((await row([check('unit'), check('wsl', 'CANCELLED')], false)).status).toBe('miss');
-    expect((await row([check('unit'), check('wsl', 'FAILURE', AFTER)], false)).status).toBe('miss');
-  });
-
-  it('does not pass when nothing is left to count', async () => {
-    expect((await row([wsl], false)).status).toBe('miss');
   });
 });
