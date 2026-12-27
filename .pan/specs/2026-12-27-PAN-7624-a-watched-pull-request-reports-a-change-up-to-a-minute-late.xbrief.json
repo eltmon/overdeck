@@ -4,17 +4,17 @@
     "created": "2026-12-27T16:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7624: A watched pull request reports a change up to a minute late",
-    "updated": "2026-12-27T16:56:45.655Z"
+    "updated": "2026-12-27T16:57:13.960Z"
   },
   "plan": {
     "id": "pan-7624",
     "title": "A watched pull request reports a change up to a minute late",
-    "status": "proposed",
+    "status": "running",
     "uid": "8913ea4b-4a89-407d-9efb-ace645c985e7",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T16:55:00Z",
-    "updated": "2026-12-27T16:56:45.655Z",
+    "updated": "2026-12-27T16:57:13.960Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7624",
@@ -380,5 +380,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
