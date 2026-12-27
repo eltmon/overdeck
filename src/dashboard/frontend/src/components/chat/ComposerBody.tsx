@@ -30,6 +30,7 @@ export interface ComposerBodyProps {
   canSendWithout: boolean;
   /** Called after the failed attachments are removed. */
   onSendWithout: () => void;
+  /** Default: the shared picture viewer. */
   onOpenImage?: (attachment: PendingAttachment) => void;
   voice: {
     onSendDirect: (text: string) => void;
@@ -43,6 +44,10 @@ export interface ComposerBodyProps {
   editorFrame?: HTMLAttributes<HTMLDivElement>;
 }
 
+function openAttachmentImage(attachment: PendingAttachment): void {
+  openImageLightbox(attachment.previewUrl!, attachment.file.name);
+}
+
 export function ComposerBody({
   body,
   editor,
@@ -52,7 +57,7 @@ export function ComposerBody({
   below,
   canSendWithout,
   onSendWithout,
-  onOpenImage = (attachment) => openImageLightbox(attachment.previewUrl!, attachment.file.name),
+  onOpenImage = openAttachmentImage,
   voice,
   className,
   testId,
