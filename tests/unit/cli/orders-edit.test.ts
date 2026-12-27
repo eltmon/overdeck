@@ -71,9 +71,11 @@ function gitFixture(options: { projectFiles?: boolean } = {}): string {
   }
   git(['commit', '-m', 'seed'], root);
   git(['branch', '-M', 'main'], root);
-  execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
+  // A bare clone, not a push: an agent pane's git guard refuses a push to any `main`.
+  execFileSync('git', ['clone', '-q', '--bare', root, origin], { encoding: 'utf8' });
   git(['remote', 'add', 'origin', origin], root);
-  git(['push', '-u', 'origin', 'main'], root);
+  git(['fetch', '-q', 'origin'], root);
+  git(['branch', '-q', '--set-upstream-to=origin/main', 'main'], root);
   return join(root, '.pan');
 }
 

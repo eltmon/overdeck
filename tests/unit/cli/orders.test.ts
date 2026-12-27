@@ -88,9 +88,11 @@ function buildRepository(root: string, options: { projectFiles?: boolean } = {})
   }
   git(['commit', '-m', 'seed'], root);
   git(['branch', '-M', 'main'], root);
-  execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
+  // A bare clone, not a push: an agent pane's git guard refuses a push to any `main`.
+  execFileSync('git', ['clone', '-q', '--bare', root, origin], { encoding: 'utf8' });
   git(['remote', 'add', 'origin', origin], root);
-  git(['push', '-u', 'origin', 'main'], root);
+  git(['fetch', '-q', 'origin'], root);
+  git(['branch', '-q', '--set-upstream-to=origin/main', 'main'], root);
 }
 
 /** The repository is built once for the file and copied per test (PAN-2421). */
@@ -594,7 +596,8 @@ describe('pan orders pushes its order-book commits', () => {
     writeFileSync(join(other, rel), content, 'utf8');
     git(['add', '--', rel], other);
     git(['commit', '-q', '-m', 'feat: land elsewhere'], other);
-    git(['push', '-q', 'origin', 'main'], other);
+    // Origin fetches the commit; see gitFixture for why nothing is pushed here.
+    git(['fetch', '-q', other, 'main:main'], originOf(panDir));
   }
 
   it('pushes every write verb commit to origin main', async () => {
