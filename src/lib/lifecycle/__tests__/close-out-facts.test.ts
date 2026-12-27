@@ -7,7 +7,7 @@ const page = <T>(nodes: T[], totalCount = nodes.length) => ({ totalCount, nodes 
 const run = (name: string, conclusion: string | null = 'SUCCESS', status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
 const pr = (over: object = {}) => ({
   number: 7, title: 't', body: 'Closes #1', headRefName: 'feature/pan-1', isCrossRepository: false, state: 'MERGED', mergedAt: '2026-12-26T10:00:00Z', updatedAt: '2026-12-26T10:00:00Z',
-  mergeCommit: { oid: 'merge-1', statusCheckRollup: { contexts: page([run('test')]) } }, ...over,
+  mergeCommit: { oid: 'merge-1', statusCheckRollup: { contexts: page([run('test')]) } }, comments: page([]), reviews: page([]), commits: { nodes: [] }, ...over,
 });
 const repository = (over: object = {}) => ({
   closedOut: { id: 'L1' },
@@ -31,7 +31,7 @@ describe('readCloseOutFacts (PAN-7465)', () => {
     });
     expect(asked).toBe(1);
     expect(all.issue).toEqual({ value: { nodeId: 'I1', title: 'x', closed: false, closedAt: null, labels: [{ id: 'L2', name: 'merged' }] } });
-    expect(all.onBranch.get('feature/pan-1')).toMatchObject({ value: [{ number: 7, mergeCommit: 'merge-1' }] });
+    expect(all.onBranch.get('feature/pan-1')).toMatchObject({ value: [{ number: 7, body: 'Closes #1', mergeCommit: { oid: 'merge-1' } }] });
     expect(all.onBranch.get('strike/pan-1')).toEqual({ value: [] });
     expect(all.pushed).toEqual({ value: [{ name: 'feature/pan-1', sha: 'head-1', mergedIn: [7] }] });
     expect(all.closedOutLabel).toEqual({ value: 'L1' });

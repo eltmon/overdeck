@@ -11,8 +11,9 @@
  */
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
+import { answerOf, isWhole, PULL_REQUEST_FRAGMENT, type RawPullRequest } from '../cloister/pull-request-batch.js';
 import { githubGraphqlPartial, type GitHubGraphqlError } from '../github-quota/graphql-partial.js';
-import type { CommitCheckRuns } from '../overdeck/pull-requests.js';
+import type { CommitCheckRuns, IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import type { ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
@@ -23,8 +24,6 @@ export const MORE_THAN_ONE_PAGE = 'more than one page';
 export interface IssueFacts { nodeId: string; title: string; closed: boolean; closedAt: string | null; labels: Array<{ id: string; name: string }> }
 export interface IssueEvent { createdAt: string; label?: { name?: string } }
 export interface OpenPullRequestText { number: number; title: string; body: string; headRefName: string; isCrossRepository: boolean }
-/** A pull request on one of the issue's branches. The rest of its facts come from `pull-request-batch.ts`. */
-export interface BranchPullRequest extends OpenPullRequestText { state: 'OPEN' | 'MERGED' | 'CLOSED'; mergedAt: string | null; updatedAt: string; mergeCommit: string | null }
 export interface PushedBranch { name: string; sha: string; /** Numbers of the merged pull requests that hold its head commit. */ mergedIn: number[] }
 
 export interface CloseOutFacts {
@@ -34,7 +33,7 @@ export interface CloseOutFacts {
   events: Fact<{ labeled: IssueEvent[]; reopened: IssueEvent[] }>;
   closing: Fact<ClosingPullRequestRef[]>;
   /** By branch name, from the repository itself: a fork can use the same name. */
-  onBranch: ReadonlyMap<string, Fact<BranchPullRequest[]>>;
+  onBranch: ReadonlyMap<string, Fact<IssuePullRequestData[]>>;
   open: Fact<OpenPullRequestText[]>;
   /** The branches whose name holds the issue id. */
   pushed: Fact<PushedBranch[]>;
@@ -55,7 +54,7 @@ const TEXT = 'number title body headRefName isCrossRepository';
 function closeOutQuery(branches: readonly string[]): string {
   const onBranches = branches.map((branch, index) => (
     `b${index}:pullRequests(headRefName:${JSON.stringify(branch)},first:20,states:[OPEN,MERGED,CLOSED],orderBy:{field:UPDATED_AT,direction:DESC})`
-    + `{totalCount nodes{${TEXT} state mergedAt updatedAt mergeCommit{oid ${CHECK_RUNS}}}}`
+    + `{totalCount nodes{...F body mergeCommit{oid ${CHECK_RUNS}}}}`
   )).join(' ');
   return `query CloseOut($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){
     closedOut:label(name:"closed-out"){id}
@@ -66,12 +65,12 @@ function closeOutQuery(branches: readonly string[]): string {
     ${onBranches}
     open:pullRequests(states:OPEN,first:100){totalCount nodes{${TEXT}}}
     pushed:refs(refPrefix:"refs/heads/",query:$id,first:50){totalCount nodes{name target{oid ...on Commit{associatedPullRequests(first:10){totalCount nodes{number state}}}}}}
-    main:defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}}`;
+    main:defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}} ${PULL_REQUEST_FRAGMENT}`;
 }
 
 interface Page<T> { totalCount: number; nodes: Array<T | null> }
 interface RawChecks { statusCheckRollup: { contexts: Page<{ __typename: string; name?: string; status?: string; conclusion?: string | null }> } | null }
-type RawBranchPr = Omit<BranchPullRequest, 'mergeCommit'> & { mergeCommit: ({ oid: string } & RawChecks) | null };
+type RawBranchPr = RawPullRequest & { body: string; mergeCommit: ({ oid: string } & RawChecks) | null };
 interface RawRepository {
   closedOut?: { id: string } | null;
   issue?: {
@@ -133,11 +132,13 @@ export async function readCloseOutFacts(
   };
 
   const checks = new Map<string, Fact<CommitCheckRuns>>();
-  const onBranch = new Map(branches.map((branch, index) => [branch, fact([`b${index}`], raw[`b${index}`], (page) => wholePage(page, (rows) => ownRepositoryRows(rows).map((row): BranchPullRequest => {
-    const { mergeCommit, ...pr } = row;
-    if (mergeCommit) checks.set(mergeCommit.oid, checkRunsOf(mergeCommit));
-    return { ...pr, mergeCommit: mergeCommit?.oid ?? null };
-  })))] as const));
+  const onBranch = new Map(branches.map((branch, index) => [branch, fact([`b${index}`], raw[`b${index}`], (page): Fact<IssuePullRequestData[]> => {
+    if (page?.nodes.some((row) => row && !isWhole(row))) return { error: MORE_THAN_ONE_PAGE };
+    return wholePage(page, (rows) => ownRepositoryRows(rows).map(({ body, mergeCommit, ...row }) => {
+      if (mergeCommit) checks.set(mergeCommit.oid, checkRunsOf(mergeCommit));
+      return { ...answerOf(row).view, body, mergeCommit: mergeCommit && { oid: mergeCommit.oid } };
+    }));
+  })] as const));
 
   return {
     readAt,
