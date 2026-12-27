@@ -114,6 +114,17 @@ describe('what a workflow_run event said (PAN-7561)', () => {
     expect(await headFor(5, 'b')).toBe('branch-head');
   });
 
+  it('is not enough while a newer commit has a suite that nobody named', async () => {
+    await record();
+    state.sent = [];
+    said('2', 'b', 'ci.yml', '2026-12-26T20:10:00Z', 'completed', 'failure');
+    recordCommitSuite('acme/web', 'main', 'c', { id: '3', status: 'in_progress', conclusion: null, createdAt: '2026-12-27T09:00:00Z' });
+    mainRunsMoved('acme/web', 'main', 'c', { id: '3', status: 'in_progress', conclusion: null });
+    state.runs = [run(3, 'c', null), ...state.runs];
+    expect(await headFor(2, 'b', true)).toBe('c');
+    expect(state.sent).toHaveLength(1);
+  });
+
   it('is not enough after a start: the late end of an older run does not make its commit the head', async () => {
     state.runs = [run(3, 'c', null), run(2, 'b', 'success')];
     said('2', 'b', 'ci.yml', '2026-12-27T09:00:00Z', 'completed', 'success');

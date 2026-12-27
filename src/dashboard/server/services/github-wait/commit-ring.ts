@@ -200,7 +200,11 @@ export function ciHeadSaidByEvents(repository: string, branch: string, sha: stri
   const record = readBranchRecord(repository, branch);
   // Without the CI workflow the head is the newest commit, which the ring does not claim to know.
   if (!record || record.checkedAt === null || record.hasCiWorkflow === false || !record.commits.get(sha)?.suites.get(suiteId)?.workflowPath) return null;
-  return ciHeadOf(record)?.sha ?? null;
+  const head = ciHeadOf(record);
+  if (!head) return null;
+  // A newer commit may have CI too, as long as the workflow of one of its suites is not known.
+  const isHidden = [...record.commits.values()].some((commit) => commit.firstSeenAt > head.firstSeenAt && [...commit.suites.values()].some((suite) => suite.workflowPath === null));
+  return isHidden ? null : head.sha;
 }
 
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure', 'action_required', 'cancelled']);
