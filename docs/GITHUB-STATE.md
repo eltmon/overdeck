@@ -76,7 +76,7 @@ The door sorts each call; the first match wins:
 
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
-| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `deliberate` | an operator's action (`withDeliberateLane`, for 10 minutes), a page that a person [opens](#a-page-that-a-person-opens), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
 | `write` | it changes something | never: the decision is already taken | no |
 | `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
 | `pulse` | lane `pulse` | when no place is left | yes |
@@ -312,6 +312,17 @@ Page rules:
 
 - A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. Known exceptions: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`), and an open issue or workspace page makes it ask for the pull request's URL at most every 30 seconds (`getMrUrlAsync` in `routes/workspaces/workspace-data.ts`).
 - An answer with `error` is a failed read. The page keeps the last answer, or says that it does not know.
+
+### A page that a person opens
+
+Its first requests count as asked for, so the budget never refuses what they ask of GitHub (PAN-7600). What the open page refreshes by itself is a look, also after a restart of the server.
+
+- **In the page:** `useOpening(key)` (`src/dashboard/frontend/src/lib/useOpening.ts`) gives the header `x-overdeck-opened: 1` for 5 seconds after the component appeared or its `key` changed, such as another time window. Hand it to the request: `fetch(url, opening())`.
+- **In the server:** `operator-lane-layer.ts` believes the header only for a `GET` from a session of a person (`root-session`, `device`, `member`, `phone`). From an agent or a program it changes nothing. The call keeps its lane and gets no right.
+- **Asked for is no licence.** What is known is shown at once, and only what changed is asked for. The Flywheel page asks at most two questions, and none when nothing changed. Once a day it asks about six, because all tickets are read then:
+  - The open review threads of all repositories are one question (`unresolved-threads.ts`). They are read again after a pull request changed or a thread event came, and else after 30 minutes. The last counts are shown until the new ones are there.
+  - The tickets of its statistics (`substrate-issues.ts`) are good for an hour. Then one question brings those that changed. All are read once a day and for a wider time window, 100 in each request.
+  - Both are kept over a restart (`pages`). Without an answer the last ones stay, and the statistics say when their tickets were checked once that is more than an hour ago.
 - The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 
 ## Switching it off
