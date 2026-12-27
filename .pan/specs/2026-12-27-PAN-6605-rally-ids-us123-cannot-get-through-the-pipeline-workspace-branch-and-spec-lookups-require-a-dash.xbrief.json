@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:20:00Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-6605: Rally ids (US123) cannot get through the pipeline: workspace, branch and spec lookups require a dash",
-    "updated": "2026-12-27T23:21:23.174Z"
+    "updated": "2026-12-27T23:21:53.352Z"
   },
   "plan": {
     "id": "pan-6605",
     "title": "Rally ids (US123) cannot get through the pipeline: workspace, branch and spec lookups require a dash",
-    "status": "proposed",
+    "status": "running",
     "uid": "5210fc9a-47ad-432f-9444-e142eafff4e2",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:20:00Z",
-    "updated": "2026-12-27T23:21:23.174Z",
+    "updated": "2026-12-27T23:21:53.352Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6605",
@@ -824,5 +824,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
