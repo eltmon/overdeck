@@ -140,6 +140,9 @@ describe('role definitions', () => {
     expect(body).toContain('xBRIEF acceptance criteria');
     expect(body).toContain('TESTS PASSED');
     expect(body).toContain('TESTS FAILED');
+    // PAN-7342: the tester's gh refuses issue text, so the role names the filtered way to it.
+    expect(body).toContain('pan review discussion <number>');
+    expect(body).toContain('never take missing or unreadable text as "no UAT required"');
   });
 
   it('prohibits work, review, and test roles from controlling host dashboard processes', () => {
