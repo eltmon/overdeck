@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "issueId": "PAN-7593",
+  "created": "2026-12-27T13:27:10.292Z",
+  "updated": "2026-12-27T13:27:10.293Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pull-request-first": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    }
+  }
+}
