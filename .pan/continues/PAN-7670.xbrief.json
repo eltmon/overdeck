@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7670",
   "created": "2026-12-27T23:09:13.328Z",
-  "updated": "2026-12-27T23:26:22.885Z",
+  "updated": "2026-12-27T23:26:23.550Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "seen-and-count.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:26:22.885Z"
+    },
+    "list-and-jump": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7670",
+      "claimedAt": "2026-12-27T23:26:23.549Z"
     }
   }
 }
