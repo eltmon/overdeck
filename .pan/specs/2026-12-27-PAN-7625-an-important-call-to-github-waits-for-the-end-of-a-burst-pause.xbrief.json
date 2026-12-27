@@ -1,0 +1,318 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:49:20Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7625: important calls wait for the end of a burst pause",
+    "updated": "2026-12-27T16:51:17.677Z"
+  },
+  "plan": {
+    "id": "pan-7625",
+    "title": "An important call to GitHub waits for the end of a burst pause",
+    "status": "proposed",
+    "uid": "1667eebb-ef01-47a4-8aa7-906644d491ab",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T16:49:20Z",
+    "updated": "2026-12-27T16:51:17.677Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7625",
+        "label": "PAN-7625",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "quota"
+    ],
+    "narratives": {
+      "Problem": "In a burst pause of GitHub a close-out is skipped, and a merge or a review is sent into the pause and fails.",
+      "Proposal": "The one door for all calls waits for the end of the pause, at most 60 seconds, for every call that is no look. Writes are one second apart. A merge looks again after a pause.",
+      "NonGoals": "- No setting\n- No change for the hourly limit or for GitLab\n- No second way to try again, and no entry in Needs you for a pause\n- No new stream and no new timer for the pages\n- No change to network-call.ts, the banner or the Flywheel page"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "door",
+        "title": "Let important calls wait at the door for the end of a burst pause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:49:20Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7625",
+          "files_scope": [
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/burst-pause.ts",
+            "src/lib/github-quota/pause-gate.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/github-quota/gh-api-fetch.ts",
+            "src/lib/github-quota/gh-json-read.ts",
+            "src/lib/github-quota/github-rest.ts",
+            "src/lib/github-quota/graphql-partial.ts",
+            "src/lib/github-quota/graphql-write.ts",
+            "src/lib/github-quota/octokit-meter.ts",
+            "src/lib/github-quota/rest-meter.ts",
+            "src/lib/github-quota/__tests__/burst-pause.test.ts",
+            "src/lib/github-app-auth.ts",
+            "src/lib/github-app.ts",
+            "src/dashboard/server/services/github-client.ts",
+            "packages/contracts/src/github-quota.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/burst-pause.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Give the door the kind of each call, wait there before the turn, and repeat a refused call once."
+        },
+        "items": [
+          {
+            "id": "door.ac1",
+            "title": "Given a burst pause of 3 seconds, when an important call of its kind comes, then tests show it sent once after the pause, and a look not sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac2",
+            "title": "Given a known pause of 90 seconds, when an important call comes, then tests show an error with its end and no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac3",
+            "title": "Given several calls that wait, when the pause ends, then tests show different start times, and none for a caller that left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac4",
+            "title": "Given a call that GitHub refuses, when it was one request, then tests show one more try after the pause, and none for a gh write of several requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac5",
+            "title": "Given a call inside another one with a 30 second limit, when a pause of 40 seconds runs, then tests show the outer call waiting and no time limit reached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "writes",
+        "title": "Keep one second between two writes of a process",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:49:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7625",
+          "files_scope": [
+            "src/lib/github-quota/write-turn.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/__tests__/write-turn.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/write-turn.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Give each write a turn that ends one second after the write was sent."
+        },
+        "items": [
+          {
+            "id": "writes.ac1",
+            "title": "Given two writes at once, when they are sent, then tests show starts at least one second apart, and a read between them does not wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "writes.ac2",
+            "title": "Given waiting writes, when a person asks for one, then tests show it sent next",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "title": "Read the pull request again after a pause, and use the tries that exist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:49:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7625",
+          "files_scope": [
+            "src/lib/forge.ts",
+            "src/lib/github-app.ts",
+            "src/lib/__tests__/forge-burst-pause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/forge-burst-pause.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "End the turn of the merge loop on a burst pause, once, and prove that a merge and a verdict land in the existing ways."
+        },
+        "items": [
+          {
+            "id": "merge.ac1",
+            "title": "Given a merge request that meets a pause, when the pause ends, then tests show the pull request read again before the next merge request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac2",
+            "title": "Given a second refusal or a known long pause, when the merge ends, then tests show the reason in the group rate-limit of the existing tries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac3",
+            "title": "Given a verdict that cannot be posted because of a pause, when the command ends, then tests show it saved for the existing replay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pages",
+        "title": "Say on busy buttons that GitHub asked for a pause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:49:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7625",
+          "files_scope": [
+            "src/dashboard/server/services/github-quota.ts",
+            "src/dashboard/frontend/src/lib/useGitHubPauseText.ts",
+            "src/dashboard/frontend/src/components/MergeButton.tsx",
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7625.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-8"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add one hook, use it on the buttons that ask GitHub, publish a pause at once, and update the docs."
+        },
+        "items": [
+          {
+            "id": "pages.ac1",
+            "title": "Given a busy button and a burst pause, when it renders, then tests show the text with the end of the pause, and nothing without a pause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pages.ac2",
+            "title": "Given a pause that the server meets, when a call is refused or starts to wait, then tests show the snapshot published at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "door",
+        "to": "writes",
+        "type": "blocks"
+      },
+      {
+        "from": "door",
+        "to": "merge",
+        "type": "blocks"
+      },
+      {
+        "from": "writes",
+        "to": "merge",
+        "type": "blocks"
+      },
+      {
+        "from": "door",
+        "to": "pages",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Every door to GitHub needs the same wait: with one left out, its calls would still be sent into a pause. Most of the files get one line. The Flywheel approved it as one issue, committed in the order door, writes, merge, pages, so that a part can go in alone.",
+      "canonicalFilename": "2026-12-27-PAN-7625-an-important-call-to-github-waits-for-the-end-of-a-burst-pause.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
