@@ -96,10 +96,14 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
         </div>
       )}
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 @[768px]/usage:grid-cols-2">
         <div className="flex flex-col gap-2">
           <div className="eyebrow">{isCost ? 'API-price estimate' : 'Processed tokens'} · {PERIOD_PHRASE[state.period]}</div>
-          <div className="display-xl font-mono-ui" data-testid="usage-total">
+          {/* PAN-7112: the display size follows the page, not the window. Ledger has a size of its own. */}
+          <div
+            className="display-xl font-mono-ui [overflow-wrap:anywhere] [[data-theme=broadsheet]_&]:[--display-xl-size:clamp(2.5rem,12cqw,4.5rem)] [[data-theme=blueprint]_&]:[--display-xl-size:clamp(2.5rem,12cqw,4.5rem)]"
+            data-testid="usage-total"
+          >
             {isCost ? money(totals.cost) : formatTokenCount(totals.tokens.processed)}
           </div>
           <div className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -145,7 +149,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
 
       <UsageChart series={data.series} metric={metric} hourly={hourly} formatCost={formatCost} />
 
-      <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-5" data-testid="usage-totals-strip">
+      <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-3 @[768px]/usage:grid-cols-5" data-testid="usage-totals-strip">
         <Figure label="Processed">{formatTokenCount(totals.tokens.processed)}</Figure>
         <Figure label="Cached input">{formatTokenCount(totals.tokens.cacheRead)}</Figure>
         <Figure label="Uncached input">{formatTokenCount(totals.tokens.input + totals.tokens.cacheWrite)}</Figure>
@@ -153,7 +157,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
         <Figure label="Cache savings">{money(totals.cacheSavings)}</Figure>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @[768px]/usage:grid-cols-2">
         <div className="flex flex-col gap-4 rounded-md border border-border bg-card p-3">
           <ShareBar title="Tokens by type" parts={tokenParts} format={formatTokenCount} />
           {isCost && <ShareBar title="Cost by type" parts={data.shares.cost.filter((part) => part.value > 0)} format={formatCost} />}

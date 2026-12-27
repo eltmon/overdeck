@@ -1,0 +1,471 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:15:17.639Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7112: narrow page layouts of Work Loop, Conversations and Usage, and a spec for Backlog",
+    "updated": "2026-12-27T14:22:35.318Z"
+  },
+  "plan": {
+    "id": "pan-7112",
+    "title": "Backlog, Work Loop, Conversations, Usage and Home scroll sideways or clip controls when the page is narrow",
+    "status": "running",
+    "uid": "ca35d44b-19b0-4477-9196-7404579f26f5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T14:15:17.639Z",
+    "updated": "2026-12-27T14:22:35.318Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7112",
+        "label": "PAN-7112",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7606",
+        "label": "PAN-7606",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7607",
+        "label": "PAN-7607",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "layout",
+      "responsive"
+    ],
+    "narratives": {
+      "Problem": "Work Loop, Conversations and Usage choose their layout from the window, so beside the side panels they scroll sideways, clip controls or squeeze text to nothing.",
+      "Proposal": "Each of the three pages picks its layout from its own width with a named size container, or a measured width where CSS cannot decide, and one browser spec per page, Backlog included, holds it.",
+      "NonGoals": "- Home, Simple and Advanced: it is PAN-7607, although this issue's title names it.\n- Settings: it is PAN-7606.\n- Work's Board, List and Analytics: PAN-7061 covers Board and List, and Analytics was clean.\n- Backlog source changes: PAN-6396 already fixed the page. Only a state that fails its new spec may change, in backlogPage.module.css.\n- The sideways scroll of the Backlog Lanes timeline inside its own box stays.\n- Must not change the layout of these pages at 1656 px of page width with no panel open.\n- Must not add a feature flag, a setting or a user-facing width control.\n- The phone app at /m and dialogs (Model prices, model details) are not touched.\n- Must not change tests/fixtures/page-sweep.ts to make a page pass."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Settings is a sibling issue, PAN-7606, not an item here.",
+        "rationale": "The issue asked to check it again. It fails in at least seven sections, and its title and table do not include it."
+      },
+      {
+        "summary": "Backlog gets a spec and no source change.",
+        "rationale": "PRD Problem table: every state swept clean on the current build."
+      },
+      {
+        "summary": "Work Loop shows three columns from 960 px of page width.",
+        "rationale": "PRD D-4. It also keeps three columns in a 1440 px window with the default left column."
+      },
+      {
+        "summary": "The Conversations detail panel covers the list below 960 px.",
+        "rationale": "PRD D-4. Backlog's panel already works this way, below 760 px."
+      },
+      {
+        "summary": "The Lanes timeline may scroll inside its own box.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Home is a sibling issue, PAN-7607, with its measurements and proposed design in the issue.",
+        "rationale": "With Home the plan touched 37 files against a limit of 25, and Home shares no source file with the other pages."
+      }
+    ],
+    "items": [
+      {
+        "id": "loop-page-width",
+        "title": "Work Loop picks one or three columns from its own width",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:15:17.639Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7112",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopPage.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx",
+            "src/dashboard/frontend/src/components/skeletons/PipelineSkeleton.tsx",
+            "src/dashboard/frontend/tests/pan-7112-loop-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7112-loop-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "LoopPage.test.tsx passes",
+            "pan-7112-loop-width.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7112.md: measure the page with useHostWidth, fix the loading screen, and add the unit tests and the browser spec."
+        },
+        "items": [
+          {
+            "id": "loop-page-width.ac1",
+            "title": "Given seeded issues, a pending question and pull requests, when the spec has asserted the seeded rows and /work/loop is swept at 1656, 976, 736, 480, 375 and 360 px of page width in a 2256 px window, then sweepPage returns no problem with any of the Issues, Queue and PRs tabs selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page-width.ac2",
+            "title": "Given a 2256 px window, when the page is 736 px wide or narrower, then the Loop renders the tab strip and exactly one column; at 960, 976 and 1656 px it renders three columns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page-width.ac3",
+            "title": "Given three columns at 960 px, then the text cell of every issue row renders at least 110 px wide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page-width.ac4",
+            "title": "Given Work's loading screen, when it is swept at the same widths, then sweepPage returns no problem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page-width.ac5",
+            "title": "LoopPage no longer calls window.matchMedia, and defaults to three columns while its width is not measured yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversations-page-width",
+        "title": "Conversations fits its page in every panel state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:15:17.639Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7112",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/conversations/ConversationsPage.tsx",
+            "src/dashboard/frontend/src/components/conversations/SessionTable.tsx",
+            "src/dashboard/frontend/src/components/conversations/SessionDetail.tsx",
+            "src/dashboard/frontend/src/components/conversations/FacetPanel.tsx",
+            "src/dashboard/frontend/src/components/conversations/ScanButton.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/SessionTable.test.tsx",
+            "src/dashboard/frontend/tests/pan-7112-conversations-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/conversations/__tests__/SessionTable.test.tsx src/dashboard/frontend/src/components/conversations/__tests__/ConversationsPage.test.tsx src/dashboard/frontend/src/components/conversations/__tests__/FacetPanel.test.tsx src/dashboard/frontend/src/components/conversations/__tests__/ScanButton.test.tsx src/dashboard/frontend/src/components/conversations/__tests__/SessionDetail.test.tsx src/dashboard/frontend/src/components/conversations/__tests__/sessions-page-no-loss.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7112-conversations-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "the six named Vitest files pass",
+            "pan-7112-conversations-width.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7112.md: wrap the header, let the detail panel cover the list on a narrow page, and give the session table two-line rows with a matching virtualizer height."
+        },
+        "items": [
+          {
+            "id": "conversations-page-width.ac1",
+            "title": "Given 30 seeded sessions and five-digit counts in the header, when the spec has asserted the seeded rows and /sessions is swept at 1656, 976, 736, 480, 375 and 360 px of page width in a 2256 px window and at 960 px, then sweepPage returns no problem for the list, with Filters open, with a session open, and with both open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-page-width.ac2",
+            "title": "Given any of those states and widths, then every visible session title renders at least 75 px wide and no session row overlaps the next row vertically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-page-width.ac3",
+            "title": "Given a session list narrower than 900 px, then rows render as two lines 54 px high without the table header; at 900 px and wider the table header renders with 36 px rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-page-width.ac4",
+            "title": "Given a page narrower than 960 px with a session open, then the detail panel covers the list and its Close button returns to the list; from 960 px the two render side by side",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-page-width.ac5",
+            "title": "Given a mounted session table, when its width crosses 900 px, then the virtualizer applies the new row height through measure()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-page-width",
+        "title": "Usage fits its page in Limits, Cost and Tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:15:17.639Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7112",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/LimitsView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/Breakdown.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/RecentSessions.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/OverdeckStats.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/ShareCard.tsx",
+            "src/dashboard/frontend/tests/pan-7112-usage-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/usage/__tests__/UsagePage.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/SpendView.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/Breakdown.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/RecentSessions.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/OverdeckStats.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/ShareCard.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7112-usage-width.spec.ts tests/pan-6056-usage-page.spec.ts"
+          ],
+          "expected_outputs": [
+            "the six named Vitest files pass",
+            "pan-7112-usage-width.spec.ts and pan-6056-usage-page.spec.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7112.md: add the usage container, wrap the header, and give the tables a narrow layout."
+        },
+        "items": [
+          {
+            "id": "usage-page-width.ac1",
+            "title": "Given seeded spend and plan limits, when the spec has asserted the seeded rows and /usage is swept at 1656, 976, 736, 480, 375 and 360 px of page width in a 2256 px window and at 640, 768 and 900 px, then sweepPage returns no problem in Limits, in Cost on each of the Model, Project, Issue and Day tabs, and in Tokens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-page-width.ac2",
+            "title": "Given a page 480 or 360 px wide, when the machine menu or the provider menu is open, then the menu renders inside the page and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-page-width.ac3",
+            "title": "Given a page narrower than 640 px, then each breakdown row and each recent session still renders its name and its cost or token figure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-page-width.ac4",
+            "title": "Given a page 976 px wide or wider, then the recent sessions table renders all eight columns and the model breakdown renders all five",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-width-spec",
+        "title": "A browser spec holds Backlog's narrow layout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:15:17.639Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7112",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7112-backlog-width.spec.ts",
+            "src/dashboard/frontend/src/components/backlog/page/backlogPage.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7112-backlog-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7112-backlog-width.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7112.md: add the spec for the list, the issue panel, the full map and both forecasts."
+        },
+        "items": [
+          {
+            "id": "backlog-width-spec.ac1",
+            "title": "Given seeded ranked and unranked issues, when /backlog is swept at 1656, 976, 736, 480, 375 and 360 px of page width in a 2256 px window, then sweepPage returns no problem for the list, an open issue panel, the full map and the Waves forecast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-width-spec.ac2",
+            "title": "Given a page 736 px wide or narrower, when an issue panel is open, then the panel covers the list and its box equals the page body's box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-width-spec.ac3",
+            "title": "Given the Lanes forecast with 20 blocks at 480 px, then the timeline renders inside the page and the page itself does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-width-spec.ac4",
+            "title": "Before each sweep the spec asserts its state: the seeded list rows, the open issue panel, the map's boxes, the Waves issues and the 20 lane blocks; the spec exits with a failure when one is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-width-docs",
+        "title": "The docs state the new breakpoints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:15:17.639Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7112",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7112.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7112.md: update the container table, the Loop help text and the changelog."
+        },
+        "items": [
+          {
+            "id": "page-width-docs.ac1",
+            "title": "The table in docs/DASHBOARD-ARCHITECTURE.md shows a row with the shipped breakpoints for each of sessions and usage, and the section says that a container cannot query itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-width-docs.ac2",
+            "title": "features/dashboard-views.mdx says the Loop's columns become tabs when the page, not the window, is narrower than 960 px, and no longer names 1180 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-width-docs.ac3",
+            "title": "changelog.d/pan-7112.md exists with one Fixed bullet that names Work Loop, Conversations and Usage, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "loop-page-width",
+        "to": "page-width-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "conversations-page-width",
+        "to": "page-width-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-page-width",
+        "to": "page-width-docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7112-backlog-work-loop-conversations-usage-and-home-scroll-sideways-or-clip-controls-when-the-page-is-narrow.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

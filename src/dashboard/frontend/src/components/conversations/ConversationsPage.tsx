@@ -509,14 +509,14 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
   }, []);
 
   return (
-    <div className="flex flex-col h-full bg-background text-foreground">
+    <div className="@container/sessions flex flex-col h-full bg-background text-foreground">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border shrink-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 border-b border-border shrink-0">
         <h1 className="text-lg font-medium text-foreground">Session History</h1>
 
         {/* Stats bar */}
         {stats && (
-          <div className="flex items-center gap-4 text-xs text-muted-foreground ml-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground ml-2">
             <span><span className="text-foreground font-mono">{stats.total}</span> indexed</span>
             <span><span className="text-success font-mono">{stats.enriched}</span> enriched</span>
             <span><span className="text-primary font-mono">{stats.managedCount}</span> managed</span>
@@ -524,62 +524,62 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
           </div>
         )}
 
-        <div className="flex-1" />
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          {/* Search bar */}
+          <div className="relative w-72 max-w-full">
+            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search sessions…"
+              value={query}
+              onChange={(e) => handleQueryChange(e.target.value)}
+              className="w-full bg-card border border-border rounded pl-8 pr-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary"
+            />
+          </div>
 
-        {/* Search bar */}
-        <div className="relative w-72">
-          <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search sessions…"
-            value={query}
-            onChange={(e) => handleQueryChange(e.target.value)}
-            className="w-full bg-card border border-border rounded pl-8 pr-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary"
+          <button
+            onClick={() => {
+              if (!semanticSearchAvailable) return;
+              setSemanticSearch((v) => !v);
+              setSearchOffset(0);
+            }}
+            disabled={!semanticSearchAvailable}
+            className={`px-3 py-1.5 rounded text-xs border transition-colors ${
+              !semanticSearchAvailable
+                ? 'bg-muted border-border text-muted-foreground/60 cursor-not-allowed'
+                : effectiveSemanticSearch
+                ? 'bg-signal-review/8 border-signal-review/32 text-signal-review-foreground'
+                : 'bg-card border-border text-muted-foreground hover:border-border'
+            }`}
+          >
+            {effectiveSemanticSearch ? 'Semantic' : 'Keyword'}
+          </button>
+
+          {/* Filter toggle */}
+          <button
+            onClick={() => setShowFacets((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs border transition-colors ${
+              showFacets
+                ? 'bg-primary border-primary text-primary-foreground'
+                : 'bg-card border-border text-muted-foreground hover:border-border'
+            }`}
+          >
+            <Filter className="h-3.5 w-3.5" />
+            Filters
+          </button>
+
+          {/* Scan button */}
+          <ScanButton
+            isScanning={scanMutation.isPending}
+            onScan={() => scanMutation.mutate()}
+            lastResult={scanMutation.data}
+            progress={scanProgress}
           />
         </div>
-
-        <button
-          onClick={() => {
-            if (!semanticSearchAvailable) return;
-            setSemanticSearch((v) => !v);
-            setSearchOffset(0);
-          }}
-          disabled={!semanticSearchAvailable}
-          className={`px-3 py-1.5 rounded text-xs border transition-colors ${
-            !semanticSearchAvailable
-              ? 'bg-muted border-border text-muted-foreground/60 cursor-not-allowed'
-              : effectiveSemanticSearch
-              ? 'bg-signal-review/8 border-signal-review/32 text-signal-review-foreground'
-              : 'bg-card border-border text-muted-foreground hover:border-border'
-          }`}
-        >
-          {effectiveSemanticSearch ? 'Semantic' : 'Keyword'}
-        </button>
-
-        {/* Filter toggle */}
-        <button
-          onClick={() => setShowFacets((v) => !v)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs border transition-colors ${
-            showFacets
-              ? 'bg-primary border-primary text-primary-foreground'
-              : 'bg-card border-border text-muted-foreground hover:border-border'
-          }`}
-        >
-          <Filter className="h-3.5 w-3.5" />
-          Filters
-        </button>
-
-        {/* Scan button */}
-        <ScanButton
-          isScanning={scanMutation.isPending}
-          onScan={() => scanMutation.mutate()}
-          lastResult={scanMutation.data}
-          progress={scanProgress}
-        />
       </div>
 
       {activeFilterChips.length > 0 && (
-        <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-background shrink-0 text-xs">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border bg-background shrink-0 text-xs">
           <span className="text-muted-foreground">Active filters</span>
           {activeFilterChips.map((chip) => (
             <button
@@ -589,7 +589,7 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
               if (chip.key === 'minCost') handleFilterChange('maxCost', undefined);
               if (chip.key === 'maxCost') handleFilterChange('minCost', undefined);
             }}
-              className="px-2 py-1 rounded-sm bg-primary/8 text-primary border border-primary/32 hover:bg-primary hover:text-primary-foreground transition-colors"
+              className="max-w-full truncate px-2 py-1 rounded-sm bg-primary/8 text-primary border border-primary/32 hover:bg-primary hover:text-primary-foreground transition-colors"
             >
               {chip.label} <span className="text-primary">×</span>
             </button>
@@ -604,14 +604,14 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
       )}
 
       {/* Body */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden @[640px]/sessions:flex-row">
         {/* Facet panel */}
         {showFacets && (
           <FacetPanel filters={filters} facets={facetOptions} onChange={handleFilterChange} />
         )}
 
         {/* Session list */}
-        <div className={`flex flex-col flex-1 min-w-0 overflow-hidden ${selected ? 'border-r border-border' : ''}`}>
+        <div className={`flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden ${selected ? 'border-r border-border' : ''}`}>
           {semanticQuery && searchData?.error && (
             <div className="px-4 py-2 border-b border-warning/32 bg-warning/8 text-warning-foreground text-xs">
               Semantic search unavailable: {searchData.error}
@@ -667,9 +667,12 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
           )}
         </div>
 
-        {/* Detail panel */}
+        {/* Detail panel: covers the list until the page has room for both (PAN-7112) */}
         {selected && (
-          <div className="min-w-[28rem] flex-[1.15] overflow-hidden">
+          <div
+            data-testid="session-detail-panel"
+            className="absolute inset-0 z-20 overflow-hidden bg-background @[960px]/sessions:static @[960px]/sessions:z-auto @[960px]/sessions:min-w-[28rem] @[960px]/sessions:flex-[1.15]"
+          >
             <SessionDetail
               session={selected}
               onClose={() => handleSelectSession(null)}

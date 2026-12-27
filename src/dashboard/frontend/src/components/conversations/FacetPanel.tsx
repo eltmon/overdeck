@@ -64,7 +64,7 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
   const showHarnesses = facets.harnesses.some((harness) => harness.value !== 'claude-code');
 
   return (
-    <div className="w-48 shrink-0 border-r border-border bg-background p-3 overflow-auto">
+    <div className="max-h-[50%] w-full shrink-0 overflow-auto border-b border-border bg-background p-3 @[640px]/sessions:max-h-none @[640px]/sessions:w-48 @[640px]/sessions:border-b-0 @[640px]/sessions:border-r">
       <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-3">
         Filters
       </div>
@@ -206,7 +206,7 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
             <button
               key={tag.value}
               onClick={() => onChange('tag', filters.tag === tag.value ? undefined : tag.value)}
-              className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${
+              className={`max-w-full truncate rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                 filters.tag === tag.value
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-card text-muted-foreground hover:text-foreground'
@@ -237,7 +237,7 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
             <button
               key={tool.value}
               onClick={() => onChange('tool', filters.tool === tool.value ? undefined : tool.value)}
-              className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${
+              className={`max-w-full truncate rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                 filters.tool === tool.value
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-card text-muted-foreground hover:text-foreground'

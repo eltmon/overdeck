@@ -11,7 +11,7 @@
  * so "Read the plan" and Open still raise the existing dialogs there.
  */
 import { countNeedsYou } from '@overdeck/contracts';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import { groupLoopIssues, groupLoopPrs, type LoopIssueGroup, type LoopIssueRow, type LoopPrRow, type LoopPrStage } from '../../lib/loop/groups';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
@@ -26,6 +26,7 @@ import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
 import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { navigateToIssue } from '../AgentPillPopoverRow';
+import { useHostWidth } from '../frame/sidePanelFit';
 import { LoopIssuesColumn } from './LoopIssuesColumn';
 import { LoopPrsColumn } from './LoopPrsColumn';
 import { LoopQueueColumn, queueItemKind, sortQueueItems, type LoopQueueCommand, type LoopQueuePick } from './LoopQueueColumn';
@@ -33,21 +34,11 @@ import { loopShortcutDefs, type LoopKeyHandlers } from './loopShortcuts';
 
 type ColumnIndex = 0 | 1 | 2;
 
-const NARROW_QUERY = '(max-width: 1179px)';
+/** PAN-7112: the page width, not the window's, from which the three columns fit side by side. */
+const THREE_COLUMNS = 960;
 const ISSUE_GROUPS: readonly LoopIssueGroup[] = ['needs', 'progress', 'todo', 'backlog'];
 const PR_STAGES: readonly LoopPrStage[] = ['ready', 'fixes', 'review', 'building', 'outside', 'merged'];
 const COLUMN_NAMES = ['Issues', 'Queue', 'PRs'] as const;
-
-function subscribeNarrow(onChange: () => void): () => void {
-  const mql = typeof window.matchMedia === 'function' ? window.matchMedia(NARROW_QUERY) : null;
-  if (!mql) return () => {};
-  mql.addEventListener('change', onChange);
-  return () => mql.removeEventListener('change', onChange);
-}
-
-function narrowSnapshot(): boolean {
-  return typeof window.matchMedia === 'function' ? window.matchMedia(NARROW_QUERY).matches : false;
-}
 
 type FilterableRow = { projectKey?: string; derivation: { issue: { identifier: string; title?: string | null } } };
 
@@ -96,7 +87,8 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
   const resolver = useProjectResolver();
   const now = useSharedTick();
   const loopStart = useLoopStart();
-  const narrow = useSyncExternalStore(subscribeNarrow, narrowSnapshot, () => false);
+  const { hostRef, hostWidth } = useHostWidth();
+  const narrow = hostWidth > 0 && hostWidth < THREE_COLUMNS; // 0: not measured yet
 
   // FR-19: Queue first when something is waiting, else Issues; chosen once.
   const [focusedCol, setFocusedCol] = useState<ColumnIndex>(() => (needsItems.length > 0 ? 1 : 0));
@@ -283,7 +275,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
   };
 
   return (
-    <div className={cn('flex h-full min-h-0 flex-col', narrow ? 'px-3 pt-4' : 'px-6 pt-5')} data-testid="loop-page">
+    <div ref={hostRef} className={cn('flex h-full min-h-0 flex-col', narrow ? 'px-3 pt-4' : 'px-6 pt-5')} data-testid="loop-page">
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-0">
           <h1 className="text-[22px] font-semibold leading-tight text-foreground">Loop</h1>

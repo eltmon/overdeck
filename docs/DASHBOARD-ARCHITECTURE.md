@@ -4785,6 +4785,11 @@ automatic sizing in this Chromium build and leaks the content's full width
 upward, so prefer a plain pixel floor (PAN-7060, BookHeader's book-name
 column).
 
+A container cannot query itself: a variant on the element that carries
+`@container/<name>` reads the next container up, or nothing. Put the container on
+an element outside the one whose classes change. `UsagePage` has a wrapper `div`
+for this alone.
+
 | Container | Breakpoints |
 | --- | --- |
 | `orders` (Order books page) | 600, 900, 1280 px |
@@ -4792,6 +4797,17 @@ column).
 | `flywheel` (Flywheel page) | 840 px |
 | `strip` (the issue pipeline strip) | 480 px |
 | `health` (Health page) | 400, 600, 720, 1000, 1360 px |
+| `sessions` (Conversations page) | 640, 960 px |
+| `usage` (Usage page) | 640, 768, 900, 1024 px |
+
+Two places measure in JavaScript instead, with `useHostWidth()` from
+`components/frame/sidePanelFit.ts`, because CSS cannot decide there (PAN-7112).
+Work Loop mounts three columns from 960 px of page width and one column with tabs
+below it. The session list on Conversations gives its virtualizer a row height:
+one line of 36 px from 900 px of list width, two lines of 54 px below it. The
+virtualizer caches heights, so `SessionTable` calls `measure()` when the list
+crosses that width; without it the rows overlap. The hook returns 0 until it has
+measured, and 0 counts as wide.
 
 Prove a page at every width with `tests/fixtures/page-sweep.ts`: `sweepPage`
 sets the page's own `<main>` to each of `PAGE_WIDTHS` (1656, 976, 736, 480,
@@ -4802,8 +4818,12 @@ own narrowest case — and `pageProblems` lists what overflows inside a root
 and `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }`, because
 headless Chromium hides scrollbars otherwise, which would shift every
 breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
-`tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`
-and `tests/pan-7060-health-width.spec.ts`.
+`tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
+`tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
+`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`
+and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clean,
+so assert the seeded rows before the sweep. The sweep also cannot see rows that
+overlap or a name cut to a few letters: check those in the spec itself.
 
 ## Left column (PAN-5293, PAN-7480)
 
