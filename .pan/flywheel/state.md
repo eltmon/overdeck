@@ -1423,3 +1423,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - A test that counts back from the clock failed between 00:00 and 00:42 UTC and blocked every merge for 45 minutes (PAN-7475). Tests with times need a fixed clock.
 - A claim of an agent ("already repaired in #7472") was wrong; I had passed it on. Check a claimed fix in the diff before telling the operator.
 - My read-only test browser cannot sign in, so terminals and live updates fail there; use roterm.cjs for terminals before calling something broken.
+
+## 2026-12-27, 00:00 — calls at a start, honest number
+
+- Overdeck's own count (pan doctor github-quota): 74 automatic requests and 12 connections at 23:48 (79 and 41 at 23:05; 66 connections at 21:33; 178 separate gh programs in the afternoon). My "24 for the start itself" left out what happened during those minutes and was too kind; use the doctor's number from now on.
+- The limit (PAN-7499) goes on only when a real quiet and a real busy start stay under 20 looks. 56 of the 74 count as looks today. Four causes, all in the server: test checks (PAN-7529), checks of commits (PAN-7532), state of main (PAN-7530), issue states (PAN-7531).
+- Order: PAN-7522, 7529 with 7532, 7520, 7530, 7531, then a counted start, then 7499, 7527 (left-over agents), 7523 (merge, about 25 to 31 requests).
+- A pass of the close-out closes at most 3 issues; the first pass after a start only reads. Due issues therefore need about 10 minutes after a restart; do not restart in between.
+- Live since tonight: left side with tabs (#7505), project box with files and voice (#7504), advisor only for planning and conversations (#7485), Claude Code's own compaction limit (#7473), corrected costs (#7474), one connection (#7511).
