@@ -191,6 +191,8 @@ for (const entry of CASES) {
         const folder = process.env.PAN7627_SCREENSHOT_DIR;
         await page.screenshot({ path: folder ? path.join(folder, file) : testInfo.outputPath(file), animations: 'disabled' });
         await entry.check(page);
+        await expect(page.locator('[data-candidate="PAN-401"]')).toContainText('backlog #1');
+        await expect(page.locator('[data-candidate="PAN-403"]')).toContainText('backlog #3');
       });
     }
   }

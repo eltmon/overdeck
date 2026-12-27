@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runOrdersAdd, runOrdersCreate } from '../../../src/cli/commands/orders.js';
 import {
+  registerOrdersEditCommands,
   runOrdersAddWarnings,
   runOrdersCandidates,
   runOrdersCheck,
@@ -15,6 +17,7 @@ import {
   runOrdersRename,
   runOrdersSet,
 } from '../../../src/cli/commands/orders-edit.js';
+import * as dashboardCall from '../../../src/cli/commands/dashboard-call.js';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
 import { createBook } from '../../../src/lib/orders/writer.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
@@ -42,6 +45,11 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
     findProjectByPath: mockFindProjectByPath,
   };
 });
+
+// Copied into a plain object, so a test can replace `callDashboard` for a whole command.
+vi.mock('../../../src/cli/commands/dashboard-call.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../src/cli/commands/dashboard-call.js')>(),
+}));
 
 vi.mock('../../../src/cli/commands/flywheel.js', () => ({
   startFlywheelRun: mockStartFlywheelRun,
@@ -225,33 +233,6 @@ describe('pan orders item (PAN-5598 WI-8)', () => {
   });
 });
 
-function writeBacklogSequence(root: string): void {
-  mkdirSync(join(root, 'backlog'), { recursive: true });
-  const nodes = ['PAN-1', 'PAN-2'].map((issue, index) => ({
-    issue,
-    rank: index + 1,
-    size: 'S',
-    importance: 'medium',
-    score: 50,
-    condition: 'ok',
-    dependsOn: [],
-    why: `candidate ${issue}`,
-    gate: 'auto',
-    planning: 'auto',
-  }));
-  const doc = {
-    version: 1,
-    project: 'overdeck',
-    generatedAt: at,
-    model: 'test',
-    pass: 'creation',
-    openCount: nodes.length,
-    nodes,
-    edges: [],
-  };
-  writeFileSync(join(root, 'backlog', 'sequence.md'), `# Backlog\n\n\`\`\`json\n${JSON.stringify(doc)}\n\`\`\`\n`, 'utf8');
-}
-
 describe('pan orders preview, candidates, check (PAN-5598 WI-9)', () => {
   it('preview prints the brief', async () => {
     const panDir = gitFixture();
@@ -261,14 +242,46 @@ describe('pan orders preview, candidates, check (PAN-5598 WI-9)', () => {
     expect(brief.startsWith(`# Special orders: ${created.name}`)).toBe(true);
   });
 
-  it('candidates prints rank, issue and why', async () => {
-    const panDir = gitFixture();
-    writeBacklogSequence(panDir);
-    const candidates = runOrdersCandidates(10, { panDir });
-    expect(candidates.map(({ rank, issue, why }) => ({ rank, issue, why }))).toEqual([
-      { rank: 1, issue: 'PAN-1', why: 'candidate PAN-1' },
-      { rank: 2, issue: 'PAN-2', why: 'candidate PAN-2' },
-    ]);
+  describe('candidates (PAN-7627)', () => {
+    async function candidatesCommand(answer: () => Promise<Response>) {
+      const callDashboard = vi.spyOn(dashboardCall, 'callDashboard').mockImplementation(answer);
+      const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const orders = new Command();
+      registerOrdersEditCommands(orders);
+      await orders.parseAsync(['candidates', '--limit', '5', '--project', 'p'], { from: 'user' });
+      const text = (spy: typeof out) => spy.mock.calls.map((call) => String(call[0])).join('\n');
+      return { path: callDashboard.mock.calls[0]?.[0], out: text(out), err: text(err) };
+    }
+
+    it('prints the position, the issue and the reason that the dashboard answers', async () => {
+      const result = await candidatesCommand(async () => Response.json({ candidates: [
+        { issue: 'PAN-6', rank: 14, position: 1, why: 'first' },
+        { issue: 'PAN-8', rank: 23, position: 2, why: 'second' },
+      ] }));
+      expect(result).toEqual({
+        path: '/api/orders/backlog-candidates?limit=5&project=p', out: '1  PAN-6  first\n2  PAN-8  second', err: '',
+      });
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('exits 1 and says what to do without a dashboard', async () => {
+      const result = await candidatesCommand(async () => { throw new DashboardUnreachableError('refused'); });
+      expect(result.out).toBe('');
+      expect(result.err).toContain('The dashboard is not reachable. Start it with pan up, then retry.');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits 1 while the dashboard still loads the issues', async () => {
+      const result = await candidatesCommand(async () => Response.json({ candidates: [], loading: true }));
+      expect(result.out).toBe('');
+      expect(result.err).toContain('Overdeck is still loading the issues. Try again in a few seconds.');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('refuses a limit outside 1 to 100', async () => {
+      await expect(runOrdersCandidates(101, { projectKey: 'p' })).rejects.toThrow('--limit must be an integer from 1 to 100');
+    });
   });
 
   it('check prints blocks and sets exit code 1', async () => {

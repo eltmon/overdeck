@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -46,6 +46,12 @@ vi.mock('../../../../lib/orders/resolver.js', async (importOriginal) => {
     backfillUnknownOrderIssues: mockBackfillUnknownOrderIssues,
     lookUpOrderIssues: mockLookUpOrderIssues,
   };
+});
+
+// PAN-7627: which tracker an issue belongs to, without the machine's own projects.yaml.
+vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/tracker-utils.js')>();
+  return { ...actual, resolveTrackerType: (issueId: string) => (issueId.startsWith('LIN-') ? 'linear' : 'github') };
 });
 
 vi.mock('../../../../lib/projects.js', async (importOriginal) => {
@@ -129,6 +135,10 @@ function issueLookup(states: ReadonlyMap<string, OrderIssueState>): OrderIssueLo
   );
 }
 
+/** Every issue asked about is open. */
+const openIssues: OrderIssueLookup = (issueIds) =>
+  new Map(issueIds.map((issue) => [issue.toUpperCase(), { issue: issue.toUpperCase(), open: true, parked: false }]));
+
 async function requestOrdersRoute(
   layer: ReturnType<typeof makeOrdersRouteLayer>,
   path: string,
@@ -158,9 +168,9 @@ function mutation(method: string, body: unknown = {}): RequestInit {
   };
 }
 
-function writeSequence(root: string): void {
+function writeSequence(root: string, issues: readonly string[] = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4']): void {
   mkdirSync(join(root, 'backlog'), { recursive: true });
-  const nodes = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'].map((issue, index) => ({
+  const nodes = issues.map((issue, index) => ({
     issue,
     rank: index + 1,
     size: 'S',
@@ -580,7 +590,7 @@ describe('/api/orders routes', () => {
 
   it('returns sequenced backlog candidates excluding every active-book member', async () => {
     const root = gitFixture();
-    const layer = makeOrdersRouteLayer({ stateRoot: () => root });
+    const layer = makeOrdersRouteLayer({ stateRoot: () => root, issueLookup: openIssues });
     const bookId = '2026-07-18-filter';
     await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'Filter' }));
     await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
@@ -592,10 +602,74 @@ describe('/api/orders routes', () => {
       status: 200,
       body: {
         candidates: [
-          expect.objectContaining({ issue: 'PAN-1', rank: 1 }),
-          expect.objectContaining({ issue: 'PAN-3', rank: 3 }),
+          expect.objectContaining({ issue: 'PAN-1', rank: 1, position: 1 }),
+          expect.objectContaining({ issue: 'PAN-3', rank: 3, position: 2 }),
         ],
       },
+    });
+  });
+
+  describe('suggestions hold only what can start (PAN-7627)', () => {
+    const backlog = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4', 'PAN-5', 'PAN-6', 'LIN-7', 'PAN-8', 'PAN-9'];
+    const open = (issue: string, facts: Partial<OrderIssueState> = {}): [string, OrderIssueState] =>
+      [issue, { issue, open: true, parked: false, ...facts }];
+
+    /** PAN-1 closed, PAN-2 merged, PAN-3 parked, PAN-4 running, PAN-5 without a row; the rest can start. */
+    function filteringLayer(root: string) {
+      return makeOrdersRouteLayer({
+        stateRoot: () => root,
+        issueLookup: issueLookup(new Map([
+          open('PAN-1', { open: false }), open('PAN-2'), open('PAN-3', { parked: true }), open('PAN-4'),
+          open('PAN-6'), open('PAN-8'), open('PAN-9'),
+        ])),
+        issueStates: () => new Map([
+          ['PAN-2', { issueId: 'PAN-2', state: 'merged' }],
+          ['PAN-4', { issueId: 'PAN-4', state: 'working' }],
+        ]),
+      });
+    }
+
+    it('leaves out closed, merged, parked, running and unknown GitHub issues before it applies the limit', async () => {
+      const root = gitFixture();
+      writeSequence(root, backlog);
+      const { status, body } = await requestOrdersRoute(filteringLayer(root), '/api/orders/backlog-candidates?limit=3');
+      expect(status).toBe(200);
+      expect((body['candidates'] as Array<Record<string, unknown>>).map(({ issue, rank, position }) => ({ issue, rank, position }))).toEqual([
+        { issue: 'PAN-6', rank: 6, position: 1 },
+        { issue: 'LIN-7', rank: 7, position: 2 },
+        { issue: 'PAN-8', rank: 8, position: 3 },
+      ]);
+    });
+
+    it('says that it is loading while the issue store has not started', async () => {
+      const root = gitFixture();
+      writeSequence(root);
+      const layer = makeOrdersRouteLayer({ stateRoot: () => root });
+      await expect(requestOrdersRoute(layer, '/api/orders/backlog-candidates')).resolves.toEqual({
+        status: 200, body: { candidates: [], loading: true },
+      });
+    });
+
+    it('open-suggestions.ac5: reading the books, one book and the suggestions leaves the order files as they are', async () => {
+      const root = gitFixture();
+      const layer = filteringLayer(root);
+      const id = '2026-07-18-unchanged';
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id, name: 'Unchanged' }));
+      await requestOrdersRoute(layer, `/api/orders/${id}/items`, mutation('POST', { items: [{ issue: 'PAN-1', lane: 'A' }, { issue: 'PAN-6', lane: 'A' }] }));
+      writeSequence(root, backlog);
+      const files = () => readdirSync(join(root, 'orders'), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .sort()
+        .map((path) => [path, readFileSync(path, 'utf8')]);
+      const before = files();
+      expect(before.length).toBeGreaterThan(1);
+
+      for (const path of ['/api/orders', `/api/orders/${id}`, '/api/orders/backlog-candidates']) {
+        await expect(requestOrdersRoute(layer, path)).resolves.toMatchObject({ status: 200 });
+      }
+
+      expect(files()).toEqual(before);
     });
   });
 

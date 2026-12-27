@@ -11,6 +11,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
+import { openCandidates } from '../../../lib/orders/candidates.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, releasesDependents, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
@@ -25,6 +26,7 @@ import {
   validateBookForStart,
 } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
+import { createFullyPolled, liveOrderIssueStates, type OrderIssueStates } from '../services/order-issue-states.js';
 import {
   addItems,
   assertRestorable,
@@ -77,6 +79,8 @@ export interface OrdersRouteDeps {
   spanning?: SpanningLandingDeps;
   /** PAN-6944: cached release evidence. Without it, an injected `issueLookup` means no release reads. */
   releaseEvidence?: Pick<ReleaseEvidenceCache, 'peek'>;
+  /** PAN-7627: the derived pipeline states. Without it, an injected `issueLookup` means none. */
+  issueStates?: () => OrderIssueStates;
 }
 
 interface OrdersReadSnapshot {
@@ -160,6 +164,10 @@ function issueSourcesFor(
   if (deps.issueSources) return deps.issueSources(book);
   if (deps.issueLookup) return undefined;
   return createOrderIssueSources(book);
+}
+
+function issueStatesFor(deps: OrdersRouteDeps): OrderIssueStates {
+  return deps.issueStates?.() ?? (deps.issueLookup ? new Map() : liveOrderIssueStates());
 }
 
 function errorResult(error: unknown): RouteResult {
@@ -721,11 +729,19 @@ export async function getBacklogCandidatesPayload(
   scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
   return routeResult(async () => {
-    const max = Math.max(1, Math.min(100, limit));
-    const candidates = backlogCandidates(resolveOrdersStateRoot(deps, projectKey).stateRoot, scope ? 100 : max);
+    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+    // PAN-7627: before the store has loaded, every GitHub issue would look closed.
+    if (!storeStartedFor(deps)) return { candidates: [], loading: true };
+    const nodes = backlogCandidates(stateRoot, Infinity);
     // PAN-6944: a restricted caller never sees a backlog row whose home it cannot read.
-    const hidden = hiddenOrderIssues(candidates, scope);
-    return { candidates: candidates.filter((node) => !hidden.has(node.issue.toUpperCase())).slice(0, max) };
+    const hidden = hiddenOrderIssues(nodes, scope);
+    const visible = nodes.filter((node) => !hidden.has(node.issue.toUpperCase()));
+    const open = openCandidates(visible, {
+      rows: (deps.issueLookup ?? liveOrderIssueLookup)(visible.map((node) => node.issue)),
+      states: issueStatesFor(deps),
+      fullyPolled: createFullyPolled(),
+    });
+    return { candidates: open.slice(0, Math.max(1, Math.min(100, limit))) };
   });
 }
 
