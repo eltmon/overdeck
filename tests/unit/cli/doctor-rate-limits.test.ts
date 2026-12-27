@@ -34,6 +34,18 @@ describe('checkTrackerRateLimits', () => {
     });
   });
 
+  it('finds the closed GitHub issues that are kept one row each, and those of the other trackers (PAN-7559)', async () => {
+    const { CacheService } = await import('../../../src/dashboard/server/services/cache-service.js');
+    const { getCachedIssueRowsForDoctor } = await import('../../../src/cli/commands/doctor.js');
+    const cache = new CacheService();
+    const closed = { id: 'github-o-a-1', identifier: 'A-1', state: 'done', updatedAt: '2026-06-04T09:00:00Z' };
+    cache.issueRows.save('o/a', { open: { rows: [] }, closed: { rows: [closed] } });
+    cache.set('linear', 'issues', [{ identifier: 'LIN-1' }]);
+    cache.close();
+
+    expect(getCachedIssueRowsForDoctor()).toEqual([closed, { identifier: 'LIN-1' }]);
+  });
+
   it('returns warn when a tracker is suspended', async () => {
     const resetAt = new Date(Date.now() + 3_600_000).toISOString();
     const { CacheService } = await import('../../../src/dashboard/server/services/cache-service.js');
