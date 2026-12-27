@@ -4,17 +4,17 @@
     "created": "2026-12-27T22:38:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6601: Slack bot: run work from a mention or DM, and post the PR and the answer back to the thread",
-    "updated": "2026-12-27T22:45:54.309Z"
+    "updated": "2026-12-27T22:46:18.621Z"
   },
   "plan": {
     "id": "pan-6601",
     "title": "Slack bot: run work from a mention or DM, and post the PR and the answer back to the thread",
-    "status": "proposed",
+    "status": "running",
     "uid": "a528ea48-7aa2-4fbe-a390-22ff503ab815",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T22:38:16Z",
-    "updated": "2026-12-27T22:45:54.309Z",
+    "updated": "2026-12-27T22:46:18.621Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6601",
@@ -799,5 +799,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
