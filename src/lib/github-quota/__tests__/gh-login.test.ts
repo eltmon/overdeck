@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setGitHubBudgetDoor } from '../budget.js';
 import { flushLedgerWrites } from '../ledger.js';
 import { GH_LOGIN_TTL_MS, ghLogin, ghLoginFile, resetGhLoginForTests } from '../gh-login.js';
 
@@ -39,6 +40,37 @@ describe('ghLogin', () => {
     vi.setSystemTime(Date.now() + 1);
     await ask();
     expect(exec).toHaveBeenCalledTimes(2);
+  });
+
+  it('in the first 10 minutes of the server the last known one is good, for a week, but not for another token (PAN-7657)', async () => {
+    await ask();
+    vi.setSystemTime(Date.now() + 2 * GH_LOGIN_TTL_MS);
+    const uptime = vi.spyOn(process, 'uptime').mockReturnValue(9 * 60);
+    // A command has no budget, and is always young.
+    restart();
+    setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+    try {
+      await ask();
+      expect(exec).toHaveBeenCalledTimes(1);
+      token = 'gho_secret_two';
+      await ask();
+      expect(exec).toHaveBeenCalledTimes(2);
+      vi.setSystemTime(Date.now() + 9 * GH_LOGIN_TTL_MS);
+      await ask();
+      expect(exec).toHaveBeenCalledTimes(3);
+      vi.setSystemTime(Date.now() + 2 * GH_LOGIN_TTL_MS);
+      uptime.mockReturnValue(10 * 60);
+      await ask();
+      expect(exec).toHaveBeenCalledTimes(4);
+      vi.setSystemTime(Date.now() + 2 * GH_LOGIN_TTL_MS);
+      uptime.mockReturnValue(60);
+      setGitHubBudgetDoor(null);
+      await ask();
+      expect(exec).toHaveBeenCalledTimes(5);
+    } finally {
+      setGitHubBudgetDoor(null);
+      uptime.mockRestore();
+    }
   });
 
   it('a new token asks again, and the file holds no token and nothing but the login', async () => {

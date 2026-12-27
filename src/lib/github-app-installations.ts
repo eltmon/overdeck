@@ -11,6 +11,8 @@
  *   each one that has only selected ones (`GET /installation/repositories`,
  *   PAN-7657). A repository in neither is asked about by itself once, because its
  *   account may have been renamed. That answer holds while the lists say the same.
+ * - In the first 10 minutes of the server what was known last counts, so that a
+ *   start does not ask for it (`start-wait.ts`).
  * - GitHub's events about the App forget all of it (`forgetAppInstallations`).
  * - A positive answer is kept on disk for 24 hours (`installation-cache.ts`).
  *   Concurrent callers share one request.
@@ -44,6 +46,7 @@ import {
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { clearAppNotes, isAppMarkedNotInstalled, markAppNotInstalled, wasNotInstalledUnder } from './github-quota/repo-notes.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
+import { goodSince } from './github-quota/start-wait.js';
 
 const LISTING_PAGE_SIZE = 100;
 
@@ -188,7 +191,7 @@ export async function resolveRepoInstallationId(
   deps: RepoInstallationDeps = {},
 ): Promise<string | null> {
   if (!(deps.isConfigured ?? isGitHubAppConfigured)()) return null;
-  const nowMs = (deps.now ?? Date.now)();
+  const nowMs = goodSince((deps.now ?? Date.now)());
   if (isAppMarkedNotInstalled(owner, repo, nowMs)) return null;
   const config = (deps.loadConfig ?? loadGitHubAppConfig)();
   if (!config) return null;

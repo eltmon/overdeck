@@ -13,6 +13,7 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
 });
 
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
+import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
   appCoversRepo,
@@ -246,6 +247,27 @@ describe('repo installation lookup (PAN-5153)', () => {
       selected.push('new-name/app');
       await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
       await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('9');
+    });
+
+    it('asks nothing of it in the first 10 minutes of the server, and everything after them', async () => {
+      await lookUpAll();
+      const uptime = vi.spyOn(process, 'uptime').mockReturnValue(60);
+      setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+      try {
+        // Off for a night and a day: the lists and every answer have run out.
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        selected.push('picky/r3');
+        fetchImpl.mockClear();
+        expect((await lookUpAll()).filter(Boolean)).toEqual(['8']);
+        expect(paths()).toEqual([]);
+        // One that nobody knows yet is asked about at once.
+        await resolveRepoInstallationId('picky', 'new', deps());
+        expect(paths().length).toBeGreaterThan(0);
+        uptime.mockReturnValue(600);
+        expect((await lookUpAll()).filter(Boolean)).toEqual(['8', '8']);
+      } finally {
+        setGitHubBudgetDoor(null);
+      }
     });
 
     it('reads every page of the list', async () => {

@@ -38,6 +38,8 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'ci-repair', by: 'refreshCi', starts: [0, 8], notShown: `the wait for the tests of a commit: ${AN_AGENT}` },
   // 38 at 15:13 on 2026-12-27, with the daily read of everything, which waits 10 minutes and is one question since PAN-7656.
   { caller: 'issue-poller', by: 'fetchGitHubIssuePiece', starts: [0, 38] },
+  // Named `app-rest` in the ledger and `other` in the budget. 10 at 15:13 on 2026-12-27.
+  { caller: 'other', by: 'lookUpInstallationId', starts: [0, 10], notShown: 'repaired: two lists answer for all repositories since PAN-7657, and in a start the last known answers count' },
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], notShown: REPAIRED },
   // `listSubstrateIssues` when the page waits for it; behind the page the chain ends before it.
   { caller: 'ui', by: 'ask', starts: [0, 5] },
