@@ -11,6 +11,7 @@ const GITHUB_HOST = 'api.github.com';
 export const SHOW_AGE_MS = 5 * 60_000;
 /** Longer than any normal wait between two reads: older data is news by itself. */
 export const OVERDUE_MS = 35 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 async function fetchNetworkStatus(): Promise<NetworkStatus> {
   const response = await fetch('/api/network/status');
@@ -35,9 +36,17 @@ export function useNetworkStatus(): NetworkStatus | undefined {
 export function clock(at: number, now: number): string {
   const date = new Date(at);
   const time = formatClock(date.toISOString());
-  return date.toDateString() === new Date(now).toDateString()
-    ? time
-    : `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
+  return date.toDateString() === new Date(now).toDateString() ? time : `${dayOf(date)}, ${time}`;
+}
+
+const dayOf = (date: Date): string => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/**
+ * For the top bar, which has no room for both: the time alone for a day, since it
+ * names one moment only, and then the day alone. The tooltip says both (PAN-7475).
+ */
+function shortClock(at: number, now: number): string {
+  return now - at < DAY_MS ? formatClock(new Date(at).toISOString()) : dayOf(new Date(at));
 }
 
 function age(ms: number): string {
@@ -61,7 +70,7 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
   const detail: string[] = [];
 
   if (offline) {
-    said.push(`Offline since ${clock(offline.since, now)}`);
+    said.push(`Offline since ${shortClock(offline.since, now)}`);
     detail.push(`GitHub has not answered since ${clock(offline.since, now)}. Overdeck asks again by itself.`);
   }
   if (dataMode.low) {
@@ -69,7 +78,7 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
     detail.push(`Overdeck saves data (${dataMode.reason ?? 'on'}): it reads GitHub less often and sends no other background requests.`);
   }
   if (other) {
-    if (said.length === 0) said.push(`${other.host} not reachable since ${clock(other.since, now)}`);
+    if (said.length === 0) said.push(`${other.host} not reachable since ${shortClock(other.since, now)}`);
     detail.push(...outages.filter(({ host }) => host !== GITHUB_HOST).map(({ host, since }) => `${host} has not answered since ${clock(since, now)}.`));
   }
 
