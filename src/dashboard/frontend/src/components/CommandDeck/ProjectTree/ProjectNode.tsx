@@ -48,6 +48,8 @@ interface ProjectNodeProps {
   onViewJsonl?: (sessionId: string) => void;
   onCleanupOrphanedResources?: (issueId: string) => void;
   onOpenPlanDialog?: (issueId: string) => void;
+  /** PAN-7562: the agents are not read yet, so no row says that nobody works on it. */
+  agentsPending?: boolean;
   containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
   scan?: 'waiting' | 'failed';

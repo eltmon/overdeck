@@ -38,6 +38,7 @@ import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
 import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
+import { useIssueBuilders } from '../lib/issueBuilders';
 import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 
 export interface BacklogSequencerPageProps {
@@ -99,6 +100,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   // The project's features feed the pipeline lanes. The sidebar keeps these entries fresh on every page.
   const { data: registered = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
   const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
+  const { builders, loaded: buildersLoaded } = useIssueBuilders();
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const statesLoaded = useDashboardStore(selectIsBootstrapped);
   const registration = registered.find((entry) => entry.key === project);
@@ -121,8 +123,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)),
     titleOf: (issueId) => nodeTitle.get(issueId),
     projectName: project ?? '',
-  });
-  const agentsPending = !sessionTreesLoaded || features.length === 0;
+  }).map((entry) => ({ ...entry, builder: builders[entry.feature.issueId.toUpperCase()] }));
+  const agentsPending = !sessionTreesLoaded || !buildersLoaded || features.length === 0;
   // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
   const runningUnknown = entries.length === 0 && (!statesLoaded || (scan === 'waiting' && !keptAt));
   const laneOptions = { agentsPending };

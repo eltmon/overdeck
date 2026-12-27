@@ -22,7 +22,15 @@ export const BACKLOG_GROUPS: ReadonlyArray<{ key: BacklogGroupKey; label: string
 export type RowTone = 'live' | 'need' | 'stuck' | 'done' | 'wait';
 export type RowAction = 'start' | 'plan' | 'unpark' | 'decide';
 
-export interface RowStatus { tone: RowTone; headline: string; rest: string; action?: RowAction }
+export interface RowStatus {
+  tone: RowTone;
+  headline: string;
+  /** The rest of the sentence, always complete: the label and the tooltip read it. */
+  rest: string;
+  action?: RowAction;
+  /** PAN-7562: `rest` is ": " and this link's text; the row then draws the link. */
+  link?: { text: string; href: string };
+}
 
 /**
  * Why an issue waits (the server's `NodePickupDetails.wait`). `no-slot` is not
@@ -52,6 +60,7 @@ function waitingStatus(wait: BacklogWaitReason, wordsFor: (issueId: string) => s
     const rest = words === NEXT_IN_LINE ? `: ${wait.holder} goes first in ${wait.zoneTitle}`
       : words === STALLED ? `: ${wait.holder} holds ${wait.zoneTitle}, stalled`
       : words === UNATTENDED ? `: ${wait.holder} holds ${wait.zoneTitle}, no agent`
+      : words === WAITING ? `: ${wait.holder} holds ${wait.zoneTitle}, waiting`
       : words === UNCHECKED ? `: ${wait.holder} held ${wait.zoneTitle}, not checked yet`
         : `: ${wait.holder} is working in ${wait.zoneTitle}`;
     return { tone: 'wait', headline: 'Waiting', rest };
@@ -70,6 +79,8 @@ export const STALLED = 'stalled';
 export const UNCHECKED = 'not checked since the restart';
 /** PAN-7280: started, still under Building, and nobody works on it. */
 export const UNATTENDED = 'started, but no agent works on it';
+/** PAN-7562: a conversation started it, and is idle, asks something, or works on another issue. */
+export const WAITING = 'started, its conversation is waiting';
 
 /**
  * The status of one backlog row. First match wins. `position` is the row's

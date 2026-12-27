@@ -1,14 +1,26 @@
 import type { DerivedOperatorPush, DerivedPrOutsidePipeline, DerivedWorkStart, IssueState, PipelineBucket, SessionNode } from '@overdeck/contracts';
+import type { IssueStanding } from '../issueStanding';
 
 export type FeatureStateTone = 'rest' | 'machine' | 'specialist' | 'human' | 'outcome';
 
 export interface FeatureStateBadge {
-  /** Stable key: an IssueState, or 'planning' / 'merged-closeout' / 'closed-tracker'. */
+  /** Stable key: an IssueState, a standing's kind, or 'planning' / 'merged-closeout' / 'closed-tracker'. */
   key: string;
   label: string;
   tone: FeatureStateTone;
   /** Full-sentence tooltip. */
   title: string;
+  /** PAN-7562: the conversation that the end of the label names. */
+  link?: { text: string; href: string };
+}
+
+const LINK_NAME_MAX = 28;
+
+/** The label in two parts, "Building: " and the conversation's name, cut so that the badge fits a narrow column. */
+export function badgeLabelParts({ label, link }: FeatureStateBadge): [text: string, name: string] {
+  if (!link) return [label, ''];
+  const name = link.text.length > LINK_NAME_MAX ? `${link.text.slice(0, LINK_NAME_MAX - 1).trimEnd()}…` : link.text;
+  return [label.slice(0, -link.text.length), name];
 }
 
 export interface FeatureStateBadgeInput {
@@ -25,7 +37,12 @@ export interface FeatureStateBadgeInput {
   operatorPush?: DerivedOperatorPush | null;
   /** PAN-7130: a live pane carries this issue's token right now. */
   agentLive?: boolean;
+  /** PAN-7562: who builds the issue, or since when nobody does. */
+  standing?: IssueStanding | null;
 }
+
+/** In these states the pull request or the closed issue is the news, not who builds it. */
+const PAST_BUILDING: ReadonlySet<IssueState> = new Set(['in-review', 'changes-requested', 'ready', 'merged', 'closed']);
 
 const STATE_BADGES: Record<IssueState, Omit<FeatureStateBadge, 'key'>> = {
   backlog: { label: 'Backlog', tone: 'rest', title: 'Open issue with no plan yet.' },
@@ -67,6 +84,10 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
     }
     if (input.prOutsidePipeline) {
       return { key: 'pr-outside-pipeline', label: 'Review never started', tone: 'human', title: input.prOutsidePipeline.fix };
+    }
+    if (input.standing && !PAST_BUILDING.has(state)) {
+      const { kind, text, title, link } = input.standing;
+      return { key: kind, label: text, tone: kind === 'building' ? 'machine' : 'rest', title, ...(link ? { link } : {}) };
     }
     if (input.workStart?.status === 'not-started') {
       return {

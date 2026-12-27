@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { Conversation } from '../conversation-types';
 import { ProjectNode, type ProjectFeature } from './ProjectNode';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
 import { reloadLeftLists } from '../../../lib/leftLists';
@@ -64,11 +66,13 @@ const STATES = {
   'PAN-5': { state: 'merged', closeOut: { status: 'held', reason: 'unmerged commits', needsYou: true } },
 };
 
-function show(props: Partial<ComponentProps<typeof ProjectNode>> = {}) {
+function show(props: Partial<ComponentProps<typeof ProjectNode>> = {}, conversations: Array<Partial<Conversation>> = []) {
+  const client = new QueryClient();
+  client.setQueryData(['conversations'], conversations);
   return render(
-    <ProjectNode name="overdeck" features={FEATURES} selectedFeature={null} onSelectFeature={() => {}} {...props}>
+    <QueryClientProvider client={client}><ProjectNode name="overdeck" features={FEATURES} selectedFeature={null} onSelectFeature={() => {}} {...props}>
       <div data-testid="after" />
-    </ProjectNode>,
+    </ProjectNode></QueryClientProvider>,
   );
 }
 const listed = () => screen.queryAllByTestId(/^feature-/).map((row) => row.textContent);
@@ -137,6 +141,14 @@ describe('ProjectNode (PAN-7480 WI-4)', () => {
   ])('always lists the selected issue under %o', (filters, selectedFeature, expected) => {
     show({ ...filters, selectedFeature });
     expect(listed()).toEqual(expected);
+  });
+
+  it('"working" lists the issue that a conversation builds, not one whose conversation waits (PAN-7562)', () => {
+    const conversation = (id: number, issueId: string, isWorking: boolean) => ({
+      id, name: `c${id}`, status: 'active' as const, sessionAlive: true, isWorking, workedIssues: [{ issueId, at: '2026-12-27T08:00:00.000Z', by: 'commits' as const }],
+    });
+    show({ show: 'working' }, [conversation(1, 'PAN-3', true), conversation(2, 'PAN-1', false)]);
+    expect(listed()).toEqual(['PAN-2', 'PAN-3']);
   });
 
   it('shows only issues with a live agent, or with a failed one', () => {
