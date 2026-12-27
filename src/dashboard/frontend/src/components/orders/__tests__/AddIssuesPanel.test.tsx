@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,8 +40,8 @@ function stubFetch() {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input).includes('backlog-candidates')) {
       return Response.json({ candidates: [
-        { issue: 'PAN-7', rank: 2, why: 'second in sequence' },
-        { issue: 'PAN-6', rank: 1, why: 'first in sequence' },
+        { issue: 'PAN-7', rank: 23, position: 2, why: 'second in sequence' },
+        { issue: 'PAN-6', rank: 14, position: 1, why: 'first in sequence' },
       ] });
     }
     return Response.json(current);
@@ -65,7 +65,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AddIssuesPanel', () => {
-  it('shows backlog candidates by title with their rank when the search is empty', async () => {
+  it('shows backlog candidates by title with their position when the search is empty', async () => {
     stubFetch();
     renderPanel(<AddIssuesPanel book={current} books={[current, other]} />);
     expect(screen.getByText('Top of your backlog')).toBeInTheDocument();
@@ -78,6 +78,24 @@ describe('AddIssuesPanel', () => {
     expect(screen.getByText('second in sequence')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Add PAN-/ })).toHaveLength(2);
     expect(screen.getAllByRole('group', { name: 'Add to' })).toHaveLength(1);
+  });
+
+  it('says that the issues still load, then asks again and shows them (PAN-7627)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let loading = true;
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(loading
+        ? { candidates: [], loading: true }
+        : { candidates: [{ issue: 'PAN-6', rank: 14, position: 1, why: 'first in sequence' }] })));
+      renderPanel(<AddIssuesPanel book={current} books={[current]} />);
+      expect(await screen.findByText('Overdeck is still loading the issues. Try again in a few seconds.')).toBeInTheDocument();
+      expect(screen.queryByText('The backlog has nothing left to add.')).toBeNull();
+      loading = false;
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(await screen.findByText('First backlog issue')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('filters open issues by id, title and label', async () => {

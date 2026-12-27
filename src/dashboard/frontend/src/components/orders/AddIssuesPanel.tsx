@@ -17,8 +17,15 @@ import type { OrderBookView } from './types';
 
 interface BacklogCandidate {
   issue: string;
-  rank: number;
+  /** Its place among the issues that can start; the raw backlog rank has gaps (PAN-7627). */
+  position: number;
   why: string;
+}
+
+interface BacklogCandidatesAnswer {
+  candidates?: BacklogCandidate[];
+  /** The server has not loaded the issues yet, so it cannot say which ones are open. */
+  loading?: boolean;
 }
 
 interface AddIssuesPanelProps extends OrderBookEditorProps {
@@ -28,6 +35,7 @@ interface AddIssuesPanelProps extends OrderBookEditorProps {
 }
 
 const QUERY_LIMIT = 12;
+const LOADING_RETRY_MS = 5_000;
 
 function isOpenIssue(issue: Issue): boolean {
   const state = (issue.state ?? issue.status).toLowerCase();
@@ -39,7 +47,7 @@ interface PanelRow {
   issue: string;
   title: string;
   tooltip: string;
-  rank?: number;
+  position?: number;
 }
 
 export function AddIssuesPanel({ book, books, project, onBookChange, onError, onClose }: AddIssuesPanelProps) {
@@ -48,10 +56,11 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState<string | null>(null);
 
-  const { data: candidates = [] } = useQuery({
+  const { data: backlog } = useQuery({
     queryKey: ['order-books', 'backlog-candidates', project ?? null],
-    queryFn: async () => (await orderBookRequest<{ candidates?: BacklogCandidate[] }>('/api/orders/backlog-candidates?limit=10', project)).candidates ?? [],
+    queryFn: () => orderBookRequest<BacklogCandidatesAnswer>('/api/orders/backlog-candidates?limit=10', project),
     staleTime: 30_000,
+    refetchInterval: ({ state }) => (state.data?.loading ? LOADING_RETRY_MS : false),
   });
 
   const owners = new Map<string, OrderBookView>();
@@ -68,14 +77,18 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
       .filter((issue) => [issue.identifier, issue.title, ...issue.labels].some((value) => value.toLowerCase().includes(needle)))
       .slice(0, QUERY_LIMIT)
       .map((issue) => ({ issue: issue.identifier.toUpperCase(), title: issue.title, tooltip: issue.title }))
-    : [...candidates]
-      .sort((left, right) => left.rank - right.rank)
+    : [...(backlog?.candidates ?? [])]
+      .sort((left, right) => left.position - right.position)
       .map((candidate) => ({
         issue: candidate.issue.toUpperCase(),
         title: titles.get(candidate.issue.toUpperCase()) ?? candidate.why,
         tooltip: candidate.why,
-        rank: candidate.rank,
+        position: candidate.position,
       }));
+
+  const nothingToAdd = backlog?.loading
+    ? 'Overdeck is still loading the issues. Try again in a few seconds.'
+    : 'The backlog has nothing left to add.';
 
   const add = async (issueId: string) => {
     setAdding(issueId);
@@ -142,7 +155,7 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
                 <div className="truncate text-foreground">{row.title}</div>
                 <div className="text-[11px] text-muted-foreground">
                   <span className="font-mono">{row.issue}</span>
-                  {row.rank !== undefined && <> · backlog #{row.rank}</>}
+                  {row.position !== undefined && <> · backlog #{row.position}</>}
                 </div>
               </div>
               {owner ? (
@@ -164,7 +177,7 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
           );
         })}
         {rows.length === 0 && (
-          <p className="py-2 text-muted-foreground">{needle ? 'No open issues match.' : 'The backlog has nothing left to add.'}</p>
+          <p className="py-2 text-muted-foreground">{needle ? 'No open issues match.' : nothingToAdd}</p>
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">Adding an issue only changes the list. Work starts when the book is active.</p>

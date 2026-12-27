@@ -46,6 +46,10 @@ export interface OrderIssueState {
   epic?: true;
   /** PAN-7353: the issue carries `closed-out`. While open, it was reopened after its close-out. */
   closedOut?: true;
+  /** PAN-7627: closed as not planned or as a duplicate, or canceled by a label, and never closed out. */
+  abandoned?: true;
+  /** PAN-7627: the issue is open and carries `merged` or `verifying-on-main`. */
+  mergedLabel?: true;
 }
 
 export type OrderIssueLookup = (
@@ -71,6 +75,11 @@ export interface OrderBookItemProgress {
    * counted as landed.
    */
   merged?: true;
+  /**
+   * PAN-7627: closed without its work being done. It is closed and terminal and
+   * releases its dependents, but it is not counted as landed.
+   */
+  abandoned?: true;
 }
 
 /**
@@ -90,6 +99,8 @@ export interface OrderBookProgress {
 export type OrderBookFindingCode =
   | 'empty-book'
   | 'issue-not-open'
+  // PAN-7627: closed without its work being done. Blocks a draft, warns in any other phase.
+  | 'issue-abandoned'
   | 'duplicate-membership'
   | 'unresolved-prerequisite'
   | 'prerequisite-cycle'
