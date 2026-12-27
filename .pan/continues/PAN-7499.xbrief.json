@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7499",
   "created": "2026-12-27T23:05:22Z",
-  "updated": "2026-12-27T23:05:22Z",
+  "updated": "2026-12-27T23:14:16.993Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -22,31 +22,40 @@
   ],
   "items": {
     "new-user": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "new-user.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "new-user.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "new-user.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "on": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "on.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "on.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "on.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     },
     "on.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
     }
   }
 }
