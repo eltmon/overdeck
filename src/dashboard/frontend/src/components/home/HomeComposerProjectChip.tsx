@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Folder, FolderPlus, House } from 'lucide-react';
 
 import type { RegisteredProjectLite, ProjectData } from '../CommandDeck/projectsData';
+import { useProjectPersonal } from '../../lib/projectPersonal';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
 import { useFloatingPickerPosition } from '../chat/useFloatingPickerPosition';
@@ -66,6 +67,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
   const { style: menuStyle } = useFloatingPickerPosition(open, triggerRef, menuRef, { preferredHeight: 360 });
 
   const deck = useDeckProjectList();
+  useProjectPersonal(); // read before the menu opens, so its first rows are in their final order
   const rows = pickerProjects(projects, deck);
 
   const close = useCallback(() => {
