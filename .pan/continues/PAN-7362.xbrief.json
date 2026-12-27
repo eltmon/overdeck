@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7362",
   "created": "2026-12-27T13:33:39.337Z",
-  "updated": "2026-12-27T13:35:02.507Z",
+  "updated": "2026-12-27T13:35:45.251Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-27T13:34:58.287Z"
     },
     "gate-log-coverage": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7362",
-      "claimedAt": "2026-12-27T13:35:02.506Z"
+      "claimedAt": "2026-12-27T13:35:02.506Z",
+      "doneAt": "2026-12-27T13:35:45.250Z"
+    },
+    "gate-log-coverage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:35:45.250Z"
+    },
+    "gate-log-coverage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:35:45.250Z"
+    },
+    "gate-log-coverage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:35:45.250Z"
+    },
+    "gate-log-coverage.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:35:45.250Z"
     }
   }
 }
