@@ -44,4 +44,11 @@ describe('OrderBookIssueChip', () => {
     rerender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OrderBookIssueChip issueId="PAN-404" /></QueryClientProvider>);
     await waitFor(() => expect(screen.queryByRole('link')).not.toBeInTheDocument());
   });
+
+  it('names the project in its link', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ project: 'my own', books: [{ ...book, project: 'my own' }] })));
+    renderWithQuery(<OrderBookIssueChip issueId="PAN-1" />);
+
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/orders?book=active-book&project=my%20own');
+  });
 });

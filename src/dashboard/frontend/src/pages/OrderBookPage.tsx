@@ -70,7 +70,7 @@ export function OrderBookPage() {
   /** The book Add issues is open for. Choosing a book closes it, so it never hides the list by itself. */
   const [addOpenFor, setAddOpenFor] = useState<string | null>(null);
   const [listUnfolded, setListUnfolded] = useState(false);
-  const prereqReasoner = usePrereqReasoner(orders.readProject);
+  const prereqReasoner = usePrereqReasoner(orders.readProject, orders.opens);
   const activeBook = books.find((book) => book.phase === 'active') ?? null;
 
   const openPanelFor = (key: string | null) => {
@@ -165,7 +165,8 @@ export function OrderBookPage() {
             )}
             {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}
             <div id={LIST_ID} className={`max-h-[45vh] overflow-y-auto @[900px]/orders:max-h-none @[900px]/orders:overflow-visible ${addOpen && !listUnfolded ? 'hidden @[1280px]/orders:block' : ''}`}>
-              <BookList
+              {/* Without a project there is nothing to list, and nowhere to put a new book. */}
+              {(all || !orders.projectIsGone) && <BookList
                 books={orders.rows}
                 selectedKey={orders.selectedKey}
                 onSelect={(row) => {
@@ -176,7 +177,7 @@ export function OrderBookPage() {
                 onCreate={createBook}
                 creating={creating}
                 onCreatingChange={setCreating}
-              />
+              />}
               {orders.reading > 0 && (
                 <p role="status" className="mt-4 px-1 text-[11px] text-muted-foreground">
                   Reading the books of {plural(orders.reading, 'more project', 'more projects')}…
@@ -202,6 +203,14 @@ export function OrderBookPage() {
                 <button type="button" onClick={() => void orders.failedRead?.refetch()} className="ml-3 underline">Retry</button>
               </div>
             )}
+            {orders.linkNotice && (
+              <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{orders.linkNotice}</span>
+                {orders.projectIsGone && (
+                  <button type="button" onClick={() => orders.selectProject(null)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent">Show all projects</button>
+                )}
+              </div>
+            )}
             {orders.empty && (
               <div className="grid max-w-lg gap-3 rounded-lg border border-dashed border-border p-6 text-sm">
                 <h2 className="text-base font-medium text-foreground">No order books yet</h2>
@@ -216,7 +225,7 @@ export function OrderBookPage() {
                 </div>
               </div>
             )}
-            {!orders.loading && !orders.failedRead && orders.rows.length > 0 && !selected && (
+            {!orders.loading && !orders.failedRead && !orders.linkNotice && orders.rows.length > 0 && !selected && (
               <p className="text-sm text-muted-foreground">Select a book on the left, or create one.</p>
             )}
 

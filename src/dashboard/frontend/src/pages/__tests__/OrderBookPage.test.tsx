@@ -476,6 +476,10 @@ describe('OrderBookPage', () => {
           return Response.json({ books: rows, ...answer });
         }
         const id = decodeURIComponent(pathname.split('/')[3] ?? '');
+        if (id && pathname === `/api/orders/${id}` && !init?.method) {
+          const found = Object.keys(byProject).flatMap(full).find((book) => book.id === id);
+          return found ? Response.json(found) : Response.json({ error: `Order book not found: ${id}` }, { status: 404 });
+        }
         const body = init?.body ? JSON.parse(String(init.body)) as { status?: OrderBookStatus; name?: string } : {};
         if (init?.method === 'POST' && pathname === '/api/orders') {
           byProject[key]!.push({ id: 'created', name: body.name!, status: 'draft', issues: [] });
@@ -651,6 +655,99 @@ describe('OrderBookPage', () => {
       await waitFor(() => expect(bookRow('od-active')).toHaveAttribute('aria-current', 'true'));
       expect(rowIn('mind-your-now', 'myn-draft')).toBeNull();
       expect(window.location.search).toBe('?project=overdeck');
+    });
+
+    const requested = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/api/orders'));
+
+    it('keeps All projects and the open book after a reload', async () => {
+      twoProjects(books());
+      const { unmount } = render(<OrderBookPage />);
+      await waitFor(() => expect(rowIn('overdeck', 'od-draft')).not.toBeNull());
+      fireEvent.click(rowIn('overdeck', 'od-draft'));
+      await waitFor(() => expect(within(header()).getByText('Draft')).toBeInTheDocument());
+      expect(window.location.search).toBe('?all=1&project=overdeck&book=od-draft');
+      unmount();
+
+      render(<OrderBookPage />);
+
+      await waitFor(() => expect(rowIn('overdeck', 'od-draft')).toHaveAttribute('aria-current', 'true'));
+      expect(projectButton()).toHaveTextContent('All projects');
+      expect(rowIn('mind-your-now', 'myn-active')).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('opens an old link in the project that has the book', async () => {
+      window.history.replaceState(null, '', '/orders?book=myn-draft');
+      const { fetchMock } = twoProjects(books());
+      const { unmount } = render(<OrderBookPage />);
+
+      await waitFor(() => expect(rowIn('mind-your-now', 'myn-draft')).toHaveAttribute('aria-current', 'true'));
+      expect(projectButton()).toHaveTextContent('Mind Your Now');
+      expect(window.location.search).toBe('?book=myn-draft&project=mind-your-now');
+      expect(requested(fetchMock)).toEqual(['/api/orders', '/api/orders/myn-draft', '/api/orders?project=mind-your-now']);
+      // Another book of that project stays in that project.
+      fireEvent.click(rowIn('mind-your-now', 'myn-active'));
+      await waitFor(() => expect(rowIn('mind-your-now', 'myn-active')).toHaveAttribute('aria-current', 'true'));
+      expect(window.location.search).toBe('?book=myn-active&project=mind-your-now');
+      unmount();
+
+      // The server's own project has this one, so nothing else is asked.
+      window.history.replaceState(null, '', '/orders?book=od-draft');
+      const own = twoProjects(books());
+      render(<OrderBookPage />);
+      await waitFor(() => expect(bookRow('od-draft')).toHaveAttribute('aria-current', 'true'));
+      expect(requested(own.fetchMock)).toEqual(['/api/orders']);
+    });
+
+    it('says that the book of a link is gone', async () => {
+      window.history.replaceState(null, '', '/orders?project=mind-your-now&book=lost');
+      twoProjects(books());
+      const { unmount } = render(<OrderBookPage />);
+
+      expect(await screen.findByText('The book in this link is not in Mind Your Now any more.')).toBeInTheDocument();
+      expect(rowIn('mind-your-now', 'myn-active')).toHaveAttribute('aria-current', 'true');
+      fireEvent.click(rowIn('mind-your-now', 'myn-draft'));
+      expect(screen.queryByText(/The book in this link/)).toBeNull();
+      unmount();
+
+      window.history.replaceState(null, '', '/orders?book=lost');
+      const { fetchMock } = twoProjects(books());
+      render(<OrderBookPage />);
+      expect(await screen.findByText('The book in this link was not found in any project.')).toBeInTheDocument();
+      expect(rowIn('overdeck', 'od-active')).toHaveAttribute('aria-current', 'true');
+      expect(requested(fetchMock)).toEqual(['/api/orders', '/api/orders/lost']);
+    });
+
+    it('shows the server\'s own text when the search for a book fails', async () => {
+      window.history.replaceState(null, '', '/orders?book=lost');
+      twoProjects(books(), async (url) => (url === '/api/orders/lost' ? Response.json({ error: 'Could not parse order book x' }, { status: 500 }) : undefined));
+      render(<OrderBookPage />);
+
+      expect(await screen.findByText('Could not parse order book x')).toBeInTheDocument();
+      expect(rowIn('overdeck', 'od-active')).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('says that the project of a link is gone and offers all projects', async () => {
+      const gone = 'The project "retired" is not registered in Overdeck any more.';
+      window.history.replaceState(null, '', '/orders?project=retired&book=b');
+      const { fetchMock } = twoProjects(books());
+      const { unmount } = render(<OrderBookPage />);
+
+      expect(await screen.findByText(gone)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '+ New book' })).toBeNull();
+      expect(requested(fetchMock)).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all projects' }));
+      await waitFor(() => expect(rowIn('mind-your-now', 'myn-active')).toHaveAttribute('aria-current', 'true'));
+      expect(window.location.search).toBe('?all=1');
+      expect(screen.queryByText(gone)).toBeNull();
+      unmount();
+
+      window.history.replaceState(null, '', '/orders?all=1&project=retired&book=b');
+      const all = twoProjects(books());
+      render(<OrderBookPage />);
+      expect(await screen.findByText(gone)).toBeInTheDocument();
+      await waitFor(() => expect(rowIn('overdeck', 'od-active')).not.toBeNull());
+      expect(requested(all.fetchMock)).toEqual(['/api/orders?all=1']);
     });
   });
 
