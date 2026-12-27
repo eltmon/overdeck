@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7669",
   "created": "2026-12-27T22:43:41.261Z",
-  "updated": "2026-12-27T22:58:03.590Z",
+  "updated": "2026-12-27T22:58:03.996Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "council-record.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-skill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:58:03.996Z"
     }
   }
 }
