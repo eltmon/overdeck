@@ -3,6 +3,7 @@
  * changed re-renders only B's row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, type Conversation } from '../ConversationList';
@@ -78,6 +79,25 @@ describe('ConversationList poll isolation', () => {
     await vi.waitFor(() => expect(rowRenders.get('B')).toBeGreaterThan(before.B ?? 0));
     expect(rowRenders.get('A')).toBe(before.A);
     expect(rowRenders.get('C')).toBe(before.C);
+  });
+
+  it('re-renders only the changed row as a pane of the left column too (PAN-7480)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['conversations'], [conversation(1, 'A'), conversation(2, 'B')]);
+    client.setQueryData(['registered-projects'], []);
+    const rowsRef = createRef<HTMLDivElement>();
+    render(
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={vi.fn()} favorites={false} onFavoritesChange={vi.fn()} controlsEnd={<i />} rowsRef={rowsRef} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Conversation B');
+    rowRenders.clear();
+    await act(async () => {
+      client.setQueryData<Conversation[]>(['conversations'], (prev) => prev?.map((c) => (c.name === 'B' ? { ...c, isWorking: true } : c)));
+    });
+    await vi.waitFor(() => expect(rowRenders.get('B')).toBeGreaterThan(0));
+    expect(rowRenders.get('A')).toBeUndefined();
   });
 
   it('re-renders only the changed lane row when a poll changes one lane', async () => {

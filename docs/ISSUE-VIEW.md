@@ -47,7 +47,11 @@ The Stage tab's title row (`IssueTitleRow` with `wrap`) wraps the title to at mo
 
 ### Project-tree rail row
 
-The Command Deck issue tree (`src/dashboard/frontend/src/components/CommandDeck/ProjectTree/`) renders one collapsed/expandable row per issue (`FeatureItem`). Since PAN-4201 that row reads:
+The Issues list of the left column (`src/dashboard/frontend/src/components/CommandDeck/ProjectTree/`) renders one collapsed/expandable row per issue (`FeatureItem`). `ProjectNode` lists the open issues first and folds the merged ones with nothing left to do into one line (PAN-7480).
+
+Every row shows one dot, the title and the spend, then the issue ID and the stage in words. The dot (`IssueRowDot`) is amber when a person is needed, blue while an agent works, green when the issue is merged with nothing to do, else a hollow ring. It reads `lib/issueListFacts.ts`, the same facts as the tab and the filters.
+
+An expanded row adds the badges below (PAN-4201):
 
 - **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill).
 
@@ -59,8 +63,8 @@ The Command Deck issue tree (`src/dashboard/frontend/src/components/CommandDeck/
   | a `planned`/`backlog`/null state with a live planning session | Planning | specialist | `--signal-review` |
   | `merged`, or a null state with `pipelineBucket: 'post_merge_limbo'` | Merged | outcome | `--success` |
 
-- **Activity dot** — the `StatusDot` primitive renders on the row only while an agent session is live (`dominantStatus` is `active`, `thinking`, or `waiting`); it is the row's "something is live right now" signal, separate from the state badge.
-- **Resource cluster** — `ResourceCluster` (`ProjectTree/ResourceCluster.tsx`) is the single icon-only home for resource facts (workspace, branch, tmux, xBRIEF, PRD, tasks, PR, docker) on the row's meta line, in both collapsed and expanded states; a hover popover carries full identifiers. The expanded `ResourcesGroup` lists only live docker containers, headed "Containers" — it no longer repeats branches or PRs (`BranchNode`/`PrNode` were removed).
+- **Activity dot** — the `StatusDot` primitive renders beside the badges only while an agent session is live (`dominantStatus` is `active`, `thinking`, or `waiting`); it is separate from the state badge.
+- **Resource cluster** — `ResourceCluster` (`ProjectTree/ResourceCluster.tsx`) is the single icon-only home for resource facts (workspace, branch, tmux, xBRIEF, PRD, tasks, PR, docker) on the expanded row; a hover popover carries full identifiers. The expanded `ResourcesGroup` lists only live docker containers, headed "Containers" — it no longer repeats branches or PRs (`BranchNode`/`PrNode` were removed).
 - **Pipeline pips** — the five-segment plan/work/review/test/merge strip is labelled, not decorative: `describePipeline()` (`ProjectTree/pipelineStrip.ts`) names the current step in the strip's `title`/`aria-label`, and each segment carries its own per-phase title.
 
 ### What a session row says

@@ -20,7 +20,6 @@ const PAGES = [...THEME_PAGES, ...SIMPLE_PAGES];
 const LITERAL_COLORS: ReadonlyArray<{ page: string; selector: string; reason: string }> = [
   { page: 'conversation', selector: '[class*="messageTimestamp"]', reason: 'Drawn at a literal 30% of the muted color.' },
   { page: 'conversation', selector: '[class*="messageSeparator"]', reason: 'Drawn at a literal 30% of the muted color.' },
-  { page: 'issue-tab', selector: '[data-testid="left-column-footer"] span.transition-opacity', reason: 'FreshnessIndicator has two literal hex colors.' },
 ];
 
 let dashboard: IsolatedDashboard;

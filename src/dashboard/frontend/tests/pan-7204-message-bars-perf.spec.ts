@@ -21,6 +21,7 @@ test.afterAll(async () => { await dashboard?.stop(); });
 
 test('scrolling 20,000 messages has no long task', async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '212'); // the bars need 848 px (PAN-7480)
     const tasks: number[] = [];
     (window as unknown as { longTasks: number[] }).longTasks = tasks;
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) tasks.push(Math.round(entry.duration)); }).observe({ type: 'longtask' });

@@ -148,6 +148,7 @@ async function desktopContext(browser: Browser, height: number): Promise<Browser
   await context.addInitScript(() => {
     localStorage.setItem('overdeck.ui.theme', 'light');
     localStorage.setItem('overdeck.ui.leftColumnConversationOrigin', 'all');
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '264');
     localStorage.setItem('overdeck:bots-hint-seen', '1');
   });
   return context;
@@ -184,7 +185,7 @@ test('title widths at each left-column width', async ({ browser }) => {
     if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
     await expect(rowLocator(page, 'exp2')).toBeVisible();
 
-    const list = page.getByTestId('left-column');
+    const list = page.getByTestId('left-column-lists');
     const byWidth: Record<string, Record<string, number | null>> = {};
     for (const width of DESKTOP_WIDTHS) {
       await list.evaluate((el, w) => { el.style.width = `${w}px`; el.style.minWidth = `${w}px`; el.style.maxWidth = `${w}px`; }, width);
@@ -288,7 +289,7 @@ test('list speed with 300 conversations at 264 px and 900 px height', async ({ b
         mountedRows: el.querySelectorAll('[data-index]').length,
         listDomNodes: el.querySelectorAll('*').length,
         documentDomNodes: document.querySelectorAll('*').length,
-        columnWidth: document.querySelector('[data-testid="left-column"]')?.getBoundingClientRect().width ?? 0,
+        columnWidth: document.querySelector('[data-testid="left-column-lists"]')?.getBoundingClientRect().width ?? 0,
       })));
 
       const beforeScroll = await metrics();

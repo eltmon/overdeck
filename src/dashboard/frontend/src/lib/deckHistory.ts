@@ -56,6 +56,18 @@ export function readDeckHistoryEntry(state: unknown = window.history.state, path
   return value as DeckHistoryEntry;
 }
 
+/**
+ * PAN-7480 D-6: this visit has followed its issue link. A reload and Back meet the same entry again and must not
+ * follow it a second time. The path is part of the mark, because a push copies the state to the next entry.
+ */
+export function isLinkFollowed(): boolean {
+  const state: unknown = window.history.state;
+  return !!state && typeof state === 'object' && 'overdeckLinkFollowed' in state && state.overdeckLinkFollowed === currentDeckPath();
+}
+export function markLinkFollowed(): void {
+  window.history.replaceState({ ...window.history.state, overdeckLinkFollowed: currentDeckPath() }, '');
+}
+
 export function sameDeckDestination(a: DeckHistoryEntry, b: DeckHistoryEntry): boolean {
   return a.deckKey === b.deckKey && a.paneId === b.paneId
     && (a.viewMode ?? 'conversation') === (b.viewMode ?? 'conversation');

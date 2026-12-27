@@ -241,6 +241,31 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.runCloseOut).toHaveBeenCalledTimes(2);
   });
 
+  it('looks again after 30 minutes, without a failure entry, when the last look found a change (PAN-7465)', async () => {
+    const changed: WorkflowResult = {
+      workflow: 'close-out', issueId: ISSUE, success: false, duration: 1,
+      steps: [{ step: 'close-out:last-look', success: false, skipped: false, error: 'Stopped before any cleanup: the pushed branch feature/pan-9001 got new commits' }],
+    };
+    const deps = makeDeps({ runCloseOut: vi.fn(async () => changed) });
+    at(10);
+    await pass(deps); // deploy observed at merge + 10
+
+    at(75);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} waits: Stopped before any cleanup: the pushed branch feature/pan-9001 got new commits`]);
+    expect(deps.announce).not.toHaveBeenCalled();
+    expect(noted.at(-1)).toBeNull();
+
+    at(75 + AUTO_CLOSE_OUT_RETRY_MS / MINUTE - 5);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+    // The pull request that finishes the issue may be another one now, so its merge is read again.
+    const reads = vi.mocked(deps.readMerge).mock.calls.length;
+    at(75 + AUTO_CLOSE_OUT_RETRY_MS / MINUTE + 1);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(deps.readMerge).mock.calls.length).toBe(reads + 2);
+  });
+
   it('keeps the delay anchored to the first deploy observation across a deacon restart', async () => {
     const deps = makeDeps();
     at(60);
@@ -404,6 +429,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     });
     at(61);
 
+    // Without a kept merge the other two are not known to be due, so they are read in the next pass.
     await pass(deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(AUTO_CLOSE_OUT_MAX_PER_PASS);
     vi.advanceTimersByTime(AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);

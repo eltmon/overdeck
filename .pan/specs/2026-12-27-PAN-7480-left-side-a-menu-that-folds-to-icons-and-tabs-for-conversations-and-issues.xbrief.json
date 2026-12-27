@@ -1,0 +1,669 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:36:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7480: Left side: a menu that folds to icons, and tabs for conversations and issues",
+    "updated": "2026-12-27T00:42:04.793Z"
+  },
+  "plan": {
+    "id": "pan-7480",
+    "title": "Left side: a menu that folds to icons, and tabs for conversations and issues",
+    "status": "running",
+    "uid": "719b2f72-a499-4cfa-9b50-ee46d17047b5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T00:36:00Z",
+    "updated": "2026-12-27T00:42:04.793Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7480",
+        "label": "PAN-7480",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "left-column",
+      "ux"
+    ],
+    "metadata": {
+      "sizeJustification": "One visible layout that the owner approved as a whole: the menu, the tabs and the panes share LeftColumn.tsx, its widths and its saved state, and shipping a part would leave the left side with neither the old nor the new layout. More than half of the listed files are browser specs and doc pages that name today's places.",
+      "canonicalFilename": "2026-12-27-PAN-7480-left-side-a-menu-that-folds-to-icons-and-tabs-for-conversations-and-issues.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The left side stacks a menu, workspaces, conversations and issues in one narrow column, so every list is short and hard to reach.",
+      "Proposal": "A menu bar that folds to icons at the far left, and beside it one project line with Conversations and Issues as tabs that can also show together.",
+      "NonGoals": "- No setting, flag or fallback for the old layout.\n- No new server route, request, polling interval or stored server state; no call to GitHub.\n- No change to the phone view at /m, its tabs or its rows.\n- No change to the main area, the top bar, the Activity feed, the work dock or the Stage.\n- No change to how conversation threads, lanes, triage sections or unread marks work.\n- No change to the words of PAN-7452 and PAN-7454, and no copy of their modules.\n- No color literal and no branch on the theme in a component.\n- No drag of a conversation or an issue from one tab to the other.\n- README, introduction and tutorial pictures are not taken again."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The menu keeps one usage ring per provider when narrow, although the mockup shows only the Usage entry.",
+        "rationale": "PRD \"Where everything goes\": the issue asks that usage per provider is not lost, and the ring exists today."
+      },
+      {
+        "summary": "[ still folds the lists away; the menu names have their own button.",
+        "rationale": "PRD D-3: nobody loses the narrow strip of today."
+      },
+      {
+        "summary": "The list column is 350 px by default and 200 to 480 px; a saved width now means the list column alone.",
+        "rationale": "PRD D-2: the mockup and requirement 8 give these numbers."
+      },
+      {
+        "summary": "Both lists stay mounted; the hidden one is invisible, not removed.",
+        "rationale": "PRD D-4: no row is mounted on a tab switch."
+      },
+      {
+        "summary": "A link opens its tab; changing the Stage tab, Back, a reload or another project does not.",
+        "rationale": "PRD D-6: requirement 3 keeps the chosen tab per project."
+      },
+      {
+        "summary": "The Issues count includes merged issues; the Conversations count is Needs you plus Inbox under the Started-by filter.",
+        "rationale": "PRD D-8: this is the count of today and of the mockup."
+      },
+      {
+        "summary": "When a tab has both, the amber dot wins over the blue one.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "A merged issue that waits for a person stays among the open ones, although the mockup shows a held one under \"Merged, nothing to do\".",
+        "rationale": "PRD D-7: the words would be false, and #7452 says that only this case may look like something to do."
+      },
+      {
+        "summary": "Workspaces shows in the Issues tab with no project and in All projects too.",
+        "rationale": "PRD D-11: it shows in every mode today."
+      },
+      {
+        "summary": "Started by, Active / All N and This project / All projects move into one filter menu; Alive, Failed and Planned stay behind the Issues filter icon.",
+        "rationale": "PRD \"Where everything goes\": the mockup has one control row per list."
+      },
+      {
+        "summary": "Help opens a small menu with shortcuts, version, Rebuild and the data age.",
+        "rationale": "PRD \"Where everything goes\": the mockup has no other place for them."
+      },
+      {
+        "summary": "README, introduction and tutorial pictures are not taken again in this issue.",
+        "rationale": "They show the product as a whole and need their own staging; the texts are updated here."
+      }
+    ],
+    "items": [
+      {
+        "id": "menu-and-project-line",
+        "title": "A menu that folds to icons, and one project line with a small New button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7480",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/navGroups.ts",
+            "src/dashboard/frontend/src/components/frame/LeftColumnFooter.tsx",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectRename.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectFactsLine.tsx",
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/newConversationButton.module.css",
+            "src/dashboard/frontend/src/components/frame/sidePanelFit.ts",
+            "src/dashboard/frontend/src/components/frame/columnDividers.tsx",
+            "src/dashboard/frontend/src/components/FreshnessIndicator.tsx",
+            "src/dashboard/frontend/src/components/sidebar/MachinesNavItem.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftMenu.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/columnDividers.test.tsx",
+            "docs/design/pan-7480/index.html",
+            "docs/design/pan-7480/*.woff2",
+            "docs/design/pan-7480/baseline.json",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageNotices.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageEmptyState.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftMenu.test.tsx src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx src/components/frame/__tests__/ProjectSwitcher.test.tsx src/components/frame/__tests__/NewConversationButton.test.tsx src/components/frame/__tests__/RightColumn.test.tsx src/components/frame/__tests__/columnDividers.test.tsx src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "LeftMenu.test.tsx and the updated frame tests pass",
+            "no-loss-audit.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "list-tabs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7480.md: build the menu bar and the project line in the left column, with the new width rules, and commit the mockup."
+        },
+        "items": [
+          {
+            "id": "menu-and-project-line.ac1",
+            "title": "docs/design/pan-7480/ contains the approved mockup (index.html) and baseline.json, recorded before the first layout change. Given a first visit, when the page opens, then the menu renders 52 px wide with icons only; \"Show names\" opens it to 204 px, and a reload preserves the open state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-and-project-line.ac2",
+            "title": "When the narrow menu's entry has the pointer or the keyboard focus, then a tooltip shows its name; the accessible name also contains the state, such as \"Work, 2 need you\", and the entry shows a dot (Work amber, Flywheel blue).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-and-project-line.ac3",
+            "title": "The menu renders Project home, Files, Work, Flywheel, Order books, Usage and More at the top and Machines, Bots, Settings and Help at the bottom; More opens its groups as a popup when narrow and in place when open; Help shows shortcuts, version, Rebuild (source checkout only) and the data age; plan usage per provider stays above the bottom part, and its notices and the Bots hint show beside the narrow menu without being cut off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-and-project-line.ac4",
+            "title": "The project line renders the switcher and a \"New\" button with the key N; its arrow opens the menu that shows the current model, harness and effort with their pickers; the switcher menu renames the project and copies its name; when New starts somewhere else than the shown project, a line under it displays where.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-and-project-line.ac5",
+            "title": "When the user presses [, then the list column closes and the menu stays with the project mark and a + button; the list column accepts 200 to 480 px and defaults to 350 px; a page beside it keeps at least 480 px; below 900 px the names open over the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-tabs",
+        "title": "Conversations and Issues as tabs, both at once on demand, and links that open the right tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7480",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/leftLists.ts",
+            "src/dashboard/frontend/src/lib/leftLists.test.ts",
+            "src/dashboard/frontend/src/lib/issueListFacts.ts",
+            "src/dashboard/frontend/src/lib/issueListFacts.test.ts",
+            "src/dashboard/frontend/src/App/useDeckHistory.ts",
+            "src/dashboard/frontend/src/App/deckHistory.test.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesBlock.tsx",
+            "src/dashboard/frontend/src/components/frame/ListTabs.tsx",
+            "src/dashboard/frontend/src/components/frame/leftLists.module.css",
+            "src/dashboard/frontend/src/components/frame/useListTabFacts.ts",
+            "src/dashboard/frontend/src/components/frame/useListScroll.ts",
+            "src/dashboard/frontend/src/components/frame/columnDividers.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ListTabs.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/useListScroll.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/columnDividers.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/leftLists.test.ts src/lib/issueListFacts.test.ts src/App/deckHistory.test.tsx src/components/frame/__tests__/ListTabs.test.tsx src/components/frame/__tests__/useListScroll.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx src/components/frame/__tests__/columnDividers.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "leftLists, issueListFacts, ListTabs and useListScroll tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "conversations-pane",
+            "issues-pane"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7480.md: add the saved list state, the tab bar, the both-at-once layout, scroll memory, the counts and dots, and the reveal calls at the navigation doors."
+        },
+        "items": [
+          {
+            "id": "list-tabs.ac1",
+            "title": "The tabs \"Conversations\" and \"Issues\" each show their count, an amber dot when a person is needed, otherwise a blue dot when something works; Left, Right, Home and End move between them, and a tab switch preserves every mounted row element of the other list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tabs.ac2",
+            "title": "Given two projects, when the user picks a tab, a filter and a scroll position in one and switches to the other and back, then all three survive, also after a reload; a clamp to a still-short list never overwrites the saved position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tabs.ac3",
+            "title": "When the user presses \"Show both lists\", then both lists show one above the other with a line that moves by pointer and by Up and Down; each part closes and opens from its heading; the layout, the split and the closed parts survive a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tabs.ac4",
+            "title": "When a link, the palette or a notice opens a conversation or an issue, then its tab opens, a closed part or the merged line that holds it opens too, and the issue row shows in view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tabs.ac5",
+            "title": "When the user switches a tab in the Stage, goes Back, reloads the page or picks another project, then the chosen list tab does not change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversations-pane",
+        "title": "The Conversations pane has one row of controls and the full height",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7480",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsFilterMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/ConversationsSection.test.tsx src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx src/components/CommandDeck/__tests__/ConversationList.keys.test.tsx src/components/CommandDeck/__tests__/ConversationList.select.test.tsx src/components/CommandDeck/__tests__/ConversationList.threads.test.tsx src/components/CommandDeck/__tests__/ConversationList.archived.test.tsx"
+          ],
+          "expected_outputs": [
+            "ConversationsSection and ConversationList tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7480.md: fold the three rows of switches into one filter menu beside All, Favorites and the sort menu, kept per project."
+        },
+        "items": [
+          {
+            "id": "conversations-pane.ac1",
+            "title": "The pane renders one control row with All, Favorites, the sort menu and a filter button, and the row stays in place while the rows scroll; at 200 px list width nothing in it overlaps or is cut off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-pane.ac2",
+            "title": "The filter button opens a menu with \"Needs you and Inbox\" or \"Everything (N)\", Started by Mine, Agents or All, and This project or All projects; a choice that is not the default marks the button with a dot and names it in the tooltip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-pane.ac3",
+            "title": "When Started by hides rows, then \"N hidden by Mine · Show all\" shows above the list and applies All when pressed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-pane.ac4",
+            "title": "WorkspaceView passes none of the new props, and its conversation list preserves its own controls, its scrolling and the stored Favorites choice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issues-pane",
+        "title": "The Issues pane: open issues first, merged ones and workspaces in one line each",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7480",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesFilterMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/useWorkspacesSectionRows.ts",
+            "src/dashboard/frontend/src/components/frame/ProjectFactsLine.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/IssuesSection.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/IssueRowDot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/issueRow.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/IssuesSection.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.pullRequest.test.tsx src/components/CommandDeck/ProjectTree/SessionNode.test.tsx"
+          ],
+          "expected_outputs": [
+            "ProjectNode, FeatureItem, IssuesSection and WorkspacesSection tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7480.md: group and filter the issue rows, put the dot and the title first, and give the header chips and Workspaces their new places."
+        },
+        "items": [
+          {
+            "id": "issues-pane.ac1",
+            "title": "The pane renders open issues first, then one closed line \"Merged, nothing to do\" with its count; opened, each merged row shows what happens next, such as \"Merged · closes by itself at 17:44\"; a merged issue that needs a person stays with the open ones.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-pane.ac2",
+            "title": "The filters Open, Needs you and Working show only matching rows, an empty result shows a sentence, and the selected issue's row stays listed under every filter; Agents (All, Alive, Failed) and Planned stay in the filter icon's menu.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-pane.ac3",
+            "title": "Workspaces renders as its own closed line at the end with its count, opens with the tickets, epics, + and Archived of today, shows an amber dot when a ticket in it says \"Needs you\", and shows open with no project, in All projects and while its page is on screen.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-pane.ac4",
+            "title": "Given an issue with a working and an ended agent, when its row is open, then each agent row shows the words that sessionActivityWords returns (for example \"working\" and \"ended · plan finalized\"), and the issue's dot is blue exactly when one of its agents has the tone \"live\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-pane.ac5",
+            "title": "One quiet line above the rows shows a running or failed CI, a deploy, a project that is not signed in, or the time of a kept list; at rest the line is not rendered and the switcher menu shows the CI state and the identity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Browser tests and pictures of the new left side in every state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7480",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "src/dashboard/frontend/tests/profiling/pan-7110-list-baseline.spec.ts",
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts",
+            "src/dashboard/frontend/tests/pan-6600-left-column-dividers.spec.ts",
+            "src/dashboard/frontend/tests/pan-7144-conversation-room.spec.ts",
+            "src/dashboard/frontend/tests/pan-6825-left-column-origin.spec.ts",
+            "src/dashboard/frontend/tests/pan-6977-responsive.spec.ts",
+            "src/dashboard/frontend/tests/pan-7073-side-panel-overlay.spec.ts",
+            "src/dashboard/frontend/tests/pan-7452-merged-words.spec.ts",
+            "src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts",
+            "src/dashboard/frontend/tests/ticket-workspace.spec.ts",
+            "src/dashboard/frontend/tests/epic-page.spec.ts",
+            "src/dashboard/frontend/tests/pan-7107-successor-groups.spec.ts",
+            "src/dashboard/frontend/tests/pan-7110-conversation-thread.spec.ts",
+            "src/dashboard/frontend/tests/pan-7135-unread-mark.spec.ts",
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts",
+            "src/dashboard/frontend/tests/pan-4201-issue-tree.spec.ts",
+            "src/dashboard/frontend/tests/pan-6349-ship-row-words.spec.ts",
+            "src/dashboard/frontend/tests/command-deck-resource-strip.spec.ts",
+            "docs/design/pan-7134/look-baseline.json",
+            "docs/design/pan-7480/after.json",
+            "docs/screenshots/pan-7480/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7480-left-side.spec.ts tests/pan-7134-theme-parity.spec.ts tests/pan-7134-blueprint.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7480-left-side.spec.ts and both pan-7134 specs pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7480.md: write the browser spec, move the specs that follow today's layout, record the look, and measure 300 rows again."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "pan-7480-left-side.spec.ts runs in CI without an exclude line and covers the menu in both forms, the tabs, both lists at once (pointer and keyboard), the memory per project, and that /conv/<id> and /command-deck/<project>/<issue> each open the right tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "The spec saves pictures of each state named in WI-5 in Blueprint light and dark under docs/screenshots/pan-7480/, and at 200 px and 480 px list width no element of the left side overflows or overlaps, in all three themes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given 300 conversations and 100 issues, when the list scrolls, then fewer than 60 conversation rows are mounted, and a tab switch mounts no row; docs/design/pan-7480/ contains after.json beside baseline.json.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "Every row of the PRD table \"Where everything goes\" passes a check in the spec or in a unit test named beside it in the pull request; a control without a row produces a pan ask instead of a deletion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs describe the menu, the tabs and where each control is",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7480",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "features/conversations.mdx",
+            "features/workspaces.mdx",
+            "features/usage.mdx",
+            "configuration/projects.mdx",
+            "configuration/issue-trackers.mdx",
+            "configuration/bots.mdx",
+            "configuration/linked-machines.mdx",
+            "anywhere.mdx",
+            "changelog.d/pan-7480.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7480.md: update the developer and user pages named there and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/mission-control.mdx contains the menu in both forms, the tabs, both lists at once, the filters of each list and the widths 200 to 480 px, and no longer names the removed lines or the footer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the shell, each saved key with its scope (per project or for all), the rule of which navigation opens a tab, and the owner of each poll and shortcut.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/dashboard-views.mdx, workspaces.mdx, usage.mdx, conversations.mdx and the configuration pages route the reader to the new place of each control, such as Rename in the project switcher; changelog.d/pan-7480.md contains the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "menu-and-project-line",
+        "to": "list-tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "list-tabs",
+        "to": "conversations-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "list-tabs",
+        "to": "issues-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "menu-and-project-line",
+        "to": "issues-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "conversations-pane",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-pane",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "list-tabs",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

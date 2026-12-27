@@ -2,11 +2,12 @@
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
+import { TooltipProvider } from '../../shared/Tooltip';
 
-/** PAN-6058: the Usage popover reads the machines query, so widget renders need a QueryClient. */
+/** PAN-6058: the Usage popover reads the machines query, so widget renders need a QueryClient; the rings have tooltips. */
 export function withQueryClient(node: ReactNode): ReactNode {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return createElement(QueryClientProvider, { client }, node);
+  return createElement(QueryClientProvider, { client }, createElement(TooltipProvider, null, node));
 }
 
 export const NOW = Date.parse('2026-12-05T12:00:00.000Z');

@@ -12,9 +12,10 @@ export function SettingsLayout({ sidebar, children, header }: SettingsLayoutProp
       {header}
       {/* Container queries (not viewport breakpoints): the settings column is
           squeezed by the app sidebar + activity feed, so layout must respond
-          to the width actually available, not the window width. */}
+          to the width actually available, not the window width. 630 px shows the
+          section list from a 1400 px window on, with the default side panels (PAN-7480). */}
       <div className="flex-1 flex overflow-hidden @container/shell">
-        <aside className="w-48 shrink-0 border-r border-border overflow-y-auto py-4 px-2 hidden @3xl/shell:block">
+        <aside className="w-48 shrink-0 border-r border-border overflow-y-auto py-4 px-2 hidden @[630px]/shell:block">
           {sidebar}
         </aside>
         <main className="flex-1 overflow-y-auto">

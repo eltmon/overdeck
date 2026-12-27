@@ -7,7 +7,8 @@
  * `conversations` defaults to the `['conversations']` query; CommandDeck
  * passes its `usePriorityConversation` list so a deep-linked conversation not
  * yet in the list still reaches ProjectHome. For `NO_PROJECT_KEY` the scope is
- * the conversations under no registered project.
+ * the conversations under no registered project. `poll: false` reads the shared
+ * queries beside another reader and adds no refresh of its own (PAN-7480).
  */
 
 import { useCallback, useMemo } from 'react';
@@ -59,8 +60,9 @@ export interface ProjectScope {
 
 const NO_CONVERSATIONS: Conversation[] = [];
 
-export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
-  const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects();
+export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[], { poll = true }: { poll?: boolean } = {}): ProjectScope {
+  const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects({ poll });
+  const conversationPolling = usePageStatusPolling('conversations', 10_000);
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
   const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError } = useQuery({
     queryKey: ['registered-projects'],
@@ -70,7 +72,7 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
   const { data: conversationList = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    ...usePageStatusPolling('conversations', 10_000),
+    ...(poll ? conversationPolling : { staleTime: Infinity, refetchOnWindowFocus: false }),
   });
   // A catch-all route may answer in another shape; this hook runs beside every page.
   const conversations = conversationsOverride ?? (Array.isArray(conversationList) ? conversationList : NO_CONVERSATIONS);
