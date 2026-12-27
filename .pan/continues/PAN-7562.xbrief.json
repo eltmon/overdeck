@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7562",
   "created": "2026-12-27T09:51:54.252Z",
-  "updated": "2026-12-27T09:58:29.497Z",
+  "updated": "2026-12-27T09:58:29.933Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "lanes-builder.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T09:58:29.497Z"
+    },
+    "stalled-since": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7562",
+      "claimedAt": "2026-12-27T09:58:29.933Z"
     }
   }
 }
