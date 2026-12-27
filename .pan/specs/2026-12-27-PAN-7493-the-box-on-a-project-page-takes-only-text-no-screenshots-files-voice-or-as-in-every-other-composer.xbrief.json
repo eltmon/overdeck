@@ -4,17 +4,17 @@
     "created": "2026-12-27T01:29:43Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7493: The box on a project page takes only text: no screenshots, files, voice, @, $ or / as in every other composer",
-    "updated": "2026-12-27T01:34:41.724Z"
+    "updated": "2026-12-27T01:35:06.958Z"
   },
   "plan": {
     "id": "pan-7493",
     "title": "The box on a project page takes only text: no screenshots, files, voice, @, $ or / as in every other composer",
-    "status": "proposed",
+    "status": "running",
     "uid": "a5a24334-7fb9-4fc3-9cad-e1b3ed3ee223",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T01:29:43Z",
-    "updated": "2026-12-27T01:34:41.724Z",
+    "updated": "2026-12-27T01:35:06.958Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7493",
@@ -600,5 +600,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
