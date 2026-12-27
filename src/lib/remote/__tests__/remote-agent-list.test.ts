@@ -30,6 +30,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   } };
 });
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { agentStateChangesFile, noteAgentStateChange } from '../../agents/agent-state-changes.js';
 import { listAgentStatesAsync } from '../../agents/agent-state-read.js';
 import { _resetRemoteAgentFoldersForTests, primeRemoteAgentFolders, recheckRemoteStateFiles } from '../remote-agent-folders.js';
@@ -191,6 +192,6 @@ describe('primeRemoteAgentFolders', () => {
     looks.paths.length = 0;
     expect(listed()).toEqual(['agent-pan-1']);
     expect(looks.paths).toEqual([stateFile('agent-pan-1')]);
-    await vi.waitFor(() => expect(listed()).toEqual(['agent-pan-1', 'agent-pan-2']));
+    await eventually(() => expect(listed()).toEqual(['agent-pan-1', 'agent-pan-2']));
   });
 });
