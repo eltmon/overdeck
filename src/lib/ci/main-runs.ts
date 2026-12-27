@@ -163,7 +163,14 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   } catch (error) {
     // Somebody else's read failed: it may have been refused in its lane, or it asked only for what changed.
     if (isMine) throw error;
-    return list();
+    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo) };
+    const runs = await list();
+    if (options.isUnchanged) {
+      // Its next answer "unchanged" is about this list (PAN-7615).
+      conditional.set(key, runs);
+      keepList(key, begun, runs);
+    }
+    return runs;
   }
 }
 
