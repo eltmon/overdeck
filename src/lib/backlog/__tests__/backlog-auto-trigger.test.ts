@@ -95,7 +95,7 @@ function writeExamined(key: string, atMs: number): void {
   utimesSync(path, new Date(atMs), new Date(atMs));
 }
 
-const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString(); // wall-clock-ok: fake timers
 
 describe('backlog-auto-trigger', () => {
   beforeEach(() => {
