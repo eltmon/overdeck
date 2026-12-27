@@ -101,6 +101,16 @@ CREATE TABLE `transcript_outline` (
 	PRIMARY KEY(`path`, `position`)
 ) WITHOUT ROWID;
 --> statement-breakpoint
+CREATE TABLE `transcript_facts` (
+	`path` text NOT NULL,
+	`position` integer NOT NULL,
+	`message_id` text NOT NULL,
+	`at` text,
+	`kind` text NOT NULL,
+	`facts` text NOT NULL,
+	PRIMARY KEY(`path`, `position`)
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `conversation_bookmarks` (
 	`conversation_id` text NOT NULL,
 	`message_id` text NOT NULL,
