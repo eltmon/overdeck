@@ -89,7 +89,7 @@ The last two are **looks**: nobody asked for them, and no piece of work needs th
 
 A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. For a tracked repository the reader sends it: the mark goes with the task or the pulse (`asked` in `reader-state.ts`), and only its requests carry it. When the budget made the reader wait, what somebody asked for goes out all the same. The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
 
 The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83, pr-facts 12`.
 
@@ -127,7 +127,7 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | `verification` | the verification worker |
 | `planning` | the route `complete-planning` |
 | `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
-| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and each delivery timeline, as an event of its own |
+| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look |
 | `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
 | `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, and the clean-ups of Docker stacks and agent folders |
 | `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name; `advisory` also files the follow-up issues after a merge |

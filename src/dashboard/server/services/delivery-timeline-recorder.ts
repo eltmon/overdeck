@@ -12,7 +12,7 @@
  *
  * A leaf module: `issue-pr-refresh.ts` imports it, so it imports no builder.
  */
-import { withGitHubEvent } from '../../../lib/github-quota/event.js';
+import { outsideGitHubEvent, withGitHubEvent } from '../../../lib/github-quota/event.js';
 
 export interface MergeRef {
   /** Upper-case issue id. */
@@ -57,12 +57,13 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
     past = [...past, ...merges].sort((a, b) => b.at - a.at);
   };
 
-  const run = async (merge: MergeRef): Promise<void> => {
+  const run = async (merge: MergeRef, isNew: boolean): Promise<void> => {
     running = true;
     let outcome: BuildOutcome;
     try {
-      // Built after a merge, but nothing of the merge waits for it: an event of its own (PAN-7552).
-      outcome = await withGitHubEvent('after-merge', merge.issueId.toUpperCase(), () => deps.build(merge));
+      // Nothing of the merge waits for it: an event of its own (PAN-7552). Nobody waits for a past one, so its reads are looks.
+      outcome = await (isNew ? withGitHubEvent('after-merge', `${merge.issueId.toUpperCase()} timeline`, () => deps.build(merge))
+        : outsideGitHubEvent(() => deps.build(merge)));
     } catch (error) {
       console.warn(`[delivery-timelines] ${merge.issueId}: ${error instanceof Error ? error.message : String(error)}`);
       outcome = 'retry';
@@ -84,7 +85,7 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
     if (running) return;
     const next = fresh.shift();
     if (next) {
-      void run(next);
+      void run(next, true);
       return;
     }
     if (past.length === 0 || spacingTimer) return;
@@ -98,7 +99,7 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
       return;
     }
     nextPastStart = now() + BACKFILL_SPACING_MS;
-    void run(past.shift()!);
+    void run(past.shift()!, false);
   };
 
   const accept = (merge: MergeRef): boolean => {

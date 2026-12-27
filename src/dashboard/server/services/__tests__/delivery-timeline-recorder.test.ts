@@ -52,12 +52,12 @@ describe('the delivery timeline recorder', () => {
     ]);
   });
 
-  it('is an event of its own, also when a merge queued it (PAN-7552)', async () => {
+  it('is an event of its own when a merge queued it, and a look when the merge is past (PAN-7552)', async () => {
     const seen: string[] = [];
-    startDeliveryTimelineRecorder({ build: builder(async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`); return 'recorded'; }), pastMerges: () => [] });
-    await vi.advanceTimersByTimeAsync(QUIET);
+    startDeliveryTimelineRecorder({ build: builder(async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`); return 'recorded'; }), pastMerges: () => [ref('PAN-1', DAY)] });
+    await withGitHubEvent('after-merge', 'PAN-8', () => vi.advanceTimersByTimeAsync(QUIET));
     await withGitHubEvent('after-merge', 'PAN-8', async () => { queueDeliveryTimeline(completed('PAN-9')); await vi.advanceTimersByTimeAsync(1); });
-    expect(seen).toEqual(['after-merge PAN-9']);
+    expect(seen).toEqual(['undefined undefined', 'after-merge PAN-9 timeline']);
   });
 
   it('never runs two at once, and puts a new merge before the past ones', async () => {
