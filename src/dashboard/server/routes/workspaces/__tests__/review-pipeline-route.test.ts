@@ -51,6 +51,7 @@ const routeMocks = vi.hoisted(() => ({
   resolveRequestCredential: vi.fn(),
   issuePushPolicy: vi.fn(),
   settleOperatorPush: vi.fn(),
+  deriveReviewRunHead8: vi.fn(),
 }));
 
 // PAN-7128: every issue is ordinary unless a test sets push_policy: operator.
@@ -74,6 +75,7 @@ vi.mock('../../dashboard-auth.js', async (importOriginal) => {
   return { ...actual, resolveRequestCredential: (request: never) => routeMocks.resolveRequestCredential(request) ?? actual.resolveRequestCredential(request) };
 });
 
+vi.mock('../../../../../lib/cloister/review-run-head.js', () => ({ deriveReviewRunHead8: routeMocks.deriveReviewRunHead8 }));
 vi.mock('../../../../../lib/cloister/merged-review-refusal.js', () => ({ refuseMergedReview: routeMocks.refuseMergedReview }));
 
 // PAN-5932: the paths here are fixtures, not worktrees; the door check passes unless a test refuses it.
@@ -240,7 +242,8 @@ async function post(path: string, init: RequestInit = {}): Promise<{ status: num
   }
 }
 
-const trigger = (init: RequestInit = {}) => post('/api/review/PAN-3340/trigger', init);
+/** An issue of its own: a run whose push never ends keeps its place in the queue. */
+const trigger = (init: RequestInit = {}) => post('/api/review/PAN-3344/trigger', init);
 
 beforeEach(() => {
   process.env.OVERDECK_INTERNAL_TOKEN = 'test-internal-token';
@@ -251,6 +254,7 @@ beforeEach(() => {
   for (const emit of [activityLogger.emitActivityEntry, activityLogger.emitActivityEntryOnce, activityLogger.emitActivityEntryOncePortable, activityLogger.emitActivityDetailed]) {
     vi.mocked(emit).mockClear();
   }
+  routeMocks.deriveReviewRunHead8.mockResolvedValue('unknown');
   routeMocks.getProjectPath.mockReturnValue('/repo');
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
@@ -270,7 +274,7 @@ beforeEach(() => {
   routeMocks.worktreeDoorRefusal.mockResolvedValue(null);
   routeMocks.externalReviewCheckout.mockReturnValue(null);
   routeMocks.recheckExternalReviewWorktree.mockResolvedValue(null);
-  routeMocks.createReviewArtifactsForIssue.mockResolvedValue({ mergeSet: { repos: [] }, artifacts: [] });
+  routeMocks.createReviewArtifactsForIssue.mockResolvedValue({ mergeSet: { repos: [{ artifactUrl: 'https://gh/pr/7' }] }, artifacts: [{ repoKey: 'overdeck', created: false, skipped: false, url: 'https://gh/pr/7' }] });
 });
 
 afterEach(() => {
@@ -336,7 +340,7 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
 
     expect(result.status).toBe(200);
     expect(result.body).toMatchObject({ success: true });
-    expect(routeMocks.setPendingOperation).toHaveBeenCalledWith('PAN-3340', 'review');
+    expect(routeMocks.setPendingOperation).toHaveBeenCalledWith('PAN-3344', 'review');
   });
 
   it('returns a clear error when a review mode is requested but no project resolves', async () => {
@@ -348,7 +352,7 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
       body: JSON.stringify({ reviewMode: 'full' }),
     });
 
-    expect(result).toEqual({ status: 500, body: { error: 'No project configured for PAN-3340' } });
+    expect(result).toEqual({ status: 500, body: { error: 'No project configured for PAN-3344' } });
     expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
     expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
   });
@@ -380,7 +384,7 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
     expect(result.status).toBe(200);
     await vi.waitFor(() => {
       expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(
-        expect.objectContaining({ issueId: 'PAN-3340', reviewMode }),
+        expect.objectContaining({ issueId: 'PAN-3344', reviewMode }),
       );
     });
   });
@@ -405,7 +409,7 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
     expect(result.status).toBe(200);
     await vi.waitFor(() => {
       expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(
-        expect.objectContaining({ issueId: 'PAN-3340', force: true, reviewMode: 'full', operatorRequested: true }),
+        expect.objectContaining({ issueId: 'PAN-3344', force: true, reviewMode: 'full', operatorRequested: true }),
       );
     });
   });
@@ -418,7 +422,7 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
     await trigger({ method: 'POST' });
     expect(requests()).toHaveLength(0);
     await trigger({ method: 'POST', headers: authHeaders, body: '{}' });
-    expect(requests()).toEqual([[expect.any(String), { type: 'review.requested', issueId: 'PAN-3340', source: 'api' }]]);
+    expect(requests()).toEqual([[expect.any(String), { type: 'review.requested', issueId: 'PAN-3344', source: 'api' }]]);
   });
 
   it('leaves review mode to config when no mode is requested', async () => {
@@ -548,7 +552,7 @@ describe('POST /api/review/:issueId/trigger — verification (FR-8)', () => {
     expect(result.status).toBe(200);
     await vi.waitFor(() => {
       expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(
-        'PAN-3340',
+        'PAN-3344',
         'Verification failed at typecheck',
       );
     });
@@ -593,7 +597,7 @@ describe('POST /api/review/:issueId/trigger — verification (FR-8)', () => {
 
     await vi.waitFor(() => {
       expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(
-        'PAN-3340',
+        'PAN-3344',
         'Verification infrastructure error: docker is not running',
       );
     });
@@ -1263,5 +1267,138 @@ describe('POST /api/review/:issueId/request — a worktree pan start did not cre
   it('refuses a branch without a worktree', async () => {
     expect(await request({ branch: 'x' })).toMatchObject({ status: 400, body: { reason: 'invalid-input' } });
     expect(routeMocks.recordExternalReviewWorktree).not.toHaveBeenCalled();
+  });
+});
+
+describe('a review and its pull request (PAN-7593)', () => {
+  const PR = { url: 'https://github.com/acme/app/pull/9', number: 9, reviewState: 'none', checks: 'green', mergeable: true } as const;
+  const opened = (url: string | undefined) => ({ mergeSet: null, artifacts: [url ? { repoKey: 'overdeck', created: true, skipped: false, url } : { repoKey: 'overdeck', created: false, skipped: true }] });
+  let workspace: string;
+  let issueId: string;
+  let count = 0;
+
+  const start = (source: 'pan-review-request' | 'webhook' = 'pan-review-request') => getRequestReviewStarter()!(issueId, { source });
+  const settled = () => eventually(() => expect(requestReviewPipeline.isInFlight(issueId)).toBe(false));
+  const journaled = async () => (await import('../../../../../lib/cloister/pipeline-journal.js')).readPipelineJournal(workspace);
+
+  beforeEach(() => {
+    issueId = `PAN-${75930 + (count += 1)}`;
+    workspace = mkdtempSync(join(tmpdir(), 'review-pull-request-'));
+    execFileSync('git', ['init', '-q'], { cwd: workspace, stdio: 'ignore' });
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: workspace });
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+    routeMocks.createReviewArtifactsForIssue.mockResolvedValue(opened(PR.url));
+  });
+  afterEach(async () => {
+    await settled();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  /** Verification with the quick checks passed, so the review starts beside it. */
+  const verifiesBeside = () => routeMocks.runVerificationForIssue.mockImplementation((...args: unknown[]) => Effect.sync(() => {
+    (args[4] as { onQuickChecksPassed: () => void }).onQuickChecksPassed();
+    return { outcome: 'passed' };
+  }));
+
+  it.each([['after verification', () => undefined], ['beside verification', verifiesBeside]])('opens the missing pull request between the push and the reviewer: %s', async (_when, arrange) => {
+    arrange();
+    await start();
+    await settled();
+    expect(routeMocks.createReviewArtifactsForIssue).toHaveBeenCalledExactlyOnceWith(issueId, workspace);
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
+    const [push, open, review] = [routeMocks.pushLocalReviewBranches, routeMocks.createReviewArtifactsForIssue, routeMocks.spawnReviewRoleForIssue].map((mock) => mock.mock.invocationCallOrder[0]!);
+    expect(push).toBeLessThan(open!);
+    expect(open).toBeLessThan(review!);
+  });
+
+  it('asks nobody when the pull request is known, or when its own event started the review', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId, state: 'in-review', pr: PR }));
+    await start();
+    await settled();
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId }));
+    await start('webhook');
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2);
+    expect(routeMocks.createReviewArtifactsForIssue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['auto', /Overdeck could not open one.*Commit work that differs from the target branch/],
+    ['operator', /Overdeck does not open it, because you push this project yourself\. Open the pull request/],
+  ])('starts no reviewer without a pull request, and says what to do: %s', async (policy, sentence) => {
+    routeMocks.issuePushPolicy.mockReturnValue(policy);
+    routeMocks.settleOperatorPush.mockResolvedValue({ kind: 'landed' });
+    routeMocks.createReviewArtifactsForIssue.mockResolvedValue(opened(undefined));
+    verifiesBeside();
+    await start();
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(issueId, expect.stringMatching(sentence));
+    await eventually(async () => expect((await journaled()).at(-1)).toMatchObject({ type: 'review.dispatch-failed', source: 'request-review', data: { error: expect.stringMatching(sentence) } }));
+    expect((await journaled()).at(-1)!.data).not.toHaveProperty('noAnswer');
+  });
+
+  it.each([
+    ['the pull request', () => routeMocks.createReviewArtifactsForIssue.mockRejectedValue(new Error('gh pr view feature/x failed: error connecting to api.github.com'))],
+    ['the push', () => routeMocks.pushLocalReviewBranches.mockRejectedValue(new Error("fatal: unable to access 'https://github.com/acme/app/': Could not resolve host: github.com"))],
+  ])('a forge that does not answer is no refusal: %s', async (_what, offline) => {
+    offline();
+    await start();
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    await eventually(async () => expect((await journaled()).at(-1)).toMatchObject({ type: 'review.dispatch-failed', data: { noAnswer: true } }));
+  });
+
+  it.each(['approved', 'changes-requested'] as const)('starts nothing when the pull request leaves draft on a commit with a verdict: %s', async (reviewState) => {
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    routeMocks.deriveReviewRunHead8.mockResolvedValue('cf1e54a2');
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId, state: 'ready', pr: { ...PR, reviewState } }));
+    appendPipelineEntry(workspace, { type: 'review.verdict', issueId, source: 'pan-specialists-done', data: { runId: `agent-${issueId.toLowerCase()}-review-cf1e54a2` } });
+    const before = await journaled();
+
+    expect(await start('webhook')).toEqual({ started: false, reason: 'already-covered' });
+    expect(await journaled()).toEqual(before);
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+
+    // Whoever asks gets a review, and so does a new commit.
+    expect(await start()).toEqual({ started: true });
+    await settled();
+    routeMocks.deriveReviewRunHead8.mockResolvedValue('8e4f94ab');
+    expect(await start('webhook')).toEqual({ started: true });
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2);
+  });
+
+  describe('the Review button', () => {
+    const press = () => post(`/api/review/${issueId}/trigger`, { method: 'POST', headers: authHeaders, body: '{}' });
+
+    it('is not joined by a second run for the pull request it opens', async () => {
+      let event: unknown;
+      routeMocks.createReviewArtifactsForIssue.mockImplementation(async () => {
+        event = await start('webhook');
+        return { mergeSet: { repos: [{ artifactUrl: PR.url }] }, artifacts: [] };
+      });
+      await press();
+      await settled();
+      expect(event).toEqual({ started: false, reason: 'already-running' });
+      expect(routeMocks.runVerificationForIssue).toHaveBeenCalledOnce();
+      expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
+    });
+
+    it('starts no reviewer without a pull request either, and a known one is enough', async () => {
+      routeMocks.createReviewArtifactsForIssue.mockRejectedValue(new Error('gh pr view feature/x failed: error connecting to api.github.com'));
+      await press();
+      await settled();
+      expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+      await eventually(async () => expect((await journaled()).at(-1)).toMatchObject({ type: 'review.dispatch-failed', data: { noAnswer: true } }));
+
+      routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId, state: 'in-review', pr: PR }));
+      await press();
+      await settled();
+      expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(expect.objectContaining({ prUrl: PR.url }));
+    });
   });
 });

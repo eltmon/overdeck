@@ -11,12 +11,14 @@ import { join } from 'node:path';
 import { feedSentence } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
 const surfaceIssueFeedbackNeedsYouMock = vi.fn(async () => undefined);
 vi.mock('../feedback-target.js', () => ({
   surfaceIssueFeedbackNeedsYou: surfaceIssueFeedbackNeedsYouMock,
 }));
 
-const { recordReviewDispatchFailure, thenRequestReview } = await import('../review-dispatch-failure.js');
+const { askingForge, ForgeNoAnswerError, recordReviewDispatchFailure, recordReviewPipelineFailure, thenRequestReview } = await import('../review-dispatch-failure.js');
 const { readPipelineJournal } = await import('../pipeline-journal.js');
 
 let workspace: string;
@@ -83,5 +85,43 @@ describe('recordReviewDispatchFailure', () => {
       reviewer: 'agent-pan-4383-review',
       error: 'invalid_request: x',
     })).resolves.toBeUndefined();
+  });
+});
+
+describe('a forge that does not answer (PAN-7593)', () => {
+  const failing = (error: unknown) => askingForge(async () => { throw error; }).catch((caught: unknown) => caught);
+
+  it.each([
+    'gh pr view feature/x failed: error connecting to api.github.com',
+    "fatal: unable to access 'https://github.com/acme/app/': Could not resolve host: github.com",
+    'gh pr create failed: HTTP 502: Bad Gateway',
+    'GraphQL: API rate limit exceeded',
+  ])('is told from a refusal: %s', async (message) => {
+    expect(await failing(new Error(message))).toBeInstanceOf(ForgeNoAnswerError);
+  });
+
+  it.each([
+    'gh pr create failed: GraphQL: No commits between main and feature/x (createPullRequest)',
+    'gh pr create failed: HTTP 403: Resource not accessible by integration',
+    '! [rejected] feature/x -> feature/x (non-fast-forward)',
+  ])('and an answer stays what it is: %s', async (message) => {
+    const error = new Error(message);
+    expect(await failing(error)).toBe(error);
+  });
+
+  it('is told to a person once, at the third try in a row, with what to do', async () => {
+    const tries = async (n: number) => {
+      recordReviewPipelineFailure('pan-7593', workspace, new ForgeNoAnswerError('error connecting to api.github.com'));
+      await eventually(() => expect(readPipelineJournal(workspace)).toHaveLength(n));
+    };
+    await tries(1);
+    await tries(2);
+    expect(surfaceIssueFeedbackNeedsYouMock).not.toHaveBeenCalled();
+    await tries(3);
+    await eventually(() => expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledOnce());
+    expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledWith('PAN-7593', expect.stringMatching(/Check the internet connection of this computer; to try at once, run pan review request PAN-7593/), expect.anything());
+    await tries(4);
+    await tries(5);
+    expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledOnce();
   });
 });

@@ -318,7 +318,8 @@ function stalledReviewReason(type: string, workspacePath: string): string | null
  * usual age and cooldown), so a transient failure gets another try. When the
  * retry fails with the same error at the same head, the failure is
  * deterministic: it was reported (journal, needs-you), and nothing re-requests
- * it until someone asks for review again. Other `review.dispatch-failed`
+ * it until someone asks for review again. A forge that did not answer refused
+ * nothing, so that is tried again each time (PAN-7593). Other `review.dispatch-failed`
  * writers (a rejected reviewer kickoff, a conflict nobody can resolve) are
  * dead ends and are never retried here.
  */
@@ -327,7 +328,8 @@ function failedDispatchRetryReason(workspacePath: string): string | null {
   const last = lastPipelineStep(entries);
   if (!last || last.source !== REVIEW_PIPELINE_FAILURE_SOURCE) return null;
   if (isRepeatedPipelineFailure(entries, last)) return null;
-  return `the review pipeline failed (${String(last.data?.['error'] ?? 'unknown error')}); retrying once`;
+  const error = String(last.data?.['error'] ?? 'unknown error');
+  return last.data?.['noAnswer'] === true ? `the forge did not answer (${error}); trying again` : `the review pipeline failed (${error}); retrying once`;
 }
 
 /**

@@ -1445,6 +1445,12 @@ target branch, and starts the reviewer (`cloister/early-review.ts`). Before that
 point the head can still change, so an earlier start would review the wrong
 commit. Measurements: [#7335](https://github.com/eltmon/overdeck/issues/7335).
 
+**No reviewer starts without a pull request (PAN-7593).** A verdict is a review on
+it. When Overdeck knows no open one, the door opens it after the push, for every
+local workspace, whoever asked. If there can be none, it starts no reviewer and
+says what to do; an operator-push project opens its own. The dashboard's Review
+button does the same, and its run is in the same queue as the door's.
+
 **A verdict still counts only for a commit whose verification passed.** The merge
 gate checks approval, CI and mergeability, not verification, so the verdict waits
 instead. `pan admin specialists done review` asks `admitVerdict`:
@@ -4233,7 +4239,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stall-escalated` | deacon-lite's `recoverSilentReviewers`, when a re-dispatched reviewer fails again or the re-dispatch itself fails; the issue needs you (`data.reviewer`, `runId`, `paneState`, `reason`) |
 | `review.resume-declined` | `cloister/verification-resume-dispatch.ts` `confirmResumedDispatch`, when a request boot adoption resumed (PAN-4622) reaches dispatch with a moved head or a dirty or unreadable tree; nothing was pushed or dispatched (`data.reason`, `data.head`), and `recoverUndispatchedReviews` re-requests it like an undispatched `verification.passed` |
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
-| `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
+| `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and the third in a row needs you once. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file), and `journalQueueDrop` for a dropped queue entry |
 | `merge.retrying` | `cloister/merge-retry.ts`, once per wait for a reason that passes by itself (`data.passing`, `since`, `where`); `settled: true` ends the wait when the gate answered. Notifies nobody (PAN-7580) |
@@ -4889,7 +4895,9 @@ running is skipped and logged, never stacked.
    pipeline (source `request-review`, PAN-5619) is re-requested once, so a
    transient failure gets another try; when the retry fails with the same
    error at the same head, it is not re-requested again until someone asks
-   for review. That retry goes straight to the route and journals no
+   for review. A forge that did not answer refused nothing: such a failure
+   carries `data.noAnswer` and is re-requested each time, at most once an hour
+   (PAN-7593). That retry goes straight to the route and journals no
    `review.redispatched` of its own, so the retry's failure stays the tail. Other `review.dispatch-failed` tails are never re-requested.
    A `verification.deferred` tail (a gate's container was down, PAN-5760)
    is re-requested the same way: straight to the route, after the usual

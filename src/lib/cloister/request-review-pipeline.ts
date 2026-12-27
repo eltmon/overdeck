@@ -29,6 +29,8 @@ export interface RequestReviewPipelineDeps {
 export interface RequestReviewPipeline {
   start(issueId: string, deps: RequestReviewPipelineDeps): boolean;
   isInFlight(issueId: string): boolean;
+  /** Run another door's review in the issue's place, so automatic requests join it. False, and nothing runs, when the place is taken. */
+  hold(issueId: string, run: () => Promise<void>): boolean;
 }
 
 /**
@@ -70,6 +72,9 @@ export function createRequestReviewPipeline(): RequestReviewPipeline {
     isInFlight(issueId) {
       return guard.isInFlight(issueId);
     },
+    hold(issueId, run) {
+      return guard.run(issueId, run);
+    },
   };
 }
 
@@ -80,6 +85,8 @@ export const requestReviewPipeline = createRequestReviewPipeline();
 export type StartRequestReviewOutcome =
   | { started: true; remoteVmName?: string }
   | { started: false; reason: 'no-workspace' | 'already-running' | 'no-project' | 'deft-pipeline' }
+  /** PAN-7593: a pull request event for a commit that is being reviewed or has a verdict (`covered-commit.ts`). */
+  | { started: false; reason: 'already-covered' }
   /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
   | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string }
   /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */

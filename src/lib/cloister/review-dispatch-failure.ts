@@ -5,6 +5,8 @@
  * directly. Called from spawnReviewRoleForIssue's catch; must never throw,
  * or a dispatch-failure record would turn into a second failure.
  */
+import { isNoAnswer } from '../github-quota/no-answer.js';
+import { passingReason } from './merge-refusal.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
 /** The Activity feed cuts a row's sentence at 400 characters; the step must not be what is cut off. */
@@ -43,6 +45,28 @@ export async function recordReviewDispatchFailure(input: ReviewDispatchFailureIn
   }
 }
 
+/**
+ * PAN-7593: the forge did not answer, so nothing is known and nothing was
+ * refused. The review waits for a later try, however often this happens.
+ */
+export class ForgeNoAnswerError extends Error {
+  override readonly name = 'ForgeNoAnswerError';
+}
+
+/** Run one step that needs the forge (a push, a pull request), and tell "no answer" from "no". */
+export async function askingForge<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isNoAnswer(error) || passingReason(message)) throw new ForgeNoAnswerError(message, { cause: error });
+    throw error;
+  }
+}
+
+/** After this many tries in a row without an answer a person hears of it, once. The tries go on. */
+const NO_ANSWER_TOLD_AFTER = 3;
+
 /** PAN-5619: the journal source of a review-request pipeline failure. */
 export const REVIEW_PIPELINE_FAILURE_SOURCE = 'request-review';
 
@@ -67,10 +91,18 @@ export function recordReviewPipelineFailure(issueId: string, workspacePath: stri
         type: 'review.dispatch-failed' as const,
         issueId: canonicalIssueId,
         source: REVIEW_PIPELINE_FAILURE_SOURCE,
-        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}) },
+        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}), ...(error instanceof ForgeNoAnswerError ? { noAnswer: true } : {}) },
       };
       const repeated = isRepeatedPipelineFailure(readPipelineJournal(workspacePath), entry);
       appendPipelineEntry(workspacePath, entry);
+      if (entry.data.noAnswer && triesWithoutAnswer(readPipelineJournal(workspacePath)) === NO_ANSWER_TOLD_AFTER) {
+        const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
+        await surfaceIssueFeedbackNeedsYou(
+          canonicalIssueId,
+          `the review of ${canonicalIssueId} waits, because the server of its pull request did not answer ${NO_ANSWER_TOLD_AFTER} times. Overdeck tries again about every hour. Check the internet connection of this computer; to try at once, run pan review request ${canonicalIssueId}`,
+          { error: detail },
+        );
+      }
       if (repeated) {
         const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
         await surfaceIssueFeedbackNeedsYou(
@@ -99,6 +131,7 @@ type FailureEntry = { type: string; source?: string; data?: Record<string, unkno
  * by identity, so it is never compared with itself).
  */
 export function isRepeatedPipelineFailure(entries: readonly FailureEntry[], failure: FailureEntry): boolean {
+  if (failure.data?.['noAnswer'] === true) return false; // PAN-7593: no answer is no reason to give up.
   let previous: FailureEntry | undefined;
   for (const entry of entries) {
     if (entry === failure) break;
@@ -110,4 +143,11 @@ export function isRepeatedPipelineFailure(entries: readonly FailureEntry[], fail
   }
   if (!previous) return false;
   return previous.data?.['error'] === failure.data?.['error'] && previous.data?.['head'] === failure.data?.['head'];
+}
+
+/** How many tries in a row ended without an answer from the forge, the newest included. */
+function triesWithoutAnswer(entries: readonly FailureEntry[]): number {
+  const failures = entries.slice(entries.findLastIndex((entry) => entry.type === 'review.verdict' || entry.type === 'review.dispatched') + 1)
+    .filter((entry) => entry.type === 'review.dispatch-failed' && entry.source === REVIEW_PIPELINE_FAILURE_SOURCE);
+  return failures.length - 1 - failures.findLastIndex((entry) => entry.data?.['noAnswer'] !== true);
 }

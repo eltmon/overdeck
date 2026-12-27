@@ -320,6 +320,30 @@ describe('recoverStalledReviews', () => {
       expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
     });
 
+    it('tries again every hour while the forge does not answer, however often, and stops at a real refusal (PAN-7593)', async () => {
+      const failsAgain = (at: number, data: Record<string, unknown>) => {
+        vi.setSystemTime(at - 20 * MINUTE);
+        appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-3705', source: 'deacon-lite' });
+        appendPipelineEntry(workspace, { type: 'review.dispatch-failed', issueId: 'PAN-3705', source: 'request-review', data: { reviewer: 'review', head: 'abcd1234', ...data } });
+        vi.setSystemTime(at);
+      };
+      const offline = { error: 'gh pr view feature/pan-3705 failed: error connecting to api.github.com', noAnswer: true };
+      const hour = (n: number) => NOW + n * 62 * MINUTE;
+      for (let tries = 1; tries <= 6; tries += 1) {
+        failsAgain(hour(tries), offline);
+        expect(await recoverStalledReviews(hour(tries))).toHaveLength(1);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(tries);
+      }
+      expect(mocks.requestReviewThroughRoute).toHaveBeenLastCalledWith('PAN-3705', expect.objectContaining({ message: expect.stringContaining('did not answer') }));
+
+      const refused = { error: 'feature/pan-3705 has no pull request and Overdeck could not open one' };
+      failsAgain(hour(7), refused);
+      expect(await recoverStalledReviews(hour(7))).toHaveLength(1);
+      failsAgain(hour(8), refused);
+      expect(await recoverStalledReviews(hour(8))).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(7);
+    });
+
     it('retries again when the failure changed (a new head or a new error)', async () => {
       journal([{ type: 'review.requested', minutesAgo: 200 }]);
       pipelineFailure(190, 'Command failed: git push', 'abcd1234');
