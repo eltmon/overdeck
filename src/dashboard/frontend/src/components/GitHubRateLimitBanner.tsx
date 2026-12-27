@@ -1,21 +1,13 @@
 import type { GitHubQuotaPause, GitHubQuotaSnapshot } from '@overdeck/contracts';
 import { PauseCircle } from 'lucide-react';
 
+import { latestGitHubPause } from '../lib/gitHubPause';
 import { selectGitHubQuota, useDashboardStore } from '../lib/store';
 
 /** Local `HH:MM` for an ISO time. */
 function localTime(iso: string): string {
   const date = new Date(iso);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
-/** The pause to explain: the one that ends last. */
-function latestPause(pauses: readonly GitHubQuotaPause[]): GitHubQuotaPause | null {
-  let latest: GitHubQuotaPause | null = null;
-  for (const pause of pauses) {
-    if (!latest || Date.parse(pause.until) > Date.parse(latest.until)) latest = pause;
-  }
-  return latest;
 }
 
 /**
@@ -73,7 +65,7 @@ export function gitHubRateLimitBannerText(quota: GitHubQuotaSnapshot, pause: Git
  */
 export function GitHubRateLimitBanner() {
   const quota = useDashboardStore(selectGitHubQuota);
-  const pause = quota ? latestPause(quota.pauses) : null;
+  const pause = quota ? latestGitHubPause(quota.pauses) : null;
   if (!quota || !pause) return null;
 
   const text = gitHubRateLimitBannerText(quota, pause);
