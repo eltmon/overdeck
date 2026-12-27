@@ -22,6 +22,7 @@ import { getPrFacts } from './cloister/pr-facts.js';
 import { bumpIssuePrTabCacheGeneration } from '../dashboard/server/services/pr-tab-cache.js';
 import { ADVISORY_CHECK_NAMES, isAdvisoryCheckName } from './advisory-checks.js';
 import { appendDomainEventAsync } from './activity-logger.js';
+import { mainRunsMoved } from './ci/main-runs.js';
 import {
   observationFromCheckSuite,
   resolveProjectForRepo,
@@ -218,6 +219,7 @@ async function recordDefaultBranchSuite(
 ): Promise<void> {
   const project = resolveProjectForRepo(repository);
   if (!project || !suite?.head_sha || suite.id == null || suite.head_branch !== project.branch) return;
+  mainRunsMoved(project.repo, project.branch, suite.head_sha, { id: String(suite.id), status: state.status, conclusion: state.conclusion });
   try {
     const { recordCommitSuite } = await import('../dashboard/server/services/github-wait/commit-ring.js');
     recordCommitSuite(project.repo, project.branch, suite.head_sha, {

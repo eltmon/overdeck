@@ -8,19 +8,11 @@
  * still red.
  */
 import { withoutAggregateChecks } from '../cloister/ci-check-run-failures.js';
-import { MAIN_CI_WORKFLOW_FILE, type ProjectCiGhApi } from './project-ci-github.js';
+import { newestPushRuns, type MainPushRun, type MainRunsOptions } from './main-runs.js';
+import type { ProjectCiGhApi } from './project-ci-github.js';
 
-export interface MainRun {
-  id: number;
-  head_sha: string;
-  status: string;
-  conclusion: string | null;
-  run_attempt?: number;
-  html_url: string;
-  /** When the commit was pushed: a re-run keeps it. */
-  created_at?: string;
-  updated_at: string;
-}
+/** `created_at` says when the commit was pushed: a re-run keeps it. */
+export type MainRun = MainPushRun;
 
 /** Without a push or a new pull request for this long, nobody works on the branch (PAN-7331). */
 export const QUIET_AFTER_MS = 7 * 24 * 60 * 60_000;
@@ -63,11 +55,9 @@ export interface MainCiState {
 const FAILED = new Set(['failure', 'timed_out']);
 
 /** The runs come newest first. */
-export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi, now = Date.now()): Promise<MainCiState> {
+export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi, now = Date.now(), options: MainRunsOptions = {}): Promise<MainCiState> {
   const base = `repos/${repo}/actions`;
-  const { workflow_runs: runs = [] } = await ghApi(
-    `${base}/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=30`,
-  ) as { workflow_runs?: MainRun[] };
+  const runs: MainRun[] = await newestPushRuns(repo, branch, ghApi, options);
 
   /** The attempt that failed before this unfinished or cancelled one, or null. */
   const failedBefore = async (run: MainRun, from = run.run_attempt ?? 1): Promise<number | null> => {

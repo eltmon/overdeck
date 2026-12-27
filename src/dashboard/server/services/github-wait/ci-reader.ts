@@ -9,6 +9,7 @@
  * Every read is single-flight and spaced per branch or commit, so any number of
  * waits on one branch costs the same as one.
  */
+import { newestPushRuns } from '../../../../lib/ci/main-runs.js';
 import { MAIN_CI_WORKFLOW_FILE, projectCiGhApi, type ProjectCiGhApi } from '../../../../lib/ci/project-ci-github.js';
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { appCoversRepo } from '../../../../lib/github-app-installations.js';
@@ -83,15 +84,17 @@ function isDefaultBranch(repository: string, branch: string): boolean {
   return resolveProjectForRepo(repository)?.branch === branch;
 }
 
-/** The branch's newest CI runs into the ring. The GitHub state reader calls it with a conditional `ghApi`. */
-export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi): Promise<void> {
+/** The branch's newest CI runs into the ring. The GitHub state reader calls it with a conditional `ghApi`, and shares what it reads (PAN-7513). */
+export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi, shared?: boolean): Promise<void> {
   const at = Date.now();
   // The default branch's CI is its push runs; another branch's may be a PR's.
   const query = `branch=${encodeURIComponent(branch)}${isDefaultBranch(repository, branch) ? '&event=push' : ''}&per_page=20`;
   let hasCiWorkflow = true;
   let runs: WorkflowRun[];
   try {
-    runs = await listRuns(ghApi, `repos/${repository}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?${query}`);
+    runs = isDefaultBranch(repository, branch)
+      ? await newestPushRuns(repository, branch, ghApi, shared === undefined ? {} : { shared })
+      : await listRuns(ghApi, `repos/${repository}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?${query}`);
   } catch (error) {
     if (!isNotFound(error)) throw error;
     hasCiWorkflow = false;

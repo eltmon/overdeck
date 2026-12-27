@@ -5,7 +5,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { resolveCiHead, type ProjectCiGhApi } from '../../../../src/lib/ci/project-ci-github.js';
+import { resolveCiHead } from '../../../../src/lib/ci/main-runs.js';
+import type { ProjectCiGhApi } from '../../../../src/lib/ci/project-ci-github.js';
 
 describe('resolveCiHead', () => {
   it('returns the newest CI workflow run head after exactly one request', async () => {
@@ -14,7 +15,7 @@ describe('resolveCiHead', () => {
     await expect(resolveCiHead('o/r', 'main', ghApi)).resolves.toBe('C');
 
     expect(ghApi).toHaveBeenCalledTimes(1);
-    expect(ghApi).toHaveBeenCalledWith('repos/o/r/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1');
+    expect(ghApi).toHaveBeenCalledWith('repos/o/r/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=30');
   });
 
   it("returns a mixed push's bookkeeping tip as the CI head", async () => {
