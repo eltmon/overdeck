@@ -1,0 +1,336 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:54:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7582: CodeRabbit follow-up for PAN-7562, and an issue names its conversation before the first commit",
+    "updated": "2026-12-27T14:00:26.347Z"
+  },
+  "plan": {
+    "id": "pan-7582",
+    "title": "CodeRabbit follow-up for PAN-7562: five findings, and an issue names its conversation before the first commit",
+    "status": "proposed",
+    "uid": "773707e0-4de2-49ad-9c46-be65fd7b9651",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T13:54:08Z",
+    "updated": "2026-12-27T14:00:26.347Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7582",
+        "label": "PAN-7582",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7562",
+        "label": "PAN-7562",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7569",
+        "label": "#7569",
+        "type": "pull-request"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "follow-up"
+    ],
+    "narratives": {
+      "Problem": "Five findings on #7569 were not settled when it merged, and an issue whose conversation has made no commit yet reads Stalled: no agent.",
+      "Proposal": "Fix all five findings, and store which session made the issue's workspace, so that this conversation is named from then on.",
+      "NonGoals": "- No message counts as evidence, and no name appears before the workspace exists\n- No creator for a workspace made by git worktree add, a project's own workspace command, planning, the dashboard server, pan workspace create --remote or another machine, and no backfill of old rows\n- No detection of a second conversation that goes on in a workspace somebody else made, before its first commit\n- No creator in the workspace identity file: after a rebuild of the database the name returns with the first commit\n- No change to resolveConfiguredRepos or to the issue page's list of conversations\n- No change to the three findings of #7569 that were already answered on their threads (issueBuilders.ts 37 and 50, worked-issues.ts 86)\n- No transcript read, no request to GitHub, no new poll, setting or flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The conversation that ran pan workspace create for the issue is the one that got the job",
+        "rationale": "PRD D-1, D-2 and D-3: both ideas of the issue comment were judged and neither tells a job from a mention without a transcript read."
+      },
+      {
+        "summary": "Job given, nothing changed yet is read as: the workspace exists and holds no change",
+        "rationale": "PRD D-1: 85 seconds passed between the message and the workspace in the case that was seen."
+      },
+      {
+        "summary": "When two conversations could be meant before any commit, the maker of the workspace is named; the one that wrote last wins only from its first commit on",
+        "rationale": "PRD D-3: who writes in a workspace shows only in the transcripts, which the issue excludes."
+      },
+      {
+        "summary": "A commit that several issue branches hold counts for each of them; at the same time the base of the stack comes first",
+        "rationale": "PRD D-6: the rule of the issue page."
+      },
+      {
+        "summary": "All date fixtures with the same fault are fixed, not only the named one",
+        "rationale": "Seven tests in four files fail in Pacific/Auckland for the same reason."
+      },
+      {
+        "summary": "The headline about failing checks stays; only the next step changes",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-commits",
+        "title": "A commit counts for every issue whose branch holds it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:54:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7582",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/worked-issues.ts",
+            "src/lib/overdeck/__tests__/worked-issues.test.ts",
+            "src/lib/projects/path-containment.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/worked-issues.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "worked-issues.test.ts passes with the three new tests",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7582.md: read the commits with their parents in one git log, give each to every issue whose branch holds it, and expand a ~ project path."
+        },
+        "items": [
+          {
+            "id": "shared-commits.ac1",
+            "title": "Given a signed commit on feature/pan-1 that branch wip also holds, when the conversation list is read, then workedIssues of its author contains PAN-1 with by commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-commits.ac2",
+            "title": "Given feature/pan-2 cut from feature/pan-1, when the author of the base is read, then workedIssues returns PAN-1 before PAN-2 at the same time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-commits.ac3",
+            "title": "Given a project whose path is ~/clone, when the list is read, then a signed commit in that clone produces commits evidence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-commits.ac4",
+            "title": "Given no branch moved since the last read, when the list is read again, then no git program starts, and the first read starts at most two gits per clone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-commits.ac5",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when the paragraph on workedIssues is read, then it names the rule for a commit that several issue branches hold and the order at the same time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-creator",
+        "title": "The conversation that made the workspace is named before its first commit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:54:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7582",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/workspaces/writer.ts",
+            "src/lib/workspaces/resolver.ts",
+            "src/lib/workspace-manager/types.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/cli/commands/workspace-create.ts",
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/worked-issues.ts",
+            "src/lib/overdeck/__tests__/worked-issues.test.ts",
+            "tests/unit/lib/workspace-manager/create-workspace-row.test.ts",
+            "tests/unit/cli/workspace-member-project.test.ts",
+            "tests/unit/lib/overdeck/workspace-tables.test.ts",
+            "src/dashboard/frontend/src/lib/issueBuilders.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-7582.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/worked-issues.test.ts tests/unit/lib/workspace-manager/create-workspace-row.test.ts tests/unit/cli/workspace-member-project.test.ts tests/unit/lib/overdeck/workspace-tables.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/issueBuilders.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7582.md: store the session that ran pan workspace create on the issue's workspace row and give it to workedIssues as the kind workspace."
+        },
+        "items": [
+          {
+            "id": "workspace-creator.ac1",
+            "title": "Given a live conversation that ran pan workspace create for an issue and has no commit, when the list is read with changed files and again with none, then workedIssues contains the issue with by workspace, and by becomes commits after its first signed commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-creator.ac2",
+            "title": "Given a conversation that only got a message about the issue, an archived workspace, one older than 30 days, a row without a creator, a lane or the Flywheel, when the list is read, then workedIssues omits the issue for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-creator.ac3",
+            "title": "Given OVERDECK_AGENT_ID in the environment, when createCommand runs, then the row persists that session as created_by; when the library createWorkspace runs without createdBy, then created_by stays null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-creator.ac4",
+            "title": "Given evidence of the kind workspace on an issue in the backlog, or on one with started tasks, no sessions and no known time, when Home groups its rows, then it renders in Building as Building: <conversation> while the conversation works and as Waiting: <conversation> when it is idle or went on, never as Stalled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-creator.ac5",
+            "title": "Given a database without the column, when it is opened, then the column exists and the existing rows survive with a null creator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-words",
+        "title": "The badge and the next step name who the issue waits for",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:54:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7582",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useIssueStanding.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && for tz in Pacific/Auckland America/Los_Angeles UTC; do TZ=$tz npx vitest run src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/components/Stage/cockpit/StatusNarrative.test.ts src/components/issue-view/IssueHeaderFacts.test.tsx src/components/CommandDeck/__tests__/pipeline-helpers.test.ts || exit 1; done",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass in all three time zones",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7582.md: show a conversation's standing without a known state, give the next step of the table when checks fail, and make the date fixtures local."
+        },
+        "items": [
+          {
+            "id": "page-words.ac1",
+            "title": "Given an issue without a known state and a conversation that builds it or waits, when the badge renders, then it shows the conversation's words with the link, but renders nothing before the store has its first snapshot; a stalled standing without a state renders no badge, and a merged or closed issue shows Merged or Closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-words.ac2",
+            "title": "Given failing checks, no agent of its own and a waiting conversation, when the narrative is derived, then the headline names the failing checks and the next step returns the reason why the conversation waits, without Nothing needs you yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-words.ac3",
+            "title": "Given failing checks and a stalled issue, when the narrative is derived, then the next step returns Start an agent or a conversation to go on., and with a working agent or a building conversation the text stays as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-words.ac4",
+            "title": "Given the time zones Pacific/Auckland, America/Los_Angeles and UTC, when the four test files run, then each run exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-commits",
+        "to": "workspace-creator",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 370 changed lines. The lint counts each documentation file as a subsystem of its own; the code is one feature (who works on an issue) in its store, reader and words, and the findings belong to one follow-up issue.",
+      "canonicalFilename": "2026-12-27-PAN-7582-coderabbit-follow-up-for-pan-7562-five-findings-and-an-issue-names-its-conversation-before-the-first-commit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
