@@ -1,0 +1,193 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T21:52:10Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7666: After a read of tickets was cut off, more than 100 changes are not all read"
+  },
+  "plan": {
+    "id": "pan-7666",
+    "title": "After a read of tickets was cut off, more than 100 changes are not all read",
+    "status": "running",
+    "uid": "d3ee8279-7547-41d3-9c87-e5962d1f07cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T21:52:10Z",
+    "updated": "2026-12-27T21:52:10Z",
+    "references": [
+      {
+        "uri": "pan-76667666",
+        "label": "PAN-7666",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76667436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The review of pull request 7664 found three gaps. When a read of tickets goes on after it was cut off, one question of 100 asks for what changed meanwhile, and the rest is missing until the next change or the daily check. When a repository has 100 tickets of one second of change, no ticket at all is dropped any more, so a deleted one stays and everything is read again each day. And a rate limit of GitHub counts as a failure of the repository in the slow part.",
+      "Proposal": "The question for the changes goes on until there is no more. A read remembers the moments for which it needed pages, and spares only the tickets of those moments. In the slow part a pause of the token holds the check until it ends, and counts for no repository.",
+      "NonGoals": "- Nothing else of the reads changes.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "all-changes",
+        "title": "Every change after a cut-off read is asked for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:52:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7666",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-lists.ts read: the question after the end goes in the same loop as the others."
+        },
+        "items": [
+          {
+            "id": "all-changes.ac1",
+            "title": "Given a first read that is cut off, when 130 tickets are renamed and one is created without an event before it goes on, then all of them are right when it ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-changes.ac2",
+            "title": "Given a read that is cut off again in the middle of those changes, when it goes on, then the rest is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spare-few",
+        "title": "Only tickets of a paged moment are spared",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:52:10Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7666",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-changes.ts: FullRead keeps the spans of time for which it asked for a page over 1, in place of a yes or no. isGone spares rows whose change lies in one of them."
+        },
+        "items": [
+          {
+            "id": "spare-few.ac1",
+            "title": "Given 150 tickets of one second and 20 others, when one of the 20 was deleted, then the read says that it is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spare-few.ac2",
+            "title": "Given the same, when one of the first 100 changes between two pages, then the ticket at the border is not said to be gone, also after a restart in the middle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit",
+        "title": "A rate limit of GitHub is no failure of a repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:52:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7666",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "changelog.d/pan-7666.md",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-lists.ts check: a failure while patRestPauseDelayMs is over 0 holds the check until the pause ends. changelog.d/pan-7666.md."
+        },
+        "items": [
+          {
+            "id": "limit.ac1",
+            "title": "Given a rate limit during a slow read, when its pause ends, then the read goes on at once, and the next failure waits 15 minutes and not longer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit.ac2",
+            "title": "Given a failure without a pause, when it happens, then it counts for its repository as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "all-changes",
+        "to": "spare-few",
+        "type": "blocks"
+      },
+      {
+        "from": "spare-few",
+        "to": "limit",
+        "type": "blocks"
+      }
+    ]
+  }
+}

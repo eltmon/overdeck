@@ -64,8 +64,8 @@ interface FullRead {
   named: number[];
   /** The rows are shown and right but for a deleted one, so it takes its time. */
   isSlow: boolean;
-  /** It needed pages of one moment. Their border moves when an issue changes, and then one is in neither. */
-  hadPages?: boolean;
+  /** From when to when an issue may be missing: it needed pages of one moment, and their border moves when an issue changes. */
+  paged?: Array<readonly [from: string, to: string]>;
 }
 
 interface Cursor {
@@ -93,6 +93,12 @@ function positionAfter({ since, page }: IssueQuestion, { updated }: IssuePiece):
   return Number.isFinite(end) && (since === undefined || end > Date.parse(since)) ? { since: new Date(end).toISOString(), page: 1 } : { since, page: page + 1 };
 }
 
+/** Every moment. */
+const ALWAYS = ['1970-01-01T00:00:00Z', '9999-01-01T00:00:00Z'] as const;
+
+/** One that the version before saved says only that it had pages, and not of when. */
+const withSpans = ({ hadPages, ...reading }: FullRead & { hadPages?: boolean }): FullRead => (hadPages ? { ...reading, paged: [ALWAYS] } : reading);
+
 function isFullRead(value: unknown): value is FullRead {
   const read = value as Partial<FullRead> | null | undefined;
   return (read?.list === 'open' || read?.list === 'closed') && Number.isInteger(read.page) && Number.isFinite(read.startedAt)
@@ -113,7 +119,7 @@ export class IssueCursors {
       if (!Number.isFinite(Date.parse(cursor?.since)) || !Number.isFinite(cursor.fullAt)) continue;
       this.cursors.set(repository, {
         since: cursor.since, fullAt: cursor.fullAt, coveredAt: Number.isFinite(cursor.coveredAt) ? cursor.coveredAt! : cursor.fullAt,
-        ...(Number.isInteger(cursor.page) ? { page: cursor.page } : {}), ...(isFullRead(cursor.reading) ? { reading: cursor.reading } : {}),
+        ...(Number.isInteger(cursor.page) ? { page: cursor.page } : {}), ...(isFullRead(cursor.reading) ? { reading: withSpans(cursor.reading) } : {}),
       });
     }
   }
@@ -151,7 +157,7 @@ export class IssueCursors {
   /** Read everything, from the beginning. */
   beginFullRead(repository: string, { windowStart, now }: { windowStart: string; now: number }, isSlow: boolean): void {
     const reading: FullRead = { list: 'open', page: 1, startedAt: now, windowStart, named: [], isSlow };
-    const cursor = this.cursors.get(repository) ?? { since: new Date(now - FULL_READ_OVERLAP_MS).toISOString(), fullAt: 0, coveredAt: now };
+    const cursor = this.cursors.get(repository) ?? { since: new Date(now - FULL_READ_OVERLAP_MS).toISOString(), fullAt: 0, coveredAt: isSlow ? now : 0 };
     this.cursors.set(repository, { ...cursor, reading });
   }
 
@@ -211,9 +217,10 @@ export class IssueCursors {
     if (!reading || !answer) return false;
     reading.named.push(...answer.numbers);
     reading.newest = newest([reading.newest, ...answer.updated]);
+    // What a border that moved hides stood right before the first one of this page, and can be later than all of the page before it.
+    if (question.page > 1) (reading.paged ??= []).push([question.since ?? ALWAYS[0], answer.updated[0] ?? ALWAYS[1]]);
     if (answer.isFull) {
       Object.assign(reading, positionAfter(question, answer));
-      if (reading.page > 1) reading.hadPages = true;
       return true;
     }
     if (reading.list === 'open') {
@@ -234,9 +241,14 @@ export class IssueCursors {
       this.cursors.set(repository, { since, fullAt: reading.startedAt, coveredAt: reading.startedAt });
     }
     const named = new Set(reading.named);
+    const paged = (reading.paged ?? []).map(([from, to]) => [Date.parse(from), Date.parse(to)] as const);
+    const isPaged = (at: string | undefined) => at !== undefined && paged.some(([from, to]) => Date.parse(at) >= from && Date.parse(at) <= to);
+    // A ticket may have changed while nobody looked. Its row has an older time than GitHub then, and does not say whether a
+    // border hid it (PAN-7671). Beside a slow read the changes are asked for, so they are known up to its start and later.
+    const mayBeHidden = cursor.coveredAt < reading.startedAt && paged.some(([, to]) => to > cursor.coveredAt - FULL_READ_OVERLAP_MS);
     return {
       // What changed since it began may have moved between the lists behind its back.
-      isGone: (row) => !reading.hadPages && !named.has(numberOf(row)) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
+      isGone: (row) => !mayBeHidden && !named.has(numberOf(row)) && !isPaged(row.updatedAt) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
     };
   }
 }

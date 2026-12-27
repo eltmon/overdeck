@@ -93,6 +93,7 @@ export class GitHubBudget implements BudgetDoor {
   readonly processIds = new Set<number>([process.pid]);
   readonly #startedAt: number;
   readonly #startEnds: number;
+  readonly #places: number;
   readonly #log: (line: string) => void;
   readonly #entered = new Map<string, Entered>();
 
@@ -111,10 +112,14 @@ export class GitHubBudget implements BudgetDoor {
   #outsideDoor = 0;
   #estimated = false;
 
+  /** When each waiting background caller was told to come back, by process and caller. */
+  readonly #told = new Map<string, number>();
   readonly #refusedBefore = new Set<GitHubQuotaCaller>();
   readonly #refusedThisMinute = new Map<GitHubQuotaCaller, number>();
 
-  constructor(options: { startedAt: number; enforced?: boolean; log?: (line: string) => void }) {
+  /** `enforced` and `places` are for tests. */
+  constructor(options: { startedAt: number; enforced?: boolean; places?: number; log?: (line: string) => void }) {
+    this.#places = options.places ?? START_PLACES;
     this.#startedAt = options.startedAt;
     this.#startEnds = options.startedAt + START_WINDOW_MS;
     this.#creditAt = this.#startEnds;
@@ -131,7 +136,7 @@ export class GitHubBudget implements BudgetDoor {
     const inStart = now < this.#startEnds;
     const full = this.#refusedUntil(asked.class, inStart, now);
     const call: BudgetCall = full !== null && asked.waitedFor ? { ...asked, class: 'deliberate' } : asked;
-    const until = call === asked ? full : null;
+    const until = call !== asked || full === null ? null : this.#ownTime(call, full, now);
     const hasPlace = until === null && isLook(call.class);
     const isSent = until === null || !this.enforced;
     const period = this.#looks.at(now);
@@ -141,6 +146,7 @@ export class GitHubBudget implements BudgetDoor {
     if (until !== null) this.#noteRefusal(call, inStart, now);
     if (missing) this.#armTryAgain(now);
     if (hasPlace) {
+      this.#told.delete(`${call.from} ${call.caller}`);
       this.#take(1, inStart);
       this.#looks.placed(call, now);
     }
@@ -173,7 +179,7 @@ export class GitHubBudget implements BudgetDoor {
 
   /** Places that a background look would find now. */
   freePlaces(now: number = Date.now()): number {
-    if (now < this.#startEnds) return Math.max(0, START_PLACES - this.#keptForPulse(now) - this.#used);
+    if (now < this.#startEnds) return Math.max(0, this.#places - this.#keptForPulse(now) - this.#used);
     this.#refill(now);
     return Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS) - PLACES_FOR_PULSE);
   }
@@ -203,7 +209,7 @@ export class GitHubBudget implements BudgetDoor {
     return {
       startedAt: this.#startedAt,
       endedAt: now >= this.#startEnds ? this.#startEnds : null,
-      limit: START_PLACES,
+      limit: this.#places,
       enforced: this.enforced,
       automatic: sum('automatic'),
       work: sum('work'),
@@ -252,7 +258,7 @@ export class GitHubBudget implements BudgetDoor {
   #refill(now: number): void {
     if (!this.#isHandedOver && now >= this.#startEnds) {
       this.#isHandedOver = true;
-      this.#credit = Math.min(HELD_PLACES_MAX, Math.max(0, START_PLACES - this.#used)) * PLACE_RETURNS_MS;
+      this.#credit = Math.min(HELD_PLACES_MAX, Math.max(0, this.#places - this.#used)) * PLACE_RETURNS_MS;
       this.#creditAt = this.#startEnds + this.#credit;
     }
     if (now <= this.#creditAt) return;
@@ -262,13 +268,39 @@ export class GitHubBudget implements BudgetDoor {
 
   #refusedUntil(kind: CallClass, inStart: boolean, now: number): number | null {
     if (!isLook(kind)) return null;
-    const left = START_PLACES - this.#used;
+    const left = this.#places - this.#used;
     if (inStart && left > (kind === 'background' ? this.#keptForPulse(now) : 0)) return null;
     const needed = ((kind === 'background' ? PLACES_FOR_PULSE : 0) + 1) * PLACE_RETURNS_MS;
     // The full minute from which one place less is kept than there are. With one left there is none in the start.
-    if (inStart) return left > 1 ? this.#startEnds - (left - 1) * MINUTE_MS : this.#startEnds + needed;
+    if (inStart) return left > 1 ? this.#startEnds - (left - 1) * MINUTE_MS : this.#firstAfterStart(kind);
     // Before `creditAt` nothing comes back: the start used the advance.
     return this.#credit >= needed ? null : Math.max(now, this.#creditAt) + needed - this.#credit;
+  }
+
+  /**
+   * The time for this caller: `first`, or when a place comes back after those that others were told. With one time for
+   * all, they come back together for one place, and the rest is refused again (PAN-7668).
+   */
+  #ownTime(call: BudgetCall, first: number, now: number): number {
+    if (call.class !== 'background') return first;
+    const key = `${call.from} ${call.caller}`;
+    const before = this.#told.get(key) ?? 0;
+    if (before >= Math.max(first, now)) return before;
+    this.#told.delete(key);
+    let at = first;
+    for (const told of [...this.#told.values()].sort((a, b) => a - b)) if (told >= at) at = this.#nextPlaceAfter(told);
+    this.#told.set(key, at);
+    return at;
+  }
+
+  #nextPlaceAfter(at: number): number {
+    if (at >= this.#startEnds) return at + PLACE_RETURNS_MS;
+    return at + MINUTE_MS < this.#startEnds ? at + MINUTE_MS : this.#firstAfterStart('background');
+  }
+
+  /** The first place that comes back is for the pulse, which may have waited too, and a background look leaves one more. */
+  #firstAfterStart(kind: CallClass): number {
+    return this.#startEnds + (kind === 'background' ? PLACES_FOR_PULSE + 2 : 1) * PLACE_RETURNS_MS;
   }
 
   /** Takes places, or gives them back when `count` is negative. */
@@ -319,7 +351,7 @@ export class GitHubBudget implements BudgetDoor {
 
   #whyFull(kind: CallClass, inStart: boolean, now: number): string {
     const left = kind === 'background' ? `, and background reads leave ${inStart ? this.#keptForPulse(now) : PLACES_FOR_PULSE} to the pulse` : '';
-    if (inStart) return `${this.#used} of ${START_PLACES} places are used${left}`;
+    if (inStart) return `${this.#used} of ${this.#places} places are used${left}`;
     return `${Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS))} of ${HELD_PLACES_MAX} places are free${left}`;
   }
 

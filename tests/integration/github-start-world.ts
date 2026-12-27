@@ -17,7 +17,7 @@ import { Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { setTimeout as realPause } from 'node:timers/promises';
 
-import type { GitHubStartReport } from '@overdeck/contracts';
+import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 import { vi } from 'vitest';
 
 import type { BudgetCall, BudgetDoor } from '../../src/lib/github-quota/budget.js';
@@ -423,7 +423,7 @@ export class StartWorld {
     }));
     return {
       number, state: state.toUpperCase(), title: `PR ${number}`, body: '', url: `https://github.com/${repository}/pull/${number}`, isDraft: false, updatedAt,
-      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null, mergeStateStatus: 'CLEAN',
+      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt, mergeCommit: state === 'merged' ? { oid: `merge-${number}`, statusCheckRollup: null } : null, mergeStateStatus: 'CLEAN',
       additions: 1, deletions: 0, changedFiles: 1, files: noRows, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', id: 'U_1', login: 'octo', name: 'Octo' },
       reviewDecision, mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING', isCrossRepository: false,
       commits: { totalCount: 1, pageInfo: LAST_PAGE, nodes: [{ commit: { oid: sha, messageHeadline: `PR ${number}`, messageBody: '', authors: noRows, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
@@ -783,13 +783,13 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
 export interface Life { load: () => number; stop: () => Promise<void> }
 
 /** Starts what `main.ts` starts that can ask GitHub, in its order. */
-export async function startServer(world: StartWorld): Promise<Life & { report: () => GitHubStartReport; answerDeacon: (message: unknown, reply: (answer: unknown) => void) => void }> {
+export async function startServer(world: StartWorld, places?: number): Promise<Life & { report: () => GitHubStartReport; afterStart: () => GitHubLooks | null; answerDeacon: (message: unknown, reply: (answer: unknown) => void) => void }> {
   // PAN-7441: what `startNetworkBoot` does first. Automatic reads wait until the first pulse was answered.
   (await import('../../src/lib/network/first-answer.js')).holdForFirstAnswer('api.github.com');
   const { networkLoad } = await import('../../src/lib/network/network-call.js');
   const budget = await import('../../src/lib/github-quota/budget.js');
   const link = await import('../../src/lib/github-quota/budget-link.js');
-  const stopBudget = link.startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
+  const stopBudget = link.startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now(), ...(places === undefined ? {} : { enforced: true, places }) });
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
 
   const { existsSync } = await import('node:fs');
@@ -861,9 +861,11 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const { flushKeptAnswers } = await import('../../src/lib/kept-answers.js');
   const { closeOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js');
   let written: GitHubStartReport | null = null;
+  let afterStart: GitHubLooks | null = null;
   return {
     load: () => loadOf(networkLoad),
     report: () => written ?? link.serverStartReport()!,
+    afterStart: () => afterStart,
     answerDeacon: AsyncResource.bind((message: unknown, reply: (answer: unknown) => void) => { link.answerDeaconBudget(link.serverGitHubBudget(), message, reply); }),
     stop: async () => {
       for (const stop of stops) await stop();
@@ -871,6 +873,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
       await flushKeptAnswers();
       await link.finishServerStart();
       written = link.serverStartReport();
+      afterStart = link.serverGitHubBudget()?.looks(1) ?? null;
       stopBudget();
       closeOverdeckDatabase();
     },
@@ -878,7 +881,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
 }
 
 /** Starts what `deacon-main.ts` starts that can ask GitHub. The channel copies each message, as IPC does. */
-export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>): Promise<Life> {
+export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>, enforced = false): Promise<Life> {
   const { networkLoad } = await import('../../src/lib/network/network-call.js');
   const budget = await import('../../src/lib/github-quota/budget.js');
   const { startDeaconGitHubBudget } = await import('../../src/lib/github-quota/budget-link.js');
@@ -886,7 +889,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
   startDeaconGitHubBudget({
     send: (message) => { server.answerDeacon(structuredClone(message), (answer) => { listener(structuredClone(answer)); }); },
     onMessage: (next) => { listener = next; },
-  });
+  }, { enforced });
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
   const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
   const closeLocalDoor = useLocalGitHubDoor('deacon');
@@ -926,16 +929,20 @@ async function linkOldPullRequests(world: StartWorld): Promise<void> {
   }
 }
 
-export interface MeasuredLife { report: GitHubStartReport; received: ReceivedRequest[] }
+/** `afterStart`: the looks after the first 5 minutes, null when it ended before. */
+export interface MeasuredLife { report: GitHubStartReport; afterStart: GitHubLooks | null; received: ReceivedRequest[] }
 
-/** Server and Deacon run for 5 simulated minutes, then Overdeck is down for 10. `openTabs` runs in the server and returns its undo. */
-export async function runLife(world: StartWorld, openTabs: () => Promise<() => void> = async () => () => undefined): Promise<MeasuredLife> {
+/**
+ * Server and Deacon run for 5 simulated minutes, then Overdeck is down for 10. `openTabs` runs in the server and returns its
+ * undo. With `places` the limit acts, and a start has only so many.
+ */
+export async function runLife(world: StartWorld, openTabs: () => Promise<() => void> = async () => () => undefined, { minutes = 5, places }: { minutes?: number; places?: number } = {}): Promise<MeasuredLife> {
   const [one, two] = [new SimulatedProcess('server'), new SimulatedProcess('deacon')];
   await assertSeparateModules(one, two);
-  const server = await runAs(one, () => startServer(world));
-  const deacon = await runAs(two, () => startDeacon(world, server));
+  const server = await runAs(one, () => startServer(world, places));
+  const deacon = await runAs(two, () => startDeacon(world, server, places !== undefined));
   const closeTabs = await runAs(one, openTabs);
-  await world.pass(5 * MINUTE, () => server.load() + deacon.load());
+  await world.pass(minutes * MINUTE, () => server.load() + deacon.load());
   closeTabs();
   await runAs(two, () => deacon.stop());
   await runAs(one, () => server.stop());
@@ -943,7 +950,7 @@ export async function runLife(world: StartWorld, openTabs: () => Promise<() => v
   const now = Date.now();
   vi.clearAllTimers();
   vi.setSystemTime(now + DOWN_FOR);
-  return { report: server.report(), received: world.takeReceived() };
+  return { report: server.report(), afterStart: server.afterStart(), received: world.takeReceived() };
 }
 
 /** Everything a test needs around `runLife`: the faked clock, the world on disk, and the counter that both processes share. */
