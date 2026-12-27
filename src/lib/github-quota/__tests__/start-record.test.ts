@@ -8,7 +8,7 @@ import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 import { START_WINDOW_MS } from '../budget.js';
 import { answerDeaconBudget, finishServerStart, serverGitHubBudget, serverHourReport, serverStartReport, startServerGitHubBudget } from '../budget-link.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../ledger.js';
-import { GAPS_END_MS, hourRecordsPath, readLastHour, readLastStart, START_RECORDS_KEPT, startRecordsPath, writeStartRecord } from '../start-record.js';
+import { GAPS_END_MS, hourRecordsPath, readLastHour, readLastStart, START_RECORDS_KEPT, startRecordsPath, writeHourRecord, writeStartRecord } from '../start-record.js';
 
 const START = Date.parse('2026-12-26T16:10:00Z');
 const MINUTE = 60_000;
@@ -37,6 +37,13 @@ describe('starts.jsonl', () => {
     const kept = await lines();
     expect([kept.length, kept[0]!.startedAt, kept.at(-1)!.startedAt]).toEqual([50, 3, 52]);
     expect(readLastStart()).toEqual(report(52));
+  });
+
+  it('keeps the hours of 3 days (PAN-7648)', async () => {
+    const hour = (startedAt: number): GitHubLooks => ({ startedAt, endedAt: startedAt + 1, wanted: 0, made: 0, refused: 0, longestGapMs: 0, longestGapCaller: null, callers: [] });
+    for (let i = 1; i <= 74; i += 1) await writeHourRecord(hour(i));
+    expect((await readFile(hourRecordsPath(), 'utf-8')).trimEnd().split('\n')).toHaveLength(72);
+    expect(readLastHour()).toEqual(hour(74));
   });
 
   it('skips a broken line and one of another shape', async () => {
@@ -132,6 +139,18 @@ describe('the start of the server', () => {
 
     await appendFile(hourRecordsPath(), '{"startedAt": 2}\nbroken');
     expect(readLastHour()).toMatchObject({ startedAt: START + 125 * MINUTE });
+  });
+
+  it('the line of the start knows the whole gap of a look that was refused in its last seconds (PAN-7648)', async () => {
+    vi.advanceTimersByTime(START_WINDOW_MS - 10_000);
+    // Two places each: the last one finds none, and has one when the first two came back after the start.
+    for (let i = 1; i <= 11; i += 1) send(`1-${i}`, 'background');
+    vi.advanceTimersByTime(10_000 + GAPS_END_MS);
+    await finishServerStart();
+    const [line] = await lines();
+    expect(line!.looks).toMatchObject({ endedAt: START + START_WINDOW_MS, longestGapCaller: 'close-out' });
+    expect(line!.looks!.longestGapMs).toBeGreaterThan(10_000);
+    expect(line!.looks!.made).toBe(line!.looks!.wanted);
   });
 
   it('does not fail the shutdown when the line cannot be written', async () => {
