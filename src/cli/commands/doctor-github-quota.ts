@@ -2,7 +2,8 @@
  * `pan doctor github-quota` (PAN-4264) — this machine's GitHub API quota use,
  * read from the local ledger under `~/.overdeck/github-quota/`:
  *
- *   0. what the last start of the dashboard asked GitHub (PAN-7438)
+ *   0. what the last start of the dashboard asked GitHub (PAN-7438), and what each kind of work cost
+ *      in the last 24 hours against its ceiling (PAN-7501)
  *   1. callers in the last hour (GraphQL and REST points, calls, requests
  *      that got no answer, estimated?)
  *   2. calls by endpoint family, the top operations, the refusals with what
@@ -31,6 +32,7 @@ import {
   type GitHubStartReport,
 } from '@overdeck/contracts';
 
+import { readGitHubEvents, type GitHubEventRecord } from '../../lib/github-quota/event-record.js';
 import { aggregateLedger, readLedgerWindow } from '../../lib/github-quota/ledger.js';
 import { readActivePause } from '../../lib/github-quota/pause-gate.js';
 import { readLastStart } from '../../lib/github-quota/start-record.js';
@@ -53,6 +55,8 @@ import { listInstallsForOperator, resolvePostHogReadConfig, type RemoteInstall }
 export interface GitHubQuotaReport {
   /** PAN-7438: the last start of the dashboard that is over; null when none is recorded. */
   lastStart: GitHubStartReport | null;
+  /** PAN-7501: the work of the last 24 hours by kind, the dearest first. */
+  events: GitHubEventUsage[];
   callers: GitHubQuotaCallerUsage[];
   unattributed: number;
   /** PAN-6698: usage per caller and endpoint family. */
@@ -69,11 +73,31 @@ export interface GitHubQuotaReport {
   appMissingRepos: AppMissingRepo[];
 }
 
+const EVENTS_SHOWN_MS = 24 * 60 * 60_000;
+const EVENTS_NAMED = 3;
+
+export interface GitHubEventUsage { kind: string; count: number; requests: number; highest: number; ceiling: number; aboveCeiling: number }
+
+function eventUsage(events: readonly GitHubEventRecord[]): GitHubEventUsage[] {
+  const byKind = new Map<string, GitHubEventRecord[]>();
+  for (const event of events) byKind.set(event.kind, [...(byKind.get(event.kind) ?? []), event]);
+  return [...byKind].map(([kind, rows]) => ({
+    kind,
+    count: rows.length,
+    requests: rows.reduce((sum, row) => sum + row.requests, 0),
+    highest: Math.max(...rows.map((row) => row.requests)),
+    // The newest one: a ceiling only goes down.
+    ceiling: rows.at(-1)!.ceiling,
+    aboveCeiling: rows.filter((row) => row.requests > row.ceiling).length,
+  })).sort((a, b) => b.highest / b.ceiling - a.highest / a.ceiling || a.kind.localeCompare(b.kind));
+}
+
 export function collectGitHubQuotaReport(nowMs: number = Date.now()): GitHubQuotaReport {
   const entries = readLedgerWindow(nowMs);
   const aggregate = aggregateLedger(entries);
   return {
     lastStart: readLastStart(),
+    events: eventUsage(readGitHubEvents(nowMs - EVENTS_SHOWN_MS)),
     callers: callerUsage(aggregate),
     unattributed: unattributedPoints(aggregate, entries),
     families: familyUsage(entries),
@@ -108,6 +132,34 @@ export function checkGitHubStart(): Array<{ name: string; status: 'ok'; message:
     status: 'ok',
     message: `${start.automatic} automatic in ${startLength(start)} (goal: at most ${start.limit}), ${start.connections} connections`,
   }];
+}
+
+/** PAN-7501: the row of `pan doctor` that holds the ceilings against what the work really sent. */
+export function checkGitHubEvents(nowMs: number = Date.now()): Array<{ name: string; status: 'ok' | 'warn'; message: string }> {
+  const events = readGitHubEvents(nowMs - EVENTS_SHOWN_MS);
+  if (events.length === 0) return [];
+  const name = 'GitHub requests per event';
+  const above = events.filter((event) => event.requests > event.ceiling).sort((a, b) => b.requests / b.ceiling - a.requests / a.ceiling);
+  if (above.length === 0) return [{ name, status: 'ok', message: `${events.length} in the last 24 hours, all within their ceiling` }];
+  const named = above.slice(0, EVENTS_NAMED).map(({ kind, subject, requests, ceiling }) => `${kind} ${subject} ${requests} (ceiling ${ceiling})`);
+  return [{ name, status: 'warn', message: `${above.length} of ${events.length} in the last 24 hours sent more than their ceiling: ${named.join(', ')}` }];
+}
+
+/** Both rows of `pan doctor`. */
+export const checkGitHubRequests = () => [...checkGitHubStart(), ...checkGitHubEvents()];
+
+function printEvents(events: readonly GitHubEventUsage[]): void {
+  console.log(chalk.bold('Work, last 24 hours'));
+  if (events.length === 0) {
+    console.log(chalk.dim('  (no work asked GitHub)\n'));
+    return;
+  }
+  console.log(chalk.dim(`  ${'event'.padEnd(22)}${['count', 'requests', 'highest', 'ceiling', 'above it'].map((name) => name.padStart(10)).join('')}`));
+  for (const row of events) {
+    const line = `  ${row.kind.padEnd(22)}${[row.count, row.requests, row.highest, row.ceiling, row.aboveCeiling].map((count) => String(count).padStart(10)).join('')}`;
+    console.log(row.aboveCeiling > 0 ? chalk.yellow(line) : line);
+  }
+  console.log('');
 }
 
 function printLastStart(start: GitHubStartReport | null): void {
@@ -185,6 +237,7 @@ function printReport(report: GitHubQuotaReport): void {
   console.log(chalk.bold('\nGitHub API quota (this machine)\n'));
 
   printLastStart(report.lastStart);
+  printEvents(report.events);
 
   console.log(chalk.bold('Callers, last hour'));
   if (report.callers.length === 0) {

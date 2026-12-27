@@ -60,6 +60,7 @@ vi.mock('../../../lib/config.js', async (importActual) => ({
   getDashboardApiUrl: mocks.getDashboardApiUrl,
 }));
 
+import { currentGitHubEvent } from '../../../lib/github-quota/event.js';
 import { closeOutCommand } from '../close.js';
 
 function installIssueState(labels: string[], state = 'OPEN') {
@@ -111,6 +112,14 @@ describe('closeOutCommand', () => {
       projectPath: '/repo',
       github: { owner: 'eltmon', repo: 'overdeck', number: 1190 },
     }, { dodAcceptedRows: [], dodAcceptedBy: expect.any(String) });
+  });
+
+  it('opens the event of the close-out (PAN-7501)', async () => {
+    let subject: string | undefined;
+    const closed = mocks.closeOut();
+    mocks.closeOut.mockImplementation(() => { const event = currentGitHubEvent(); subject = `${event?.kind} ${event?.subject}`; return closed; });
+    await expect(closeOutCommand('pan-1190', { force: true })).rejects.toThrow('process.exit unexpectedly called with "0"');
+    expect(subject).toBe('close-out PAN-1190');
   });
 
   it('resolves a custom-prefix GitHub project for the tracker close (PAN-2628)', async () => {

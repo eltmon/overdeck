@@ -95,6 +95,34 @@ Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newes
 
 **The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. No `gh` may start for a read. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`. `tests/integration/github-one-connection.test.ts` runs server, Deacon and three agents over real sockets and counts the connections.
 
+## Work and its ceilings
+
+`withGitHubEvent(kind, subject, run)` in `src/lib/github-quota/event.ts` says which piece of work a request belongs to,
+for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to it, in every process.
+
+- The outer event wins: a review that a merge starts is part of the merge.
+- An event ends with its function. What a timer started inside does later has no event.
+- Open it around a promise, never around an Effect. The context goes through `Effect.runPromise`, but not through a
+  fiber of the HTTP server.
+
+| Kind | Opens in |
+| --- | --- |
+| `close-out` | `issue-close-out.ts`, `pan close`, and the patrol from the holds of one issue on. What the patrol does before is a look |
+| `review` | `withReviewLifecycleGuard`, and the webhook that starts a review |
+| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews` |
+| `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
+| `verification` | the verification worker |
+| `planning` | the route `complete-planning` |
+
+The other kinds are named in `event.ts` and open nowhere yet (PAN-7520).
+
+Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
+The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.
+It only goes down: `lint-ratchet-audit.sh` refuses a raise. A test over a made-up GitHub can lack something, so the same
+numbers are held against real use: each ended event leaves a line in `~/.overdeck/github-quota/events.jsonl` (the newest
+500), and `pan doctor` warns about those of the last 24 hours above their ceiling. `pan doctor github-quota` lists every
+kind with its count, its highest and its ceiling.
+
 ## Low-data mode
 
 `network.data_mode` in `~/.overdeck/config.yaml`, or **Settings → Network**: `normal` (default: full speed on every link), `auto` or `low`. A project's config cannot set it. It is read again every 30 seconds, and at once after a save in Settings, so it needs no restart. `auto` is low when a default gateway is an iPhone hotspot's (`172.20.10.1`) or NetworkManager calls the link metered. Both checks are local. User documentation: [configuration/network.mdx](../configuration/network.mdx).
