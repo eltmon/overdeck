@@ -1111,7 +1111,9 @@ door that does not exist; a real record read door would be a separate change.
   holds PR links keyed by host/repository/number with a `source`, a `dismissed_at`
   tombstone, and a `snapshot_json`. The pull-request sync sweep
   (`services/pull-request-sync-service.ts`, primary dashboard only, boot +30 s then
-  every 60 s) reads each GitHub project's combined PR listing once per sweep
+  every 60 s; a folder's project is kept until projects.yaml changes, and a folder that is
+  gone is not read for a branch, `pr-sync-folders.ts`, PAN-7548) reads each GitHub project's
+  combined PR listing once per sweep
   (`readRepoPullRequests` — PAN-5042: the open plus the closed read; for a polyrepo
   project, the listings of its GitHub member repos, never its wrapper root, PAN-5791),
   links every PR
