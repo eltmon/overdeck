@@ -2153,6 +2153,28 @@
   flex-direction: column;
 }
 
+/* PAN-7480: the left column's pane. The control row and the bulk bar stay; the rows below them scroll. */
+.conversationPane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.conversationPaneRows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The sort menu gives way first in a narrow column. */
+.convControlsEnd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
 /* Controls bar: tabs + sort */
 .conversationControls {
   display: flex;

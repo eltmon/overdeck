@@ -1,39 +1,30 @@
 /**
  * ConversationsSection — the left column's conversation list for the selected
- * project (PAN-5293 F-D13). An eyebrow header with an Active / All N switch
- * (persisted per viewer, default Active), then the shared ConversationList:
- * Active shows Needs you and Inbox; All adds Snoozed and Settled. Clicking a
- * row opens it in the deck from any route.
+ * project (PAN-5293 F-D13, PAN-7480 WI-3). The shared ConversationList fills the
+ * pane: one control row (All, Favorites, sort, and ConversationsFilterMenu) stays
+ * in place and the rows below it scroll. The choices are kept per project in
+ * `lib/leftLists`. Clicking a row opens it in the deck from any route.
  *
- * PAN-5343 H-D2: a This project / All projects switch under the header is the
- * second door into the All projects deck. In that deck the list shows every
- * project's conversations.
- *
- * PAN-5883: in that deck a project's group header opens the project's deck.
- *
- * PAN-6825: a Started by row (Mine / Agents / All, default Mine) filters the
- * list by who started each conversation; its count uses the same overlays,
- * tree and split as the list, so it never polls on its own.
+ * PAN-5343 H-D2: in the All projects deck the list shows every project's
+ * conversations. PAN-5883: there a project's group header opens the project's
+ * deck.
  */
 
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
-import { buildConversationTree, sameGroupLinks } from '../CommandDeck/conversation-tree';
-import { countConversations, splitTreeByOrigin } from '../CommandDeck/conversation-origin';
 import {
-  ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, conversationProjectRef, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef,
+  ALL_PROJECTS_KEY, conversationProjectRef, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef,
 } from '../CommandDeck/projectsData';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
-import { CONVERSATION_ORIGIN_FILTERS, CONVERSATION_ORIGIN_FILTER_LABELS, type ConversationOriginFilter } from '../palette-conversation-hits';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
 import { readLastProjectKey } from '../../lib/lastProject';
 import { setConversationFilters, useProjectLists } from '../../lib/leftLists';
 import { selectDeckLayout, useDeckLayoutStore } from '../../lib/deckLayoutStore';
 import { collectLeafIds, leafCount, type PaneLayout } from '../../lib/paneLayout';
 import { selectPanesForWorkspace, usePanesStore, type WorkspacePane } from '../../lib/panesStore';
-import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
+import { ConversationsFilterMenu } from './ConversationsFilterMenu';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { useOpenConversation, useOpenConversationBeside } from './deck/useOpenConversation';
 import { useProjectScope } from './deck/useProjectScope';
@@ -59,28 +50,11 @@ export function paneSlotsFor(
   return slots.size > 0 ? slots : undefined;
 }
 
-function SegmentButton({ pressed, onClick, children, testId, label }: { pressed: boolean; onClick: () => void; children: ReactNode; testId: string; label?: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      data-testid={testId}
-      onClick={onClick}
-      className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${pressed ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function ConversationsSection({ selectedProject }: { selectedProject: string | null }) {
-  const { scope, origin } = useProjectLists(selectedProject).conversations;
-  const setScope = (next: 'active' | 'all') => setConversationFilters(selectedProject, { scope: next });
-  const setOrigin = (next: ConversationOriginFilter) => setConversationFilters(selectedProject, { origin: next });
+  const { favorites, scope, origin } = useProjectLists(selectedProject).conversations;
   const scrollerRef = useRef<HTMLDivElement>(null);
   useListScroll(scrollerRef, selectedProject, 'conversations');
-  const { conversations, projectConvs, projectConvIdSet, resolveConversationProjectName } = useProjectScope(selectedProject);
+  const { projectConvIdSet, resolveConversationProjectName } = useProjectScope(selectedProject);
   // PAN-5343 H-D8: rows drag onto Stage panes, tagged with their own project deck.
   const deckKeyOf = useCallback(
     (conv: Conversation) => resolveConversationProjectName(conv) ?? NO_PROJECT_KEY,
@@ -106,15 +80,6 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     (conv: Conversation): ConversationProjectRef => conversationProjectRef(conv, registeredProjects),
     [registeredProjects],
   );
-  // PAN-6825: the same overlays, tree and split the list applies, so the count
-  // matches what's shown without polling anything the list doesn't already.
-  // PAN-6990: in the All projects deck, cut cross-project links the same way
-  // the list does, so the count matches what it shows.
-  const { decisions: agentRequests } = usePendingAgentRequestDecisions();
-  const pendingInputRows = useConversationPendingInputRows();
-  const scoped = withPendingPaneChoices(withPendingAgentRequests(allProjects ? conversations : projectConvs, agentRequests), pendingInputRows);
-  const keepLink = allProjects ? sameGroupLinks((conv: Conversation) => groupByProject(conv).key) : undefined;
-  const listedCount = countConversations(splitTreeByOrigin(buildConversationTree(scoped, keepLink), origin, selectedConversation).shown);
   // The deck's in-memory layout and panes; the list never hydrates storage itself.
   const deckLayout = useDeckLayoutStore(selectDeckLayout(selectedProject ?? ''));
   const deckPanes = usePanesStore(selectPanesForWorkspace(selectedProject ?? ''));
@@ -136,44 +101,18 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
   }
 
   return (
-    <section ref={scrollerRef} aria-label="Conversations" data-testid="left-column-conversations" className="min-h-0 flex-1 overflow-y-auto">
-      <div data-testid="left-conversations">
-      <div className="flex items-center gap-2 px-2 pt-2 pb-1">
-        <h2 className="eyebrow flex-1">Conversations</h2>
-        <div role="group" aria-label="Conversation scope" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
-          <SegmentButton testId="conversation-scope-active" pressed={scope === 'active'} onClick={() => setScope('active')}>Active</SegmentButton>
-          <SegmentButton testId="conversation-scope-all" pressed={scope === 'all'} onClick={() => setScope('all')}>
-            All {listedCount}
-          </SegmentButton>
-        </div>
-      </div>
-      <div className="px-2 pb-1">
-        <div role="group" aria-label="Conversation deck" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
-          <SegmentButton testId="conversation-deck-scope-project" pressed={!allProjects} onClick={() => { if (allProjects) showThisProject(); }}>
-            This project
-          </SegmentButton>
-          <SegmentButton testId="conversation-deck-scope-all" pressed={allProjects} onClick={() => { if (!allProjects) selectProject(ALL_PROJECTS_KEY); }}>
-            {ALL_PROJECTS_LABEL}
-          </SegmentButton>
-        </div>
-      </div>
-      <div className="flex items-center gap-2 px-2 pb-1">
-        <span className="flex-1 whitespace-nowrap text-[11px] text-muted-foreground">Started by</span>
-        <div role="group" aria-label="Who started the conversation" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
-          {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
-            <SegmentButton
-              key={filter}
-              testId={`conversation-origin-${filter}`}
-              label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`}
-              pressed={origin === filter}
-              onClick={() => setOrigin(filter)}
-            >
-              {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
-            </SegmentButton>
-          ))}
-        </div>
-      </div>
+    <section aria-label="Conversations" data-testid="left-conversations" className="flex min-h-0 flex-1 flex-col">
       <ConversationList
+        rowsRef={scrollerRef}
+        favorites={favorites}
+        onFavoritesChange={(next) => setConversationFilters(selectedProject, { favorites: next })}
+        controlsEnd={(
+          <ConversationsFilterMenu
+            selectedProject={selectedProject}
+            onShowThisProject={showThisProject}
+            onShowAllProjects={() => selectProject(ALL_PROJECTS_KEY)}
+          />
+        )}
         selectedConversation={selectedConversation}
         onSelectConversation={openConversation}
         includeIds={allProjects ? undefined : projectConvIdSet}
@@ -185,10 +124,9 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         deckKeyOf={deckKeyOf}
         scope={scope}
         originFilter={origin}
-        onShowAllOrigins={() => setOrigin('all')}
+        onShowAllOrigins={() => setConversationFilters(selectedProject, { origin: 'all' })}
         onOpenArchived={openConversation}
       />
-      </div>
     </section>
   );
 }

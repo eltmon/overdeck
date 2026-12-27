@@ -113,6 +113,11 @@ export function useProjectLists(deckKey: string | null): ProjectLists {
   return useLeftLists((state) => projectListsOf(state, deckKey));
 }
 
+/** Whether the list is on screen; menus of the other one close (they are portaled, so `inert` does not stop them). */
+export function useListOnScreen(deckKey: string | null, list: LeftList): boolean {
+  return useLeftLists((state) => (state.layout === 'both' ? !state.folded[list] : projectListsOf(state, deckKey).tab === list));
+}
+
 function patchProject(deckKey: string | null, patch: (lists: ProjectLists) => Partial<ProjectLists>): void {
   useLeftLists.setState((state) => {
     const lists = projectListsOf(state, deckKey);
