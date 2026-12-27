@@ -250,9 +250,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       reader.wantMergeable(repository, number);
     },
     wantReviews: (repository, mergeWaits) => {
-      askSoon(repository, 'review');
-      // A merge waits for the answer, so the limit of the looks does not hold it (PAN-7668).
-      if (mergeWaits) void asAsked(() => reader.refresh(repository)).catch(() => undefined);
+      pulseWantedByEvent(repository, 'review');
+      reader.askSoon(repository, mergeWaits);
+      // A person who waits, such as `pan pr wait`, has it at once.
+      if (mergeWaits && reader.isAskedFor(repository)) void asAsked(() => reader.refresh(repository)).catch(() => undefined);
     },
     isOwnBot: (login) => login === getBotIdentity().name,
     issuesChanged: (repository, updatedAt) => reader.issuesChanged(repository, updatedAt),

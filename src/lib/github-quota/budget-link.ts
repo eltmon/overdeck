@@ -134,9 +134,9 @@ export async function finishServerStart(): Promise<void> {
 }
 
 /** For the dashboard server, before anything can ask GitHub. The start counts from the start of the process. Returns the stop function. */
-export function startServerGitHubBudget(options: { isPeerDashboard: boolean; startedAt?: number }): () => void {
+export function startServerGitHubBudget(options: { isPeerDashboard: boolean; startedAt?: number; enforced?: boolean; places?: number }): () => void {
   if (options.isPeerDashboard) return () => undefined;
-  const budget = new GitHubBudget({ startedAt: options.startedAt ?? Math.round(Date.now() - process.uptime() * 1_000) });
+  const budget = new GitHubBudget({ ...options, startedAt: options.startedAt ?? Math.round(Date.now() - process.uptime() * 1_000) });
   serverBudget = budget;
   serverStart = recordStart(budget);
   setGitHubBudgetDoor(budget);
@@ -150,8 +150,8 @@ export function startServerGitHubBudget(options: { isPeerDashboard: boolean; sta
 }
 
 /** For the Deacon, before anything can ask GitHub. */
-export function startDeaconGitHubBudget(channel: ParentChannel = parentChannel()): void {
-  setGitHubBudgetDoor(deaconBudgetDoor(channel));
+export function startDeaconGitHubBudget(channel: ParentChannel = parentChannel(), options: { enforced?: boolean } = {}): void {
+  setGitHubBudgetDoor(deaconBudgetDoor(channel, options));
   startWireCount(GITHUB_API_HOST, (what) => { channel.send({ type: 'github-budget-sent', call: null, sent: one(what) }); });
 }
 

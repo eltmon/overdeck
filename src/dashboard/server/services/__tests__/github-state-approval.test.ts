@@ -17,8 +17,9 @@ import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { githubStateSource } from '../github-wait/sources.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
-import { isDeliberate, isWaitedFor, NetworkPausedError, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { asAsked, isDeliberate, isWaitedFor, NetworkPausedError, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 
 const MINUTE = 60_000;
@@ -29,6 +30,7 @@ let stop: () => void = () => undefined;
 /** All places are used: a look is refused, and what somebody waits for is not. */
 let isFull = false;
 let refused = 0;
+let travelMs = 0;
 let passed = 0;
 const previousHome = process.env.OVERDECK_HOME;
 
@@ -38,7 +40,9 @@ const graphql: GitHubStateServiceDeps['graphql'] = (query, signal) => {
     return Promise.reject(new NetworkPausedError('api.github.com', 'budget', Date.now() + 4 * MINUTE));
   }
   if (isFull) passed += 1;
-  return github.graphql(query, signal);
+  const answer = github.graphql(query, signal);
+  // GitHub has answered, and the answer is on its way.
+  return travelMs === 0 ? answer : answer.then((value) => new Promise((resolve) => { setTimeout(() => resolve(value), travelMs); })); // wall-clock-ok: the faked clock
 };
 const decision = () => gitHubLocalState()!.pullRequest('o/r', 8)?.value.reviewDecision ?? null;
 /** What GitHub thinks of the pull request changes, and then its message arrives. */
@@ -66,7 +70,7 @@ beforeEach(async () => {
   await vi.advanceTimersByTimeAsync(2 * MINUTE);
   expect(decision()).toBe('REVIEW_REQUIRED');
   isFull = true;
-  refused = passed = 0;
+  refused = passed = travelMs = 0;
 });
 afterEach(async () => {
   stop();
@@ -79,12 +83,55 @@ afterEach(async () => {
 });
 
 describe('an approval while every place is used', () => {
-  it.each([['a member', {}], ["Overdeck's own App", { author_association: 'CONTRIBUTOR', user: { login: 'overdeck-agent[bot]', type: 'Bot' } }]])('by %s is known within 20 seconds, with one question', async (_name, over) => {
+  it.each([['a member', {}], ["Overdeck's own App", { author_association: 'CONTRIBUTOR', user: { login: 'overdeck-agent[bot]', type: 'Bot' } }]])('by %s is known within 60 seconds, with one question', async (_name, over) => {
     gitHubSays('APPROVED');
     review(over);
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(decision()).toBe('APPROVED');
     expect(passed).toBe(1);
+  });
+
+  it('comes with the next regular question, and not with one of its own', async () => {
+    isFull = false;
+    review({ state: 'commented' });
+    await vi.advanceTimersByTimeAsync(11_000);
+    const before = github.requests.length;
+    gitHubSays('APPROVED');
+    review({ id: 2 });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(github.requests).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(decision()).toBe('APPROVED');
+    expect(github.requests).toHaveLength(before + 1);
+  });
+
+  it('that comes while an older answer is on its way is not forgotten', async () => {
+    travelMs = 5_000;
+    void asAsked(() => gitHubLocalState()!.refresh({ repository: 'o/r' }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    gitHubSays('APPROVED');
+    review();
+    travelMs = 0;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(decision()).toBe('REVIEW_REQUIRED');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(decision()).toBe('APPROVED');
+  });
+
+  it('is asked for at once when a person waits for the review', async () => {
+    const release = asAsked(() => githubStateSource().holdInterest('pr:github.com/o/r#8'));
+    gitHubSays('APPROVED');
+    review();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(decision()).toBe('APPROVED');
+    release();
+  });
+
+  it('is asked for at once when a person asks, also without its message', async () => {
+    gitHubSays('APPROVED');
+    void asAsked(() => gitHubLocalState()!.refresh({ repository: 'o/r' }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(decision()).toBe('APPROVED');
   });
 
   it('by a stranger passes no limit, however often it comes, and GitHub decides', async () => {
@@ -101,7 +148,7 @@ describe('an approval while every place is used', () => {
   it('that was dismissed does not count', async () => {
     gitHubSays('APPROVED');
     review();
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     gitHubSays('REVIEW_REQUIRED');
     review({ state: 'dismissed' }, 'dismissed');
     isFull = false;
@@ -111,17 +158,17 @@ describe('an approval while every place is used', () => {
 
   it('of an older commit makes nobody wait, and does not count', async () => {
     review({ commit_id: 'sha-before' });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect([passed, decision()]).toEqual([0, 'REVIEW_REQUIRED']);
   });
 
   it('where two are needed, the first one does not count, and the second does', async () => {
     review();
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect([passed, decision()]).toEqual([1, 'REVIEW_REQUIRED']);
     gitHubSays('APPROVED');
     review({ id: 2, user: { login: 'another', type: 'User' } });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(decision()).toBe('APPROVED');
   });
 
@@ -135,7 +182,7 @@ describe('an approval while every place is used', () => {
   it('many approvals in a burst are one question', async () => {
     gitHubSays('APPROVED');
     for (let id = 1; id <= 10; id += 1) review({ id });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(passed).toBeLessThanOrEqual(2);
   });
 });

@@ -90,6 +90,8 @@ export interface RepoState {
   pages: ListPage[];
   /** A pulse for this repository alone is wanted at this time. */
   wantedAt: number | null;
+  /** When an approval was said that no pulse has confirmed: a merge waits for it (PAN-7668). */
+  approvedAt: number | null;
   tasks: Map<string, Task>;
   failures: Map<string, { count: number; message: string; retryAt: number; noAnswer: boolean; spreadOut: boolean; overBudget: boolean }>;
   checks: Map<number, LastRead>;

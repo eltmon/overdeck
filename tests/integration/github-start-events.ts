@@ -82,7 +82,8 @@ class Messages {
   }
 
   approve = () => this.#send('pull_request_review', {
-    action: 'submitted', review: { id: 1, state: 'approved', body: null, user: { login: 'octo' }, submitted_at: gitHubTime() }, pull_request: this.#pr(APPROVED_PR, { reviewDecision: 'APPROVED' }),
+    action: 'submitted', review: { id: 1, state: 'approved', body: null, commit_id: `sha-${APPROVED_PR}`, author_association: 'MEMBER', user: { login: 'octo', type: 'User' }, submitted_at: gitHubTime() },
+    pull_request: this.#pr(APPROVED_PR, { reviewDecision: 'APPROVED' }),
   });
 
   async push(): Promise<void> {

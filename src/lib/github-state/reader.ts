@@ -269,6 +269,11 @@ export class GitHubStateReader {
     return release;
   }
 
+  /** Whether somebody who asked waits for something of this repository. */
+  isAskedFor(repository: string): boolean {
+    return this.#askedHolds.hasAny(`${repository.toLowerCase()} `);
+  }
+
   /** Until the returned function is called, somebody who asked waits for this: its reads, and the pulses of the repository, are no looks. */
   holdAsked(repository: string, key: 'ci' | `checks #${number}`): () => void {
     return this.#askedHolds.hold(`${repository.toLowerCase()} ${key}`);
@@ -348,11 +353,15 @@ export class GitHubStateReader {
     this.askSoon(repository);
   }
 
-  /** Something changed that only the pulse can say. */
-  askSoon(repository: string): void {
+  /**
+   * Something changed that only the pulse can say. `mergeWaits`: an approval, so the limit for looks does not refuse the
+   * next pulse, and it comes as soon as for a repository that somebody waits on (PAN-7668).
+   */
+  askSoon(repository: string, mergeWaits = false): void {
     const state = this.#repos.get(repository.toLowerCase());
     if (!state) return;
     state.wantedAt ??= Date.now() + FOLLOW_UP_DELAY_MS;
+    if (mergeWaits) state.approvedAt = Date.now();
     this.wake();
   }
 
@@ -430,8 +439,8 @@ export class GitHubStateReader {
   /** `#held` is as old as the last run. A wait that began since then counts at once. */
   #isWaitedOn = ({ repository }: RepoState): boolean => this.#held.has(repository) || this.#askedHolds.hasAny(`${repository} `);
 
-  #isAskedFor({ repository }: RepoState): boolean {
-    return this.#askedHolds.hasAny(`${repository} `)
+  #isAskedFor({ repository, approvedAt }: RepoState): boolean {
+    return approvedAt !== null || this.isAskedFor(repository)
       || this.#waiters.some((waiter) => waiter.asked && (waiter.repository === null || waiter.repository === repository));
   }
 
@@ -461,7 +470,7 @@ export class GitHubStateReader {
   #followUpAt(state: RepoState, heldSpacing: number): number {
     const waitedOn = this.#isWaitedOn(state);
     if (state.wantedAt === null || (!waitedOn && isLowData())) return Infinity;
-    return Math.max(state.wantedAt, (this.#pulsedAt ?? 0) + (waitedOn ? heldSpacing : FOLLOW_UP_SPACING_MS));
+    return Math.max(state.wantedAt, (this.#pulsedAt ?? 0) + (waitedOn || state.approvedAt !== null ? heldSpacing : FOLLOW_UP_SPACING_MS));
   }
 
   async #judgeCadence(): Promise<void> {
@@ -549,7 +558,7 @@ export class GitHubStateReader {
         if (this.#repos.has(repository)) continue;
         this.#repos.set(repository, {
           repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null,
-          gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, tasks: new Map(), failures: new Map(),
+          gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, approvedAt: null, tasks: new Map(), failures: new Map(),
           checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
         });
       }
@@ -597,7 +606,8 @@ export class GitHubStateReader {
         for (const [index, result] of results.entries()) {
           const state = batch[index]!;
           state.askedAt = startedAt;
-          state.wantedAt = null;
+          // An approval that came while this was on its way may not be in the answer.
+          if (state.approvedAt === null || state.approvedAt <= startedAt) state.wantedAt = state.approvedAt = null;
           if (result.ok) await this.#apply(state, result.answer, startedAt);
           else this.#failed(state, result.reason);
         }

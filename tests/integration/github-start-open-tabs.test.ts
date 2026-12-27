@@ -5,7 +5,8 @@
  * in minute 1.
  *
  * The world and the services are those of `github-start-budget.test.ts`. The first life learns everything, with the tabs
- * open. The next ones are measured: without messages, after a day without the server, and with messages. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
+ * open. The next ones are measured: without messages, after a day without the server, with messages, and with messages
+ * while the limit acts with only 13 places. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
  * has the name that the ledger gives it, and `github-start-causes.ts` holds the world to the real starts.
  */
 import { mkdtempSync } from 'node:fs';
@@ -42,6 +43,10 @@ let messages: SentMessage[];
 let failedDispatches: string[];
 /** What the server knows at the end of the start. */
 let after: unknown;
+/** The same start while the limit acts with 13 places in place of 20, for 7 minutes, and what came of it (PAN-7668). */
+let scarce: MeasuredLife;
+let scarceAt: number;
+let scarceEnd: { after: unknown; messages: SentMessage[]; boards: MergeTrainBoard[]; told: string[] };
 
 /** The conversation `linked` waits to hear of the tests of one pull request. */
 async function watchPullRequest(): Promise<() => void> {
@@ -107,7 +112,7 @@ beforeAll(async () => {
   allDue = await runLife(world, openTabs);
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
-  const withMessages = () => runLife(world, async () => {
+  const withMessages = (limits?: { minutes: number; places: number }) => runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
     const closeTabs = await openTabs();
@@ -121,13 +126,18 @@ beforeAll(async () => {
         const row = getSharedIssueService().getCachedTrackerIssues().find(({ identifier }: { identifier: string }) => identifier === `STA-${number}`);
         return { state: String(row?.state), labels: row?.labels as string[] };
       };
-      after = { merged: pullRequest(MERGED_PR)?.state, pushed: pullRequest(PUSHED_PR)?.headSha, approved: pullRequest(APPROVED_PR)?.reviewDecision, labels: ticket(LABELLED_TICKET).labels, ticketOfMerge: ticket(MERGED_PR) };
+      const main = gitHubLocalState()!.defaultBranch(FIRST)?.value;
+      after = { main: [main?.sha, main?.checks], merged: pullRequest(MERGED_PR)?.state, pushed: pullRequest(PUSHED_PR)?.headSha, approved: pullRequest(APPROVED_PR)?.reviewDecision, labels: ticket(LABELLED_TICKET).labels, ticketOfMerge: ticket(MERGED_PR) };
     };
-  });
+  }, limits);
   const putBack = world.snapshot();
   vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
   mergeAt = Date.now();
   allDueWithMerge = await withMessages();
+  putBack();
+  scarceAt = Date.now();
+  scarce = await withMessages({ minutes: 7, places: 13 });
+  scarceEnd = { after, messages, boards, told };
   putBack();
   startedAt = Date.now();
   start = await withMessages();
@@ -150,6 +160,25 @@ function namedLooks(life = start, from = startedAt): string {
 }
 
 const sent = (pattern: RegExp): string[] => start.received.map(({ what }) => what).filter((what) => pattern.test(what));
+
+function expectEverythingTakenOver(seen: { after: unknown; messages: SentMessage[] }): void {
+  expect(seen.messages.map(({ event }) => event).filter((event, i, all) => all.indexOf(event) === i)).toEqual(['issues', 'pull_request', 'push', 'check_run', 'check_suite', 'workflow_run', 'pull_request_review']);
+  expect(seen.messages.filter(({ status }) => status !== 200)).toEqual([]);
+  expect(seen.after).toEqual({
+    main: ['main-merged', 'success'], merged: 'merged', pushed: NEW_HEAD, approved: 'APPROVED', labels: ['planned', 'performance'],
+    // The merge closed the ticket, and the step after it opened it again and set both labels.
+    ticketOfMerge: { state: 'verifying_on_main', labels: ['merged', 'verifying-on-main'] },
+  });
+}
+
+function expectTrainAndMessage(seen: { boards: MergeTrainBoard[]; told: string[] }): void {
+  const own = seen.boards.at(-1)!.projects.find(({ projectKey }) => projectKey === 'r1');
+  expect(own).toMatchObject({ repo: FIRST });
+  expect(own).not.toHaveProperty('error');
+  expect(own?.cars.map(({ issueId }) => issueId)).toEqual([TESTED_PR, APPROVED_PR].map((number) => `STA-${number}`));
+  expect(own?.recent.flatMap(({ issueIds }) => issueIds)).toContain(`STA-${MERGED_PR}`);
+  expect(seen.told).toEqual([expect.stringContaining(`${FIRST}#${TESTED_PR}: checks passed`)]);
+}
 
 describe('a start with open tabs', () => {
   it('asks about no ticket that is known to be closed', () => {
@@ -190,24 +219,34 @@ describe('a start with open tabs', () => {
     expect(looks().filter((look) => !START_CAUSES.some((cause) => isCause(cause, look))).map(({ call, by }) => `${call!.caller}: ${by}`)).toEqual([]);
   });
 
-  it('takes over every message of GitHub, with a merge in minute 1', async () => {
-    expect(messages.map(({ event }) => event).filter((event, i, all) => all.indexOf(event) === i)).toEqual(['issues', 'pull_request', 'push', 'check_run', 'check_suite', 'workflow_run', 'pull_request_review']);
-    expect(messages.filter(({ status }) => status !== 200)).toEqual([]);
+  it('takes over every message of GitHub, with a merge in minute 1', () => {
+    expectEverythingTakenOver({ after, messages });
     expect(failedDispatches).toEqual([]);
-    expect(after).toEqual({
-      merged: 'merged', pushed: NEW_HEAD, approved: 'APPROVED', labels: ['planned', 'performance'],
-      // The merge closed the ticket, and the step after it opened it again and set both labels.
-      ticketOfMerge: { state: 'verifying_on_main', labels: ['merged', 'verifying-on-main'] },
-    });
   });
 
   it('shows the merge train, and tells once that the watched tests passed', () => {
-    const own = boards.at(-1)!.projects.find(({ projectKey }) => projectKey === 'r1');
-    expect(own).toMatchObject({ repo: FIRST });
-    expect(own).not.toHaveProperty('error');
-    expect(own?.cars.map(({ issueId }) => issueId)).toEqual([TESTED_PR, APPROVED_PR].map((number) => `STA-${number}`));
-    expect(own?.recent.flatMap(({ issueIds }) => issueIds)).toContain(`STA-${MERGED_PR}`);
-    expect(told).toEqual([expect.stringContaining(`${FIRST}#${TESTED_PR}: checks passed`)]);
+    expectTrainAndMessage({ boards, told });
+  });
+
+  describe('while the limit acts and only 13 places are there (PAN-7668)', () => {
+    it('has every message taken over, the merge train right and everybody told after 7 minutes', () => {
+      expect(scarce.report).toMatchObject({ enforced: true, limit: 13 });
+      expect(scarce.report.automatic).toBeLessThanOrEqual(13);
+      // Not a scarce start by name only.
+      expect(scarce.report.refused).toBeGreaterThan(2);
+      expectEverythingTakenOver(scarceEnd);
+      expectTrainAndMessage(scarceEnd);
+    });
+
+    it('nobody is refused twice: each comes back at its own time, and finds a place', () => {
+      const named = namedLooks(scarce, scarceAt);
+      expect(scarce.afterStart, named).toMatchObject({ refused: 0 });
+      // The review threads and the facts about the approved pull request. Events said the CI of main meanwhile.
+      const late = looks(scarce).filter(({ at, call }) => at - scarceAt > 5 * MINUTE && call!.class === 'background');
+      for (const by of ['askGitHub', 'askPullRequests']) {
+        expect(late.filter((look) => look.by.split('<').includes(by)).map(({ at }) => at - scarceAt <= 5 * MINUTE + 35_000), `${by}\n${named}`).toEqual([true]);
+      }
+    });
   });
 
   describe('after a day without the server (PAN-7657)', () => {
