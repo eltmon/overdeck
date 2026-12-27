@@ -171,20 +171,38 @@ this. Use them after the checkout; Chromium also needs the dependency install.
 ```yaml
 timeout-minutes: 6
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
 ```
 
-A connection to GitHub can die without a word, and Linux then waits about 15
-minutes. With the two git variables, git ends a fetch that stays under 1000
-bytes per second for 60 s (`Operation too slow`), and the action tries it again,
-at most 3 times in all. Git's limit starts when the connection is set up: a TLS handshake without an
-answer ends only at the time limit of the step. The
-variables stand on the step, so git calls inside tests do not change. In a
+With the two git variables, git ends a fetch that stays under 1 MB per second
+for 60 s (`Operation too slow`), and the action tries it again, at most 3 times
+in all. This also ends a connection to GitHub that died without a word, for
+which Linux waits about 15 minutes.
+
+The limit lies between two bounds (measured on 2026-12-27):
+
+- Below it a fetch cannot finish. The pack of a `fetch-depth: 1` checkout is 391
+  MB, and the step has 6 minutes (360 s), so it needs 1.09 MB per second. A new
+  try is the better chance.
+- Above it healthy checkouts live. The slowest of 115 took 64.7 s, an average of
+  6 MB per second.
+
+Raise the limit when the pack grows: the pack size divided by 360 s, rounded
+down. This command prints the pack size in bytes:
+
+```bash
+git ls-tree -r HEAD | awk '$2=="blob"{print $3}' | git cat-file --batch-check='%(objectsize:disk)' | awk '{s+=$1} END {print s}'
+```
+
+Git's limit does not cover a TLS handshake without an answer. Curl ends it after
+300 s, and git exits with `SSL connection timeout`. What is left of the 6 minutes
+is one short second try.
+
+The variables stand on the step, so git calls inside tests do not change. In a
 workflow with several plain checkouts the first one is `&checkout` and the
 others are `*checkout`. If a checkout of the full history reports `Operation too
-slow` while GitHub still packs it, raise the time on that step only. The same
-test checks these values.
+slow`, raise the time on that step only. The same test checks these values.
 
 **The setup line.** Every job of a pull-request workflow that checks out the
 repository or downloads an artifact has a step named `setup failed: network`

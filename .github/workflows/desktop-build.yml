@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
         timeout-minutes: 6
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
           GIT_HTTP_LOW_SPEED_TIME: 60
 
       - name: Use Node.js

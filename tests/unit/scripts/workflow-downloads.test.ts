@@ -134,9 +134,10 @@ describe('Bun is pinned in .bun-version, so setup-bun takes it from its cache', 
   });
 });
 
-/** Every checkout step that a silent or a dead connection can hold for longer than 6 minutes. */
+/** Every checkout step that a silent, dead or too slow connection can hold for longer than 6 minutes. */
+// PAN-7565: under 1 MB/s the depth-1 pack (391 MB) does not arrive in the step's 6 minutes; a new try can (docs/BUILD.md).
 export function checkoutOffenses(doc: Doc, file: string): string[] {
-  const wanted = { 'timeout-minutes': 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 };
+  const wanted = { 'timeout-minutes': 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000000, GIT_HTTP_LOW_SPEED_TIME: 60 };
   return Object.entries(doc.jobs ?? {}).flatMap(([job, { steps, 'timeout-minutes': jobLimit }]) => (steps ?? []).filter(({ uses }) => uses?.startsWith('actions/checkout@')).flatMap((entry) => {
     const values: Record<string, unknown> = { ...entry.env, 'timeout-minutes': entry['timeout-minutes'] };
     const missing = Object.entries(wanted).filter(([key, value]) => values[key] !== value).map(([key, value]) => `${key}: ${value}`);
@@ -153,13 +154,18 @@ describe('a checkout without data is stopped and tried again', () => {
   });
 
   it('names the file, the job and what is missing', () => {
-    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000 } }];
+    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000000 } }];
     expect(checkoutOffenses({ jobs: { build: { steps } } }, 'new.yml')).toEqual(['new.yml: job "build": the checkout step lacks GIT_HTTP_LOW_SPEED_TIME: 60']);
-    expect(checkoutOffenses({ jobs: { build: { steps: [{ uses: 'actions/checkout@v4' }] } } }, 'new.yml')[0]).toContain('timeout-minutes: 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000');
+    expect(checkoutOffenses({ jobs: { build: { steps: [{ uses: 'actions/checkout@v4' }] } } }, 'new.yml')[0]).toContain('timeout-minutes: 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000000');
+  });
+
+  it('refuses the old limit of 1000 bytes per second', () => {
+    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 } }];
+    expect(checkoutOffenses({ jobs: { build: { steps } } }, 'new.yml')).toEqual(['new.yml: job "build": the checkout step lacks GIT_HTTP_LOW_SPEED_LIMIT: 1000000']);
   });
 
   it('names a job that ends before its checkout step can', () => {
-    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 } }];
+    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000000, GIT_HTTP_LOW_SPEED_TIME: 60 } }];
     expect(checkoutOffenses({ jobs: { a: { steps, 'timeout-minutes': 5 }, b: { steps, 'timeout-minutes': 10 } } }, 'new.yml'))
       .toEqual(['new.yml: job "a": its own limit of 5 minutes ends it before the checkout step\'s']);
   });
