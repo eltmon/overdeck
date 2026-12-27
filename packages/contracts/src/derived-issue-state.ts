@@ -78,6 +78,8 @@ export const DerivedBranchState = Schema.Struct({
   name: Schema.String,
   aheadOfMain: Schema.Number,
   pushed: Schema.Boolean,
+  /** PAN-7562: ISO commit time of the local tip. Absent from a git older than 2.41. */
+  committedAt: Schema.optional(Schema.String),
 })
 export type DerivedBranchState = typeof DerivedBranchState.Type
 

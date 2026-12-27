@@ -10,6 +10,7 @@ import {
   homeWhoFor,
   isNeedsYouFeature,
   isStalledFeature,
+  issueStanding,
   laneByIssue,
   lastActivityAt,
   pipelineChipFor,
@@ -449,7 +450,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, WAITS.hint, 'waiting'],
       ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, LEFT.hint, 'waiting'],
       ['ended an hour ago', () => started(1), 'building', { tone: 'wait', headline: 'Building', rest: ': no agent working' }, 'started, but no agent is working on it', 'unattended'],
-      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent' }, 'work artifacts present but no live agent', 'stalled'],
+      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent since Dec 22' }, 'It was started, but no agent or conversation works on it.', 'stalled'],
       ['works on it beside its own agent', () => ({ ...started(48, { agentStatus: 'idle', taskTotals: { total: 7, closed: 4, inProgress: 1, lastUpdated: null } }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5 · 4 of 7 items' }, 'writing code', 'building'],
       ['works on it beside a live pane of its own', () => ({ ...started(48, {}, { agentLive: true }), ...fixLogin(WAITS) }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5' }, 'writing code', 'building'],
     ] as const)('says so when the conversation %s (PAN-7562)', (_name, build, lane, status, hover, backlogLane) => {
@@ -459,6 +460,52 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(pipelineRowStatus(group.entries[0]!, false)).toEqual(status);
       expect(sublineFor(group.entries[0]!)).toBe(hover);
       expect(laneByIssue(groups).get('PAN-1')).toBe(backlogLane);
+    });
+
+    describe('the time of the newest commit (PAN-7562)', () => {
+      // No session and no task time: only the branch knows when somebody worked last.
+      const committed = (committedAt: string | undefined, aheadOfMain = 2) => started(0, { sessions: [], ...details({ branchAheadOfMain: true }) }, {
+        branch: { name: 'feature/pan-1', aheadOfMain, pushed: true, ...(committedAt ? { committedAt } : {}) },
+      });
+
+      it('keeps an issue with a commit of an hour ago in Building, with that time as its age', () => {
+        const entry = committed('2026-12-24T11:00:00Z');
+        expect(laneOf(entry)).toBe('building');
+        expect(pipelineRowStatus(entry, false).rest).toBe(': no agent working');
+        expect(lastActivityAt(entry)).toBe(Date.parse('2026-12-24T11:00:00Z'));
+      });
+
+      it.each([
+        ['two days ago', '2026-12-22T11:00:00Z', 'no agent since Dec 22'],
+        ['in another year', '2025-12-25T12:00:00Z', 'no agent since Dec 25, 2025'],
+        ['at an unknown time', undefined, 'no agent'],
+      ])('calls it Stalled with the date of a commit %s', (_name, at, words) => {
+        const entry = committed(at);
+        expect(laneOf(entry)).toBe('stalled');
+        expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'wait', headline: 'Stalled', rest: `: ${words}` });
+        expect(issueStanding(entry)).toMatchObject({ kind: 'stalled', text: `Stalled: ${words}` });
+      });
+
+      it('does not count the commit of a branch that has nothing of its own', () => {
+        expect(lastActivityAt(committed('2026-12-24T11:00:00Z', 0))).toBe(0);
+      });
+
+      it('keeps an issue in review in the review lane when no time is known', () => {
+        const pr = { url: 'u', number: 7, reviewState: 'none' as const, checks: 'green' as const, mergeable: true };
+        const review = { ...started(0, { sessions: [], ...details({ branchAheadOfMain: true }) }), derived: derivedState('in-review', { pr }), phase: 'review' as const };
+        expect(lastActivityAt(review)).toBe(0);
+        expect(laneOf(review)).toBe('review');
+        expect(issueStanding(review)).toBeNull();
+      });
+    });
+
+    it('has a standing only where who works on the issue is the news (PAN-7562)', () => {
+      expect(issueStanding({ ...started(48), ...fixLogin() })).toMatchObject({ kind: 'building', text: 'Building: Fix login', ...LINK });
+      expect(issueStanding({ ...started(48), ...fixLogin(WAITS) })).toMatchObject({ kind: 'waiting', text: 'Waiting: Fix login', title: WAITS.hint });
+      expect(issueStanding({ ...started(48, { agentStatus: 'idle' }), ...fixLogin() })).toBeNull();
+      expect(issueStanding({ ...started(48, { sessions: [], epic: { childTotal: 3, childDone: 1 } }), ...fixLogin() })).toBeNull();
+      expect(issueStanding(started(1))).toBeNull();
+      expect(issueStanding(started(48), { agentsPending: true })).toBeNull();
     });
 
     it('leaves a backlog issue in the backlog while a conversation that is only linked to it waits', () => {
@@ -500,7 +547,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(laneByIssue(groupPipelineEntries([recent], { agentsPending: true }), { agentsPending: true }).get('PAN-1')).toBe('building');
       // As the pages do it: the row of the group, not the entry that went in.
       const [row] = groupPipelineEntries([started(48)]).find(g => g.key === 'stalled')!.entries;
-      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Stalled', rest: ': no agent' });
+      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Stalled', rest: ': no agent since Dec 22' });
     });
 
     it('does not count an ended conversation or a closed pull request', () => {

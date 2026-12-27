@@ -5,6 +5,7 @@ import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
+import { builderStanding, stalledStanding, type IssueStanding } from './issueStanding';
 
 export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
@@ -70,7 +71,8 @@ function hasAdmittedArtifactSignal(feature: ProjectFeature): boolean {
   return false;
 }
 
-function featureLastActivity(feature: ProjectFeature): number {
+/** The newest of session, task and branch commit time; 0 when none is known. */
+function featureLastActivity(feature: ProjectFeature, derived: DerivedIssueState | undefined): number {
   const sessionTimes = (feature.sessions ?? [])
     .flatMap(session => [session.startedAt, session.endedAt].filter(Boolean))
     .map(iso => new Date(iso!).getTime())
@@ -81,20 +83,22 @@ function featureLastActivity(feature: ProjectFeature): number {
   const times = [
     ...sessionTimes,
     ...(Number.isNaN(taskUpdated) ? [] : [taskUpdated]),
+    // PAN-7562: an issue without an agent has no session and often no task time.
+    ...(derived?.branch?.committedAt && derived.branch.aheadOfMain > 0 ? [Date.parse(derived.branch.committedAt)] : []),
   ];
   return times.length > 0 ? Math.max(...times) : 0;
 }
 
-function isStaleActivity(feature: ProjectFeature): boolean {
-  const last = featureLastActivity(feature);
+function isStaleActivity(feature: ProjectFeature, derived: DerivedIssueState | undefined): boolean {
+  const last = featureLastActivity(feature, derived);
   if (last === 0) return true;
   return Date.now() - last >= STALLED_INACTIVITY_MS;
 }
 
-export function isStalledFeature(feature: ProjectFeature): boolean {
+export function isStalledFeature(feature: ProjectFeature, derived: DerivedIssueState | undefined): boolean {
   if (!hasAdmittedArtifactSignal(feature)) return false;
   if (hasActiveAgentSignal(feature)) return false;
-  return isStaleActivity(feature);
+  return isStaleActivity(feature, derived);
 }
 
 export function isBlockedFeature(feature: ProjectFeature, derived: DerivedIssueState | undefined): boolean {
@@ -276,7 +280,7 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
   }
 
   if (phase === 'stalled') {
-    return 'work artifacts present but no live agent';
+    return stalledStanding(lastActivityAt(entry), Date.now()).title;
   }
 
   if (derived?.state === 'changes-requested') return 'reviewer asked for changes';
@@ -371,7 +375,7 @@ export function whoLineFor(entry: BucketedFeature): string | null {
 }
 
 export function lastActivityAt(entry: BucketedFeature): number {
-  return featureLastActivity(entry.feature);
+  return featureLastActivity(entry.feature, entry.derived);
 }
 
 export function sortByLastActivity(entries: readonly BucketedFeature[]): BucketedFeature[] {
@@ -429,8 +433,13 @@ function hasOpenPullRequest({ feature, derived }: BucketedFeature): boolean {
 
 /** After 24 hours such an issue is stalled, unless a pull request is open. Without a known time, `isStalledFeature` decides. */
 function isUnattendedTooLong(entry: BucketedFeature): boolean {
-  const last = featureLastActivity(entry.feature);
+  const last = lastActivityAt(entry);
   return isUnattendedWork(entry) && !hasOpenPullRequest(entry) && last > 0 && Date.now() - last >= UNATTENDED_STALLED_MS;
+}
+
+/** 14 days without activity. PAN-7562: an open pull request with an unknown time is no proof of that. */
+function isInactive(entry: BucketedFeature): boolean {
+  return isStalledFeature(entry.feature, entry.derived) && !isAttended(entry) && !(lastActivityAt(entry) === 0 && hasOpenPullRequest(entry));
 }
 
 /** PAN-6922: an epic with no live agent of its own. Its children carry the work, so it is never building or stalled. */
@@ -453,7 +462,7 @@ export interface LaneOptions { agentsPending?: boolean }
  */
 export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): PipelineLaneKey | null {
   if (entry.phase === 'parent') return 'parents';
-  const stalled = !options.agentsPending && !entry.feature.kept && (entry.phase === 'stalled' || (isStalledFeature(entry.feature) && !isAttended(entry)) || isUnattendedTooLong(entry));
+  const stalled = !options.agentsPending && !entry.feature.kept && (entry.phase === 'stalled' || isInactive(entry) || isUnattendedTooLong(entry));
   const parent = isQuietParent(entry.feature);
   if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
@@ -496,6 +505,17 @@ export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptio
       : group.key === 'building' && isUnchecked(entry) ? 'unchecked'
       : group.key === 'building' && !options.agentsPending && isUnattendedWork(entry) ? 'unattended' : group.key,
   ] as const)));
+}
+
+/**
+ * PAN-7562: who works on the issue, or since when nobody does, in the words of every surface. Null where another
+ * fact is the news: an agent of its own, a parent ticket, a review, a fresh issue nobody works on, or data that still loads.
+ */
+export function issueStanding(entry: BucketedFeature, options: LaneOptions = {}): IssueStanding | null {
+  if (options.agentsPending) return null;
+  if (homeLaneFor(entry) === 'stalled') return stalledStanding(lastActivityAt(entry), Date.now());
+  const builder = laneBuilder(entry, options);
+  return builder ? builderStanding(builder) : null;
 }
 
 export interface HomeStageTag {
@@ -581,9 +601,9 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   // The pages pass a stalled entry with phase `stalled`, not `work`.
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
     if (isUnchecked(entry)) return 'not checked yet';
-    if (!isAttended(entry)) return lane === 'building' ? 'no agent working' : noAgent;
-    const builder = builderOf(entry);
-    if (builder) return builder.name;
+    const standing = issueStanding(entry);
+    if (standing) return standing.text.slice(standing.text.indexOf(': ') + 2);
+    if (!isAttended(entry)) return 'no agent working';
   }
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
@@ -620,12 +640,12 @@ export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, opt
   // PAN-7280: the dot of live work needs somebody at work.
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
   const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
-  const builder = laneBuilder(entry, options);
+  const link = issueStanding(entry, options)?.link;
   return {
     tone: unattended ? 'wait' : toneForTag(tag.key),
     headline,
     rest: `: ${homeWhoFor(entry, options)}`,
-    ...(builder ? { link: { text: builder.name, href: builder.href } } : {}),
+    ...(link ? { link } : {}),
   };
 }
 
