@@ -267,7 +267,10 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && shownFound[0]) onPick(shownFound[0].project);
+            if (event.key !== 'Enter' || !shownFound[0]) return;
+            // The pick closes the menu and focuses its button, which this key would press and so open the menu again.
+            event.preventDefault();
+            onPick(shownFound[0].project);
           }}
           placeholder="Name, issue number, path or a pasted link"
           aria-label="Search projects"

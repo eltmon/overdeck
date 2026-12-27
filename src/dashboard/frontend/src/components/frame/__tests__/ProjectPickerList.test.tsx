@@ -316,7 +316,8 @@ describe('the search (PAN-7679)', () => {
     type('  https://github.com/ACME/shop-12/pull/9?w=1#top ');
     expect(screen.getByRole('status')).toHaveTextContent('1 found');
     expect(screen.getByTestId('row-Site 12')).toHaveTextContent('acme/shop-12');
-    fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'Enter' });
+    // False: the key is used up, so it cannot press the menu's button after the menu closed.
+    expect(fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'Enter' })).toBe(false);
     expect(onPick).toHaveBeenCalledExactlyOnceWith(many[12]);
   });
 
