@@ -50,6 +50,11 @@ jobs:
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
 
+      - &setup-failed
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
       - name: Build
         run: bun run build
 
@@ -85,6 +90,8 @@ jobs:
         with:
           name: subject
           path: ${{ runner.temp }}/subject
+
+      - *setup-failed
 
       - name: Build the fixture
         run: SUBJECT_TGZ="$(ls "$RUNNER_TEMP"/subject/*.tgz)" bash scripts/windows-smoke/make-fixture.sh "$RUNNER_TEMP/fx"
@@ -126,6 +133,8 @@ jobs:
         with:
           name: fixture
           path: ${{ runner.temp }}/fixture
+
+      - *setup-failed
 
       - name: Probe (pwsh)
         if: matrix.shell == 'pwsh'
@@ -179,6 +188,8 @@ jobs:
         with:
           name: fixture
           path: ${{ runner.temp }}/fixture
+
+      - *setup-failed
 
       - name: Set up WSL2
         id: wsl2
@@ -247,6 +258,8 @@ jobs:
           pattern: results-*
           path: results
           merge-multiple: true
+
+      - *setup-failed
 
       - name: Summarize
         run: |

@@ -204,9 +204,12 @@ workflow with several plain checkouts the first one is `&checkout` and the
 others are `*checkout`. If a checkout of the full history reports `Operation too
 slow`, raise the time on that step only. The same test checks these values.
 
-**The setup line.** Every job of a pull-request workflow that checks out the
-repository or downloads an artifact has a step named `setup failed: network`
-directly after its last setup step. It runs only when a setup step failed, and
+**The setup line.** Every job of a workflow that runs on the head of a pull
+request, and that checks out the repository or downloads an artifact, has a step
+named `setup failed: network` directly after its last setup step. Such a
+workflow has a `pull_request` trigger, or a `push` trigger that reaches feature
+branches: `windows-smoke.yml` runs on a push to any branch and has no
+`pull_request` trigger. The step runs only when a setup step failed, and
 its error begins with `setup failed: network`. Overdeck runs such a job again
 once, when its log names a network error too
 ([PIPELINE-GATES.md](PIPELINE-GATES.md), "CI failure feedback"). Therefore:
