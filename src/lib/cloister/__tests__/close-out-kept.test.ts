@@ -317,7 +317,7 @@ describe('the close-out after a restart', () => {
       await restart(before);
       now += 10 * MINUTE;
       const after = deps();
-      expect(await run(after)).toEqual(['auto-close-out: PAN-300 stays open, DoD missed main-verify']);
+      expect(await run(after)).toEqual(['auto-close-out: PAN-300 stays open, DoD missed main-verify (main CI red)']);
       // The dashboard still says what holds it, although nobody looks at the issue now (PAN-7452).
       expect(after.noteOutlook.mock.calls).toEqual([['PAN-300', { status: 'held', reason: 'a last check did not pass', details: 'Row 6 (main-verify) main: main CI red', needsYou: true }]]);
       now += 15 * MINUTE;

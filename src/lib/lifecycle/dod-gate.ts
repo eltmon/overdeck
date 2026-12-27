@@ -12,6 +12,7 @@ import {
 } from '../overdeck/issue-projects.js';
 import type { ProjectConfig } from '../projects.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
+import { issueRunsTestsOnCi } from '../cloister/verification-tests-mode.js';
 import { checksOutcome } from './dod-checks-outcome.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
@@ -90,6 +91,8 @@ export interface DodStatusRowDeps {
    * so a trusted verdict comment approving the head passes row 1 as it passes the merge gate.
    */
   readReviewFacts?: (issueId: string, pr: IssuePullRequestData) => Promise<PrFacts>;
+  /** PAN-7597: whether the project's tests run on CI, so that the test job alone decides row 2. */
+  testsOnCi?: (issueId: string) => boolean;
 }
 
 /** Landing evidence the verdict rows need; `checkMergedRow` computes it from git and the forge. */
@@ -514,7 +517,7 @@ async function checkVerdict(
     return terminalVerdictSettlement('review', negative, observed, settlement) ?? result('review', 'miss', observed);
   }
 
-  const checks = checksOutcome(pr);
+  const checks = checksOutcome(pr, (deps.testsOnCi ?? issueRunsTestsOnCi)(issueId));
   const observed = `${label} checks: ${checks.detail}`;
   if (checks.state === 'green') return result('tests', 'pass', observed);
   if (landing?.strikeLanded && checks.state !== 'red') {

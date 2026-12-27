@@ -5,6 +5,7 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
+import { aboutRequest } from './github-quota/about.js';
 import { isProvenComplete } from './open-issue-list.js';
 import { forgetClosedIssue, isKnownNoIssue, noteIssueStates, noteNoIssues, stillClosedIssues, stillNoIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
@@ -134,7 +135,7 @@ export async function listMergedPullRequestHeadsBatched(
     const fields = headChunk.map((head, index) =>
       `h${index}: pullRequests(states: MERGED, headRefName: ${JSON.stringify(head)}, first: 10) { nodes { headRepository { name owner { login } } } }`);
     const query = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields.join(' ')} }${GRAPHQL_RATE_LIMIT_SELECTION} }`;
-    const response = JSON.parse(await runGraphql(query)) as MergedHeadGraphqlResponse;
+    const response = JSON.parse(await aboutRequest('branches', headChunk, () => runGraphql(query))) as MergedHeadGraphqlResponse;
     const repository = response.data?.repository;
     if (response.errors?.length || !repository) throw new Error('Incomplete merged-PR GraphQL response');
     for (let index = 0; index < headChunk.length; index++) {
@@ -167,7 +168,7 @@ export async function listIssueStatesBatched(
   for (const numberChunk of chunksOf(numbers)) {
     const fields = numberChunk.map((number, index) => `i${index}: issue(number: ${number}) { state }`);
     const query = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields.join(' ')} }${GRAPHQL_RATE_LIMIT_SELECTION} }`;
-    const response = JSON.parse(await runGraphql(query)) as IssueStateGraphqlResponse;
+    const response = JSON.parse(await aboutRequest('issues', numberChunk.map((number) => `#${number}`), () => runGraphql(query))) as IssueStateGraphqlResponse;
     const repository = response.data?.repository;
     // Per-field errors (a number that resolves to a PR or deleted issue) leave
     // usable partial data: the unresolvable alias comes back null and is skipped

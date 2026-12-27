@@ -245,6 +245,21 @@ describe('workspace member-project CLI (PAN-6944)', () => {
     expect(printed(logSpy)).toContain('Target: release');
   });
 
+  it.each([['conv-builder', 'conv-builder'], ['', undefined]])(
+    'create passes the session %j of the environment as the maker of the workspace (PAN-7582)',
+    async (session, createdBy) => {
+      vi.stubEnv('OVERDECK_AGENT_ID', session);
+      mocks.createWorkspace.mockResolvedValue({ success: true, workspacePath: homePath, errors: [], steps: [] });
+      try {
+        await createCommand('SVC-42', { local: true });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(mocks.createWorkspace).toHaveBeenCalledTimes(1);
+      expect((mocks.createWorkspace.mock.calls[0]![0] as { createdBy?: string }).createdBy).toBe(createdBy);
+    },
+  );
+
   it('create --member-project refused in preflight creates no home', async () => {
     mocks.callDashboard.mockResolvedValue({
       ok: false,

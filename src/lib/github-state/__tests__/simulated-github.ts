@@ -28,6 +28,7 @@ export interface SimulatedPr {
   /** The repository no longer has it. */
   gone?: boolean;
 }
+export interface SimulatedRun { id: number; check_suite_id: number; head_sha: string; path: string; name: string; status: string; conclusion: string | null; run_attempt: number; html_url: string; created_at: string; updated_at: string }
 export interface SimulatedIssue { number: number; state?: 'open' | 'closed'; labels?: string[]; updatedAt?: string }
 export interface SimulatedRepository {
   prs: SimulatedPr[];
@@ -43,6 +44,8 @@ export interface SimulatedRepository {
   missesRequiredStatus?: boolean;
   /** Commit statuses by commit (the older API); they count in the rollup too. */
   statuses?: Record<string, SimulatedStatus[]>;
+  /** Push runs of the default branch, newest first. */
+  runs?: SimulatedRun[];
   /** The message GitHub answers instead of the repository. */
   unreadable: string | null;
 }
@@ -292,7 +295,10 @@ export class SimulatedGitHub {
     if (!repository || repository.unreadable !== null) return null;
     const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
     if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
-    if (url.pathname.includes('/actions/')) return { body: { workflow_runs: [] }, nextPath: null };
+    if (url.pathname.includes('/actions/')) {
+      const [sha, ofCi] = [url.searchParams.get('head_sha'), url.pathname.includes('/workflows/ci.yml/')];
+      return { body: { workflow_runs: (repository.runs ?? []).filter((run) => (sha === null || run.head_sha === sha) && (!ofCi || run.path === '.github/workflows/ci.yml')) }, nextPath: null };
+    }
     const one = /\/pulls\/(\d+)$/.exec(url.pathname);
     if (one) {
       const pr = repository.prs.find((candidate) => candidate.number === Number(one[1]) && candidate.gone !== true);

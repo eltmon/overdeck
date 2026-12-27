@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DerivedIssueState } from '@overdeck/contracts';
@@ -36,6 +36,7 @@ function renderCost() {
 afterEach(() => {
   vi.unstubAllGlobals();
   seedDerived(null);
+  useDashboardStore.setState({ bootstrapComplete: false });
 });
 
 describe('IssueStateBadge', () => {
@@ -100,14 +101,22 @@ describe('IssueStateBadge', () => {
       expect(link).toHaveAttribute('title', TITLE);
     });
 
+    it('names the conversation without a known state, but only after the first snapshot of the store (PAN-7582)', () => {
+      renderBadge([], { features: [started], conversations: [conversation({ title: 'Fix login' })] });
+      expect(screen.queryByTestId('drawer-state-badge')).toBeNull();
+      act(() => useDashboardStore.setState({ bootstrapComplete: true }));
+      expect(badge()).toHaveTextContent('Building: Fix login');
+      expect(screen.getByRole('link')).toHaveAttribute('href', '/conv/41');
+    });
+
     it('says since when nobody works on it, in place of Unmerged commits', () => {
-      seedDerived('working', { branch: { name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt: '2020-03-05T12:00:00.000Z' } });
+      seedDerived('working', { branch: { name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt: '2020-03-05T12:00:00.000' } });
       renderBadge([], { features: [started] });
       expect(badge()).toHaveTextContent('Stalled: no agent since Mar 5, 2020');
     });
 
     it('names only a builder for an issue that is not in the project list', () => {
-      seedDerived('working', { branch: { name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt: '2020-03-05T12:00:00.000Z' } });
+      seedDerived('working', { branch: { name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt: '2020-03-05T12:00:00.000' } });
       renderBadge([], { conversations: [conversation({ title: 'Fix login' })] });
       expect(badge()).toHaveTextContent('Building: Fix login');
       cleanup();

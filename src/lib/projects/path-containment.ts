@@ -49,7 +49,8 @@ export async function canonicalPathAsync(path: string): Promise<string> {
   }
 }
 
-function expandHome(path: string): string {
+/** `path` with a leading `~` as the home directory; git and `fs` do not expand it. */
+export function expandHome(path: string): string {
   if (path === '~') return homedir();
   if (path.startsWith('~/') || path.startsWith(`~${sep}`)) return join(homedir(), path.slice(2));
   return path;

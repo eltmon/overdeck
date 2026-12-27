@@ -28,6 +28,7 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
 }));
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { SimulatedGitHub, type SimulatedPr } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { ISSUE_CHECK_MS } from '../../../../lib/github-state/issue-events.js';
@@ -70,9 +71,9 @@ const answer = () => ({ errors: [], data: { p0: { pullRequest: {
 } } } });
 
 /** GitHub has a change; its event is delivered `times` times. */
-async function change(event: string, action: string, over: object = {}, times = 1): Promise<() => void> {
+async function change(event: string, action: string, over: object = {}, times = 1, draft = false): Promise<() => void> {
   pr.updatedAt = iso();
-  const pull = { number: 42, state: 'open', draft: false, title: 'PR', updated_at: pr.updatedAt, mergeable: true, head: { ref: 'feature/pan-42', sha: pr.sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
+  const pull = { number: 42, state: 'open', draft, title: 'PR', updated_at: pr.updatedAt, mergeable: true, head: { ref: 'feature/pan-42', sha: pr.sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
   const about = event === 'issue_comment' ? { issue: { number: 42, updated_at: pr.updatedAt, pull_request: {} } } : { pull_request: pull };
   const deliver = () => noteGitHubWebhook(event, { action, repository: { full_name: 'O/R' }, ...about, ...over } as never);
   for (let time = 0; time < times; time += 1) deliver();
@@ -109,8 +110,16 @@ async function pass(): Promise<{ looks: number; queued: boolean; reason?: string
   });
   return { looks: look.mock.calls.length - before, queued: schedule.mock.calls.length > queued, reason: (outcomes[0] as { reason?: string } | undefined)?.reason };
 }
-/** The local state asks GitHub now. */
-const pulse = async () => { void gitHubLocalState()!.refresh(); await vi.advanceTimersByTimeAsync(20_000); };
+/**
+ * The local state asks GitHub now, and has the answer. It also does real work, so moving the fake clock alone does not
+ * say that it is done (PAN-7603); `eventually` moves the clock on until it is.
+ */
+const pulse = async () => {
+  let done = false;
+  void gitHubLocalState()!.refresh().finally(() => { done = true; });
+  await vi.advanceTimersByTimeAsync(20_000);
+  await eventually(() => expect(done).toBe(true));
+};
 const nextMinute = async () => { await vi.advanceTimersByTimeAsync(MINUTE); return pass(); };
 
 beforeEach(async () => {
@@ -136,6 +145,7 @@ beforeEach(async () => {
     listRepositories: async () => ['O/R'], coversRepo: async () => true, attended: async () => true, relayRunning: () => true,
   });
   await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  await eventually(() => expect(gitHubLocalState()?.openPullRequests('o/r')?.value).toHaveLength(1));
 });
 afterEach(async () => {
   stop();
@@ -221,7 +231,10 @@ describe('the pass that queues merges', () => {
     const early = answer();
     let arrive: (value: unknown) => void = () => undefined;
     look.mockImplementationOnce(() => new Promise((resolve) => { arrive = resolve; }));
+    const asked = look.mock.calls.length;
     const slow = pass();
+    // Before the look is asked there is nothing to answer, and the pass gets there by real work (PAN-7603).
+    await eventually(() => expect(look.mock.calls.length).toBe(asked + 1), { advanceFakeTimers: false });
     await vi.advanceTimersByTimeAsync(5_000);
     await approve();
     await vi.advanceTimersByTimeAsync(30_000);
@@ -230,6 +243,48 @@ describe('the pass that queues merges', () => {
     await comment();
     await pulse();
     expect(await pass()).toMatchObject({ looks: 1, queued: true });
+  });
+
+  it('a pull request that is made ready is looked at in the next pass, and a draft is not', async () => {
+    await push(NEXT);
+    await checks(RUNNING);
+    await approve();
+    await change('pull_request', 'converted_to_draft', {}, 1, true);
+    expect(await pass()).toMatchObject({ looks: 0, queued: false, reason: 'PR is a draft' });
+    await change('pull_request', 'ready_for_review');
+    expect(await pass()).toMatchObject({ looks: 1, queued: true });
+  });
+
+  it('a lost approval that a comment covers, after a look at the same commit, is found in the pass after the checks ended', async () => {
+    await push(NEXT);
+    await checks(RUNNING);
+    pr.updatedAt = iso();
+    await pulse(); // No event explains it, so there is a look before the approval.
+    expect(await pass()).toMatchObject({ looks: 1, queued: false });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    reviews.push({ state: 'APPROVED', commit: NEXT });
+    await comment();
+    await checks(GREEN);
+    await pulse();
+    expect(await pass()).toMatchObject({ looks: 1, queued: true });
+  });
+
+  it('a finished pull request without an approval costs one look while nothing changes, and an approved one none', async () => {
+    await push(NEXT);
+    await checks(GREEN);
+    await pulse();
+    await pass();
+    const before = look.mock.calls.length;
+    for (let minute = 0; minute < 12; minute += 1) expect(await nextMinute()).toMatchObject({ queued: false });
+    expect(look.mock.calls.length - before).toBe(0);
+    await push('c'.repeat(40));
+    await checks(RUNNING);
+    await approve();
+    expect(await nextMinute()).toMatchObject({ looks: 1, queued: true });
+    await comment();
+    await checks(GREEN);
+    await pulse();
+    expect(await nextMinute()).toMatchObject({ looks: 0 });
   });
 
   it('a label of the issue and the merge policy act in the next pass, without a look', async () => {

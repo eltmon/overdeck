@@ -852,8 +852,11 @@ and who tells us when it changes; a new input does not compile without its line)
   judged that commit. The reason is "nobody has judged this commit yet".
 - **A look in the next pass** after an approval, also while checks run, so the
   merge waits in the queue when they turn green.
-- **A look as before** once the checks have ended. A lost approval is found
-  with the next pulse, or then, or after 15 minutes.
+- **A look as before** once the checks have ended. An earlier look stands only
+  when it proves an approval of the commit (PAN-7576).
+- **A lost approval** is found with the next pulse. When a later event covers it
+  and GitHub keeps no review decision for the repository, it is found once the
+  checks are green.
 - A main that turns green and a rollout hold that ends need no look: the merge
   waits in the queue, and the executor asks for both every 30 seconds.
 
@@ -1559,6 +1562,14 @@ Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge
 now means only that the forge answered and no PR exists. A failed read is never waived by the strike
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
+
+Row 2 asks whether the tests passed, not whether every check did (PAN-7597,
+`src/lib/lifecycle/dod-checks-outcome.ts`). In a project with `verification.tests: ci` the test job alone
+decides, by the merge gate's own two questions (`summarizeTestChecks`, `testJobSucceeded`); one that failed,
+was cancelled or skipped, still runs or is missing misses the row, also when it ended after the merge. In any
+other project nobody knows which check runs the tests, so all of them count, except advisory ones. A check that
+is not green and does not decide is named in the row, and so is a skipped part of the test job. The merge gate is stricter: it refuses a head with any check that is not green. When the
+automatic close-out leaves an issue open, its log line and its entry on the issue give each row's reason.
 
 When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, and
 branch containment shows no landing from those branches (PAN-6837: new work that landed without a PR
