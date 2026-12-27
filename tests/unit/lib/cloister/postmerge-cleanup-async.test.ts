@@ -234,6 +234,10 @@ vi.mock('../../../../src/lib/lifecycle/label-cleanup.js', () => ({
   cleanupMergedLabels: mockCleanupMergedLabels,
 }));
 
+// PAN-7541: off by default, so that the tests below see the two steps.
+const oneWrite = vi.hoisted(() => ({ possible: vi.fn(() => false), write: vi.fn() }));
+vi.mock('../../../../src/lib/cloister/merged-ticket-write.js', () => ({ writesLabelsAtOnce: oneWrite.possible, writeMergedTicket: oneWrite.write }));
+
 vi.mock('../../../../src/lib/cloister/merged-docker-cleanup-worker.js', () => ({
   enqueueMergedDockerCleanup: mockEnqueueMergedDockerCleanup,
 }));
@@ -463,6 +467,44 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
     } finally {
       mockRunGh.mockImplementation((args: string[]) => mockExecAsync(['gh', ...args].join(' ')));
     }
+  });
+
+  describe('with the labels in one write (PAN-7541)', () => {
+    beforeEach(() => { oneWrite.possible.mockReturnValue(true); oneWrite.write.mockReset().mockResolvedValue(true); });
+    afterEach(() => { oneWrite.possible.mockReturnValue(false); });
+
+    it('runs neither the label step nor a gh command for the ticket', async () => {
+      mockCleanupMergedLabels.mockClear();
+      await postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH);
+      expect(oneWrite.write).toHaveBeenCalledWith(expect.objectContaining({ issueId: ISSUE_ID, number: 399 }), expect.objectContaining({ add: [expect.objectContaining({ name: 'verifying-on-main' })] }), expect.anything());
+      expect(mockCleanupMergedLabels).not.toHaveBeenCalled();
+      expect(mockRunGh.mock.calls.filter(([args]) => ['issue', 'label'].includes((args as string[])[0]!))).toEqual([]);
+    });
+
+    it('runs the label step when that write asks for it', async () => {
+      mockCleanupMergedLabels.mockClear();
+      oneWrite.write.mockImplementation(async (_ticket: unknown, _change: unknown, { oneByOne }: { oneByOne: () => Promise<void> }) => { await oneByOne(); return false; });
+      await postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH);
+      expect(mockCleanupMergedLabels).toHaveBeenCalledWith(expect.objectContaining({ issueId: ISSUE_ID }), { addMergedLabel: true });
+      expect(mockRunGh).toHaveBeenCalledWith(expect.arrayContaining(['--add-label', 'verifying-on-main']), expect.anything());
+    });
+
+    it('fails the step when that write fails', async () => {
+      oneWrite.write.mockRejectedValue(new Error('no right to it'));
+      await expect(postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH)).rejects.toThrow('no right to it');
+    });
+
+    it('keeps the label step alone for an open epic', async () => {
+      mockCleanupMergedLabels.mockClear();
+      trackerIssue.value = { open: true, labels: ['epic'] };
+      try {
+        await postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH);
+      } finally {
+        trackerIssue.value = null;
+      }
+      expect(mockCleanupMergedLabels).toHaveBeenCalledWith(expect.objectContaining({ issueId: ISSUE_ID }), { addMergedLabel: false });
+      expect(oneWrite.write).not.toHaveBeenCalled();
+    });
   });
 
   it('queues retry ownership when teardown and tracker transition both fail', async () => {

@@ -192,7 +192,9 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+import type { StateLabel } from '../lifecycle/issue-state-write.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { writeMergedTicket, writesLabelsAtOnce } from './merged-ticket-write.js';
 import { hasEpicLabel } from '../backlog/pickup.js';
 
 import { cleanupStaleLocks } from '../git-utils.js';
@@ -363,29 +365,34 @@ export async function postMergeLifecycle(
 
     // 1. Clean up stale workflow labels and keep the legacy merged marker for history.
     // verifying-on-main is applied next and takes precedence in canonical state mapping.
-    try {
-      const { cleanupMergedLabels } = await import('../lifecycle/label-cleanup.js');
-      const ghResolved = resolveGitHubIssue(issueId);
-      const labelCtx = ghResolved.isGitHub
-        ? { issueId, projectPath, github: { owner: ghResolved.owner, repo: ghResolved.repo, number: ghResolved.number } }
-        : { issueId, projectPath };
-      // PAN-1249: cleanupMergedLabels returns Effect<StepResult>; bridge to Promise.
-      const labelResult = await Effect.runPromise(cleanupMergedLabels(labelCtx, { addMergedLabel: !epicSkip }));
-      if (labelResult.success && !labelResult.skipped) {
-        console.log(`[merge-agent] ✓ ${labelResult.details?.join('; ')}`);
-        logActivity('labels_cleaned', labelResult.details?.join('; ') || 'Labels cleaned', issueId);
-      } else if (labelResult.skipped) {
-        console.log(`[merge-agent] Label cleanup skipped: ${labelResult.details?.join('; ')}`);
-      } else {
-        console.warn(`[merge-agent] Label cleanup failed (non-fatal): ${labelResult.error}`);
+    // PAN-7541: for an ordinary GitHub ticket the next step writes these labels with its own, and this runs only when it cannot.
+    const cleanUpLabels = async (): Promise<void> => {
+      try {
+        const { cleanupMergedLabels } = await import('../lifecycle/label-cleanup.js');
+        const ghResolved = resolveGitHubIssue(issueId);
+        const labelCtx = ghResolved.isGitHub
+          ? { issueId, projectPath, github: { owner: ghResolved.owner, repo: ghResolved.repo, number: ghResolved.number } }
+          : { issueId, projectPath };
+        // PAN-1249: cleanupMergedLabels returns Effect<StepResult>; bridge to Promise.
+        const labelResult = await Effect.runPromise(cleanupMergedLabels(labelCtx, { addMergedLabel: !epicSkip }));
+        if (labelResult.success && !labelResult.skipped) {
+          console.log(`[merge-agent] ✓ ${labelResult.details?.join('; ')}`);
+          logActivity('labels_cleaned', labelResult.details?.join('; ') || 'Labels cleaned', issueId);
+        } else if (labelResult.skipped) {
+          console.log(`[merge-agent] Label cleanup skipped: ${labelResult.details?.join('; ')}`);
+        } else {
+          console.warn(`[merge-agent] Label cleanup failed (non-fatal): ${labelResult.error}`);
+        }
+      } catch (err) {
+        console.warn(`[merge-agent] Could not clean labels: ${err}`);
       }
-    } catch (err) {
-      console.warn(`[merge-agent] Could not clean labels: ${err}`);
-    }
+    };
+    const inOneWrite = !epicSkip && writesLabelsAtOnce(issueId);
+    if (!inOneWrite) await cleanUpLabels();
 
     if (!epicSkip) {
       try {
-        await runSpanningClosure(issueId, () => transitionIssueToVerifyingOnMain(issueId, projectPath));
+        await runSpanningClosure(issueId, () => transitionIssueToVerifyingOnMain(issueId, projectPath, inOneWrite ? cleanUpLabels : undefined));
         void recordFeatureRegistryLifecycle({ issueId, status: 'merged' });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -536,7 +543,8 @@ async function defaultReadTrackerIssue(issueId: string) {
 }
 
 /** Exported for the test that counts its GitHub calls. */
-export async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: string): Promise<void> {
+/** With `cleanUpLabels` it also sets `merged` and takes off what that step does, and calls it when GitHub did not say how the issue is now. */
+export async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: string, cleanUpLabels?: () => Promise<void>): Promise<void> {
   const [effectModule, issueLifecycleModule, githubModule, linearModule, rallyModule, errorsModule] = await Promise.all([
     import('effect'),
     import('../../dashboard/server/services/issue-lifecycle.js'),
@@ -572,6 +580,10 @@ export async function transitionIssueToVerifyingOnMain(issueId: string, projectP
       await gh(['label', 'create', label, '--repo', `${owner}/${repo}`, '--color', color, '--description', description, '--force']).catch(() => undefined);
       return { id: 0, name: label, color };
     }),
+    ...(cleanUpLabels ? {
+      writeState: (owner: string, repo: string, number: number, change: { add: readonly StateLabel[]; remove: readonly string[] }) => Effect.promise(() => writeMergedTicket(
+        { issueId, owner, repo, number }, change, { oneByOne: cleanUpLabels, onMerged: (detail) => logActivity('labels_cleaned', detail, issueId) })),
+    } : {}),
     addComment: () => Effect.void,
     getComments: () => Effect.succeed([]),
   });
