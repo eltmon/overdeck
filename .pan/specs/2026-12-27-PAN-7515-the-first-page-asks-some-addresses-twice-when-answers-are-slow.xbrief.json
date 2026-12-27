@@ -4,17 +4,17 @@
     "created": "2026-12-27T04:21:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7515: The first page asks some addresses twice when answers are slow",
-    "updated": "2026-12-27T04:28:45.749Z"
+    "updated": "2026-12-27T04:29:10.777Z"
   },
   "plan": {
     "id": "pan-7515",
     "title": "The first page asks some addresses twice when answers are slow",
-    "status": "proposed",
+    "status": "running",
     "uid": "8e89c60b-8085-4fe5-887c-28df3315558f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T04:21:05Z",
-    "updated": "2026-12-27T04:28:45.749Z",
+    "updated": "2026-12-27T04:29:10.777Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7515",
@@ -354,5 +354,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
