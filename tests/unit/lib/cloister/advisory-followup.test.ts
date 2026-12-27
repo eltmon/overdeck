@@ -12,7 +12,8 @@ import {
 } from '../../../../src/lib/cloister/advisory-followup.js';
 import { fetchPullRequestSettlementFacts } from '../../../../src/lib/cloister/coderabbit-ingestion.js';
 import { NetworkPausedError } from '../../../../src/lib/network/network-call.js';
-import type { PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { pendingAdvisoryCandidates } from '../../../../src/lib/cloister/advisory-followup-patrol.js';
+import { lastPipelineStep, type PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const WS = '/projects/overdeck/workspaces/feature-pan-1';
 const DELIVERED_AT = '2026-11-13T21:00:37.000Z';
@@ -130,6 +131,22 @@ describe('fileAdvisoryFollowups', () => {
 
     await fileAdvisoryFollowups('PAN-1', WS, deps);
     expect(deps.fetchFacts).toHaveBeenCalledTimes(1);
+
+    // PAN-7517: a new process knows it from the journal, and the merge stays the last step.
+    expect(appendedTypes(deps)).toEqual(['feedback.followup_settled']);
+    __resetAdvisoryFollowupsForTests();
+    await expect(fileAdvisoryFollowups('PAN-1', WS, deps)).resolves.toEqual([
+      { dedupKey: 'coderabbit-feedback:pan-1:900', outcome: 'settled' },
+    ]);
+    expect(pendingAdvisoryCandidates(journal)).toEqual([]);
+    expect(deps.fetchFacts).toHaveBeenCalledTimes(1);
+    expect(lastPipelineStep(journal)?.type).toBe('merge.completed');
+  });
+
+  it('writes no settled entry for a delivery that still has an open remark (PAN-7517)', async () => {
+    const deps = harness([candidate(900, [thread(11), thread(12)]), MERGED], { fetchFacts: vi.fn(async () => ({ commits: [], repliedThreadIds: [11] })) });
+    await fileAdvisoryFollowups('PAN-1', WS, deps);
+    expect(appendedTypes(deps)).toEqual(['feedback.followup_filed']);
   });
 
   it('lists only the unsettled thread when one of two is settled', async () => {

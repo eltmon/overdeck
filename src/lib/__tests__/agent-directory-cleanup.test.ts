@@ -408,6 +408,7 @@ describe('closed issue agent directory cleanup', () => {
   it('prunes old closed-issue agent directories without deleting durable state', async () => {
     vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
     mkdirSync(join(TEST_DIR, 'agent-pan-1190-review'), { recursive: true });
+    writeFileSync(join(TEST_DIR, 'agent-pan-1190-review', 'pending.lock'), '', 'utf8');
 
     const result = await cleanupClosedIssueAgentDirectories({
       agentsDir: TEST_DIR,
@@ -428,7 +429,7 @@ describe('closed issue agent directory cleanup', () => {
     vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
     for (const dir of ['agent-pan-1190', 'agent-pan-1190-review']) {
       mkdirSync(join(TEST_DIR, dir), { recursive: true });
-      writeFileSync(join(TEST_DIR, dir, 'notes.txt'), 'x', 'utf8');
+      writeFileSync(join(TEST_DIR, dir, 'pending.lock'), 'x', 'utf8');
     }
     const isClosedNow = vi.fn(answer);
 
@@ -442,8 +443,36 @@ describe('closed issue agent directory cleanup', () => {
 
     expect(result.removed).toEqual([]);
     expect(result.protected.sort()).toEqual(['agent-pan-1190', 'agent-pan-1190-review']);
-    expect(existsSync(join(TEST_DIR, 'agent-pan-1190', 'notes.txt'))).toBe(true);
+    expect(existsSync(join(TEST_DIR, 'agent-pan-1190', 'pending.lock'))).toBe(true);
     expect(isClosedNow.mock.calls).toEqual([['PAN-1190']]); // Once for the issue, not for each directory.
+  });
+
+  it('asks nothing about a directory with nothing left to remove, and names it no more (PAN-7517)', async () => {
+    vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
+    const dir = join(TEST_DIR, 'agent-pan-1190-review');
+    mkdirSync(join(dir, 'codex-home', 'sessions'), { recursive: true });
+    writeFileSync(join(dir, 'state.json'), '{}', 'utf8');
+    writeFileSync(join(dir, 'codex-home', 'auth.json'), '{}', 'utf8');
+    const isClosedNow = vi.fn(async () => true);
+    const run = (over: object = {}) => cleanupClosedIssueAgentDirectories({
+      agentsDir: TEST_DIR, nowMs: NOW_MS, force: true, isClosedNow, issues: [{ identifier: 'PAN-1190', status: 'closed', completedAt: OLD_CLOSED_AT }], ...over,
+    });
+
+    expect((await run({ dryRun: true })).wouldRemove).toEqual(['agent-pan-1190-review']);
+    expect((await run()).removed).toEqual(['agent-pan-1190-review']);
+    expect(existsSync(join(dir, 'codex-home', 'auth.json'))).toBe(false);
+    expect(isClosedNow).toHaveBeenCalledTimes(1);
+
+    // The next start.
+    const nothing = { removed: [], protected: [], wouldRemove: [], totalCandidates: 0 };
+    expect(await run()).toEqual(nothing);
+    expect(await run({ dryRun: true })).toEqual(nothing);
+    expect(isClosedNow).toHaveBeenCalledTimes(1);
+    expect(existsSync(join(dir, 'state.json'))).toBe(true);
+
+    writeFileSync(join(dir, 'relay.sock'), '', 'utf8');
+    expect((await run()).removed).toEqual(['agent-pan-1190-review']);
+    expect(isClosedNow).toHaveBeenCalledTimes(2);
   });
 
   it('protects directories that contain JSONL session files', async () => {

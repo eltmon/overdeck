@@ -1,0 +1,214 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:12:05Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7517: A restart asks GitHub again about clean-ups and review remarks that were finished before it"
+  },
+  "plan": {
+    "id": "pan-7517",
+    "title": "A restart asks GitHub again about clean-ups and review remarks that were finished before it",
+    "status": "running",
+    "uid": "4eda295f-6b60-4820-a0a2-d98b3842af01",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T04:12:05Z",
+    "updated": "2026-12-27T04:12:05Z",
+    "references": [
+      {
+        "uri": "pan-75177517",
+        "label": "PAN-7517",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75177436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After each restart the clean-up of agent folders asks twice for each closed issue whose folder is still there, although nothing in it is left to remove: 11 calls. The follow-ups of review remarks ask 4 times for each merged pull request whose remarks were found settled before, because only the running process knew that. Measured at the starts of 22:35:39 and 23:05:00 on 2026-12-26: 15 and 19 calls.",
+      "Proposal": "The clean-up looks at the folder first and asks only when something in it can go. A settled delivery is written to the journal of its issue, as filed and failed ones are.",
+      "NonGoals": "- What is removed from a folder does not change, nor the live check before it.\n- When a remark counts as settled does not change.\n- No new store, setting, flag or environment variable.\n- The other look at the folders of the 8,000 agents stays as it is."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "nothing-left",
+        "title": "A folder with nothing to remove causes no request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:12:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7517",
+          "files_scope": [
+            "src/lib/agent-directory-cleanup.ts",
+            "src/lib/agents/state-dir-removal.ts",
+            "src/lib/__tests__/agent-directory-cleanup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agent-directory-cleanup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/agents/state-dir-removal.ts gets hasPrunableFiles(dir), which looks for what pruneAgentStateDir removes: pending.lock, sockets, and what is in a codex-home folder besides sessions. Both use one rule. cleanupClosedIssueAgentDirectories in src/lib/agent-directory-cleanup.ts leaves a folder without any of it out before it asks the tracker, and counts it neither as removed nor as protected."
+        },
+        "items": [
+          {
+            "id": "nothing-left.ac1",
+            "title": "Given the folder of a closed issue that was pruned before, when the clean-up runs again, then the tracker is not asked and the folder is not named",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing-left.ac2",
+            "title": "Given a folder with a lock, a socket or a Codex copy, when its issue is closed, then the tracker is asked first and those files go, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing-left.ac3",
+            "title": "Given the same folder, when the tracker says that the issue is open or gives no answer, then nothing is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settled-stays",
+        "title": "A settled delivery stands in the journal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:12:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7517",
+          "files_scope": [
+            "src/lib/cloister/advisory-followup.ts",
+            "src/lib/cloister/advisory-followup-settlement.ts",
+            "src/lib/cloister/pipeline-journal.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "src/cli/commands/show.ts",
+            "src/lib/flywheel/board.ts",
+            "tests/unit/lib/cloister/advisory-followup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/advisory-followup.test.ts tests/unit/lib/cloister/advisory-followup-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/advisory-followup.ts writes feedback.followup_settled with the kind and the dedupKey when all remarks of a delivery are settled. closingOutcomeFor in advisory-followup-settlement.ts reads it as settled. The type gets its text where the other two have theirs: pipeline-journal.ts, activity-feed.ts of the contracts, show.ts and the board of the Flywheel."
+        },
+        "items": [
+          {
+            "id": "settled-stays.ac1",
+            "title": "Given a delivery whose remarks are all settled, when the filer ran and the process starts anew, then no request is sent for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settled-stays.ac2",
+            "title": "Given a delivery with an open remark, when the filer runs, then its follow-up issue is filed as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settled-stays.ac3",
+            "title": "Given a read that GitHub did not answer, when the filer ran, then nothing is written and the next look asks again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:12:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7517",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7517.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/PIPELINE-GATES.md: the row of feedback.followup_settled beside the other two, and the sentence that says which entries close a key. changelog.d/pan-7517.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, when a reader looks for the entries of the journal, then feedback.followup_settled is there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "nothing-left",
+        "to": "settled-stays",
+        "type": "blocks"
+      },
+      {
+        "from": "settled-stays",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

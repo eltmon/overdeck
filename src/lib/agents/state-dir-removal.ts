@@ -69,6 +69,25 @@ async function validateDirectDeletion(parent: string, path: string): Promise<num
   return pathStat.size;
 }
 
+/** What a prune removes from the folder of an agent: a lock or a socket. */
+const isLockOrSocket = (name: string): boolean => name === 'pending.lock' || name.endsWith('.sock');
+/** And everything in a Codex copy but its sessions. */
+const isCodexHome = (entry: { name: string; isDirectory: () => boolean }): boolean => entry.isDirectory() && entry.name.startsWith('codex-home');
+const staysInCodexHome = (name: string): boolean => name === 'sessions';
+
+/** Whether {@link pruneAgentStateDir} would remove anything. False for a folder that is gone or cannot be read (PAN-7517). */
+export async function hasPrunableFiles(dirPath: string): Promise<boolean> {
+  try {
+    for (const entry of await readdir(dirPath, { withFileTypes: true })) {
+      if (isLockOrSocket(entry.name)) return true;
+      if (isCodexHome(entry) && (await readdir(join(dirPath, entry.name))).some((name) => !staysInCodexHome(name))) return true;
+    }
+  } catch {
+    // Nothing that a prune could reach either.
+  }
+  return false;
+}
+
 export async function pruneAgentStateDir(
   dirPath: string,
   agentsRootPath: string = AGENTS_DIR,
@@ -105,18 +124,18 @@ export async function pruneAgentStateDir(
   const entries = await readdir(candidate, { withFileTypes: true });
   for (const entry of entries) {
     const entryPath = join(canonicalCandidate, entry.name);
-    if (entry.name === 'pending.lock' || entry.name.endsWith('.sock')) {
+    if (isLockOrSocket(entry.name)) {
       bytesFreed += await validateDirectDeletion(canonicalCandidate, entryPath);
       await rm(entryPath, { recursive: true, force: true });
       removed.push(entry.name);
       continue;
     }
-    if (!entry.isDirectory() || !entry.name.startsWith('codex-home')) continue;
+    if (!isCodexHome(entry)) continue;
 
     await validateDirectDeletion(canonicalCandidate, entryPath);
     const canonicalCodexHome = await realpath(entryPath);
     for (const child of await readdir(entryPath, { withFileTypes: true })) {
-      if (child.name === 'sessions') continue;
+      if (staysInCodexHome(child.name)) continue;
       const childPath = join(entryPath, child.name);
       bytesFreed += await validateDirectDeletion(canonicalCodexHome, childPath);
       await rm(childPath, { recursive: true, force: true });
