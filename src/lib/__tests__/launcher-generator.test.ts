@@ -426,6 +426,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
       _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
       _OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"
+      case " \\$* " in *" push "*) touch '<OVERDECK_HOME>/agents/plan-abc/git-guard/last-write' 2>/dev/null ;; esac
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -826,6 +827,9 @@ describe('generateLauncherScript', () => {
       _OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"
       if [ -n "$_OVERDECK_REAL_GH" ]; then
       mkdir -p '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-stamps'
+      mkdir -p '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-config'
+      printf '%s\\n' 'version: "1"' 'http_unix_socket: "<OVERDECK_HOME>/sockets/github.sock"' > '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-config/config.yml'
+      rm -f '<OVERDECK_HOME>/agents/plan-abc/git-guard'/gh-out.*
       cat > '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
@@ -1146,6 +1150,33 @@ describe('generateLauncherScript', () => {
             done ;;
         esac
       fi
+      _overdeck_gh_is_served() {
+        for _ogd_arg in "\\$@"; do case "\\$_ogd_arg" in --web|--web=*|-w|--input|--input=*|*=@-) return 1 ;; esac; done
+        case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+          "issue view"|"issue list"|"repo view"|"release view"|"release list"|"label list") return 0 ;;
+        esac
+        _overdeck_gh_is_read "\\$@"
+      }
+      _ogd_use=1
+      _overdeck_gh_is_served "\\$@" || { _ogd_use=0; [ "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" = "run view" ] || touch '<OVERDECK_HOME>/agents/plan-abc/git-guard/last-write' 2>/dev/null; }
+      [ -z "\\$GH_TOKEN\\$GITHUB_TOKEN\\$GH_HOST\\$GH_REPO\\$GH_CONFIG_DIR\\$GH_DEBUG\\$GH_ENTERPRISE_TOKEN\\$GITHUB_ENTERPRISE_TOKEN" ] || _ogd_use=0
+      [ "\\$OVERDECK_GH_METERED" != "1" ] && [ ! -t 1 ] || _ogd_use=0
+      if [ "\\$_ogd_use" = 1 ] && [ -S '<OVERDECK_HOME>/sockets/github.sock' ] && _ogd_out="\\$(mktemp '<OVERDECK_HOME>/agents/plan-abc/git-guard'/gh-out.XXXXXX 2>/dev/null)" && _ogd_err="\\$(mktemp '<OVERDECK_HOME>/agents/plan-abc/git-guard'/gh-out.XXXXXX 2>/dev/null)"; then
+        _ogd_mode=kept
+        [ -e '<OVERDECK_HOME>/agents/plan-abc/git-guard/last-write' ] && [ -z "\\$(find '<OVERDECK_HOME>/agents/plan-abc/git-guard/last-write' -mmin +15 2>/dev/null)" ] && _ogd_mode=fresh
+        rm -f '<OVERDECK_HOME>/github-quota/asks/plan-abc' 2>/dev/null
+        GH_CONFIG_DIR='<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-config' GH_NO_UPDATE_NOTIFIER=1 GH_TOKEN="overdeck.plan-abc.\\$_ogd_mode" "\\$_OVERDECK_REAL_GH" "\\$@" > "\\$_ogd_out" 2> "\\$_ogd_err"
+        _ogd_code=\\$?
+        if [ "\\$_ogd_code" -eq 0 ] || ! grep -qE 'overdeck-ask-directly|dial unix|read unix|write unix|unexpected EOF|https://api[.]github[.]com/[^ ]*: EOF|known GitHub host|gh auth login' "\\$_ogd_err" 2>/dev/null; then
+          cat "\\$_ogd_out"
+          cat "\\$_ogd_err" >&2
+          _ogd_age="\\$(cat '<OVERDECK_HOME>/github-quota/asks/plan-abc' 2>/dev/null)"
+          case "\\$_ogd_age" in ''|*[!0-9]*) ;; *) echo "Overdeck: GitHub answered this \\$_ogd_age s ago." >&2 ;; esac
+          rm -f "\\$_ogd_out" "\\$_ogd_err" '<OVERDECK_HOME>/github-quota/asks/plan-abc' 2>/dev/null
+          exit "\\$_ogd_code"
+        fi
+        rm -f "\\$_ogd_out" "\\$_ogd_err"
+      fi
       _overdeck_gh_op="\\$_overdeck_gh_cmd"
       case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" in
         api:*|*:) ;;
@@ -1283,6 +1314,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
       _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
       _OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"
+      case " \\$* " in *" push "*) touch '<OVERDECK_HOME>/agents/spec-123/git-guard/last-write' 2>/dev/null ;; esac
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -1683,6 +1715,9 @@ describe('generateLauncherScript', () => {
       _OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"
       if [ -n "$_OVERDECK_REAL_GH" ]; then
       mkdir -p '<OVERDECK_HOME>/agents/spec-123/git-guard/gh-stamps'
+      mkdir -p '<OVERDECK_HOME>/agents/spec-123/git-guard/gh-config'
+      printf '%s\\n' 'version: "1"' 'http_unix_socket: "<OVERDECK_HOME>/sockets/github.sock"' > '<OVERDECK_HOME>/agents/spec-123/git-guard/gh-config/config.yml'
+      rm -f '<OVERDECK_HOME>/agents/spec-123/git-guard'/gh-out.*
       cat > '<OVERDECK_HOME>/agents/spec-123/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
@@ -2052,6 +2087,33 @@ describe('generateLauncherScript', () => {
               { printf '%s\\n' "\\$_ogr_now" > "\\$_ogr_dir/\\$_ogr_key"; } 2>/dev/null && break
             done ;;
         esac
+      fi
+      _overdeck_gh_is_served() {
+        for _ogd_arg in "\\$@"; do case "\\$_ogd_arg" in --web|--web=*|-w|--input|--input=*|*=@-) return 1 ;; esac; done
+        case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+          "issue view"|"issue list"|"repo view"|"release view"|"release list"|"label list") return 0 ;;
+        esac
+        _overdeck_gh_is_read "\\$@"
+      }
+      _ogd_use=1
+      _overdeck_gh_is_served "\\$@" || { _ogd_use=0; [ "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" = "run view" ] || touch '<OVERDECK_HOME>/agents/spec-123/git-guard/last-write' 2>/dev/null; }
+      [ -z "\\$GH_TOKEN\\$GITHUB_TOKEN\\$GH_HOST\\$GH_REPO\\$GH_CONFIG_DIR\\$GH_DEBUG\\$GH_ENTERPRISE_TOKEN\\$GITHUB_ENTERPRISE_TOKEN" ] || _ogd_use=0
+      [ "\\$OVERDECK_GH_METERED" != "1" ] && [ ! -t 1 ] || _ogd_use=0
+      if [ "\\$_ogd_use" = 1 ] && [ -S '<OVERDECK_HOME>/sockets/github.sock' ] && _ogd_out="\\$(mktemp '<OVERDECK_HOME>/agents/spec-123/git-guard'/gh-out.XXXXXX 2>/dev/null)" && _ogd_err="\\$(mktemp '<OVERDECK_HOME>/agents/spec-123/git-guard'/gh-out.XXXXXX 2>/dev/null)"; then
+        _ogd_mode=kept
+        [ -e '<OVERDECK_HOME>/agents/spec-123/git-guard/last-write' ] && [ -z "\\$(find '<OVERDECK_HOME>/agents/spec-123/git-guard/last-write' -mmin +15 2>/dev/null)" ] && _ogd_mode=fresh
+        rm -f '<OVERDECK_HOME>/github-quota/asks/spec-123' 2>/dev/null
+        GH_CONFIG_DIR='<OVERDECK_HOME>/agents/spec-123/git-guard/gh-config' GH_NO_UPDATE_NOTIFIER=1 GH_TOKEN="overdeck.spec-123.\\$_ogd_mode" "\\$_OVERDECK_REAL_GH" "\\$@" > "\\$_ogd_out" 2> "\\$_ogd_err"
+        _ogd_code=\\$?
+        if [ "\\$_ogd_code" -eq 0 ] || ! grep -qE 'overdeck-ask-directly|dial unix|read unix|write unix|unexpected EOF|https://api[.]github[.]com/[^ ]*: EOF|known GitHub host|gh auth login' "\\$_ogd_err" 2>/dev/null; then
+          cat "\\$_ogd_out"
+          cat "\\$_ogd_err" >&2
+          _ogd_age="\\$(cat '<OVERDECK_HOME>/github-quota/asks/spec-123' 2>/dev/null)"
+          case "\\$_ogd_age" in ''|*[!0-9]*) ;; *) echo "Overdeck: GitHub answered this \\$_ogd_age s ago." >&2 ;; esac
+          rm -f "\\$_ogd_out" "\\$_ogd_err" '<OVERDECK_HOME>/github-quota/asks/spec-123' 2>/dev/null
+          exit "\\$_ogd_code"
+        fi
+        rm -f "\\$_ogd_out" "\\$_ogd_err"
       fi
       _overdeck_gh_op="\\$_overdeck_gh_cmd"
       case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" in
