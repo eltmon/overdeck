@@ -1,0 +1,148 @@
+{
+  "version": "1",
+  "issueId": "PAN-7478",
+  "created": "2026-12-27T00:45:52.003Z",
+  "updated": "2026-12-27T01:48:05.322Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T01:36Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-27T01:36:30.946Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T01:47Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-27T01:47:59.628Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T01:48Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-27T01:48:05.322Z"
+    }
+  ],
+  "items": {
+    "red-main-states": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T00:45:52.003Z",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "red-main-states.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "red-main-states.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "red-main-states.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "red-main-states.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "red-main-states.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:54:47.812Z"
+    },
+    "child-sessions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T00:54:49.060Z",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "child-sessions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "child-sessions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "child-sessions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "child-sessions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "child-sessions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "resume-offer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T00:58:02.183Z",
+      "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "resume-offer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "resume-offer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "resume-offer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "resume-offer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "entry-audit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T01:00:18.527Z",
+      "doneAt": "2026-12-27T01:04:03.812Z"
+    },
+    "entry-audit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:03.812Z"
+    },
+    "entry-audit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:03.812Z"
+    },
+    "entry-audit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:03.812Z"
+    },
+    "entry-audit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:03.812Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T01:36:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7478\n\nPull request: https://github.com/eltmon/overdeck/pull/7494 (head `1574205d`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160901672763/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52038314639/job/160901672763  \n```\ntype 'Record<PendingInputKind, string | null>'.\n  Baselined backlog (pre-existing — not yours):\n  Note: an edit that rewords a pre-existing error can relabel it as NEW;\n  the count delta (1) bounds how many are truly new.\n  Reproduce: node scripts/tsc-admitted.mjs --noEmit -p src/dashboard/frontend/tsconfig.json\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/b2a113f7-a50b-4657-a9cb-24b38c77bf64' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T01:47:59Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7478\n\n# Review — PAN-7478\n## Verdict: CHANGES REQUESTED — the PR does not type-check together with current `main` (`planHomeDrift` has no row in `NEEDS_YOU_ACTION`)\n## Context\n- Run ID: agent-pan-7478-review-1574205d\n- Manifest: .pan/review/agent-pan-7478-review-1574205d/context.json\n- Branch / workspace: feature/pan-7478, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7478 (PR #7494)\n- HEAD reviewed: 1574205d2b1bec12557c746390adf66b0d97cc79 (still the PR head when this was written)\n- Base / prior cycle SHA: 72ab701b94db / none (first cycle)\n- The worktree changed during the review. At 20:36:50 local time a merge of `main` was committed locally (b19955229f0, not pushed), and uncommitted edits followed. This verdict is about 1574205d only. The uncommitted edits appear to address both blockers and most advisories below; they are not reviewed here.\n\n## Blocking Findings\n\n### [correctness] The merge result fails the type check: `NEEDS_YOU_ACTION` has no `planHomeDrift` — `packages/contracts/src/needs-you-input.ts:92`\n- Severity: !\n- Classification / requirement scope: implementation defect (semantic merge conflict); in_pr_scope (FR-7, AC 15 \"covers every PendingInputKind\")\n- Trigger and changed-code connection: this PR adds `NEEDS_YOU_ACTION: Record<PendingInputKind, string | null>`. PAN-7324 (#7483, 44cb2f89a3e) landed on `main` and added the kind `planHomeDrift`. Git merges the two without a text conflict, so GitHub says MERGEABLE.\n- Expected / observed / impact: the merged tree must compile. CI job `build (22)`, step \"Type check\", fails on this PR. Merging would break the type check on `main`.\n- Evidence: CI job 160901672763: `NEW: packages/contracts/src/needs-you-input.ts: error TS2741: Property 'planHomeDrift' is missing in type ...`. `git merge-tree 1574205d2b1 44cb2f89a3e` gives a clean tree that has the kind in the union (line 41) and no row in the map. The map did what it was designed to do.\n- Fix: merge `main`, add a `planHomeDrift` row that names the action (the card offers Repair), and add the kind to the table in `docs/DASHBOARD-ARCHITECTURE.md`.\n\n### [requirements] Reading the resume offer can send requests to a tracker — `src/dashboard/server/services/backend-restart-recovery.ts:223`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-6, AC 12: \"reading the offer sends no request to a tracker\")\n- Trigger and changed-code connection: the new `closedIssues` default calls `readIssueStates(issueIds)`. The dashboard's registered reader (`issue-service-singleton.ts`, `setIssueStatesReader`) calls `issueStates(issueIds)` without `heldOnly`. For each id that no poll returned, `issue-data-service.ts:1079` starts `backfillIssues`, and that calls `resolveMissingIssues(..., { rereadOpen: true })`, which reads the trackers.\n- Expected / observed / impact: the dependency's own comment says \"Never asks a tracker\", and so do the module header and the PRD. Issues closed long ago are the ones a poll leaves out, so the new check triggers this on its main case. `needs-you-state.ts:74` reads this snapshot as a watched feed, so it is read repeatedly while an offer stands. The project rule is that GitHub calls are very rare.\n- Evidence: static trace on 1574205d. The doc comment on `issueStates` says that such an issue \"is read in a batch in the background ... unless the caller must not cause a request to a tracker (`heldOnly`, PAN-7462)\". The test \"no tracker is asked\" replaces the reader and only spies on `fetch`, so it cannot see this path. I did not measure how often a request is really sent; the lookup layer may limit repeats.\n- Fix: pass `heldOnly: true` through `readIssueStates` and the registered reader for this caller, and assert it in the test. An issue that is then unknown stays offered, which AC 12 allows.\n\n## Non-blocking Findings\n\n- **~ [spec] Authors are not asked when a repair PR was there first** (`red-main.ts:637`, CodeRabbit). A live repair PR writes the `repair` entry. When it goes stale, `stand({ entry: 'repair' }, false)` answers `known`, so no author gets the second-failure message and a person is asked at once. The code follows D-3 (\"when that id is `new`\"), so the spec needs the correction: record the request to the authors under its own id. The result is an early Needs you entry, not a lost one.\n- **~ [correctness] A delivery that fails after 20 seconds still counts as reached** (`red-main.ts:520`, CodeRabbit). Confirmed. D-3 accepts a timeout as reached, and the effect ends after 30 minutes. Handling the late answer is a cheap improvement.\n- **~ [correctness] A red-main entry leaves the feed after 7 days** (`activity-feed.ts:818`, CodeRabbit). Confirmed: `isLastingCondition` keeps a row for the 7-day retention, and an unchanged entry is not written again. AC 5 asks only for more than 24 hours. FR-3 says \"in every red state\", so a longer life fits it better.\n- **~ [correctness] Entries can stay when a project stops being an `act` project** (`red-main.ts:575-578`). `watchProject` returns through `showProject` without clearing `red-main:` entries, for example after the operator turns on hold-for-UAT. Such a row left after 24 hours before; now it can stay 7 days, also after `main` is green. If the 7-day limit is removed too, it would stay until a dashboard restart no longer finds its event. Clear the entries on the `show` path.\n- **~ [UX] \"Start the work agent again\" is wrong for a paused agent** (`feedback-target.ts:190`, CodeRabbit). Confirmed: `src/cli/commands/start.ts` refuses a paused agent and points to `pan unpause`. The literal text of AC 17 is met.\n- **~ [UX] The CLI step can be refused by the review circuit breaker** (`undispatched-review-recovery.ts:244`, CodeRabbit). Plausible; I did not trace the breaker. The text also names the issue page, which CodeRabbit says still works.\n- **~ [UX] A long refusal is cut at 290 characters without `details`** (`review-dispatch-failure.ts:16`, CodeRabbit). Confirmed for long texts. Put the full reason in `details`.\n- **? [UX] A long park reason can push the sweeper's \"Release:\" step past the 400-character cut** (`stall-sweeper.ts:202`). `parkReason` can hold a free-form pause reason. `thenRequestReview` protects its step from this cut; this text does not.\n- **? [correctness] A child that outlives the agent's own process takes over its identity** (`pan-hook-lib.sh:331-343`, CodeRabbit). True and by design: AC 8 wants the agent to keep its events after its recorded process died, and the code cannot tell the two cases apart.\n- **? [correctness] A child inside a separate process-id namespace** might not see the owner with `kill -0` and would then speak for the agent, as before this PR. This could matter with agent isolation on. Unconfirmed; I did not test a sandboxed child.\n\n## Coverage\n\nFour dimensions:\n- Correctness: state table D-1 traced through `redState`, `stand`, `askAuthors`, `checkAgain`, restart and clearing; hook ownership rules; offer pruning with the second `capture` check; kind filtering on agent, conversation and fleet paths. The two blockers come from here and from requirements.\n- Security: no new route, credential or untrusted sink. Links to `https://github.com/` open with `noopener,noreferrer`. `harness-owner` values are checked as digits before `kill -0`, and the agent id is scrubbed before it is used in a path. No finding.\n- Performance: the author wait is bounded at 20 s per look; the hooks add shell builtins only, plus one `jq` in `stop-hook`; `redMainRow` scans at most a few hundred rows per store change. No material finding.\n- Requirements and UX: see the table.\n\n| AC | State | Evidence |\n| --- | --- | --- |\n| 1 checked again: needsYou false, also after a restart | met | `redState` row `first`; \"red and being checked\" tests |\n| 2 live repair or reached author | met | `isLiveRepair`; repair, abandoned-repair and 30-minute tests |\n| 3 one entry, what is broken, what to do, opens the run | met | `entryMessage`; exact-text tests; `openPath` test |\n| 4 green clears all; recovered run needsYou false | met | \"green again\" and recovered-run tests; see the advisory on role changes |\n| 5 CI word; older than 24 hours still shows | met | `HomeMetaLine` and `activity-feed` tests |\n| 6 child sends nothing, sessions and readiness untouched | met | `child-session-hooks.test.ts` with the real library |\n| 7 child cost kept, shutdown still refuses | met | same file |\n| 8 own session keeps its events | met | same file: no CLAUDE_PID, relaunch, dead process |\n| 9 running subagent sends \"working\" | met | same file |\n| 10 hook rule documented | met | `docs/DASHBOARD-ARCHITECTURE.md` |\n| 11 closed issues leave, with a reason | met | `backend-restart-recovery.test.ts` |\n| 12 unknown stays offered; no tracker request | **unmet** (second half) | blocker 2 |\n| 13 idle only or a run going: no item | met | `useDecisions.test.ts`, `ResumeOfferButton.test.tsx` |\n| 14 interrupted work: item with a count | met | `useDecisions.test.ts` |\n| 15 `NEEDS_YOU_ACTION` covers every kind | **unmet** with current `main` | blocker 1 |\n| 16 drafting a plan makes no item | met | `needs-you-list`, enrichment and pending-feed tests |\n| 17 texts name the next step | met | tests for each producer; wording advisories above |\n| 18 docs carry the rule | met | `docs/DASHBOARD-ARCHITECTURE.md`, `features/dashboard-views.mdx` |\n\nNonGoals: no violation found (no new setting, no repair button, holds and the single re-run unchanged).\n\nChanged-file ledger (72 files):\n- Reviewed, contracts: `activity-feed.ts`, `backend-restart-recovery.ts`, `index.ts`, `needs-you-decisions.ts`, `needs-you-input.ts`, `needs-you-list.ts`, `red-main-entry.ts`, and their 2 test files.\n- Reviewed, server: `spawn-issue.ts`, `backend-restart-recovery.ts`, `red-main-watch.ts`, `red-main.ts`, and their 5 test files.\n- Reviewed, frontend: `ResumeOfferButton.tsx`, `BackendRestartCard.tsx`, `HomeMetaLine.tsx`, `feedText.ts`, `homeLinks.ts`, `resumeOfferSummary.ts`, `selectors/needsYou.ts`, and their 6 test files.\n- Reviewed, `src/lib`: `launcher-generator.ts`, `agent-enrichment.ts`, `ci/red-main.ts`, `deacon-lite.ts`, `deferred-verdict-replay.ts`, `feedback-target.ts`, `review-dispatch-failure.ts`, `review-verdict-feedback.ts`, `stall-sweeper.ts`, `undispatched-review-recovery.ts`, `conversation-list.ts`, `conversation-reads.ts`.\n- Reviewed, hooks: `heartbeat-hook`, `pan-hook-lib.sh`, `pre-tool-hook`, `stop-hook`, `subagent-stop-hook`, and `child-session-hooks.test.ts`.\n- Test diffs read: the `src/lib` tests for the launcher, enrichment, `ci/red-main`, stalled and undispatched reviews, deferred verdicts and feedback target.\n- Tests not read line by line, covered by the passing runs below or by CI: `review-dispatch-failure.test.ts`, `stall-sweeper.test.ts`, `conversation-pending-feed-hook-denied.test.ts`, `tests/integration/red-main.test.ts`, `delivery-no-loss-audit.test.ts`, `review-verdict-feedback.test.ts`.\n- Reviewed, docs: `architecture.md`, `changelog.d/pan-7478.md`, `auto-merge.mdx`, `DASHBOARD-ARCHITECTURE.md`, `MERGE-WORKFLOW.md`, `dashboard-views.mdx`, `safe-shutdown.mdx`, and the PRD draft.\n- Not applicable: `.pan/continues/PAN-7478.xbrief.json` and the xBRIEF spec (planning artifacts; criteria read from the manifest).\n\n## Verification\n- On 1574205d: Vitest, 9 named files (red-main service, watch, lib and integration, child-session hooks, restart recovery, needs-you list, activity feed, stall sweeper): 331 passed.\n- Not on the exact head: 8 further files (223 passed) started seconds before the local merge of `main`, and 6 frontend files (151 passed) ran just after it. They support the review but are not exact-head evidence.\n- CI on this PR: `build (22)` failed at \"Type check\" (blocker 1). At the last look no other job was failing or pending; lint, the test shards, frontend, browser and e2e jobs passed.\n- `lint:effect-diagnostics`: CI `lint-group (effect)` passed for this PR. My local run found nothing new, but ran after the local merge.\n- `npm run typecheck`: my local run finished without a reported error, but the worktree already held the author's uncommitted edits, so it says nothing about this head. The CI result stands.\n- Not run: the full test suite (CI owns it), a live dashboard check, a sandboxed child session.\n- CodeRabbit: 7 inline findings and 1 architecture finding. One is confirmed as blocking (tracker requests); the others are above with reasons.\n\n## Scope Note\nBlocker 1 appeared because `main` moved after the branch's last merge. Please push the merge together with the fixes, so that the next review and CI see the same code.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7478/.pan/review/agent-pan-7478-review-1574205d/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7478 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-27T01:48:05Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7478 (PR #7494)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5063917738 · packages/contracts/src/activity-feed.ts:818 [Major]: Keep unresolved red-main entries beyond seven days.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917738\n- Thread 5063917743 · src/dashboard/server/services/backend-restart-recovery.ts:223 [Minor]: Stop the closed-issue lookup from scheduling tracker backfills.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917743\n- Thread 5063917746 · src/dashboard/server/services/red-main.ts:520 [Minor]: Reconcile delivery failures that arrive after the deadline.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917746\n- Thread 5063917749 · src/dashboard/server/services/red-main.ts:637 [Minor]: Track author notification separately from the repair entry.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917749\n- Thread 5063917752 · src/lib/cloister/feedback-target.ts:190 [Minor]: Give a different action for a paused agent.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917752\n- Thread 5063917753 · src/lib/cloister/review-dispatch-failure.ts:16 [Minor]: Preserve the blocking workspace path.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917753\n- Thread 5063917756 · src/lib/cloister/undispatched-review-recovery.ts:244 [Minor]: Omit the blocked CLI action for circuit-breaker refusals.\n  https://github.com/eltmon/overdeck/pull/7494#discussion_r5063917756\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7494/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7478 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7494 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

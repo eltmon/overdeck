@@ -23,6 +23,7 @@ import { Effect, Fiber } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 
 const mocks = vi.hoisted(() => ({
   hostOverride: vi.fn(async () => false),
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   spawnPanCommandDetached: vi.fn(),
   projectPath: { value: '' },
   dockerProject: { value: false },
+  diskHold: { value: null as string | null },
   rebuild: vi.fn(async (_issueId: string): Promise<void> => { throw new Error('stack rebuild failed'); }),
 }));
 
@@ -91,7 +93,7 @@ vi.mock('../../services/system-health-service.js', async (importOriginal) => ({
   getSystemHealthSnapshot: async () => ({}),
 }));
 vi.mock('../../../../lib/workspace/stack-restore.js', () => ({ restoreReclaimedStackForSpawn: async () => null }));
-vi.mock('../../../../lib/workspace/disk-cost.js', () => ({ resolveIssueStackDiskHold: async () => null }));
+vi.mock('../../../../lib/workspace/disk-cost.js', () => ({ resolveIssueStackDiskHold: async () => mocks.diskHold.value }));
 vi.mock('../../../../lib/workspace/stack-health.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   const actual = await importOriginal<typeof import('../../../../lib/workspace/stack-health.js')>();
@@ -194,6 +196,17 @@ describe('spawnIssueAgentForRoute', () => {
     expect(spawnedArgs()).not.toContain('--host');
     const env = (mocks.spawnPanCommandDetached.mock.calls[0]?.[0] as { env: Record<string, string> }).env;
     expect(env['OVERDECK_AUTO_SPAWN_CONSENT_REQUIRED']).toBe('1');
+  });
+
+  it('holds a start on a full disk, and the Needs you row says what to do (PAN-7478)', async () => {
+    mocks.stackHealthy.value = false;
+    mocks.diskHold.value = 'Only 2 GB is free.';
+    const response = await Effect.runPromise(route({}, false)).finally(() => { mocks.diskHold.value = null; });
+
+    expect(response.status).toBe(507);
+    expect(vi.mocked(emitActivityEntry)).toHaveBeenCalledWith(expect.objectContaining({
+      needsYou: true, message: expect.stringMatching(/free disk space is low\. Free disk space, then start the agent again\.$/),
+    }));
   });
 
   it('refuses an ordinary request with an unhealthy stack', async () => {

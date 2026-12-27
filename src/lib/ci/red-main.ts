@@ -205,10 +205,24 @@ export async function readMergesSince(repo: string, red: RedMain, tests: readonl
   return read.sort((a, b) => b.nearness - a.nearness);
 }
 
-/** The branches of the open pull requests that say they repair this red run. */
-export async function readRepairBranches(repo: string, red: Pick<RedMain, 'runId'>, ghApi: ProjectCiGhApi): Promise<string[]> {
-  const open = await ghApi(`repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`) as Array<{ title: string; body: string | null; head: { ref: string; repo: { full_name: string } | null } }>;
-  return open.filter((pr) => pr.head.repo?.full_name.toLowerCase() === repo.toLowerCase() && repairsMain(`${pr.title}\n${pr.body ?? ''}`, red)).map((pr) => pr.head.ref);
+/** An open pull request that says it repairs a red run. */
+export interface MainRepair { branch: string; number: number; updatedAt: string }
+
+/** The open pull requests that say they repair this red run. */
+export async function readRepairs(repo: string, red: Pick<RedMain, 'runId'>, ghApi: ProjectCiGhApi): Promise<MainRepair[]> {
+  const open = await ghApi(`repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`) as Array<{ number: number; updated_at: string; title: string; body: string | null; head: { ref: string; repo: { full_name: string } | null } }>;
+  return open.filter((pr) => pr.head.repo?.full_name.toLowerCase() === repo.toLowerCase() && repairsMain(`${pr.title}\n${pr.body ?? ''}`, red))
+    .map((pr) => ({ branch: pr.head.ref, number: pr.number, updatedAt: pr.updated_at }));
+}
+
+/** A repair that nobody touched for this long is no repair on its way (PAN-7478). */
+export const LIVE_REPAIR_MS = 2 * 60 * 60_000;
+
+/** True while somebody works on this repair: it moved in the last two hours, and since the branch is red. */
+export function isLiveRepair(repair: Pick<MainRepair, 'updatedAt'>, red: Pick<RedMain, 'first'>, now: number): boolean {
+  const updated = Date.parse(repair.updatedAt);
+  const since = Date.parse(red.first.since ?? '');
+  return now - updated <= LIVE_REPAIR_MS && !(updated < since);
 }
 
 /** True when a pull request says that it repairs this red run. */

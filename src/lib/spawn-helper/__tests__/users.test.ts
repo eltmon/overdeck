@@ -12,14 +12,17 @@ import { fetchBaseBranch, isAncestor } from '../../cloister/factory-release-git.
 import { scanStubUi } from '../../cloister/lint-stub-ui.js';
 import { syncWorkspaceToPrHead } from '../../cloister/workspace-pr-head-sync.js';
 import { createDiskMeasurer } from '../../disk-breakdown/measure.js';
+import { snapshotWorkspaceHeads } from '../../git-utils.js';
 import { listAttributedCommits } from '../../git/attributed-commits.js';
 import { excludeTarget } from '../../git/worktree-exclude.js';
 import { isGhRead, runGh } from '../../github-quota/run-gh.js';
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../../host-tools.js';
+import { readProcessTable } from '../../overdeck/conversation-runtime.js';
 import { resolveRepositoryDefaultBranch } from '../../pipeline-membership-gather.js';
 import { readSageoxChangedPaths } from '../../sageox/merge-guard.js';
 import { createGitHubTicketSource } from '../../tickets/ticket-github-source.js';
 import { readRemoteBranches } from '../../tickets/ticket-remote-branches.js';
+import { findManagedServerPidAsync } from '../../tmux-server-pid.js';
 import { trustedGitDir } from '../../work/branch-push.js';
 import { listComposeContainers, stopContainer } from '../../workspace/stack-reclaim-docker.js';
 import { probeContainerUsage } from '../../workspace/stack-usage-probe.js';
@@ -131,6 +134,20 @@ it('the reads of a ticket search, of a conversation and of a review (PAN-7380)',
   await scanStubUi(repo, 'origin/main');
   expect(direct).toEqual([]);
   expect(asked).toEqual(['remote', 'rev-parse', 'ls-remote', '--version', 'rev-parse', 'rev-parse', '-c', '-c', '-c', 'diff', '--literal-pathspecs']);
+});
+
+it.each([['with', true], ['without', false]])('what the stop of a conversation looks up, and the head of a workspace, %s a helper (PAN-7490)', async (_name, helper) => {
+  if (!helper) stopSpawnHelper();
+  const systemctl = process.platform === 'linux' ? ['--user'] : [];
+
+  // Each stop reads its own table: an old one could name a process id that another program has by then.
+  const [rows] = await Promise.all([readProcessTable(), readProcessTable()]);
+  expect(rows.find((row) => row.pid === process.pid)?.ppid).toBe(process.ppid);
+  await findManagedServerPidAsync(rows);
+  await expect(snapshotWorkspaceHeads('PAN-1', repo, async () => process.env)).resolves.toBe(git(repo, 'rev-parse', 'HEAD'));
+
+  const looked = ['-eo', '-eo', ...systemctl, 'rev-parse'];
+  expect([asked, direct]).toEqual(helper ? [looked, []] : [[], looked]);
 });
 
 it('the release history: the ancestry yes, the fetch no', async () => {

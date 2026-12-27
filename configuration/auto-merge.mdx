@@ -347,11 +347,20 @@ minutes without a result the entry is blocked with the reason.
 
 ## While main is red
 
-When the CI run of `main` fails, automatic merges wait. **Needs you** names the
+When the CI run of `main` fails, automatic merges wait. The activity feed names the
 failed tests and the merges since the last green run, and Overdeck runs the failed
-jobs again once, unless a newer run of `main` is already checking them. If they pass, merging goes on, and the test that failed first gets
-an issue with a count. A pull request that says "Repairs main", or names the failed
-run, merges meanwhile. You can always merge with the Merge button in the project tree.
+jobs again once, unless a newer run of `main` is already checking them. If they pass,
+merging goes on, and the test that failed first gets an issue with a count. If they
+fail again, Overdeck asks the conversations that made those changes to repair it.
+
+**Needs you** shows a red `main` only when nothing more happens by itself: no check
+runs, and nobody works on a repair. The entry says what is broken and what you can do,
+and opens the run on GitHub. The CI word on the project page says the same at any
+time: "main red, being checked again", "main red, being repaired" or "main red, nobody
+repairs it". Both go away when `main` is green.
+
+A pull request that says "Repairs main", or names the failed run, merges meanwhile.
+You can always merge with the Merge button in the project tree.
 
 Overdeck does this only in projects where it merges by itself and where no tracker
 owns the ticket status (`status_owner: tracker`). In every other project it changes

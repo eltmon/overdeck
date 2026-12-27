@@ -8,6 +8,7 @@
  */
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
+import { changedSince, keepIssueChanges, noteIssueChanges, withChanges } from './issue-changes.js';
 import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { noteIssueStates } from './known-closed-issues.js';
@@ -28,6 +29,7 @@ let registered: () => readonly MembershipRepository[] = () => [];
 /** Only the dashboard calls this: one process writes the file. `repositories` are asked about together. */
 export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => []): void {
   kept = next;
+  keepIssueChanges(next);
   registered = repositories;
 }
 
@@ -107,6 +109,7 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
     onAnswer: (repository, answer) => {
       const [owner, repo] = repository.split('/') as [string, string];
       noteIssueStates(owner, repo, [...answer.labelled ?? [], ...answer.issues]);
+      noteIssueChanges(repository, answer);
       takeMerges(repository, answer);
     },
     wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
@@ -121,9 +124,25 @@ export function membershipIssues(owner: string, repo: string): Promise<Repositor
 }
 
 type IssueStates = Array<{ number: number; state: 'open' | 'closed' }>;
-const keptStates = new Map<string, { stamp: string; states: Map<number, 'open' | 'closed' | null> }>();
+/** `at`: when the states were read, or brought up to date (ms). */
+interface KnownStates { stamp: string; at: number; states: Map<number, 'open' | 'closed' | null> }
+interface SavedStates { stamp: string; at: number; states: Array<[number, 'open' | 'closed']> }
+const keptStates = new Map<string, KnownStates>();
+/** What is kept says itself which mark it belongs to. */
+const STATES = 'by-change';
 
-/** `read` for the numbers not answered since the repository's issues last changed. */
+/** The known states under the mark the repository has now, or none when nobody knows what changed (PAN-7496). */
+function statesAt(repository: string, stamp: string, known: KnownStates | undefined): KnownStates {
+  if (known?.stamp === stamp) return known;
+  const none = { stamp, at: Date.now(), states: new Map() };
+  const changes = known && changedSince(repository, known.at);
+  // The answers must have reached the change that moved the mark.
+  if (!known || !changes || changes.mark !== stamp) return none;
+  const settled = new Map([...known.states].flatMap(([number, state]) => (state === null ? [] : [[number, state] as const])));
+  return { stamp, at: changes.until, states: withChanges(settled, changes) };
+}
+
+/** `read` for the numbers whose state is not known since the repository's issues last changed. */
 export function issueStatesPerChange(
   read: (owner: string, repo: string, numbers: number[]) => Promise<IssueStates>,
 ): (owner: string, repo: string, numbers: number[]) => Promise<IssueStates> {
@@ -131,18 +150,22 @@ export function issueStatesPerChange(
     const stamp = issuesStamp(`${owner}/${repo}`);
     if (stamp === undefined) return read(owner, repo, numbers);
     const key = `${owner}/${repo}`.toLowerCase();
-    let known = keptStates.get(key);
-    if (known?.stamp !== stamp) {
-      const saved = kept?.get(`states:${key}`, stamp)?.value as Array<[number, 'open' | 'closed' | null]> | undefined;
-      keptStates.set(key, known = { stamp, states: new Map(saved) });
+    let last = keptStates.get(key);
+    if (!last) {
+      const saved = kept?.get(`states:${key}`, STATES)?.value as SavedStates | undefined;
+      last = saved && { ...saved, states: new Map(saved.states) };
     }
+    const known = statesAt(key, stamp, last);
     const { states } = known;
+    const save = () => kept?.set(`states:${key}`, STATES, { stamp, at: known.at, states: [...states].flatMap(([number, state]) => (state === null ? [] : [[number, state]])) } satisfies SavedStates);
+    keptStates.set(key, known);
+    if (known !== last && states.size > 0) save();
     const missing = numbers.filter((number) => !states.has(number));
     if (missing.length > 0) {
       const answered = new Map((await read(owner, repo, missing)).map((entry) => [entry.number, entry.state]));
       for (const number of missing) states.set(number, answered.get(number) ?? null);
       // An issue GitHub did not name is asked about again after a restart.
-      kept?.set(`states:${key}`, stamp, [...states].filter(([, state]) => state !== null));
+      save();
     }
     return numbers.flatMap((number) => {
       const state = states.get(number);
@@ -240,5 +263,6 @@ export function mergedHeadsPerChange(
 export function resetMembershipLocalForTests(): void {
   batch = newBatch();
   keptStates.clear();
+  keepIssueChanges(kept);
   keptHeads.clear();
 }

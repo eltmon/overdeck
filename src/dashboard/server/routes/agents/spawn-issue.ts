@@ -99,7 +99,7 @@ export function emitDirtyWorkspaceRefusalActivity(issueId: string, porcelain: st
       level: 'warn',
       audience: 'feed',
       needsYou: true,
-      message: `Workspace dirty — agent start refused for ${issueId}`,
+      message: `Workspace dirty — agent start refused for ${issueId}. Commit or discard its changes, then start the agent again.`,
       issueId,
       details: JSON.stringify({
         reason: 'Workspace has uncommitted changes. Commit, discard, or resolve and retry.',
@@ -540,7 +540,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             audience: 'feed',
             needsYou: true,
             issueId: issueId.toUpperCase(),
-            message: `Agent start held for ${issueId.toUpperCase()}: free disk space is low`,
+            message: `Agent start held for ${issueId.toUpperCase()}: free disk space is low. Free disk space, then start the agent again.`,
             details: diskHold,
           });
           return jsonResponse({

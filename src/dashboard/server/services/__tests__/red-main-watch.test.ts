@@ -4,7 +4,7 @@ import type { MainCiState } from '../../../../lib/ci/red-main.js';
 import { keepMissingWorkflows } from '../../../../lib/ci/project-ci-github.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
-import { UNFINISHED_REREAD_MS, heldRedCi, keepWatchedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchedCiHead, watchRepairBranches } from '../red-main-watch.js';
+import { UNFINISHED_REREAD_MS, heldRedCi, keepWatchedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchedCiHead, watchRepairs } from '../red-main-watch.js';
 
 const project = { key: 'overdeck', repo: 'o/r' };
 const green: MainCiState = { verdict: { kind: 'green', sha: 'a' }, recovered: [], settled: [], unfinished: false, ciHead: 'a' };
@@ -250,16 +250,17 @@ describe('watchCi (PAN-7396)', () => {
 describe('repairs of a red branch (PAN-7396)', () => {
   it('reads the repairs and the text again only when a pull request changed', async () => {
     world.open = [{ key: { number: 5 }, updatedAt: 't1', title: 'Repairs main' }];
-    const branches = vi.fn(async () => ['feature/pan-5']);
+    const found = [{ branch: 'feature/pan-5', number: 5, updatedAt: 't1' }];
+    const repairs = vi.fn(async () => found);
     const text = vi.fn(async () => 'Repairs main');
     for (let look = 0; look < 10; look += 1) {
-      expect(await watchRepairBranches('o/r', 7, branches)).toEqual(['feature/pan-5']);
+      expect(await watchRepairs('o/r', 7, repairs)).toEqual(found);
       expect(await watchPrText('o/r', 5, text)).toBe('Repairs main');
     }
-    expect([branches.mock.calls.length, text.mock.calls.length]).toEqual([1, 1]);
+    expect([repairs.mock.calls.length, text.mock.calls.length]).toEqual([1, 1]);
     world.open = [{ key: { number: 5 }, updatedAt: 't2', title: 'Repairs main' }];
-    await watchRepairBranches('o/r', 7, branches);
+    await watchRepairs('o/r', 7, repairs);
     await watchPrText('o/r', 5, text);
-    expect([branches.mock.calls.length, text.mock.calls.length]).toEqual([2, 2]);
+    expect([repairs.mock.calls.length, text.mock.calls.length]).toEqual([2, 2]);
   });
 });

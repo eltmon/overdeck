@@ -103,7 +103,8 @@ export interface BackendRestartRecoverySnapshot {
   readonly agents: readonly BackendRestartAgent[]
   // Open conversations `pan shutdown` stopped between turns (PAN-6884). Resume
   // all never includes them: a selection must name them, and they resume
-  // without the resume message. Nothing in the three lists means no Needs-you row.
+  // without the resume message. Idle ones alone make no Needs-you row (PAN-7478):
+  // the top bar's Resume control still offers them.
   readonly idle?: readonly BackendRestartConversation[]
   // What the shutdown stopped; null for another cause, or with no offer and no run.
   readonly stopped?: BackendRestartStoppedCounts | null

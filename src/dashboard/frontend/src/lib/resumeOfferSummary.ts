@@ -1,8 +1,9 @@
 /**
  * PAN-6011: what the top bar's Resume control and the palette's "Review
- * restart recovery…" action need from the restart-recovery offer. Shown
- * exactly when the Needs-you row is (backendRestartDecisions): something is
- * offered, or a run is in progress. lostAt is not part of it, because the
+ * restart recovery…" action need from the restart-recovery offer. Shown while
+ * something is offered, idle conversations too, or a run is in progress. The
+ * Needs-you row (backendRestartDecisions) is there only for interrupted work
+ * that nobody resumes yet (PAN-7478). lostAt is not part of it, because the
  * server nulls it once a run empties the offer.
  */
 import type { BackendRestartCause, BackendRestartRecoverySnapshot } from '@overdeck/contracts';

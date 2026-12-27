@@ -1413,3 +1413,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Token audit (7 days): the advisor re-reads every conversation at full price (owner decides), Overdeck raises the compaction limit to 1 M (PAN-7458), the memory hook runs twice and its facts are cut off (PAN-7461), recorded costs are 30 % too low (PAN-7459), sequencer every 30 minutes (PAN-7460), 24 K needless tokens at the start (PAN-7457).
 - Page check after a restart found a contradiction at once (header "idle", page "Working for 21s"; PAN-7454). Keep doing it.
 - A login in Claude Code restarts this session and stops its background jobs: run restarts detached (setsid nohup). Running agents take over the new account with their next request.
+
+## 2026-12-26, 21:08 — starts at 90 calls, evening decisions
+
+- Start 20:54: 90 calls of server and Deacon, 53 of them the start itself (173 at 18:23). Expected after #7500 and one refill: about 30; the rest needs PAN-7439 (one connection). The limit is switched on only when PAN-7496 is live.
+- Rule for the budget: it applies to looking (reads nobody waits for); work is never refused, only counted per event.
+- Operator's decisions: advisor only for planning and conversations (PAN-7479); left side with a folding menu and tabs (PAN-7480, mockup in the issue's workspace); the project page's box gets files, voice, @, $ and / (PAN-7493).
+- "Needs you" showed three things nobody had to do; the operator asked why. Entries must name an action for a person, in words without git terms (PAN-7478, card of #7483).
+- A test that counts back from the clock failed between 00:00 and 00:42 UTC and blocked every merge for 45 minutes (PAN-7475). Tests with times need a fixed clock.
+- A claim of an agent ("already repaired in #7472") was wrong; I had passed it on. Check a claimed fix in the diff before telling the operator.
+- My read-only test browser cannot sign in, so terminals and live updates fail there; use roterm.cjs for terminals before calling something broken.
