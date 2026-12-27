@@ -3,6 +3,7 @@
  * `gh pr view` and the reviews read give, in the same types, so the same
  * functions judge both. A decision never reads through here.
  */
+import { CHECK_FIELDS, checkRow } from '../github-quota/gh-json-read.js';
 import { githubGraphqlPartial } from '../github-quota/graphql-partial.js';
 import { fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { defaultReadGitHubReviews, type GitHubReviewsAtHead } from './forge-approval-at-head.js';
@@ -18,36 +19,23 @@ export const PULL_REQUEST_FRAGMENT = 'fragment F on PullRequest{number title url
   + ' reviewDecision mergeable isCrossRepository author{login}'
   + ' comments(last:100){totalCount nodes{id body createdAt authorAssociation author{__typename login}}}'
   + ' reviews(last:100){totalCount nodes{id fullDatabaseId state submittedAt authorAssociation author{__typename login} commit{oid}}}'
-  + ' commits(last:1){nodes{commit{oid committedDate authoredDate statusCheckRollup{contexts(first:100){totalCount nodes{__typename'
-  + ' ...on CheckRun{name status conclusion detailsUrl startedAt checkSuite{workflowRun{workflow{name}}}}'
-  + ' ...on StatusContext{context state targetUrl createdAt}}}}}}}}';
+  + ' commits(last:1){nodes{commit{oid committedDate authoredDate statusCheckRollup{contexts(first:100){totalCount nodes{'
+  + `${CHECK_FIELDS}}}}}}}}`;
 
 interface Page<T> { totalCount: number; nodes: T[] }
 interface Author { __typename?: string; login: string }
-interface RawCheck {
-  __typename: string; name?: string; status?: string; conclusion?: string | null; detailsUrl?: string | null; startedAt?: string | null;
-  checkSuite?: { workflowRun?: { workflow?: { name?: string } } | null } | null;
-  context?: string; state?: string; targetUrl?: string | null; createdAt?: string;
-}
 export interface RawPullRequest extends Pick<IssuePullRequestData,
   'number' | 'title' | 'url' | 'state' | 'isDraft' | 'baseRefName' | 'headRefName' | 'headRefOid' | 'createdAt' | 'updatedAt' | 'reviewDecision' | 'mergeable' | 'isCrossRepository'> {
   mergedAt: string | null;
   author: Author | null;
   comments: Page<{ id: string; body: string; createdAt: string; authorAssociation: string; author: Author | null }>;
   reviews: Page<{ id: string; fullDatabaseId: string | null; state: string; submittedAt: string | null; authorAssociation: string; author: Author | null; commit: { oid: string } | null }>;
-  commits: { nodes: Array<{ commit: { oid: string; committedDate: string; authoredDate: string; statusCheckRollup: { contexts: Page<RawCheck> } | null } }> };
+  commits: { nodes: Array<{ commit: { oid: string; committedDate: string; authoredDate: string; statusCheckRollup: { contexts: Page<Parameters<typeof checkRow>[0]> } | null } }> };
 }
 
 const whole = (page: Page<unknown> | undefined): boolean => !page || page.nodes.length >= page.totalCount;
 /** Whether the answer has all comments, reviews and checks, and not only their first page. */
 export const isWhole = (raw: RawPullRequest): boolean => whole(raw.comments) && whole(raw.reviews) && whole(raw.commits.nodes[0]?.commit.statusCheckRollup?.contexts);
-
-function checkRow(row: RawCheck): IssuePullRequestData['statusCheckRollup'][number] & { startedAt?: string } {
-  const started = row.startedAt ?? row.createdAt;
-  return row.__typename === 'CheckRun'
-    ? { __typename: row.__typename, name: row.name, status: row.status, conclusion: row.conclusion ?? '', detailsUrl: row.detailsUrl ?? '', workflowName: row.checkSuite?.workflowRun?.workflow?.name ?? '', ...(started ? { startedAt: started } : {}) }
-    : { __typename: row.__typename, context: row.context, state: row.state, targetUrl: row.targetUrl ?? '', ...(started ? { startedAt: started } : {}) };
-}
 
 export function answerOf(raw: RawPullRequest): PullRequestAnswer {
   const head = raw.commits.nodes[0]?.commit;

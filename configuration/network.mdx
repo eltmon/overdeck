@@ -57,6 +57,8 @@ Overdeck counts what it asks GitHub in the first 5 minutes after it starts. **Se
 
 Open **By part of Overdeck** to see which part sent them. In a terminal, `pan doctor` shows the same number in the row "GitHub requests at start", and `pan doctor github-quota` lists it by part.
 
+**Connections** are all that Overdeck opened to GitHub in those 5 minutes, one after the other. At most two are open at the same time, plus one for each change that Overdeck makes with `gh`. GitHub closes a connection that is quiet for half a minute, and the next request opens a new one, so the number is higher than two. The reads of your agents use the same connections.
+
 The goal is a goal: Overdeck counts, and does not hold back a request because of it.
 
 ## After a restart

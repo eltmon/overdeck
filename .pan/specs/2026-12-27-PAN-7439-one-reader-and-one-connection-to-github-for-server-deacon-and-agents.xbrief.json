@@ -1,0 +1,642 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T02:02:20Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7439: One reader and one connection to GitHub for server, Deacon and agents",
+    "updated": "2026-12-27T02:03:01.912Z"
+  },
+  "plan": {
+    "id": "pan-7439",
+    "title": "One reader and one connection to GitHub for server, Deacon and agents",
+    "status": "running",
+    "uid": "85f76749-c160-402e-bbea-2a3d4d791e04",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T02:02:20Z",
+    "updated": "2026-12-27T02:03:01.912Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7439",
+        "label": "PAN-7439",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7501",
+        "label": "PAN-7501",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7499",
+        "label": "PAN-7499",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "network",
+      "deacon",
+      "performance"
+    ],
+    "metadata": {
+      "sizeJustification": "About 60 files after the budget part became PAN-7501 and PAN-7499. A third of them are tests and docs, and 13 are small edits that replace --jq by pick at call sites. What is left is one path: the connection, the socket that shares it, and the askers that use the socket; one test with real sockets proves it as a whole.",
+      "canonicalFilename": "2026-12-27-PAN-7439-one-reader-and-one-connection-to-github-for-server-deacon-and-agents.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Server, Deacon, verification workers and agents each ask GitHub for themselves, over 76 connections in the last measured start.",
+      "Proposal": "The server owns two kept-alive connections and answers the Deacon, verification workers and the gh of agents over a local socket; without the server each asks as today.",
+      "NonGoals": "- Events, their ceilings and the classes of the budget: PAN-7501.\n- Switching the limit on: PAN-7499, after PAN-7501 and PAN-7496 are live.\n- A second door for GraphQL writes, or a change to graphql-write.ts of PAN-7465.\n- Fewer questions of the three looks of PAN-7496, of a review start (PAN-7497) or of a close-out (PAN-7465).\n- The busy life of the start test (PAN-7464).\n- Answering an agent's write, a watch, a log or a live decision from the server's memory.\n- A limit, a delay or a hold for agents.\n- A config key, feature flag or environment variable for any of this.\n- HTTP/2, a proxy for hosts other than api.github.com, git transport, GitLab.\n- Remote (Fly) agents: they run without the shim."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The section on the limit is two issues of its own: PAN-7501 gives the door the events, PAN-7499 switches the limit on.",
+        "rationale": "PRD D-1. The Flywheel asked for the switch last so that everything else can go in before; an open item would hold back the pull request, and one plan for all came to 110 files."
+      },
+      {
+        "summary": "The socket lies in the masked folder sockets/, so isolated agents never reach it.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Agents' reads go through gh's own http_unix_socket option.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "At most two connections means open at the same time.",
+        "rationale": "PRD D-2: GitHub closes an idle connection after 30 s."
+      },
+      {
+        "summary": "Kept answers for agents live 30 s, and never for an agent that wrote in the last 15 minutes.",
+        "rationale": "PRD WI-5. The issue asks for what the server knows, with its age; an agent must see its own push and edits."
+      }
+    ],
+    "items": [
+      {
+        "id": "one-connection",
+        "title": "The server's GitHub requests share two kept-alive connections",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7439",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/github-quota/connection.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/network/network-call.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "package.json",
+            "bun.lock",
+            "src/lib/github-quota/__tests__/connection.test.ts",
+            "src/lib/network/__tests__/network-call.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/connection.test.ts src/lib/github-quota/__tests__/github-door.test.ts src/lib/network/__tests__/network-call.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connection.test.ts, github-door.test.ts and network-call.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "local-door",
+            "agent-reads",
+            "whole-start"
+          ],
+          "parallelSafeReason": "First item; every item that changes the same files waits for it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7439.md: add the connection, the transport in gitHubFetch and the turns for it."
+        },
+        "items": [
+          {
+            "id": "one-connection.ac1",
+            "title": "Given a local HTTP server as GitHub, when ten reads run one after the other, then the server receives them on one connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-connection.ac2",
+            "title": "Given ten reads and writes at once, then at most two connections are open at any moment, and a background read never opens the second one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-connection.ac3",
+            "title": "Given a waiting write and waiting background reads, when a turn comes free, then the write is sent first and is never given up as busy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-connection.ac4",
+            "title": "Given a connection that is lost after a POST was sent, then the call rejects with the connection's error and the server has received the POST once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-connection.ac5",
+            "title": "Given requests over the new connections, then the counts of requests and connections in the budget report equal what the local server received",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-identity",
+        "title": "App token, gh login and App check survive a restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-token-store.ts",
+            "src/lib/github-app-auth.ts",
+            "src/lib/github-quota/gh-login.ts",
+            "src/lib/github-quota/identity.ts",
+            "src/lib/cloister/forge-identity.ts",
+            "src/lib/telemetry/operator-hash.ts",
+            "src/dashboard/server/services/github-app-check-service.ts",
+            "src/lib/__tests__/github-app-token-store.test.ts",
+            "src/lib/github-quota/__tests__/gh-login.test.ts",
+            "src/dashboard/server/services/__tests__/github-app-check-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/github-app-token-store.test.ts src/lib/github-quota/__tests__/gh-login.test.ts src/dashboard/server/services/__tests__/github-app-check-service.test.ts src/lib/cloister/__tests__/forge-identity.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7439.md: keep the token beside the App key, the login for a day and the App check for its 6 hours."
+        },
+        "items": [
+          {
+            "id": "kept-identity.ac1",
+            "title": "Given a token that is good for more than 5 minutes, when a second process needs one for the same installation, then it sends no request, and an older token is minted anew",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-identity.ac2",
+            "title": "Given an answer 401, or 403 \"Resource not accessible by integration\", then the stored token of that installation is dropped and the next call mints a new one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-identity.ac3",
+            "title": "Given an Overdeck home other than the one that holds the App folder, then nothing is written into the App folder; the token file has mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-identity.ac4",
+            "title": "Given a restart within 24 hours with the same gh token, then the login is read from disk; given another gh token, then GitHub is asked again; the file contains no token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-identity.ac5",
+            "title": "Given an App check without an error less than 6 hours ago, when the dashboard starts, then no check is sent until it is due, and a check started by hand is sent at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-reads",
+        "title": "No gh process starts for an automatic read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-quota/gh-json-read.ts",
+            "src/lib/github-quota/gh-api-fetch.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/cloister/pull-request-batch.ts",
+            "src/lib/cloister/coderabbit-ingestion.ts",
+            "src/lib/cloister/forge-approval-at-head.ts",
+            "src/lib/cloister/ci-check-run-failures.ts",
+            "src/lib/cloister/author-replies.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/ci-default-branch-tests.ts",
+            "src/lib/cloister/advisory-followup.ts",
+            "src/lib/cloister/review-order.ts",
+            "src/lib/lifecycle/verify-merged.ts",
+            "src/lib/lifecycle/label-cleanup.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/dashboard/server/services/issue-mr-url.ts",
+            "src/lib/github-quota/__tests__/gh-json-read.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/gh-json-read.test.ts src/lib/github-quota/__tests__/gh-api-fetch.test.ts tests/unit/lib/cloister/coderabbit-ingestion.test.ts"
+          ],
+          "expected_outputs": [
+            "gh-json-read.test.ts, gh-api-fetch.test.ts and coderabbit-ingestion.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "After one-connection only this item changes run-gh.ts, gh-api-fetch.ts and the --jq call sites."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7439.md: answer gh's --json reads in-process and replace --jq by pick."
+        },
+        "items": [
+          {
+            "id": "native-reads.ac1",
+            "title": "Given a recorded GitHub answer for each supported form, then the in-process read returns the same JSON that gh 2.108 printed for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-reads.ac2",
+            "title": "Given each --jq program that was replaced, then pick returns the same text as the program did on the recorded answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-reads.ac3",
+            "title": "Given a pull request with more than 100 comments, reviews, checks or files, then all of them are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-reads.ac4",
+            "title": "Given an unknown field, a call without --repo or a write, then gh runs with the arguments of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-reads.ac5",
+            "title": "Given an error or a refusal of GitHub, then the caller receives the same kind of error as from gh: not found, rate limited or no answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-door",
+        "title": "The Deacon and verification workers ask GitHub through the server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7439",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/github-socket.ts",
+            "src/lib/github-quota/local-door-client.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/lib/cloister/verification-worker.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/agent-isolation/paths.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/__tests__/github-socket.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/github-socket.test.ts"
+          ],
+          "expected_outputs": [
+            "github-socket.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "agent-reads",
+            "whole-start"
+          ],
+          "parallelSafeReason": "Only this item changes the Deacon's and the worker's start; its predecessors are edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7439.md: serve the socket, send their requests over it and share the server's looks."
+        },
+        "items": [
+          {
+            "id": "local-door.ac1",
+            "title": "Given a server and a Deacon that ask at the same time, then GitHub sees at most two open connections, and the ledger line of a Deacon's call names the Deacon's own functions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-door.ac2",
+            "title": "Given a changed pull request, when the server and the Deacon both look at it, then GitHub receives one request; decisionRead and fresh reads still send their own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-door.ac3",
+            "title": "Given a call that the server did not send, then the asker throws NetworkPausedError with the server's reason and its breaker stays closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-door.ac4",
+            "title": "Given a POST of the Deacon, when the server ends after sending it, then the call rejects and GitHub has received the POST once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-door.ac5",
+            "title": "Given no socket, or a server of an older build, then a verification worker sends its requests directly; a peer dashboard binds no socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-reads",
+        "title": "Agents' gh reads are answered by the server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7439",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/launcher-gh-local-door.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/dashboard/server/github-socket.ts",
+            "src/dashboard/server/github-socket-agents.ts",
+            "src/lib/__tests__/launcher-gh-local-door.test.ts",
+            "src/lib/__tests__/launcher-git-guard-gh-shim.test.ts",
+            "src/dashboard/server/__tests__/github-socket-agents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-gh-local-door.test.ts src/lib/__tests__/launcher-git-guard-gh-shim.test.ts src/dashboard/server/__tests__/github-socket-agents.test.ts"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "whole-start"
+          ],
+          "parallelSafeReason": "Only this item changes the shim; it extends the socket after local-door."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7439.md: route the shim's reads over the socket, with kept answers, their age and the fallback."
+        },
+        "items": [
+          {
+            "id": "agent-reads.ac1",
+            "title": "Given three agents with the same read at once, then GitHub receives one request and each agent gets the full answer with gh's own output and exit code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-reads.ac2",
+            "title": "Given a kept answer that is 12 s old, then the agent's stderr shows its age; no answer is kept longer than 30 s, past a change of its repository, or for an agent that wrote or pushed in the last 15 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-reads.ac3",
+            "title": "Given a write, a watch, a log, a call by pan, a call of the merge agent, an isolated agent or a call with a GitHub variable of its own, then the real gh runs as today and the socket receives nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-reads.ac4",
+            "title": "Given a server that is away or ends while the agent asks, then the agent's command returns one full answer from GitHub itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-reads.ac5",
+            "title": "Given a mutation or another method than GET, HEAD or a GraphQL read on the socket, then the server refuses it and sends nothing to GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "whole-start",
+        "title": "The whole start keeps to two connections, and the docs say how",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T02:02:20Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/github-start-budget.test.ts",
+            "tests/integration/github-start-world.ts",
+            "tests/integration/github-one-connection.test.ts",
+            "scripts/github-start-ceilings.txt",
+            "docs/GITHUB-STATE.md",
+            "docs/AGENT-ISOLATION.md",
+            "configuration/network.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-7439.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-budget.test.ts tests/integration/github-one-connection.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both integration tests pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Last item; all others are its predecessors."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7439.md: extend the start test, add the connection test with real sockets and write the docs."
+        },
+        "items": [
+          {
+            "id": "whole-start.ac1",
+            "title": "Given a start with server, Deacon and three agents that read, then the local GitHub sees at most 2 connections open at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-start.ac2",
+            "title": "Given a server that restarts while an agent asks, then the agent gets one full answer; given an agent's write in that moment, then GitHub receives it once or the agent's command fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-start.ac3",
+            "title": "Given the cold, quiet and changed start, then no gh process starts for an automatic read, and no ceiling in github-start-ceilings.txt is higher than before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-start.ac4",
+            "title": "Given a finished start, then the start report shows as many connections as the local GitHub accepted, and configuration/network.mdx shows what that number counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-start.ac5",
+            "title": "docs/GITHUB-STATE.md contains the connection, the local door and the rule for kept answers; docs/AGENT-ISOLATION.md lists the socket, its masked folder and the shim's conditions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-connection",
+        "to": "local-door",
+        "type": "blocks"
+      },
+      {
+        "from": "one-connection",
+        "to": "native-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "local-door",
+        "to": "agent-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-reads",
+        "to": "whole-start",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-identity",
+        "to": "whole-start",
+        "type": "blocks"
+      },
+      {
+        "from": "native-reads",
+        "to": "whole-start",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -60,6 +60,13 @@ describe('fetchGhApi', () => {
       .mockResolvedValueOnce(answer('[2]', link('https://elsewhere.example/page3')));
     expect(await ask(['api', '--paginate', '--slurp', 'repos/o/r/issues'])).toBe('[[1],[2]]');
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0]![0]).toBe('https://api.github.com/repos/o/r/issues?per_page=100');
+  });
+
+  it.each(['user', 'search/issues?q=x', 'repositories/1/pulls'])('takes %s (PAN-7439)', async (path) => {
+    fetchImpl.mockResolvedValueOnce(answer('{}'));
+    expect(await ask(['api', path])).toBe('{}');
+    expect(fetchImpl.mock.calls[0]![0]).toBe(`https://api.github.com/${path}`);
   });
 
   it('sends a query with its variables', async () => {

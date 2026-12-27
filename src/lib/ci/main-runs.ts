@@ -1,0 +1,136 @@
+/**
+ * PAN-7513: the newest push runs of `ci.yml` on a default branch, read once for everybody who asks within seconds.
+ *
+ * A caller gets the last read when that one
+ * - began after the last event of the branch,
+ * - began less than 30 seconds ago, which is how old a verdict about main may be, and
+ * - holds a run of the commit that the event named: GitHub can list a run only after the first event of it.
+ *
+ * Whoever asks `live` gets only a read that began after the question. A failed read answers nobody else.
+ */
+import { ReadsAfterEvents } from '../cloister/reads-after-events.js';
+import { ciWorkflowMissingAt, isNotFoundAnswer, MAIN_CI_WORKFLOW_FILE, noteCiWorkflowMissing, projectCiGhApi, resolveDefaultBranchHead, type ProjectCiGhApi } from './project-ci-github.js';
+
+/** A workflow run as GitHub lists it; the fields that the readers use. */
+export interface MainPushRun {
+  id: number;
+  name?: string | null;
+  path?: string;
+  head_sha: string;
+  check_suite_id?: number;
+  status: string;
+  conclusion: string | null;
+  run_attempt?: number;
+  html_url: string;
+  created_at?: string;
+  updated_at: string;
+}
+
+export const MAIN_RUNS_SHARED_MS = 30_000;
+const ROWS = 30;
+const MAX_SUITES = 100;
+
+interface Listed { runs: MainPushRun[]; holdsNewest: boolean }
+interface Branch { event: number; sha: string | null; suites: Map<string, string> }
+
+const reads = new ReadsAfterEvents<Listed>(({ holdsNewest }) => holdsNewest);
+const began = new Map<string, number>();
+const branches = new Map<string, Branch>();
+const keyOf = (repo: string, branch: string): string => `${repo.toLowerCase()}@${branch}`;
+
+function branchOf(key: string): Branch {
+  let branch = branches.get(key);
+  if (!branch) branches.set(key, branch = { event: 0, sha: null, suites: new Map() });
+  return branch;
+}
+
+/**
+ * Something happened on the branch: a push, or a suite that says something new. Each job of a run reports its suite
+ * again, and one event can come in through two handlers; those move nothing.
+ */
+export function mainRunsMoved(repo: string, branch: string, sha: string, suite?: { id: string; status: string; conclusion: string | null }): void {
+  const known = branchOf(keyOf(repo, branch));
+  if (suite) {
+    const says = `${suite.status}:${suite.conclusion ?? ''}`;
+    if (known.suites.get(suite.id) === says) return;
+    known.suites.delete(suite.id);
+    known.suites.set(suite.id, says);
+    if (known.suites.size > MAX_SUITES) known.suites.delete(known.suites.keys().next().value!);
+  } else if (known.sha === sha) return;
+  known.sha = sha;
+  known.event = reads.event();
+}
+
+/** Overdeck did something to the runs itself, such as running failed jobs again: the next one who asks reads. */
+export function mainRunsChanged(repo: string, branch: string): void {
+  reads.forget(keyOf(repo, branch));
+}
+
+export interface MainRunsOptions {
+  /** Only a read that begins now answers, as for a merge. */
+  live?: boolean;
+  /** Whether the answer is shared. By default the one of `projectCiGhApi` is; a caller with a reader of its own says so. */
+  shared?: boolean;
+}
+
+/** Newest first. Rejects as `ghApi` does, also with "HTTP 404" when the repository has no such workflow. */
+export async function newestPushRuns(repo: string, branch: string, ghApi: ProjectCiGhApi = projectCiGhApi, options: MainRunsOptions = {}): Promise<MainPushRun[]> {
+  const list = async (): Promise<MainPushRun[]> => ((await ghApi(
+    `repos/${repo}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=${ROWS}`,
+  )) as { workflow_runs?: MainPushRun[] }).workflow_runs ?? [];
+  if (!(options.shared ?? ghApi === projectCiGhApi)) return list();
+
+  const key = keyOf(repo, branch);
+  if (Date.now() - (began.get(key) ?? -Infinity) >= MAIN_RUNS_SHARED_MS) reads.forget(key);
+  let isMine = false;
+  const read = async (): Promise<Listed> => {
+    isMine = true;
+    began.set(key, Date.now());
+    const runs = await list();
+    const { sha } = branchOf(key);
+    return { runs, holdsNewest: sha === null || runs.some((run) => run.head_sha === sha) };
+  };
+  const event = options.live ? reads.event() : branchOf(key).event;
+  try {
+    return (await reads.read(key, key, event, read)).runs;
+  } catch (error) {
+    // Somebody else's read failed: it may have been refused in its lane, or it asked only for what changed.
+    if (isMine) throw error;
+    return list();
+  }
+}
+
+/**
+ * PAN-4618: the newest default-branch commit CI was started for — the head_sha
+ * of the newest push run of the CI workflow. Bookkeeping pushes start no CI
+ * run, so this is usually older than the branch head. Falls back to the branch
+ * head when the project has no such workflow (404) or no push run of it yet.
+ *
+ * With `workflows`, the `workflowsMark` of the local GitHub state, a missing
+ * workflow is asked about once per mark. The branch is still read, because the local
+ * state does not say which branch it answered for.
+ */
+export async function resolveCiHead(
+  repo: string,
+  branch: string,
+  ghApi: ProjectCiGhApi = projectCiGhApi,
+  workflows?: string,
+  options: MainRunsOptions = {},
+): Promise<string | null> {
+  let newest: MainPushRun | undefined;
+  if (workflows === undefined || !ciWorkflowMissingAt(repo, workflows)) {
+    try {
+      [newest] = await newestPushRuns(repo, branch, ghApi, options);
+    } catch (error) {
+      if (!isNotFoundAnswer(error)) throw error;
+      if (workflows !== undefined) noteCiWorkflowMissing(repo, workflows);
+    }
+  }
+  return newest?.head_sha ?? resolveDefaultBranchHead(repo, branch, ghApi);
+}
+
+export function resetMainRunsForTests(): void {
+  reads.clear();
+  began.clear();
+  branches.clear();
+}

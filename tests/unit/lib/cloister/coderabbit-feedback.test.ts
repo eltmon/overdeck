@@ -302,11 +302,8 @@ describe('CodeRabbit thread parsing (real comments from #4667 and #4716)', () =>
   const fixtureRows = (pr: number) => readFileSync(join(FIXTURES, `pr-${pr}-comments.jsonl`), 'utf-8')
     .split('\n').filter(Boolean).map((line) => JSON.parse(line) as { pull_request_review_id: number; body: string });
 
-  /** Plays `gh api --paginate pulls/<n>/comments --jq 'select(.pull_request_review_id == <id>)'` over a fixture. */
-  const ghOver = (pr: number) => vi.fn(async (args: string[]) => {
-    const reviewId = Number(/pull_request_review_id == (\d+)/.exec(args.join(' '))?.[1]);
-    return fixtureRows(pr).filter((row) => row.pull_request_review_id === reviewId).map((row) => JSON.stringify(row)).join('\n');
-  });
+  /** Plays `gh api --paginate --slurp pulls/<n>/comments` over a fixture. */
+  const ghOver = (pr: number) => vi.fn(async (_args: string[], pick?: (json: unknown) => string) => pick!([fixtureRows(pr)]));
 
   it('reads severity and title from the current header format, not the icon markup', () => {
     const [first, second] = fixtureRows(4667);
@@ -328,7 +325,7 @@ describe('CodeRabbit thread parsing (real comments from #4667 and #4716)', () =>
 
     const threads = await fetchCodeRabbitReviewThreads('eltmon/overdeck', 4667, 5726882852, gh);
 
-    expect(gh).toHaveBeenCalledWith(expect.arrayContaining(['--paginate', 'repos/eltmon/overdeck/pulls/4667/comments?per_page=100']));
+    expect(gh).toHaveBeenCalledWith(expect.arrayContaining(['--paginate', 'repos/eltmon/overdeck/pulls/4667/comments?per_page=100']), expect.any(Function));
     expect(threads).toEqual([
       {
         id: 4434689071, path: 'package.json', line: 141, severity: 'Minor',

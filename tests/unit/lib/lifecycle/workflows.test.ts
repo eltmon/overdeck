@@ -647,10 +647,10 @@ describe('workflows', () => {
 
       expect(verifyStep.success).toBe(false);
       expect(verifyStep.error).toBe('2 unmerged commit(s) on feature/pan-100. Merge before closing out.');
-      // PAN-6698: the closed-issue probe is an argument vector; the jq filter is one argument.
+      // PAN-6698: the closed-issue probe is an argument vector.
       expect(mockRunGh).toHaveBeenCalledWith(
-        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'state', '--jq', '.state'],
-        { caller: 'lifecycle', cwd: testDir, timeout: 0 },
+        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'state'],
+        { caller: 'lifecycle', cwd: testDir, timeout: 0, pick: expect.any(Function) },
       );
     });
 
