@@ -1,0 +1,110 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T06:10:10Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7543: An upload of logs that fails turns main red, though every test passed"
+  },
+  "plan": {
+    "id": "pan-7543",
+    "title": "An upload of logs that fails turns main red, though every test passed",
+    "status": "running",
+    "uid": "0175704d-53c5-4cac-a646-d7d79c11aaa6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T06:10:10Z",
+    "updated": "2026-12-27T06:10:10Z",
+    "references": [
+      {
+        "uri": "pan-75437543",
+        "label": "PAN-7543",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75437436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "On 2026-12-27 main was red for a run in which every test passed: the upload of the logs of bare-host-macos could not reach GitHub (ENOTFOUND). A red main holds all automatic merges.",
+      "Proposal": "An upload that only a person reads gets continue-on-error: true, in every workflow. An upload that another job takes, or that is shipped, still fails its job. A test over the workflow files holds the rule for new uploads.",
+      "NonGoals": "- What the tests of a job decide does not change: a failed test still makes the job red.\n- Uploads that later jobs take, and the files that are shipped (desktop app, helpers, socat, release), still fail their job.\n- No retry of an upload, no newer version of the action."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "uploads",
+        "title": "An upload that only a person reads never fails its job",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T06:10:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7543",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/scripts/workflow-uploads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-uploads.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "continue-on-error: true on the uploads of logs in .github/workflows/ci.yml (five jobs, and the debug APK) and release.yml (one), and of the table in windows-smoke.yml. New tests/unit/scripts/workflow-uploads.test.ts reads all workflow files: an upload that no job takes and that is not in the short list of shipped files must have it, and one that a job takes must not."
+        },
+        "items": [
+          {
+            "id": "uploads.ac1",
+            "title": "Given an upload of logs that cannot reach GitHub, when every test of the job passed, then the job is green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uploads.ac2",
+            "title": "Given a test that fails, when its logs are uploaded, then the job is red as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uploads.ac3",
+            "title": "Given an upload that another job takes, when it fails, then its job is red as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uploads.ac4",
+            "title": "Given a new upload of logs without the mark, or an input of another job with it, when the unit tests run, then they name the workflow and the job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "docsJustification": "Only CI files and a test change. The rule stands in a comment beside the first such upload in ci.yml and in the test."
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "version": "1",
+  "issueId": "PAN-7543",
+  "created": "2026-12-27T06:10:10Z",
+  "updated": "2026-12-27T06:10:10Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The debug APK and the table of the Windows smoke are for people as well: nothing takes them, and the APK is in ci.yml, which decides whether main is red.",
+      "recordedAt": "2026-12-27T06:10:10Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A failed upload could go unnoticed.",
+      "mitigation": "GitHub shows it as a warning on the step, and nobody needs these files when the tests passed."
+    }
+  ],
+  "items": {
+    "uploads": {
+      "status": "pending"
+    },
+    "uploads.ac1": {
+      "status": "pending"
+    },
+    "uploads.ac2": {
+      "status": "pending"
+    },
+    "uploads.ac3": {
+      "status": "pending"
+    },
+    "uploads.ac4": {
+      "status": "pending"
+    }
+  }
+}
