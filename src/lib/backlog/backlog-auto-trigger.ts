@@ -1,4 +1,7 @@
 import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { sequencerAgentIdFor } from '@overdeck/contracts';
+import { getAgentState } from '../agents/agent-state-read.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
 import { isPeerDashboardProcess } from '../boot-gates.js';
 import {
@@ -11,8 +14,8 @@ import {
 import { isLowData } from '../network/data-mode.js';
 import { isStartHeld } from '../network/start-hold.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
-import { sequenceMdPath } from './sequence-io.js';
-import { EmptyBacklogError, spawnSequencerAgent } from './sequencer-agent.js';
+import { examinedManifestPathFor, sequenceMdPath } from './sequence-io.js';
+import { EmptyBacklogError, getSequencerStartFailure, spawnSequencerAgent } from './sequencer-agent.js';
 
 /**
  * PAN-2396: --no-resume is the operator's full-quiescence escape hatch —
@@ -39,19 +42,29 @@ function autonomousSpawnSuppressed(mode: 'incremental' | 'review'): boolean {
   return true;
 }
 
-// PAN-1999 FR-11: one debounce timer and one 30-minute window per project key.
+// PAN-1999 FR-11: one debounce timer per project key.
 const _incrementalTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const _lastAutoPassAt = new Map<string, number>();
 // D-5: one automatic spawn at a time across every project.
 let _spawnInFlight = false;
 
 const DEBOUNCE_MS = 30_000;
-/** PAN-5357: at most one automatic pass per project per 30 minutes. Operator passes are immediate. */
-export const MIN_AUTO_PASS_INTERVAL_MS = 30 * 60_000;
+/** PAN-5357, PAN-7460: at most one automatic pass per project per 4 hours. Operator passes are immediate. */
+export const MIN_AUTO_PASS_INTERVAL_MS = 4 * 60 * 60_000;
+/** PAN-7396: how soon a pass that waits for a normal link looks again. */
+const LINK_RETRY_MS = 30 * 60_000;
 
-function windowEndMs(projectKey: string): number {
-  const last = _lastAutoPassAt.get(projectKey);
-  return last === undefined ? 0 : last + MIN_AUTO_PASS_INTERVAL_MS;
+/**
+ * PAN-7460: when this project's last pass ran, read from disk so a restart
+ * keeps the pause. Every pass counts, a person's too: the later of the last
+ * submitted ranking and the last start, unless that start failed.
+ */
+async function lastSequencerPassAt(projectKey: string, projectRoot: string): Promise<number | null> {
+  const agentId = sequencerAgentIdFor(projectKey);
+  const submittedAt = await stat(examinedManifestPathFor(projectRoot)).then((info) => info.mtimeMs, () => null);
+  const failed = await getSequencerStartFailure(projectRoot, agentId);
+  const startedAt = failed ? null : Date.parse(getAgentState(agentId)?.startedAt ?? '');
+  const times = [submittedAt, startedAt].filter((at): at is number => at !== null && Number.isFinite(at));
+  return times.length > 0 ? Math.max(...times) : null;
 }
 
 function schedule(projectKey: string, delayMs: number): void {
@@ -76,45 +89,49 @@ async function automaticPassRoot(projectKey: string): Promise<string | null> {
   return projectRoot;
 }
 
+/** A change that arrived while `fire` awaited set a newer, earlier timer; a held pass never replaces it. */
+function holdUnlessNewer(projectKey: string, delayMs: number): void {
+  if (!_incrementalTimers.has(projectKey)) schedule(projectKey, delayMs);
+}
+
 function fire(projectKey: string): void {
   _incrementalTimers.delete(projectKey);
-  const wait = windowEndMs(projectKey) - Date.now();
-  if (wait > 0) return schedule(projectKey, wait);
   if (_spawnInFlight) return schedule(projectKey, DEBOUNCE_MS);
   if (autonomousSpawnSuppressed('incremental')) return;
   // PAN-7396: a pass runs a model by itself, so it waits for a normal link.
-  if (isLowData() || isStartHeld()) return schedule(projectKey, MIN_AUTO_PASS_INTERVAL_MS);
+  if (isLowData() || isStartHeld()) return schedule(projectKey, LINK_RETRY_MS);
+  void startAutomaticPass(projectKey).catch((err: unknown) => {
+    // D-7: an empty project backlog is normal, not a fault.
+    if (err instanceof EmptyBacklogError) console.log(`[backlog-auto-trigger] ${err.message}`);
+    else console.warn(`[backlog-auto-trigger] incremental pass for ${projectKey} failed:`, err);
+  });
+}
+
+async function startAutomaticPass(projectKey: string): Promise<void> {
   // Decide eligibility before taking the in-flight slot, so a project that
-  // gets no automatic pass never holds another project's pass back. The check
-  // and the take below run with no await between them.
-  void automaticPassRoot(projectKey)
-    .catch(() => null)
-    .then((projectRoot) => {
-      if (projectRoot === null) return;
-      if (_spawnInFlight) return schedule(projectKey, DEBOUNCE_MS);
-      _spawnInFlight = true;
-      spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true })
-        .then((agent) => {
-          // FR-8: only a pass that actually spawned starts the window.
-          if (agent) _lastAutoPassAt.set(projectKey, Date.now());
-        })
-        .catch((err: unknown) => {
-          // D-7: an empty project backlog is normal, not a fault.
-          if (err instanceof EmptyBacklogError) console.log(`[backlog-auto-trigger] ${err.message}`);
-          else console.warn(`[backlog-auto-trigger] incremental pass for ${projectKey} failed:`, err);
-        })
-        .finally(() => { _spawnInFlight = false; });
-    });
+  // gets no automatic pass never holds another project's pass back.
+  const projectRoot = await automaticPassRoot(projectKey).catch(() => null);
+  if (projectRoot === null) return;
+  const lastPassAt = await lastSequencerPassAt(projectKey, projectRoot);
+  const wait = lastPassAt === null ? 0 : lastPassAt + MIN_AUTO_PASS_INTERVAL_MS - Date.now();
+  if (wait > 0) return holdUnlessNewer(projectKey, wait);
+  // The check and the take of the slot run with no await between them.
+  if (_spawnInFlight) return holdUnlessNewer(projectKey, DEBOUNCE_MS);
+  _spawnInFlight = true;
+  try {
+    await spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true });
+  } finally {
+    _spawnInFlight = false;
+  }
 }
 
 /**
- * PAN-1866: call on every backlog delta; PAN-5357: deltas inside the
- * 30-minute window after a spawned automatic pass collapse into one pass at
- * the window's end. Outside the window, deltas within DEBOUNCE_MS collapse
- * into a single incremental sequencer pass as before. PAN-1999: per project.
+ * PAN-1866: call on every backlog delta. Deltas within DEBOUNCE_MS collapse into
+ * one check; PAN-5357: a check inside the pause after the last pass holds one
+ * pass to the pause's end. PAN-1999: per project.
  */
 export function triggerDebouncedIncrementalPass(projectKey: string): void {
-  schedule(projectKey, Math.max(DEBOUNCE_MS, windowEndMs(projectKey) - Date.now()));
+  schedule(projectKey, DEBOUNCE_MS);
 }
 
 /**
@@ -136,6 +153,5 @@ export function triggerIncrementalPassesForIssues(issueIds: readonly string[]): 
 export function resetBacklogAutoTriggerForTests(): void {
   for (const timer of _incrementalTimers.values()) clearTimeout(timer);
   _incrementalTimers.clear();
-  _lastAutoPassAt.clear();
   _spawnInFlight = false;
 }
