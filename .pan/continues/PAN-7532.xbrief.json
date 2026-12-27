@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "issueId": "PAN-7532",
+  "created": "2026-12-27T05:49:43Z",
+  "updated": "2026-12-27T05:49:43Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "10 commits in one question: a listing with the checks of many pull requests was answered with 504 before (PAN-5042).",
+      "recordedAt": "2026-12-27T05:49:43Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub could give fewer rows than a REST read.",
+      "mitigation": "Only an answer that names as many rows as it counts is taken; else REST decides."
+    },
+    {
+      "id": "H2",
+      "summary": "A question for many commits can fail as a whole.",
+      "mitigation": "Then every commit goes the way of today, and is not put into a question again."
+    }
+  ],
+  "items": {
+    "question": {
+      "status": "pending"
+    },
+    "question.ac1": {
+      "status": "pending"
+    },
+    "question.ac2": {
+      "status": "pending"
+    },
+    "question.ac3": {
+      "status": "pending"
+    },
+    "reader": {
+      "status": "pending"
+    },
+    "reader.ac1": {
+      "status": "pending"
+    },
+    "reader.ac2": {
+      "status": "pending"
+    },
+    "reader.ac3": {
+      "status": "pending"
+    },
+    "reader.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
