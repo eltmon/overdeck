@@ -1,0 +1,94 @@
+{
+  "version": "1",
+  "issueId": "PAN-7574",
+  "created": "2026-12-27T12:16:38Z",
+  "updated": "2026-12-27T12:16:38Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Two conditions of the lead: the 15 minutes count from the first unconfirmed change, and after a time without network it is asked at once.",
+      "recordedAt": "2026-12-27T12:16:38Z"
+    },
+    {
+      "id": "D2",
+      "summary": "An event confirms nothing. Comparing the newest change with the pulse is not enough: a lost event followed by another one looks complete.",
+      "recordedAt": "2026-12-27T12:16:38Z"
+    },
+    {
+      "id": "D3",
+      "summary": "15 minutes is the time that repositories without webhooks have had all along.",
+      "recordedAt": "2026-12-27T12:16:38Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A lost event shows up to 15 minutes late instead of 1.",
+      "mitigation": "It concerns what is shown and ordered. What acts on a ticket asks GitHub for that ticket."
+    },
+    {
+      "id": "H2",
+      "summary": "GitHub’s list can lag behind an event.",
+      "mitigation": "An answer that is older than a known row does not replace it."
+    }
+  ],
+  "items": {
+    "events": {
+      "status": "pending"
+    },
+    "events.ac1": {
+      "status": "pending"
+    },
+    "events.ac2": {
+      "status": "pending"
+    },
+    "events.ac3": {
+      "status": "pending"
+    },
+    "events.ac4": {
+      "status": "pending"
+    },
+    "issue-list": {
+      "status": "pending"
+    },
+    "issue-list.ac1": {
+      "status": "pending"
+    },
+    "issue-list.ac2": {
+      "status": "pending"
+    },
+    "issue-list.ac3": {
+      "status": "pending"
+    },
+    "issue-list.ac4": {
+      "status": "pending"
+    },
+    "issue-list.ac5": {
+      "status": "pending"
+    },
+    "pipeline-lists": {
+      "status": "pending"
+    },
+    "pipeline-lists.ac1": {
+      "status": "pending"
+    },
+    "pipeline-lists.ac2": {
+      "status": "pending"
+    },
+    "pipeline-lists.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
