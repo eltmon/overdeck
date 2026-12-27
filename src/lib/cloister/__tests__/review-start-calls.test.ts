@@ -56,8 +56,9 @@ vi.mock('../../workspace-manager/issue-members.js', async (original) => ({ ...(a
 
 const { branchPullRequestsOnce } = await import('../../github-pr-lookup.js');
 const { shouldSkipDispatchAsMerged } = await import('../merge-verification.js');
-const { buildRealConflictGateDeps, resolveConflictGate } = await import('../conflict-gate.js');
-const { getPrFacts, resetPrFactsCache } = await import('../pr-facts.js');
+const { conflictDeferral } = await import('../review-conflict-check.js');
+const { __resetConflictGateProbeCacheForTests } = await import('../conflict-gate.js');
+const { resetPrFactsCache } = await import('../pr-facts.js');
 const { bumpIssuePrTabCacheGeneration } = await import('src/dashboard/server/services/pr-tab-cache.js');
 const { buildReviewContext, repositoryOfCheckout } = await import('../review-context.js');
 const { appendPipelineEntry } = await import('../pipeline-journal.js');
@@ -88,6 +89,7 @@ beforeEach(() => {
   git(workspace, 'commit', '-q', '-m', 'change');
   Object.assign(state, { covered: true, asked: [], fails: 0, repos: [repo()], pulls: [{ number: 107, state: 'open', head: 'h1' }] });
   resetPrFactsCache();
+  __resetConflictGateProbeCacheForTests();
   bumpIssuePrTabCacheGeneration('WEB-7');
   // An earlier round gave a verdict, so the author's replies are read.
   appendPipelineEntry(workspace, { type: 'review.verdict', issueId: 'WEB-7', source: 'test', data: { verdict: 'blocked' } } as never);
@@ -100,17 +102,17 @@ async function start() {
   const listPullRequests = branchPullRequestsOnce();
   const guard = await shouldSkipDispatchAsMerged('WEB-7', { listPullRequests });
   if (guard.skip) return { guard };
-  const gate = await resolveConflictGate('WEB-7', workspace, 'main', buildRealConflictGateDeps({ getFacts: (id) => getPrFacts(id, {}, { listPullRequests }) }));
+  const deferral = await conflictDeferral('WEB-7', workspace, listPullRequests);
   const context = await buildReviewContext({ runId: 'r', issueId: 'WEB-7', workspace, branch: 'feature/web-7', listPullRequests });
-  return { guard, gate, context };
+  return { guard, deferral, context };
 }
 
 describe('the start of a review (PAN-7497)', () => {
   it.each([['the App reads', true], ['gh reads', false]])('reads the pull request of the branch once, and sends six requests, when %s', async (_, covered) => {
     state.covered = covered;
-    const { guard, gate } = await start();
+    const { guard, deferral } = await start();
     expect(guard).toMatchObject({ skip: false, reason: 'GitHub PR for feature/web-7 is open and not merged' });
-    expect(gate).toEqual({ gated: false });
+    expect(deferral).toBeNull();
     expect([...state.asked].sort()).toEqual(['author', 'comments', 'inline remarks', 'list feature/web-7', 'remarks acme/web', 'view']);
   });
 
@@ -130,18 +132,18 @@ describe('the start of a review (PAN-7497)', () => {
 
   it('goes on after a failed read, and the next step asks again', async () => {
     state.fails = 1;
-    const { guard, gate, context } = await start();
+    const { guard, deferral, context } = await start();
     expect(guard).toMatchObject({ skip: false, unreadable: true });
-    expect(gate).toEqual({ gated: false });
+    expect(deferral).toBeNull();
     expect(context?.authorReplies?.unreadable).toBeUndefined();
     expect(state.asked.filter((what) => what === 'list feature/web-7')).toHaveLength(2);
   });
 
   it('runs without remarks and replies when the branch has no pull request', async () => {
     state.pulls = [];
-    const { guard, gate, context } = await start();
+    const { guard, deferral, context } = await start();
     expect(guard).toMatchObject({ skip: false });
-    expect(gate).toEqual({ gated: false });
+    expect(deferral).toBeNull();
     expect(context?.codeRabbitFindings).toEqual([]);
     expect(state.asked).not.toContain('author');
     expect(state.asked.filter((what) => what === 'list feature/web-7')).toHaveLength(1);

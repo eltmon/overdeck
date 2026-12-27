@@ -48,7 +48,6 @@ import { removeAgent } from '../agents/removal.js';
 import { listAgentIdsByPrefix } from '../overdeck/agents.js';
 import { loadConfigSync as loadYamlConfig, type ReviewMode } from '../config-yaml.js';
 import { buildReviewContext, formatTier1Summary, type ReviewContextManifest } from './review-context.js';
-import { buildRealConflictGateDeps, getCachedConflictGateMergeability, resolveConflictGate } from './conflict-gate.js';
 import { createPromiseCoalescer } from './in-flight-guard.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
@@ -59,7 +58,7 @@ import {
 } from './review-convoy.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
 import { branchPullRequestsOnce } from '../github-pr-lookup.js';
-import { getPrFacts } from './pr-facts.js';
+import { conflictDeferral } from './review-conflict-check.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { AGENTS_DIR, packageRoot } from '../paths.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
@@ -438,26 +437,8 @@ async function spawnReviewRoleForIssueBody(
   // Fast synchronous cache check for the gated case. If the probe cache says
   // the branch has conflicts (or we cannot verify mergeability), fail fast
   // without shelling out to git on the awaited request path.
-  const cachedMergeability = getCachedConflictGateMergeability(opts.issueId);
-  if (cachedMergeability === 'conflicts' || cachedMergeability === 'unknown') {
-    const targetBranch = 'main';
-    const reason = cachedMergeability === 'conflicts'
-      ? `merge conflict with ${targetBranch} must be resolved before review dispatch`
-      : `mergeability against ${targetBranch} could not be verified; deferring review conservatively`;
-    const message = `Review dispatch deferred: ${reason}`;
-    return { success: false, gated: true, message };
-  }
-
-  const gate = await resolveConflictGate(
-    opts.issueId,
-    opts.workspace,
-    'main',
-    buildRealConflictGateDeps({ getFacts: (issueId) => getPrFacts(issueId, {}, { listPullRequests }) }),
-  );
-  if (gate.gated) {
-    const message = `Review dispatch deferred: ${gate.reason ?? 'merge conflict must be resolved first'}`;
-    return { success: false, gated: true, message };
-  }
+  const deferral = await conflictDeferral(opts.issueId, opts.workspace, listPullRequests);
+  if (deferral) return { success: false, gated: true, message: `Review dispatch deferred: ${deferral}` };
 
   // Clear feedback from any previous review cycle so the work agent only
   // sees current-cycle feedback when it reads .pan/feedback/.
