@@ -25,7 +25,7 @@ const ROWS = Array.from({ length: 30 }, (_, i) => ({
   id: i + 1,
   source: i % 3 === 0 ? 'managed-archived' : 'discovered',
   discoveredId: i + 1,
-  jsonlPath: `/home/someone/.claude/projects/-home-someone-Projects-overdeck/${i}.jsonl`,
+  jsonlPath: `/home/someone/transcripts/${i}.jsonl`,
   workspacePath: '/home/someone/Projects/overdeck/workspaces/feature-pan-7112',
   messageCount: 12_345 + i,
   firstTs: ISO,
