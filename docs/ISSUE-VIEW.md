@@ -53,12 +53,14 @@ Every row shows one dot, the title and the spend, then the issue ID and the stag
 
 An expanded row adds the badges below (PAN-4201):
 
-- **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill).
+- **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill). While no agent of its own works on the issue, the badge says who does: `Building: <conversation>` when a live conversation works on it now, `Waiting: <conversation>` when that conversation is idle, asks something or went on to another issue, and `Stalled: no agent since <date>` when the issue's lane is Stalled. These words replace `Working`, `Unmerged commits`, `Planned` and `Backlog`, never the badge of an issue in review, ready, merged or closed. Every surface takes them from `issueStanding` (`CommandDeck/pipeline-helpers.ts`): Home, Work, the left list and the issue page, which reads them through `useIssueStanding`. The badge cuts the conversation's name at 28 characters and shows the full title on hover; on the issue page the name is a link (PAN-7562).
 
   | Derived state | Label | Tone | Token |
   | --- | --- | --- | --- |
   | `backlog`, `parked`, `planned`, `closed` | Backlog / Parked / Planned / Closed | rest | `--muted-foreground` |
   | `working` | Working | machine | `--info` |
+  | a conversation works on it now, no agent of its own | Building: &lt;conversation&gt; | machine | `--info` |
+  | its conversation waits, or nobody works on it | Waiting: &lt;conversation&gt; / Stalled: no agent since &lt;date&gt; | rest | `--muted-foreground` |
   | `in-review`, `changes-requested`, `ready` | In review / Changes requested / Ready | human | `--warning` |
   | a `planned`/`backlog`/null state with a live planning session | Planning | specialist | `--signal-review` |
   | `merged`, or a null state with `pipelineBucket: 'post_merge_limbo'` | Merged | outcome | `--success` |
@@ -144,7 +146,7 @@ Before the store is bootstrapped, a shell with no explicit tab shows Conversatio
 
 The Stage issue tab ignores, and does not write, a `?tab=` that belongs to another issue's cockpit route, so a newly mounted pane does not inherit the previous issue's tab.
 
-- **Pipeline strip** — `IssuePipelineStrip`, row C of the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. Beside the steps, on every tab, sits the status sentence: the `StatusNarrative` headline in `pipeline-narrative` (PAN-6327). A button's look is its kind; the first match wins:
+- **Pipeline strip** — `IssuePipelineStrip`, row C of the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. Beside the steps, on every tab, sits the status sentence: the `StatusNarrative` headline in `pipeline-narrative` (PAN-6327). After failing checks and the review states, and without a running work agent, it uses the badge's words for Building, Waiting and Stalled, and the next step names the reason (PAN-7562). A button's look is its kind; the first match wins:
 
   | Condition | Kind | Glyph | Title |
   | --- | --- | --- | --- |
