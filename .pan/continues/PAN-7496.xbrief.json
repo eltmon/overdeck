@@ -21,6 +21,21 @@
       "id": "D3",
       "summary": "The patrol gets a question of its own, because the membership answers live in the dashboard process and the patrol in the Deacon. One reader for both is PAN-7439.",
       "recordedAt": "2026-12-27T01:42:22Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The changes themselves are kept over a restart. Otherwise an answer from before the last changes would always lie in a gap, and everything would be read again at each start.",
+      "recordedAt": "2026-12-27T01:53:06Z"
+    },
+    {
+      "id": "D5",
+      "summary": "At most one repository is searched as a whole at a look, the one whose last whole search is the oldest. Eleven at once would be a burst.",
+      "recordedAt": "2026-12-27T01:53:06Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The 7 calls in the issue were 7 repositories with one search each, not 7 pages of one. A busy repository of others costs 5 pages at every look; in 35 minutes about 30 of its issues change, which fits on one page.",
+      "recordedAt": "2026-12-27T01:53:06Z"
     }
   ],
   "hazards": [
@@ -32,61 +47,80 @@
   ],
   "items": {
     "changes": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "changes.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "changes.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "states": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "states.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "states.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "states.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "missing": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "missing.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "missing.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "missing.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "linked": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "linked.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "linked.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "linked.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "linked.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:53:06Z"
     }
   }
 }
