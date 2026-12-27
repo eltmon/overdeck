@@ -27,34 +27,44 @@
   ],
   "items": {
     "pulse": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "pulse.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "pulse.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "kept": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "kept.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "kept.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "kept.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T01:04:35Z"
     }
   }
 }
