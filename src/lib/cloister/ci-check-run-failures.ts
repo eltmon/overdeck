@@ -47,7 +47,7 @@ export const FAILED_CHECK_RUN_CONCLUSIONS: ReadonlySet<string> = new Set(['failu
 
 /** The pages of `gh api --paginate --slurp`, as one check run per line, without its `output`. */
 const checkRunLines: GhPick = (pages) => printLines(checkRunsOf(pages).map((run) => (
-  { app: { slug: run.app?.slug ?? null }, check_suite: { id: run.check_suite?.id ?? null }, ...take(run, 'id', 'name', 'conclusion', 'details_url', 'html_url') }
+  { app: { slug: run.app?.slug ?? null }, ...(run.check_suite ? { check_suite: take(run.check_suite, 'id') } : {}), ...take(run, 'id', 'name', 'conclusion', 'details_url', 'html_url') }
 )));
 
 const checkRunsOf = (pages: unknown): GhCheckRun[] => (pages as Array<{ check_runs: GhCheckRun[] }>).flatMap((page) => page.check_runs);
