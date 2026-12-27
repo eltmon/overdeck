@@ -4,17 +4,17 @@
     "created": "2026-12-27T00:36:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7480: Left side: a menu that folds to icons, and tabs for conversations and issues",
-    "updated": "2026-12-27T00:41:35.020Z"
+    "updated": "2026-12-27T00:42:04.793Z"
   },
   "plan": {
     "id": "pan-7480",
     "title": "Left side: a menu that folds to icons, and tabs for conversations and issues",
-    "status": "proposed",
+    "status": "running",
     "uid": "719b2f72-a499-4cfa-9b50-ee46d17047b5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T00:36:00Z",
-    "updated": "2026-12-27T00:41:35.020Z",
+    "updated": "2026-12-27T00:42:04.793Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7480",
@@ -665,5 +665,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
