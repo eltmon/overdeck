@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { listRunningAgents, stopAgent } from '../agents.js';
 import { emitActivityEntry } from '../activity-logger.js';
 import { AGENTS_DIR } from '../paths.js';
+import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync } from '../projects.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
+import { resolveGitHubIssue } from '../tracker-utils.js';
 import { askTracker, forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
 import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
@@ -20,6 +22,7 @@ import {
   issueDockerResidue,
 } from './closed-issue-residue.js';
 import { listFeatureDevnetIssueIds } from './merged-docker-reconcile.js';
+import { issuesMark } from './repository-mark.js';
 
 // Sessions reaped by NAME as a backstop: inspect sessions never have agent
 // state, and strike sessions can outlive their state entry (e.g. state already
@@ -50,12 +53,53 @@ function issueIdFromAgentDir(entryName: string): string | null {
 export const REAPED_RESIDUE_RECHECK_MS = 6 * 60 * 60 * 1000;
 const residueReapedAt = new Map<string, number>();
 
-/** Forget every reaped-residue mark. Tests call this between cases. */
+/** `issues`: the mark of the repository's issues when the issue was reaped; null where there is none. */
+export interface ReapedIssue { issues: string | null }
+
+/** An entry counts by its age or by `issues`, which `KeptAnswers` cannot decide, so all have the same mark there. */
+const REAPED = 'reaped';
+let kept: Pick<KeptAnswers<ReapedIssue>, 'get' | 'set'> | null = null;
+/** The issues whose kept entry was looked at in this process. */
+const met = new Set<string>();
+
+/**
+ * PAN-7441: remember over a restart what was reaped, or a start asks the tracker about every closed issue with
+ * something left. For the deacon only: the dashboard runs this module too, and one process writes a file. An entry
+ * only ever makes the passive scans skip an issue; the loops over running agents and sessions do not read it.
+ */
+export function keepReapedIssues(store: typeof kept): void {
+  kept = store;
+}
+
+/** Forget every reaped-residue mark, as a restart does. Tests call this between cases. */
 export function clearReapedResidueMemo(): void {
   residueReapedAt.clear();
+  met.clear();
+}
+
+function issuesMarkOf(issueId: string): string | null {
+  const github = resolveGitHubIssue(issueId);
+  return (github.isGitHub ? issuesMark(`${github.owner}/${github.repo}`) : null) ?? null;
+}
+
+function rememberReaped(issueId: string): void {
+  residueReapedAt.set(issueId, Date.now());
+  met.add(issueId);
+  kept?.set(issueId, REAPED, { issues: issuesMarkOf(issueId) });
+}
+
+/** At the first look after a start: what was reaped lately, or in a repository where no issue changed since, is still reaped. */
+function meet(issueId: string): void {
+  if (met.has(issueId)) return;
+  met.add(issueId);
+  const entry = kept?.get(issueId, REAPED);
+  if (!entry) return;
+  const { issues } = entry.value;
+  if (Date.now() - entry.at < REAPED_RESIDUE_RECHECK_MS || (issues !== null && issues === issuesMarkOf(issueId))) residueReapedAt.set(issueId, Date.now());
 }
 
 function residueRecentlyReaped(issueId: string): boolean {
+  meet(issueId);
   const reapedAt = residueReapedAt.get(issueId);
   return reapedAt !== undefined && Date.now() - reapedAt < REAPED_RESIDUE_RECHECK_MS;
 }
@@ -138,7 +182,7 @@ async function reapClosedIssueResidue(
   if (reapedIssueKeys.has(key) || await workerWasOnlyTold(issueId, spared)) return;
   reapedIssueKeys.add(key);
   actions.push(...await reapIssueResidue(projectPath, issueId, options));
-  residueReapedAt.set(issueId, Date.now());
+  rememberReaped(issueId);
 }
 
 async function reapResolvedIssueResidue(
@@ -152,7 +196,7 @@ async function reapResolvedIssueResidue(
   if (!project) {
     // Nothing on disk to reap without a project; still remember the closed
     // issue so the passive scans stop asking the tracker about it (PAN-5001).
-    residueReapedAt.set(issueId, Date.now());
+    rememberReaped(issueId);
     return;
   }
   await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, options);
