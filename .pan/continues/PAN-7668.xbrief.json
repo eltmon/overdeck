@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7668",
   "created": "2026-12-27T22:31:16Z",
-  "updated": "2026-12-27T22:31:16Z",
+  "updated": "2026-12-27T22:37:55.322Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,64 +27,84 @@
   ],
   "items": {
     "again": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "again.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "again.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "again.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "again.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "approval.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "person": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "person.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "person.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "first-checks": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "first-checks.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "first-checks.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "scarce": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "scarce.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     },
     "scarce.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T22:37:55.321Z"
     }
   }
 }
