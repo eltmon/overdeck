@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "issueId": "PAN-7476",
+  "created": "2026-12-27T00:21:42Z",
+  "updated": "2026-12-27T00:38:12.491Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T00:38Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T00:38:12.491Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The names are read when the line is made, not when the call begins: one place serves every door.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D2",
+      "summary": "At most 10 names, so a line stays far below the 4 KB that one append writes in one piece.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D3",
+      "summary": "No changelog entry: nothing a user sees changes.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The request limit of the App calls ends a stack too, so withGitHubTimeout remembers its callers as getPrFacts does. Up to 16 names instead of 10: with the names in between back, the asker of an App read inside getPrFacts would otherwise fall off the end. Found by the review of 55067277.",
+      "recordedAt": "2026-12-27T00:42:00Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A frame in node_modules counts as Overdeck's own when its package is @overdeck/core, because an installed Overdeck lives there. Found by the review of 55067277.",
+      "recordedAt": "2026-12-27T00:42:00Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The read that repeats every 120 seconds is PAN-7484.",
+      "recordedAt": "2026-12-27T00:42:00Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Reading a stack costs time.",
+      "mitigation": "It happens once per GitHub request, some microseconds beside a request of 200 ms and more."
+    },
+    {
+      "id": "H2",
+      "summary": "Function names could change when Overdeck is built.",
+      "mitigation": "The built server keeps them; a trailing `$1` that the bundler adds is cut off."
+    }
+  ],
+  "items": {
+    "call-site": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "call-site.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "call-site.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "call-site.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "call-site.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T00:38:12Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7476\n\n# Review — PAN-7476\n## Verdict: CHANGES REQUESTED — `at` is never written on npm installs, and GitHub App REST calls through `githubApi` record `at: \"caller\"` instead of who asked\n## Context\n- Run ID: agent-pan-7476-review-55067277\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7476/.pan/review/agent-pan-7476-review-55067277/context.json\n- Branch / workspace: feature/pan-7476, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7476\n- PR: https://github.com/eltmon/overdeck/pull/7481\n- HEAD reviewed: 55067277088484f9d9d0280fb7f97c6757199230\n- Base / prior cycle SHA: 99b578a5131a8f1e90759a333301af2025e76659 / none\n\n## Blocking Findings\n### [correctness] The `node_modules` filter drops Overdeck's own frames on every npm install — `src/lib/call-site.ts:24`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (call-site.ac1, ac2 and ac3; the issue asks for \"every ledger line of the server, the Deacon and the CLI\").\n- Trigger and changed-code connection: `callerNames` skips each frame whose place includes `/node_modules/`, to leave out dependencies. A published Overdeck is itself in `.../node_modules/@overdeck/core/dist/...`. This holds for `npx @overdeck/core`, `npm install -g @overdeck/core` and the connect runtime. The dashboard and Deacon of those installs run from `<OVERDECK_HOME>/dashboard-copies/<version>-<fingerprint>/node_modules/@overdeck/core` (`src/lib/deploy/dashboard-copy.ts`, `PACKAGE_SEGMENTS`), so the copy does not avoid it.\n- Expected / observed / impact: expected `at` on the line; observed no `at` on any call line, silently, because an empty list is the normal \"no name\" case. The feature does nothing on the install method that README.md and docs/USAGE.md give. `rememberCallers` remembers nothing there either. It does work from a source checkout and from a `pan reload` generation, so this machine's own dashboard is not affected. No request or user action fails.\n- Evidence: runtime reproduction. I bundled `ledger.ts` and `call-site.ts` with the repo's tsdown and ran the same file from two places in a scratch directory, each with its own OVERDECK_HOME:\n  - `src/dist/x.js` -> `at: 'readIt<somePatrol<somePatrol'`\n  - `g/node_modules/@overdeck/core/dist/x.js` -> `at: undefined`\n  The tests run from `src/`, so they cannot see it. Limit: a probe bundle at the package path, not a full `npm pack` install.\n- Fix: judge a frame by its last `node_modules` segment, and keep it when that package is `@overdeck/core`. For example, skip only if the text after `place.lastIndexOf('/node_modules/')` does not start with `@overdeck/core/`. A dependency nested in `@overdeck/core/node_modules/effect/` is then still skipped. In the probe this change gave `at: 'readIt<somePatrol<somePatrol'` from the package path. Add a test for a frame under `.../node_modules/@overdeck/core/dist/` and for one under `.../@overdeck/core/node_modules/<dep>/`.\n\n### [correctness] App REST calls lose everyone who asked — `src/lib/github-quota/ledger.ts:153`, reached from `src/lib/github-app.ts:242`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. Issue, Wanted 1: \"Every ledger line of the server, the Deacon and the CLI names the functions that led to the call\". Plan proposal: \"Every call line gets `at`: the names of the functions that led to it\". No numbered AC covers this door.\n- Trigger and changed-code connection: `githubApiWithToken` records its line (`finishAppRestCall`) inside the callback of `withGitHubTimeout`. That callback runs in `withRequestLimit`, which passes its promise to `settleWithin`, a promise made by hand. The async stack ends there, as at a shared cache, but only `getPrFacts` remembers its callers. `githubApi`, `githubApiAllPages`, `githubApiAllCheckRunPages` and what is built on them, such as `listPullRequestsForHead`, all take this path. The App JWT calls (`appJwtGet`, `generateInstallationTokenBody`) are cut in the same way.\n- Expected / observed / impact: expected `githubApi<listPullRequestsForHead<listPatrol`; observed `at: 'caller'`, which is a name the engine inferred and not a function in the chain. The line looks filled in but does not say who asked, on every kind of install, this machine's included. Inside `getPrFacts` the patrol survives, but the functions in between are lost.\n- Evidence: runtime probe from a source-style path, with a fake App, `fetch` stubbed and scratch homes:\n  - `listPatrol` -> `listPullRequestsForHead`: `GET repos/:o/:r/pulls`, `at: 'caller'`\n  - `apiPatrol` -> `githubApi`: `GET repos/:o/:r/issues/:n`, `at: 'caller'`\n  - token and installation lookups: `at: 'recordAppAuthCall<appAuthFetch'`\n  - `getPrFacts` with the App: `caller<get<getPrFacts<somePatrol<outerTick`\n  The doors `runGh`, `appRestFetch`, `githubGraphqlPartial` and the metered Octokit do name the asker in the same kind of probe.\n- Fix: remember the callers across this cut too, for example with `rememberCallers` around the callback in `withGitHubTimeout`, or record the line after `withGitHubTimeout` has returned. Then check the limit of 10 names: with the middle functions back, the App read inside `getPrFacts` has about ten names before the patrol, and `slice(0, NAMES_MAX)` drops the far end first, which is the asker. Skip `get` and the other plumbing in what is remembered, or keep places for the far end. Add a test through `githubApi` with `fetch` stubbed.\n\n## Non-blocking Findings\n- ~ [requirements, whole_feature_scope] The issue's second wish is to stop or explain the read that repeats every 120 seconds. The plan's non-goals make that a change of its own, so the code follows the plan. But the PR says `Closes #7476`, and the merge would close the issue with that part undone and no named follow-up. Link a follow-up issue, or write `Part of #7476`.\n- ? [correctness] The function that calls `rememberCallers` can appear twice across the boundary (`readIt<somePatrol<somePatrol` in the probe), because repeats are removed only within one stack. `getPrFacts` does not show it, since its inner arrow function has no name. Cosmetic, but it uses one of the 10 places.\n- ~ [correctness] The cache's own `get` takes one of the 10 places, because `rememberCallers` passes no skip set. The real chain is `readPrFacts<get<getPrFacts`, so the example in docs/PIPELINE-GATES.md is not exact. `child-spawn-counter.ts` already treats `get` as plumbing. On the `gh` path a list call used 7 names up to `getPrFacts`, so 3 places remain for the asker today.\n- ? [correctness] `appAuthFetch` and `recordAppAuthCall` are doors as well and are not in `DOOR_FUNCTIONS`.\n- ? [correctness] Other shared caches (`ready-set.ts`, `pr-listing.ts`, `pipeline-membership-gather.ts`) do not remember their callers. The plan names only `getPrFacts`, and AC1 and AC2 concern only it.\n\n## Coverage\nChanged files:\n| File | Result |\n| --- | --- |\n| src/lib/call-site.ts | reviewed, blocking finding |\n| src/lib/github-quota/ledger.ts | reviewed, blocking finding; `at` is set in one place, inside the existing try/catch |\n| src/lib/cloister/pr-facts.ts | reviewed; the loader runs synchronously in the cache, so the caller's stack is still there; keys, TTL and error handling unchanged |\n| src/lib/github-quota/__tests__/ledger-call-site.test.ts | reviewed; in the default Vitest run |\n| docs/PIPELINE-GATES.md | reviewed |\n| .pan/specs/2026-12-27-PAN-7476-the-github-ledger-names-the-asking-functions.xbrief.json | reviewed as the source of requirements |\n| .pan/continues/PAN-7476.xbrief.json | reviewed; planning artifact. H1 and H2 checked against the probes |\n\nDimensions:\n- Correctness: two blocking findings above. `Error.stackTraceLimit` is restored; the regex handles `async`, `Class.method` and the bundler's `$1` suffix; neither tsdown config sets minification.\n- Security: no finding. Only function names are written, to the local ledger. `readAgentLedger` rebuilds an agent's line from checked fields, so an agent cannot inject `at`. Telemetry sends bucketed counts and never reads `at`.\n- Performance: no finding. About 0.12 to 0.13 ms per line with a stack 20 async calls deep (Node 22.22.0, mean of 20,000 calls), on a path that makes a GitHub request.\n- Requirements and UX: see the matrix. No UI, setting, flag or environment variable was added.\n\nAcceptance criteria:\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1. `at` names getPrFacts and the patrol | unmet on npm installs; met from source | test 1; probe |\n| 2. Two patrols at once, each its own name | unmet on npm installs; met from source | test 1; probe |\n| 3. Failed or refused call has `at` | unmet on npm installs; met from source | test 2; same filter |\n| 4. No name: no `at`, call not affected | met | test 3; try/catch in `prepareLedgerAppend` |\n| 5. Docs explain `at` | met | docs/PIPELINE-GATES.md |\n| 6. Docs say names stay local and an agent's line has none | met | docs/PIPELINE-GATES.md; `agent-ledger.ts` `parseLine` |\n\nNon-goals: respected. No request, label, count or setting was added.\n\n## Verification\n- `npx vitest run` on ledger-call-site, gh-trace, github-rest, octokit-meter and github-door tests: 5 files, 55 tests passed.\n- ESLint on the four changed TypeScript files: no output. `npm run lint:docs`: passed.\n- Probe bundles, made with the repo's tsdown and run in a scratch directory with stubbed `gh` and `fetch`: package path, each door, and the real `getPrFacts` path with `gh` and with a fake App. See the findings.\n- CI, looked at while reviewing: `integrations` and `dist` passed; test shards, `build` and both lint groups were pending, so unverified.\n- `npm run lint:effect-diagnostics` on this HEAD: passed, 217 known findings, none new.\n- Type-check and full test suite: not run, left to the verification gate and CI.\n- CodeRabbit: skipped, no findings. Semgrep: absent.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7476/.pan/review/agent-pan-7476-review-55067277/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7476 -m \"Fixed review issues\"`"
+    }
+  ]
+}
