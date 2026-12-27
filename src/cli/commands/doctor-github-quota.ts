@@ -119,7 +119,8 @@ function localTime(iso: string | undefined): string {
 
 /** `5 minutes`, or how long a start lasted that was stopped earlier. */
 function startLength({ startedAt, endedAt }: GitHubStartReport): string {
-  const minutes = Math.floor(((endedAt ?? startedAt) - startedAt) / 60_000);
+  // The record of a whole start can end a millisecond early.
+  const minutes = Math.floor(((endedAt ?? startedAt) - startedAt + 1_000) / 60_000);
   return minutes === 0 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }
 

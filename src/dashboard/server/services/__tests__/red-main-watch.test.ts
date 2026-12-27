@@ -221,7 +221,7 @@ describe('watchCi (PAN-7396)', () => {
   });
 
   describe('while a run of main is unfinished (PAN-7530)', () => {
-    const running: MainCiState = { ...green, unfinished: true, openRuns: ['run-1'] };
+    const running: MainCiState = { ...green, unfinished: true, openSuites: ['1'] };
     const runs = { status: 'in_progress', conclusion: null };
     /** How often the patrol reads for `next`, after it read `state` beside `before`. */
     async function readsFor(state: MainCiState, before: Record_, next: Record_): Promise<number> {
@@ -234,7 +234,9 @@ describe('watchCi (PAN-7396)', () => {
     it.each([
       ['the first entry, of the run itself', null, record({ 1: runs })],
       ['an entry of another run', record({ 1: runs }), record({ 1: runs, 2: { ...runs, status: 'queued' } })],
-      ['another workflow that passed', record({ 1: runs }), record({ 1: runs, 2: { conclusion: 'success', htmlUrl: 'run-2' } })],
+      ['another workflow that passed', record({ 1: runs }), record({ 1: runs, 2: { conclusion: 'success' } })],
+      // PAN-7546: a webhook names no link, and at 01:24 on 2026-12-27 this entry counted as news once more.
+      ['an entry that says something new beside one that had passed or failed before', record({ 1: runs, 2: { conclusion: 'success' }, 4: { conclusion: 'failure' } }), record({ 1: runs, 2: { conclusion: 'success' }, 3: runs, 4: { conclusion: 'failure' } })],
     ])('does not read for %s', async (_, before, next) => {
       expect(await readsFor(running, before, next)).toBe(0);
     });
@@ -243,14 +245,18 @@ describe('watchCi (PAN-7396)', () => {
       ['the run passed', record({ 1: { conclusion: 'success', htmlUrl: 'run-1' } })],
       ['the run failed', record({ 1: { conclusion: 'failure', htmlUrl: 'run-1' } })],
       ['another workflow failed', record({ 1: runs, 2: { conclusion: 'failure', htmlUrl: 'run-2' } })],
-      ['something passed, and nobody says what', record({ 1: { conclusion: 'success' } })],
+      ['the run passed, and the record has no link', record({ 1: { conclusion: 'success' } })],
       ['another commit runs', record({ 3: runs }, 'b')],
     ])('reads when %s', async (_, next) => {
       expect(await readsFor(running, record({ 1: runs }), next)).toBe(1);
     });
 
+    it('reads for anything that ended when an open run names no suite', async () => {
+      expect(await readsFor({ ...running, openSuites: [null] }, record({ 1: runs }), record({ 1: runs, 2: { conclusion: 'success' } }))).toBe(1);
+    });
+
     it('reads for each change under a red', async () => {
-      expect(await readsFor({ ...red, unfinished: true, openRuns: ['run-1'] }, record({ 1: runs }), record({ 1: runs, 2: runs }))).toBe(1);
+      expect(await readsFor({ ...red, unfinished: true, openSuites: ['1'] }, record({ 1: runs }), record({ 1: runs, 2: runs }))).toBe(1);
     });
   });
 
