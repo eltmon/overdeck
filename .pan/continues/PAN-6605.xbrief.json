@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:30:39.379Z",
+  "updated": "2026-12-27T23:33:36.538Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-27T23:30:38.507Z"
     },
     "rally-ticket-reads": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6605",
-      "claimedAt": "2026-12-27T23:30:39.378Z"
+      "claimedAt": "2026-12-27T23:30:39.378Z",
+      "doneAt": "2026-12-27T23:33:36.538Z"
+    },
+    "rally-ticket-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:33:36.538Z"
+    },
+    "rally-ticket-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:33:36.538Z"
+    },
+    "rally-ticket-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:33:36.538Z"
+    },
+    "rally-ticket-reads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:33:36.538Z"
     }
   }
 }
