@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7407",
+  "created": "2026-12-27T12:01:59.795Z",
+  "updated": "2026-12-27T12:01:59.795Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7407",
+      "claimedAt": "2026-12-27T12:01:59.795Z"
+    }
+  }
+}
