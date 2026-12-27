@@ -54,6 +54,8 @@ export const OPEN_PRS = [900, 901, 902, 903, 904];
 /** Overdeck is down this long between two lives. */
 const DOWN_FOR = 10 * MINUTE;
 const FIRST_CLOSED = 2_000;
+/** Closed before the ticket list begins. An order book still names them. */
+export const OLD_TICKETS = Array.from({ length: 10 }, (_, i) => 60 + i);
 /** More than the pulse (30) and the list of finished ones (100) ask for. */
 const FINISHED_PRS = 120;
 /** Linked to a conversation, and older than all of those. */
@@ -119,6 +121,7 @@ export class StartWorld {
   #atLocalDoor = 0;
   #idleSince = -Infinity;
   #answers = 0;
+  #pushes = 0;
   #server: Server | null = null;
   /** GitHub also tells of what Overdeck itself wrote. */
   onTicketWritten: ((action: string, ticket: Record<string, unknown>) => void) | null = null;
@@ -239,11 +242,16 @@ export class StartWorld {
     const numbers = Array.from({ length: count }, (_, i) => FIRST_CLOSED + i);
     const at = Date.now() - 2 * DAY; // wall-clock-ok: the faked clock
     this.issues.get(FIRST)!.push(...numbers.map((number): Issue => ({ number, state: 'closed', labels: ['substrate-improvement'], updatedAt: new Date(at - number * MINUTE).toISOString() })));
+    const long = new Date(at - 60 * DAY).toISOString();
+    this.issues.get(FIRST)!.push(...OLD_TICKETS.map((number): Issue => ({ number, state: 'closed', labels: [], updatedAt: long })));
+    this.github.repositories.get(FIRST)!.prs.push(...OLD_TICKETS.map((number): SimulatedPr => ({ number: 3_000 + number, state: 'merged', branch: branchOf(number), updatedAt: long })));
     execFileSync('git', ['update-ref', '--stdin'], { cwd: join(this.repositories, 'r1'), input: numbers.map((number) => `create refs/heads/${branchOf(number)} refs/heads/main\n`).join('') });
   }
 
-  /** One ticket gets a label while Overdeck is down. */
-  changeOneTicket(): void {
+  /** While Overdeck is down one ticket gets a label, and somebody pushes to main. */
+  changeWhileDown(): void {
+    this.#pushes += 1;
+    Object.assign(this.github.repositories.get(FIRST)!, { head: { sha: `main-pushed-${this.#pushes}`, rollup: 'SUCCESS' } });
     Object.assign(this.issues.get(FIRST)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });
   }
 
