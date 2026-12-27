@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "issueId": "PAN-7630",
+  "created": "2026-12-27T23:29:32.888Z",
+  "updated": "2026-12-27T23:29:52.392Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T23:29Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-27T23:29:32.888Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T23:29:32Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7630 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 3/3 AC incomplete:\n\n### Add five built-in Overdeck dashboard themes (3/3 incomplete)\n  - [ ] Each new theme saves, previews and applies in light and dark mode. Broadsheet remains the default.\n  - [ ] Each mode shows dashboard text, statuses and terminal colors at 4.5:1 contrast with 3:1 focus rings. A custom terminal palette remains active after a theme change.\n  - [ ] The Appearance page shows all eight theme identifiers and the selection path.\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7630 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7630 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    }
+  ],
+  "items": {
+    "themes": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261227-2700",
+      "claimedAt": "2026-12-27T23:29:52.392Z"
+    }
+  }
+}
