@@ -1,0 +1,172 @@
+{
+  "version": "1",
+  "issueId": "PAN-7493",
+  "created": "2026-12-27T01:35:12.909Z",
+  "updated": "2026-12-27T02:46:15.898Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T02:46Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-27T02:46:15.898Z"
+    }
+  ],
+  "items": {
+    "editor-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T01:35:12.909Z",
+      "doneAt": "2026-12-27T01:36:29.398Z"
+    },
+    "editor-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:36:29.398Z"
+    },
+    "editor-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:36:29.398Z"
+    },
+    "editor-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:36:29.398Z"
+    },
+    "shared-body": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T01:36:29.948Z",
+      "doneAt": "2026-12-27T01:40:27.891Z"
+    },
+    "shared-body.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:40:27.891Z"
+    },
+    "shared-body.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:40:27.891Z"
+    },
+    "shared-body.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:40:27.891Z"
+    },
+    "shared-body.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:40:27.891Z"
+    },
+    "first-message-draft": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T01:40:28.617Z",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "first-message-draft.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "first-message-draft.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "first-message-draft.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "first-message-draft.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "first-message-draft.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:45:01.005Z"
+    },
+    "project-page-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T01:45:01.624Z",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "project-page-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "project-page-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "project-page-box.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "project-page-box.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "project-page-box.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:13:14.868Z"
+    },
+    "new-conversation-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T02:13:15.519Z",
+      "doneAt": "2026-12-27T02:18:23.325Z"
+    },
+    "new-conversation-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:23.325Z"
+    },
+    "new-conversation-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:23.325Z"
+    },
+    "new-conversation-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:23.325Z"
+    },
+    "new-conversation-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:23.325Z"
+    },
+    "browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T02:18:23.823Z",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "browser-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:43.149Z"
+    },
+    "new-conversation-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:31:25.527Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T02:46:15Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7493\n\nPull request: https://github.com/eltmon/overdeck/pull/7504 (head `fbd39528`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160923835884/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52045178366/job/160923835884  \n```\norigin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2676) (node)\nTerminate orphan process: pid (2693) (overdeck-spawn-helper)\nTerminate orphan process: pid (2803) (node)\nTerminate orphan process: pid (3401) (cliproxy)\nTerminate orphan process: pid (6242) (tmux: server)\nTerminate orphan process: pid (13556) (tmux: server)\nTerminate orphan process: pid (18940) (tmux: server)\nTerminate orphan process: pid (22922) (tmux: server)\nTerminate orphan process: pid (25858) (tmux: server)\nTerminate orphan process: pid (31755) (tmux: server)\nTerminate orphan process: pid (62171) (bash)\nTerminate orphan process: pid (113289) (tmux: server)\nTerminate orphan process: pid (116730) (tmux: server)\nTerminate orphan process: pid (119928) (tmux: server)\nTerminate orphan process: pid (128422) (tmux: server)\nTerminate orphan process: pid (134932) (tmux: server)\nTerminate orphan process: pid (137067) (tmux: server)\nTerminate orphan process: pid (141710) (tmux: server)\nTerminate orphan process: pid (143501) (tmux: server)\nTerminate orphan process: pid (145794) (tmux: server)\nTerminate orphan process: pid (145867) (tmux: server)\nTerminate orphan process: pid (149099) (tmux: server)\nTerminate orphan process: pid (157096) (tmux: server)\nTerminate orphan process: pid (161358) (tmux: server)\nTerminate orphan process: pid (167308) (tmux: server)\nTerminate orphan process: pid (167953) (tmux: server)\nTerminate orphan process: pid (168225) (tmux: server)\nTerminate orphan process: pid (176096) (tmux: server)\nTerminate orphan process: pid (180964) (tmux: server)\nTerminate orphan process: pid (183622) (sleep)\nTerminate orphan process: pid (183633) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

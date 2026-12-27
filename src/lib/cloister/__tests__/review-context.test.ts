@@ -530,7 +530,7 @@ describe('CodeRabbit findings integration', () => {
     const manifest = await buildReviewContext({ runId, issueId, workspace });
 
     expect(manifest.codeRabbitFindings).toEqual(findings);
-    expect(mockFetchCodeRabbitFindings).toHaveBeenCalledWith({ workspace, branch: 'feature-pan-2374' });
+    expect(mockFetchCodeRabbitFindings).toHaveBeenCalledWith(expect.objectContaining({ workspace, branch: 'feature-pan-2374' }));
     const written = JSON.parse(String(mockWriteFile.mock.calls.at(-1)?.[1]));
     expect(written.codeRabbitFindings).toEqual(findings);
   });

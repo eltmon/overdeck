@@ -82,6 +82,15 @@ describe('POST /api/conversation-drafts/:draftId/upload-image', () => {
     expect(readFileSync(path)).toEqual(PNG_BYTES);
   });
 
+  it('stores a .json file, which the form parser would take for a text field (PAN-7493)', async () => {
+    const bytes = Buffer.from(`{"notes":"${'x'.repeat(2_000)}"}`);
+    const response = await upload(DRAFT_ID, { name: 'data.json', type: 'application/json', bytes });
+    expect(response.status).toBe(200);
+    const { path } = (await response.json()) as { path: string };
+    expect(path).toMatch(/\.json$/);
+    expect(readFileSync(path)).toEqual(bytes);
+  });
+
   it('refuses a draftId that is not a UUID', async () => {
     const response = await upload('not-a-uuid', { name: 'shot.png', type: 'image/png', bytes: PNG_BYTES });
     expect(response.status).toBe(400);

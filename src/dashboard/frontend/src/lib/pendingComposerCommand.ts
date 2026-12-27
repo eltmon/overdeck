@@ -8,6 +8,8 @@
  * behave as if the command were typed there.
  */
 
+import { saveDraft } from './composerDraft';
+
 export const PENDING_COMPOSER_COMMAND_KEY = 'overdeck:pending-composer-command';
 export const PENDING_COMPOSER_COMMAND_MAX_AGE_MS = 120_000;
 
@@ -44,6 +46,12 @@ export function writePendingComposerCommand(entry: { conversationName: string; c
   } catch {
     return false;
   }
+}
+
+/** PAN-7493: leave a `/pan` command to a new conversation. Call it before the conversation opens: its composer reads the draft once. */
+export function handOverComposerCommand(conversationName: string, command: string): void {
+  saveDraft(conversationName, command);
+  writePendingComposerCommand({ conversationName, command });
 }
 
 /** Read and delete the hand-off for `conversationName`. A record for another

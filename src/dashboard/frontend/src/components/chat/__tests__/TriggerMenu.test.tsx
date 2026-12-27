@@ -54,6 +54,11 @@ describe('TriggerMenu', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it('renders into the body', () => {
+    render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={noop} onClose={noop} anchorRect={null} ariaLabel="Files" />);
+    expect(screen.getByRole('listbox', { name: 'Files' }).parentElement).toBe(document.body);
+  });
+
   it('calls onSelect with the clicked row', () => {
     const onSelect = vi.fn();
     render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={onSelect} onClose={noop} anchorRect={null} ariaLabel="Files" />);

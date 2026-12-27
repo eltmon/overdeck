@@ -275,6 +275,21 @@ changes code, the next full review runs every lane again.
    a `pan tell` nudge send the work agent what to fix. After it commits and
    pushes rework, the next full review begins at step 2 against the new head.
 
+**What a dispatch reads from GitHub (PAN-7497).** `spawnReviewRoleForIssueBody`
+reads the pull requests of the issue's branch live once, with
+`branchPullRequestsOnce` (`src/lib/github-pr-lookup.ts`), and hands the answer to
+four steps that follow each other within seconds:
+
+- the guard against a merged pull request (`shouldSkipDispatchAsMerged`);
+- the conflict gate, which then reads that pull request itself;
+- the remarks of CodeRabbit (`fetchCodeRabbitFindings`);
+- the author's replies to the last verdict (`readAuthorReplies`).
+
+A failed read is not kept, so the next step asks for itself. For an issue with
+one repository on GitHub the name of the repository comes from the project; a
+member, a wrapper or code on GitLab asks the checkout. A dispatch after an
+earlier verdict sends six requests. The verdict and the merge read live again.
+
 The dashboard renders review state from the PR and reviewer-pane liveness. It
 does not decide whether a review passes or hold any review state of its own.
 

@@ -137,7 +137,7 @@ describe('guard-advancing-dispatch', () => {
 
     const result = await Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-2420', workspace: '/tmp/workspace', branch: 'feature/pan-2420' }));
 
-    expect(mockShouldSkipDispatchAsMerged).toHaveBeenCalledWith('PAN-2420');
+    expect(mockShouldSkipDispatchAsMerged).toHaveBeenCalledWith('PAN-2420', { listPullRequests: expect.any(Function) });
     expect(mockSpawnRun).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
     expect(result.message).toContain('GitHub PR #2420 is merged');

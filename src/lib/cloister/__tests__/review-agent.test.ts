@@ -361,6 +361,23 @@ describe('spawnReviewRoleForIssue', () => {
   });
 
 
+  it('PAN-7497: the guard, the conflict gate and the context share one read of the pull request', async () => {
+    const { shouldSkipDispatchAsMerged } = await import('../merge-verification.js');
+    const gate = await import('../conflict-gate.js');
+    const built = vi.spyOn(gate, 'buildRealConflictGateDeps');
+    const facts = vi.spyOn(await import('../pr-facts.js'), 'getPrFacts').mockResolvedValue({ open: false } as never);
+    mocks.buildReviewContext.mockClear();
+    vi.mocked(shouldSkipDispatchAsMerged).mockClear();
+    await Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-1194', workspace: '/tmp/pan-review-shared', branch: 'feature/pan-1194' }));
+
+    const listPullRequests = vi.mocked(shouldSkipDispatchAsMerged).mock.calls[0]?.[1]?.listPullRequests;
+    expect(listPullRequests).toBeTypeOf('function');
+    await built.mock.calls[0]?.[0]?.getFacts?.('PAN-1194');
+    expect(facts).toHaveBeenLastCalledWith('PAN-1194', {}, { listPullRequests });
+    expect(mocks.buildReviewContext.mock.calls[0]?.[0].listPullRequests).toBe(listPullRequests);
+    vi.restoreAllMocks();
+  });
+
   it('PAN-5851: flags a dispatch the merged-PR guard refused, so the door records the skip once', async () => {
     const { shouldSkipDispatchAsMerged } = await import('../merge-verification.js');
     vi.mocked(shouldSkipDispatchAsMerged).mockResolvedValueOnce({ skip: true, reason: 'GitHub PR #1194 is merged' });
