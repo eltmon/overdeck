@@ -5,6 +5,8 @@
  * snapshot fresh, with no dashboard client open:
  *
  *   1. Load every non-archived conversation and group it by registered project.
+ *      A folder's project is kept until projects.yaml changes, and a folder that
+ *      is gone is not read for a branch (`pr-sync-folders.ts`, PAN-7548).
  *   2. Read each project's PR list ONCE per sweep (`readRepoPullRequests`,
  *      PAN-5042: the open listing with every field plus the closed listing
  *      without `statusCheckRollup`, each cached separately), and only when
@@ -57,7 +59,7 @@ import { paneAgentKey, type PullRequestKey, type PullRequestLink, type PullReque
 
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { getBackendPanes, isBackendInventoryDegraded } from './backend-inventory.js';
-import { resolveConversationBranch } from '../../../lib/overdeck/conversation-branch.js';
+import { branchWithoutFolder, resolveConversationBranch } from '../../../lib/overdeck/conversation-branch.js';
 import { isAgentConversationName } from '../../../lib/overdeck/conversations.js';
 import { isConversationsAutoSettleOnMerge } from '../../../lib/overdeck/control-settings.js';
 import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';
@@ -73,7 +75,6 @@ import {
 } from '../../../lib/overdeck/conversation-pull-requests.js';
 import {
   checksFromGhRow,
-  forgeForProject,
   readRepoPullRequests,
   toReviewState,
   type GhPrRow,
@@ -82,7 +83,7 @@ import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.
 import { listFollowedPullRequests, markFollowedStale, storeFollowedRead } from '../../../lib/overdeck/epic-items.js';
 import { parsePullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
-import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
+import type { ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
@@ -90,6 +91,7 @@ import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { finishedEpicKeys } from './epic-finished.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
+import { readSweepFolders, resetSweepFolders, type SweepFolders } from './pr-sync-folders.js';
 import { readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
@@ -197,6 +199,8 @@ interface SweepContext {
   readonly unobserved: Set<string>;
   /** PR keys whose own `gh pr view` failed this sweep; the epic pass does not try them again. */
   readonly failedReads: Set<string>;
+  /** PAN-7548: the project of each conversation's folder, and whether the folder is gone. */
+  readonly folders: SweepFolders;
 }
 
 function openLinksByKey(links: ReadonlyMap<string, readonly PullRequestLink[]>): Map<string, Set<string>> {
@@ -295,13 +299,22 @@ async function syncProject(
     getRepoTargetBranch(repo, project),
     ...(repo.default_branch ? [repo.default_branch] : []),
   ]));
-  const branches = (await withConcurrencyLimit(
-    conversations.map((conversation) => () => resolveConversationBranch(
-      { ...conversation, live: livePanes ? livePanes.has(conversation.tmuxSession) : null },
-      defaultBranch,
-    )),
+  // PAN-7548: a folder that is gone has no branch to read, unless a live pane shows that it came back.
+  const read = new Map<PullRequestSyncConversation, string | null>();
+  await withConcurrencyLimit(
+    conversations.filter((conversation) => !ctx.folders.isGone(conversation.cwd) || livePanes?.has(conversation.tmuxSession))
+      .map((conversation) => async () => {
+        read.set(conversation, await resolveConversationBranch(
+          { ...conversation, live: livePanes ? livePanes.has(conversation.tmuxSession) : null },
+          defaultBranch,
+        ));
+      }),
     BRANCH_READ_CONCURRENCY,
-  )).map((branch) => (branch && memberDefaultBranches.has(branch) ? null : branch));
+  );
+  const branches = conversations.map((conversation) => {
+    const branch = read.get(conversation);
+    return branch === undefined ? branchWithoutFolder(conversation, defaultBranch) : branch;
+  }).map((branch) => (branch && memberDefaultBranches.has(branch) ? null : branch));
   const links = listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name));
   const linkList = [...links.values()].flat();
   // Nothing to detect and nothing due: skip the forge read entirely.
@@ -668,6 +681,7 @@ export async function runPullRequestSyncOnce(
     rows: new Map(),
     unobserved: new Set(),
     failedReads: new Set(),
+    folders: await readSweepFolders(new Set(conversations.map((conversation) => conversation.cwd)), now),
   };
   const readOne = async (key: PullRequestKey): Promise<PullRequestRead> => {
     const row = await readPullRequest(key);
@@ -675,19 +689,8 @@ export async function runPullRequestSyncOnce(
     return row;
   };
   const groups = new Map<string, { project: ProjectConfig; conversations: PullRequestSyncConversation[] }>();
-  // Many conversations share a folder, and each lookup reads the file system (PAN-7159).
-  const githubProjects = new Map<string, ProjectConfig | null>();
-  const githubProjectOf = (cwd: string): ProjectConfig | null => {
-    let project = githubProjects.get(cwd);
-    if (project === undefined) {
-      const found = findProjectByPath(cwd);
-      project = found && forgeForProject(found.path) === 'github' ? found : null;
-      githubProjects.set(cwd, project);
-    }
-    return project;
-  };
   for (const conversation of conversations) {
-    const project = githubProjectOf(conversation.cwd);
+    const project = ctx.folders.githubProjectOf(conversation.cwd);
     if (!project) continue;
     const group = groups.get(project.path) ?? { project, conversations: [] };
     group.conversations.push(conversation);
@@ -771,4 +774,5 @@ export function stopPullRequestSyncService(): void {
   lastReadAt.clear();
   repoFailures.clear();
   resetUnlistedPullRequests();
+  resetSweepFolders();
 }
