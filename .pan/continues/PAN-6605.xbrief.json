@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:26:27.020Z",
+  "updated": "2026-12-27T23:28:51.187Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-27T23:26:26.244Z"
     },
     "record-readers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6605",
-      "claimedAt": "2026-12-27T23:26:27.020Z"
+      "claimedAt": "2026-12-27T23:26:27.020Z",
+      "doneAt": "2026-12-27T23:28:51.187Z"
+    },
+    "record-readers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:51.187Z"
+    },
+    "record-readers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:51.187Z"
+    },
+    "record-readers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:51.187Z"
+    },
+    "record-readers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:51.187Z"
     }
   }
 }
