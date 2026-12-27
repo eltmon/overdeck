@@ -42,6 +42,18 @@ describe('the pulse (PAN-7396)', () => {
     expect(result).toEqual({ ok: true, answer: { finished: [], asked: [] } });
   });
 
+  it('says the workflows of the default branch, null without any, and nothing when GitHub did not (PAN-7477)', async () => {
+    const said = async (over: object, errors: unknown[] = []) => {
+      const [result] = await ask({ r0: repository([], over) }, errors);
+      return result!.ok ? result.answer.workflows : 'no answer';
+    };
+    expect(await said({ workflows: { oid: 'tree-1' } })).toBe('tree-1');
+    expect(await said({ workflows: null })).toBeNull();
+    expect(await said({ workflows: null }, [{ path: ['r0', 'workflows'], message: 'timeout' }])).toBeUndefined();
+    expect(await said({})).toBeUndefined();
+    expect(pulseQuery([target()])).toContain('workflows:object(expression:"HEAD:.github/workflows"){oid}');
+  });
+
   it('a field that failed under a PR says nothing about its checks, review or mergeability', async () => {
     const [result] = await ask({ r0: repository([pr({ headRef: { target: { oid: 'sha-7', statusCheckRollup: null } }, reviewDecision: null })]) }, [
       { path: ['r0', 'open', 'nodes', 0, 'headRef', 'target', 'statusCheckRollup'], message: 'Resource not accessible by personal access token' },

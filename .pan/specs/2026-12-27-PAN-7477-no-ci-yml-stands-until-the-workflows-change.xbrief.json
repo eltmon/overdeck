@@ -1,0 +1,208 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:59:54Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7477: A repository without ci.yml is asked for it again at every commit"
+  },
+  "plan": {
+    "id": "pan-7477",
+    "title": "A repository without ci.yml is asked for it again at every commit",
+    "status": "running",
+    "uid": "13240b87-4b97-4510-85da-fee6d5b8cff5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T00:59:54Z",
+    "updated": "2026-12-27T00:59:54Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7477",
+        "label": "PAN-7477",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "GitHub answers 404 for the runs of ci.yml when a repository has no such workflow. That answer is kept under the head of the default branch (PAN-7437), so a repository whose main moves many times an hour is asked again for every commit, in a start and all day.",
+      "Proposal": "The one question of the pulse also asks for the id of the folder .github/workflows on the default branch. Tried live on 2026-12-26: it still costs 1 point, and a repository without the folder answers null. The 404 is kept under that id instead of the commit.",
+      "NonGoals": "- The pulse does not decide that ci.yml is missing: only a real 404 does, as today.\n- What the CI record and the patrol decide does not change.\n- No request is added.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "pulse",
+        "title": "The pulse says which workflows the default branch has",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:59:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7477",
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pulse.test.ts src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pulse.ts: `workflows` of the repository, undefined when GitHub did not say. reader.ts, local-state.ts, local-view.ts: the default branch carries it when it is the branch whose CI is watched."
+        },
+        "items": [
+          {
+            "id": "pulse.ac1",
+            "title": "Given a repository with, without and with an unreadable workflows folder, when the pulse answers, then the default branch has its id, null, and nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pulse.ac2",
+            "title": "Given a project whose CI branch is not the default branch, when the pulse answers, then the default branch does not carry the id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept",
+        "title": "No ci.yml stands until the workflows change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:59:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7477",
+          "files_scope": [
+            "src/lib/ci/project-ci-github.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts",
+            "src/lib/github-state/__tests__/main-ci-restart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts src/lib/github-state/__tests__/main-ci-restart.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "project-ci-github.ts: the mark of a missing workflow is the id of the folder, `none` without a folder, and the commit when the id is not known. red-main-watch.ts and project-ci-fill.ts pass it."
+        },
+        "items": [
+          {
+            "id": "kept.ac1",
+            "title": "Given a repository without ci.yml whose main moves 20 times, when patrol and refill look, then GitHub is asked for ci.yml once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac2",
+            "title": "Given a push that adds ci.yml, when the next pulse has answered, then the patrol and the refill ask for its runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac3",
+            "title": "Given a pulse that does not say the folder, when main moves, then ci.yml is asked for again, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what the answer is kept under",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:59:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7477",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7477.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the table of kept answers and the rule for `No ci.yml`. changelog.d/pan-7477.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when the kept answers are listed, then the mark of the missing workflow is the workflows folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pulse",
+        "to": "kept",
+        "type": "blocks"
+      },
+      {
+        "from": "kept",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

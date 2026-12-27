@@ -301,7 +301,21 @@ describe('what a pulse makes the reader read', () => {
     repository.head = { sha: 'main-2', rollup: 'SUCCESS' };
     await pass(5 * MINUTE);
     expect(readCi).toHaveBeenCalledTimes(2);
-    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success' });
+    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success', workflows: 'workflows-1' });
+  });
+
+  it.each([
+    ['main', 'workflows-1', { workflows: 'workflows-1' }],
+    ['main', null, { workflows: null }],
+    ['main', 'unsaid', {}],
+    [null, 'workflows-1', { workflows: 'workflows-1' }],
+    // The folder of `main` says nothing about another branch.
+    ['dev', 'workflows-1', {}],
+  ])('with CI on %s and the workflows %s, the default branch says %o (PAN-7477)', async (ciBranch, workflows, says) => {
+    github.add(REPO, { workflows });
+    start({ ciBranch: () => ciBranch });
+    await pass(2 * MINUTE);
+    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-1', checks: 'success', ...says });
   });
 
   it('a label change of any issue moves issuesChangedAt and is heard, by pulse and by webhook', async () => {
