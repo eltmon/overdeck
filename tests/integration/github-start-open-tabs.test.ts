@@ -9,41 +9,79 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { MergeTrainBoard } from '../../src/dashboard/server/services/merge-train-board-types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { closeWorld, MINUTE, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
+import { sendMessages, TESTED_PR, type SentMessage } from './github-start-events.js';
+import { closeWorld, FIRST, MINUTE, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const CLOSED_TICKETS = 210;
 const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
 
 let world: StartWorld;
 let start: MeasuredLife;
+let startedAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
 let addresses: Array<string | null>;
 let ticketsAt: string[];
+let boards: MergeTrainBoard[];
+/** What the conversation was told. */
+let told: string[];
+let messages: SentMessage[];
 
-/** The project page with five open rows, and the Flywheel page. */
+/** The conversation `linked` waits to hear of the tests of one pull request. */
+async function watchPullRequest(): Promise<() => void> {
+  const { addPullRequestWatch } = await import('../../src/lib/overdeck/pull-request-watches.js');
+  const { notifyPullRequestWatches } = await import('../../src/dashboard/server/services/pull-request-watch-notifier.js');
+  const { startPullRequestWatchLooks } = await import('../../src/dashboard/server/services/pull-request-watch-looks.js');
+  await addPullRequestWatch({
+    agentId: 'linked', agentKind: 'conversation', key: { host: 'github.com', repository: FIRST, number: TESTED_PR, url: `https://github.com/${FIRST}/pull/${TESTED_PR}` },
+    last: { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true },
+  });
+  return startPullRequestWatchLooks({ notify: (snapshots) => notifyPullRequestWatches(snapshots, {
+    listActiveOwners: async () => new Set(['conversation:linked']), deliverToAgent: async () => false,
+    deliverToConversation: async (_name, text) => { told.push(text); return true; },
+  }) });
+}
+
+/** The project page with five open rows, the Flywheel page, the merge train board, and a conversation that watches a pull request. */
 async function openTabs(): Promise<() => void> {
   addresses = [];
   ticketsAt = [];
+  boards = [];
+  told = [];
   const { readIssueMrUrl } = await import('../../src/dashboard/server/services/issue-mr-url.js');
   const { computeSubstrateStats } = await import('../../src/lib/flywheel/substrate-stats.js');
+  const { getMergeTrainBoard } = await import('../../src/dashboard/server/services/merge-train-board.js');
   const project = join(world.repositories, 'r1');
   const rows = async () => { addresses.push(...await Promise.all(OPEN_PRS.map((number) => readIssueMrUrl(`STA-${number}`, join(project, 'workspaces', `feature-sta-${number}`))))); };
   const flywheel = async () => { ticketsAt.push((await computeSubstrateStats({ projectPath: project })).issuesAt ?? 'unknown'); };
   void rows();
   void flywheel();
-  const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE)];
-  return () => { for (const timer of timers) clearInterval(timer); };
+  const board = async () => { boards.push(await getMergeTrainBoard()); };
+  void board();
+  const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
+  const stopWatching = await watchPullRequest();
+  return () => {
+    for (const timer of timers) clearInterval(timer);
+    stopWatching();
+  };
 }
 
 beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-tabs-')));
   world.addClosedTickets(CLOSED_TICKETS);
+  world.relayRuns = true;
   await runLife(world, openTabs);
   world.changeOneTicket();
   world.ageKeptAnswers(1.5);
-  start = await runLife(world, openTabs);
+  startedAt = Date.now();
+  start = await runLife(world, async () => {
+    const closeTabs = await openTabs();
+    const { sent, stop } = sendMessages(world);
+    messages = sent;
+    return () => { closeTabs(); stop(); };
+  });
 }, 120_000);
 
 afterAll(() => closeWorld(world));

@@ -69,10 +69,16 @@ export interface ReceivedRequest {
   call: BudgetCall | null;
   /** The server sent it for another process. */
   forwarded: boolean;
+  /** The functions that asked, nearest first, as the ledger names them. */
+  by: string;
+  /** When it left (ms). */
+  at: number;
 }
 
 export interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
 
+/** The frames of the door itself. */
+const AT_THE_DOOR = new Set(['enter', 'sendWithinBudget', 'watchDoor']);
 const labelId = (name: string): string => `label-${name}`;
 const labelName = (id: string): string => id.slice('label-'.length);
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
@@ -85,7 +91,9 @@ const processName = () => (currentProcess()?.name ?? null) as ProcessName | null
 /** The requests of `gh` are found by the process that sent them, those of `fetch` by the tally around it. */
 type Sender = { tally: WireTally | null; from: ProcessName | null };
 /** `asker`: who asked the server to send it. */
-type Received = { what: string; sender: Sender; asker?: Sender };
+type Received = { what: string; at: number; sender: Sender; asker?: Sender };
+/** A call at the door, and the functions that made it. */
+type NamedCall = { call: BudgetCall; by: string };
 
 export class StartWorld {
   readonly github = new SimulatedGitHub();
@@ -99,7 +107,7 @@ export class StartWorld {
   readonly repositories: string;
 
   #received: Received[] = [];
-  readonly #callOf = new Map<WireTally, BudgetCall>();
+  readonly #callOf = new Map<WireTally, NamedCall>();
   readonly #tally = new AsyncLocalStorage<WireTally>();
   readonly #children = new Map<ChildProcess, Sender>();
   readonly #undo: Array<() => void> = [];
@@ -110,6 +118,9 @@ export class StartWorld {
   #idleSince = -Infinity;
   #answers = 0;
   #server: Server | null = null;
+  /** The relay of GitHub's messages runs. The server sees it with its first sample of the computer, 15 seconds after a start. */
+  relayRuns = false;
+  serverStartedAt = 0;
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
@@ -145,14 +156,26 @@ export class StartWorld {
     return { ...real, withWireTally: (tally, run) => real.withWireTally(tally, () => this.#tally.run(tally, run)) };
   }
 
-  /** Notes for each tally which call it counted. */
-  watchDoor(door: BudgetDoor): BudgetDoor {
+  /** A sampler that never looks at this computer. It knows of the relay alone. */
+  healthSampler<Create extends (...args: never[]) => { getSnapshot: () => unknown }>(create: Create): Create {
+    return ((...args: never[]) => Object.assign(create(...args), { getSnapshot: () => {
+      const isRunning = this.relayRuns && Date.now() - this.serverStartedAt >= 15_000; // wall-clock-ok: the faked clock
+      return { freshness: { status: isRunning ? 'fresh' : 'measuring', observedAt: new Date().toISOString() }, metrics: { accepted: { services: [{ id: 'smee-relay', status: 'running' }] } } };
+    } })) as unknown as Create;
+  }
+
+  /** Notes for each tally which call it counted, and who made it. `callSite` is that of the process: it remembers callers. */
+  watchDoor(door: BudgetDoor, callSite: () => string | undefined): BudgetDoor {
+    const names = new WeakMap<BudgetCall, string>();
     return {
       from: door.from,
       enforced: door.enforced,
-      enter: (call) => door.enter(call),
+      enter: (call) => {
+        names.set(call, (callSite() ?? '').split('<').filter((name) => !AT_THE_DOOR.has(name)).join('<'));
+        return door.enter(call);
+      },
       settle: (call, sent) => {
-        this.#callOf.set(sent, call);
+        this.#callOf.set(sent, { call, by: names.get(call) ?? '' });
         door.settle(call, sent);
       },
     };
@@ -162,10 +185,11 @@ export class StartWorld {
   takeReceived(): ReceivedRequest[] {
     const callOf = ({ tally }: Sender) => (tally && this.#callOf.get(tally)) ?? null;
     // The server sends its own calls and those of others: without a call of its own it is the asker's.
-    const received = this.#received.map(({ what, sender, asker }) => {
+    const received = this.#received.map(({ what, at, sender, asker }) => {
       const forwarded = asker !== undefined && callOf(sender) === null;
       const by = forwarded ? asker : sender;
-      return { what, from: by.from, call: callOf(by), forwarded };
+      const named = callOf(by);
+      return { what, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
     });
     this.#received = [];
     return received;
@@ -452,7 +476,7 @@ export class StartWorld {
       const body = request.method === 'GET' ? '' : await request.text();
       this.#publish(url, request.method);
       const what = body.includes('"query"') ? `POST graphql ${body.replace(/\\n|\s+/g, ' ').slice(0, 160)}` : `${request.method} ${url.pathname}${url.search}`;
-      this.#received.push({ what, sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
+      this.#received.push({ what, at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
       return this.#answerFetch(request, url, body);
     } finally {
       this.#fetches -= 1;
@@ -613,7 +637,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
         const { stdout, stderr, code, urls } = this.#runGh(args);
         const pid = Number(request.url!.slice(1));
         const sender = [...this.#children].find(([child]) => child.pid === pid)?.[1] ?? { tally: null, from: null };
-        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, sender });
+        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, at: Date.now(), sender });
         const id = String(this.#answers += 1);
         writeFileSync(join(answers, `${id}.out`), stdout);
         writeFileSync(join(answers, `${id}.err`), stderr);
@@ -730,7 +754,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const budget = await import('../../src/lib/github-quota/budget.js');
   const link = await import('../../src/lib/github-quota/budget-link.js');
   const stopBudget = link.startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
-  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
+  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
 
   const { existsSync } = await import('node:fs');
   const { createOverdeckDatabase } = await import('../../scripts/create-overdeck-db.js');
@@ -744,6 +768,7 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const stops: Array<() => unknown> = [];
   const { startKeptAnswers } = await import('../../src/dashboard/server/services/kept-answers-start.js');
   startKeptAnswers({ isPeerDashboard: false });
+  world.serverStartedAt = Date.now();
   const { startGitHubQuotaServices } = await import('../../src/dashboard/server/services/github-quota-services.js');
   stops.push(startGitHubQuotaServices({ isPeerDashboard: false }));
   const { handleLocalState } = await import('../../src/dashboard/server/routes/github-state.js');
@@ -826,7 +851,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
     send: (message) => { server.answerDeacon(structuredClone(message), (answer) => { listener(structuredClone(answer)); }); },
     onMessage: (next) => { listener = next; },
   });
-  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
+  budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
   const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
   const closeLocalDoor = useLocalGitHubDoor('deacon');
   (await import('../../src/lib/github-quota/run-gh.js')).answerGhApiReadsInProcess();
@@ -893,12 +918,15 @@ export async function openWorld(root: string): Promise<StartWorld> {
   await world.build();
   const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
   vi.doMock('../../src/lib/network/wire-count.js', () => shared);
+  const sampler = await vi.importActual<typeof import('../../src/lib/system-health/sampler.js')>('../../src/lib/system-health/sampler.js');
+  vi.doMock('../../src/lib/system-health/sampler.js', () => ({ ...sampler, createSystemHealthSampler: world.healthSampler(sampler.createSystemHealthSampler) }));
   return world;
 }
 
 export async function closeWorld(world: StartWorld): Promise<void> {
   await world.close();
   vi.doUnmock('../../src/lib/network/wire-count.js');
+  vi.doUnmock('../../src/lib/system-health/sampler.js');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
