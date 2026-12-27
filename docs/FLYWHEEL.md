@@ -45,7 +45,7 @@ PAN-3917 cut the Flywheel page and its `pause`/`resume`/`abort`/`report`/`stats`
 | Order book | The active book (`currentOrderBook` in `src/lib/orders/phase.ts`: the running book, else the first ready book that is not finished (`isBookFinished`)) under the plan home's `.pan/orders/`, with landed/total from `computeBookProgress`. | `listBooks()` |
 | State tab | `<planHome>/.pan/flywheel/state.md` | `readFlywheelStateFile()` |
 | Report | `<planHome>/.pan/flywheel/report.md` | `readFlywheelReportFile()` |
-| Stats tab | Tracker issues labelled `substrate-improvement` (`gh issue list`, cached for 60 seconds) and merged PRs from `listRepoPullRequests`. | `computeSubstrateStats()` |
+| Stats tab | Tracker issues labelled `substrate-improvement` (`substrate-issues.ts`: kept over a restart, and after an hour only those that changed are asked for) and merged PRs from `listRepoPullRequests`. | `computeSubstrateStats()` |
 
 The Flywheel row is the one conversation whose `name` keeps the `conv-` prefix (`name` and `tmux_session` are both `conv-flywheel`). `getConversationByTmuxSession` tries the exact name before the stripped name, so it resolves this row even if a conversation named `flywheel` also exists, and `self` verbs (`pan conv current`, `pan conv schedule add self`, `pan handoff self`) and per-conversation lookups (delivery harness, token row, hook memory identity) find it (PAN-6426).
 
