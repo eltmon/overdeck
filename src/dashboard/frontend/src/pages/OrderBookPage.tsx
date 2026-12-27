@@ -2,8 +2,8 @@
  * The Order books page (PAN-5597). One column lists the books grouped by the
  * server-derived phase; the detail shows the selected book's header, the
  * notices that apply, one issue list and More settings; an Add issues panel
- * opens on the right. The page never re-derives a book's phase: the server
- * computes it with the same rule dispatch uses.
+ * opens with a click, for one book only (PAN-7687). The page never re-derives
+ * a book's phase: the server computes it with the same rule dispatch uses.
  *
  * Every request carries the explicit project scope (`?project=`), and the
  * books query is keyed by it, so a late response for one project can never
@@ -71,6 +71,20 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+const LIST_ID = 'order-book-list';
+
+/** "4 books, 2 drafts": every book that is not archived, and how many of them wait to be queued. */
+function liveBooksLine(books: OrderBookView[]): string {
+  const live = books.filter((book) => book.phase !== 'archived');
+  const drafts = live.filter((book) => book.phase === 'draft').length;
+  return `${plural(live.length, 'book', 'books')}${drafts > 0 ? `, ${plural(drafts, 'draft', 'drafts')}` : ''}`;
+}
+
+/** The panel is last on a stacked page, so opening it would change nothing on the screen. Runs once, when it mounts. */
+function scrollIntoPlace(panel: HTMLDivElement | null) {
+  panel?.scrollIntoView({ block: 'nearest' });
+}
+
 export function OrderBookPage() {
   const queryClient = useQueryClient();
   const flywheelRunning = useFlywheelRunning();
@@ -79,7 +93,9 @@ export function OrderBookPage() {
   const [selectedId, setSelectedId] = useState<string | null>(() => urlParam('book'));
   const [creating, setCreating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [addOpenByBook, setAddOpenByBook] = useState<Record<string, boolean>>({});
+  /** The book Add issues is open for. Choosing a book closes it, so it never hides the list by itself. */
+  const [addOpenFor, setAddOpenFor] = useState<string | null>(null);
+  const [listUnfolded, setListUnfolded] = useState(false);
   const booksKey = ['order-books', 'page', projectKey ?? null] as const;
 
   const { data: registeredProjects = [] } = useQuery<RegisteredProject[]>({
@@ -114,8 +130,14 @@ export function OrderBookPage() {
 
   const selectBook = (bookId: string | null) => {
     setSelectedId(bookId);
+    setAddOpenFor(null);
     setActionError(null);
     setUrlParam('book', bookId);
+  };
+
+  const openPanelFor = (bookId: string | null) => {
+    setAddOpenFor(bookId);
+    setListUnfolded(false);
   };
 
   const applyBook = (updated: OrderBookView) => {
@@ -135,6 +157,7 @@ export function OrderBookPage() {
   const selectProject = (key: string) => {
     setProjectKey(key);
     setSelectedId(null);
+    setAddOpenFor(null);
     setActionError(null);
     setUrlParam('book', null);
     setUrlParam('project', key);
@@ -149,6 +172,8 @@ export function OrderBookPage() {
     const created = await orderBookRequest(`/api/orders`, scope, { method: 'POST', body: { name } });
     applyBook(created);
     selectBook(created.id);
+    // Adding issues is the only thing to do in a new book.
+    openPanelFor(created.id);
   };
 
   const mutateSelected = async (suffix: string, method: 'PATCH' | 'DELETE', body?: unknown) => {
@@ -166,11 +191,7 @@ export function OrderBookPage() {
     onBookChange: applyBook,
     onError: setActionError,
   } : null;
-  const addOpen = selected !== null && selected.phase !== 'archived'
-    && (addOpenByBook[selected.id] ?? selected.phase === 'draft');
-  const setAddOpen = (open: boolean) => {
-    if (selected) setAddOpenByBook((current) => ({ ...current, [selected.id]: open }));
-  };
+  const addOpen = selected !== null && selected.phase !== 'archived' && addOpenFor === selected.id;
 
   return (
     <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
@@ -196,24 +217,39 @@ export function OrderBookPage() {
 
       <div className="min-h-0 flex-1 overflow-auto">
         {/* Layout, by the page's own width (PAN-7060): stacked under 900 px. From 900 px the book
-            list sits left of the book; an open Add issues panel takes the list's column until
-            1280 px, then becomes a third column. */}
+            list sits left of the book. An open Add issues panel folds the list to one line and
+            goes below it, until 1280 px give it a third column (PAN-7687). The last row takes the
+            free height, or a long book would stretch the first one. */}
         <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4 @[600px]/orders:p-5 ${addOpen
-          ? '@[900px]/orders:grid-cols-[300px_minmax(0,1fr)] @[1280px]/orders:grid-cols-[250px_minmax(0,1fr)_340px]'
+          ? '@[900px]/orders:grid-cols-[300px_minmax(0,1fr)] @[900px]/orders:grid-rows-[auto_1fr] @[1280px]/orders:grid-cols-[250px_minmax(0,1fr)_340px]'
           : '@[900px]/orders:grid-cols-[250px_minmax(0,1fr)]'}`}
         >
-          <div className={`min-w-0 ${addOpen ? '@[900px]/orders:hidden @[1280px]/orders:block' : ''}`}>
-          <BookList
-            books={books}
-            selectedId={selected?.id ?? null}
-            onSelect={selectBook}
-            onCreate={createBook}
-            creating={creating}
-            onCreatingChange={setCreating}
-          />
+          <div className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-1 @[1280px]/orders:row-span-2">
+            {addOpen && (
+              <button
+                type="button"
+                aria-expanded={listUnfolded}
+                aria-controls={LIST_ID}
+                onClick={() => setListUnfolded((open) => !open)}
+                className={`w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent @[1280px]/orders:hidden ${listUnfolded ? 'mb-3' : ''}`}
+              >
+                {listUnfolded ? '▾' : '▸'} {liveBooksLine(books)}
+              </button>
+            )}
+            {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}
+            <div id={LIST_ID} className={`max-h-[45vh] overflow-y-auto @[900px]/orders:max-h-none @[900px]/orders:overflow-visible ${addOpen && !listUnfolded ? 'hidden @[1280px]/orders:block' : ''}`}>
+              <BookList
+                books={books}
+                selectedId={selected?.id ?? null}
+                onSelect={selectBook}
+                onCreate={createBook}
+                creating={creating}
+                onCreatingChange={setCreating}
+              />
+            </div>
           </div>
 
-          <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
+          <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-span-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
             {booksQuery.isPending && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading order books…
@@ -250,7 +286,7 @@ export function OrderBookPage() {
                   {...editorProps}
                   activeBookName={activeBook?.name ?? null}
                   flywheelRunning={flywheelRunning}
-                  onAddIssues={() => setAddOpen(!addOpen)}
+                  onAddIssues={() => openPanelFor(addOpen ? null : selected.id)}
                   onStarted={() => {
                     setActionError(null);
                     void queryClient.invalidateQueries({ queryKey: FLYWHEEL_STATUS_QUERY_KEY });
@@ -280,8 +316,12 @@ export function OrderBookPage() {
           </section>
 
           {selected && editorProps && addOpen && (
-            <div className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-1 @[1280px]/orders:col-start-3">
-              <AddIssuesPanel key={`add-${selected.id}`} {...editorProps} books={books} onClose={() => setAddOpen(false)} />
+            <div
+              key={`add-${selected.id}`}
+              ref={scrollIntoPlace}
+              className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
+            >
+              <AddIssuesPanel {...editorProps} books={books} onClose={() => openPanelFor(null)} />
             </div>
           )}
         </div>

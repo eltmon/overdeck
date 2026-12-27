@@ -27,6 +27,9 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** The words a draft carries when a person can queue it now (PAN-7687). */
+const READY_TO_QUEUE = 'ready to queue';
+
 export function bookMetaLine(book: OrderBookView, work: BookWork): string {
   const { total, remaining } = work;
   const landed = `${work.landed} of ${total} landed`;
@@ -35,12 +38,21 @@ export function bookMetaLine(book: OrderBookView, work: BookWork): string {
     const fix = book.validation?.blocks.length ?? 0;
     if (total > 0 && remaining === 0 && fix === 0) return finished;
     const left = remaining === total ? plural(total, 'issue') : remaining === 0 ? landed : `${remaining} of ${total} still to do`;
-    return `Draft · ${left}${fix > 0 ? ` · ${fix} to fix` : ''}`;
+    // Without a validation nobody has checked the draft, so the line claims nothing.
+    const ready = remaining > 0 && book.validation !== undefined && fix === 0;
+    return `Draft${ready ? ` · ${READY_TO_QUEUE}` : ''} · ${left}${fix > 0 ? ` · ${fix} to fix` : ''}`;
   }
   if (book.phase === 'archived') return landed;
   if (book.finished) return finished;
   if (book.phase === 'queued') return `Queued · ${plural(book.items.length, 'issue')}`;
   return `${landed}${book.settings.posture === 'drain' ? ' · paused' : ''}`;
+}
+
+/** The meta line, with the tag on the words that ask a person to act. */
+function MetaLine({ text }: { text: string }) {
+  const [before, after] = text.split(READY_TO_QUEUE);
+  if (after === undefined) return <>{text}</>;
+  return <>{before}<span className="rounded-md border px-1 badge-bg-warning badge-border-warning text-warning-foreground">{READY_TO_QUEUE}</span>{after}</>;
 }
 
 function ProgressBar({ work, inProgress }: { work: BookWork; inProgress: number }) {
@@ -111,7 +123,7 @@ export function BookList({ books, selectedId, onSelect, onCreate, creating, onCr
             <span className="shrink-0 font-mono text-[11px] text-faint-foreground">#{book.queuePosition}</span>
           )}
         </span>
-        <span className="mt-0.5 block text-[11px] text-muted-foreground">{bookMetaLine(book, work)}</span>
+        <span className="mt-0.5 block text-[11px] text-muted-foreground"><MetaLine text={bookMetaLine(book, work)} /></span>
         {showBar && <ProgressBar work={work} inProgress={inProgressOf(book)} />}
       </button>
     );

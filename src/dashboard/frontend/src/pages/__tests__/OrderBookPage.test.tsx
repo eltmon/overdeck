@@ -155,7 +155,101 @@ describe('OrderBookPage', () => {
     window.history.replaceState(null, '', '/orders?book=draft');
     render(<OrderBookPage />);
     await waitFor(() => expect(bookRow('draft')).toHaveAttribute('aria-current', 'true'));
+    fireEvent.click(within(header()).getByRole('button', { name: '+ Add issues' }));
     expect(screen.getByRole('complementary', { name: 'Add issues' })).toBeInTheDocument();
+  });
+
+  describe('the list beside Add issues (PAN-7687)', () => {
+    const books = (): FixtureBook[] => [
+      { id: 'active', name: 'Active book', status: 'ready' },
+      { id: 'one', name: 'Draft one', status: 'draft' },
+      { id: 'two', name: 'Draft two', status: 'draft' },
+      { id: 'queued', name: 'Queued book', status: 'ready' },
+      { id: 'old', name: 'Old book', status: 'complete' },
+    ];
+    const panel = () => screen.queryByRole('complementary', { name: 'Add issues' });
+    const openPanel = () => fireEvent.click(within(header()).getByRole('button', { name: '+ Add issues' }));
+    const choose = async (id: string) => {
+      fireEvent.click(bookRow(id));
+      await waitFor(() => expect(bookRow(id)).toHaveAttribute('aria-current', 'true'));
+    };
+
+    it('keeps the panel closed on opening', async () => {
+      fakeServer(books());
+      window.history.replaceState(null, '', '/orders?book=one');
+      render(<OrderBookPage />);
+
+      await waitFor(() => expect(bookRow('one')).toHaveAttribute('aria-current', 'true'));
+      expect(panel()).toBeNull();
+      expect(screen.queryByRole('button', { name: /4 books/ })).toBeNull();
+      openPanel();
+      expect(panel()).toBeInTheDocument();
+      openPanel();
+      expect(panel()).toBeNull();
+    });
+
+    it('closes the panel when another book is chosen and keeps it closed on return', async () => {
+      fakeServer(books());
+      window.history.replaceState(null, '', '/orders?book=one');
+      render(<OrderBookPage />);
+      await waitFor(() => expect(bookRow('one')).toHaveAttribute('aria-current', 'true'));
+
+      openPanel();
+      await choose('two');
+      expect(panel()).toBeNull();
+      await choose('one');
+      expect(panel()).toBeNull();
+    });
+
+    it('folds the list to one line while issues are added', async () => {
+      fakeServer(books());
+      render(<OrderBookPage />);
+      await waitFor(() => expect(bookRow('active')).toHaveAttribute('aria-current', 'true'));
+      const list = () => screen.getByRole('navigation', { name: 'Order books', hidden: true }).parentElement!;
+      expect(list()).not.toHaveClass('hidden');
+
+      openPanel();
+      const fold = screen.getByRole('button', { name: '▸ 4 books, 2 drafts' });
+      expect(fold).toHaveAttribute('aria-expanded', 'false');
+      expect(fold).toHaveAttribute('aria-controls', list().id);
+      expect(list()).toHaveClass('hidden');
+
+      fireEvent.click(fold);
+      expect(screen.getByRole('button', { name: '▾ 4 books, 2 drafts' })).toHaveAttribute('aria-expanded', 'true');
+      expect(list()).not.toHaveClass('hidden');
+
+      // Folded again the next time the panel opens.
+      openPanel();
+      openPanel();
+      expect(screen.getByRole('button', { name: '▸ 4 books, 2 drafts' })).toBeInTheDocument();
+    });
+
+    it('leaves drafts out of the line when there are none', async () => {
+      fakeServer([{ id: 'active', name: 'Active book', status: 'ready' }]);
+      render(<OrderBookPage />);
+      await waitFor(() => expect(bookRow('active')).toHaveAttribute('aria-current', 'true'));
+
+      openPanel();
+      expect(screen.getByRole('button', { name: '▸ 1 book' })).toBeInTheDocument();
+    });
+
+    it('opens the panel for a new book', async () => {
+      const all = books();
+      fakeServer(all, { override: (url, init) => {
+        if (url.split('?')[0] !== '/api/orders' || init?.method !== 'POST') return undefined;
+        all.push({ id: 'new', name: 'New one', status: 'draft', issues: [] });
+        return Response.json(withPhases(all).at(-1));
+      } });
+      render(<OrderBookPage />);
+      await waitFor(() => expect(bookRow('active')).toHaveAttribute('aria-current', 'true'));
+
+      fireEvent.click(screen.getByRole('button', { name: '+ New book' }));
+      fireEvent.change(screen.getByLabelText('Book name'), { target: { value: 'New one' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create book' }));
+
+      await waitFor(() => expect(bookRow('new')).toHaveAttribute('aria-current', 'true'));
+      expect(panel()).toBeInTheDocument();
+    });
   });
 
   it('queues a draft and shows it as queued', async () => {

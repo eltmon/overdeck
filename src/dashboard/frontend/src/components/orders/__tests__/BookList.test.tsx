@@ -111,6 +111,24 @@ describe('BookList', () => {
       expect(screen.getByText(text)).toBeInTheDocument();
     });
 
+    const warn = { blocks: [], warns: [{ code: 'foreign-project', issue: 'PAN-1', message: 'm' }] };
+    const checked = { blocks: [], warns: [] };
+
+    it.each([
+      ['a ready draft', { ...draft, validation: checked, progress: facts(0, 9) }, 9, 'Draft · ready to queue · 9 issues'],
+      ['a ready draft that is partly done', { ...draft, validation: checked, progress: facts(5, 8) }, 8, 'Draft · ready to queue · 3 of 8 still to do'],
+      ['a draft with warnings only', { ...draft, validation: warn, progress: facts(0, 1) }, 1, 'Draft · ready to queue · 1 issue'],
+      ['a draft with problems', { ...draft, validation: block, progress: facts(0, 9) }, 9, 'Draft · 9 issues · 1 to fix'],
+      ['a draft that was not checked', { ...draft, progress: facts(0, 9) }, 9, 'Draft · 9 issues'],
+      ['an empty draft', { ...draft, validation: checked, progress: facts(0, 0) }, 0, 'Draft · 0 issues'],
+    ])('%s (PAN-7687)', (_name, overrides, count, text) => {
+      renderList([book('x', overrides, count)]);
+      expect(document.querySelector('[data-book="x"]')).toHaveTextContent(new RegExp(`^Book x${text}$`));
+      const tag = screen.queryByText('ready to queue');
+      if (text.includes('ready to queue')) expect(tag).toHaveClass('badge-bg-warning');
+      else expect(tag).toBeNull();
+    });
+
     it('counts a merged issue that is still open in the tracker as landed', () => {
       useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-101': { issueId: 'PAN-101', state: 'merged' } as DerivedIssueState } } as never);
       renderList([book('x', { ...draft, progress: facts(1, 2) })]);
