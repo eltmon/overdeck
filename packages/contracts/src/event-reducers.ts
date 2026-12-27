@@ -381,6 +381,8 @@ export function withPaneLivenessAlias(agent: AgentSnapshot): AgentSnapshot {
   return { ...agent, hasLivePane: pane, hasLiveTmuxSession: pane }
 }
 
+const observedCi = (record: ProjectCiSnapshot | undefined): ProjectCiSnapshot | undefined => (record?.lastKnown ? undefined : record)
+
 // ─── applyEvent — apply a single domain event ───────────────────────────────
 
 export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModelState {
@@ -752,7 +754,8 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
 
     case 'project.ci_suite_observed': {
       const p = event.payload
-      const existing = state.ciByProjectKey[p.projectKey]
+      // What was known before the start gives way to anything that GitHub says now.
+      const existing = observedCi(state.ciByProjectKey[p.projectKey])
       const suite = {
         status: p.status,
         conclusion: p.conclusion,
@@ -798,7 +801,10 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
 
     case 'project.ci_head_observed': {
       const p = event.payload
-      const existing = state.ciByProjectKey[p.projectKey]
+      const existing = observedCi(state.ciByProjectKey[p.projectKey])
+      if (p.lastKnown && state.ciByProjectKey[p.projectKey]) {
+        return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      }
       if (existing && p.observedAt < existing.updatedAt) {
         return { ...state, sequence: Math.max(state.sequence, event.sequence) }
       }
@@ -815,6 +821,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
             headSha: p.headSha,
             suites: p.suites,
             updatedAt: p.observedAt,
+            ...(p.lastKnown ? { lastKnown: true } : {}),
           },
         },
       }

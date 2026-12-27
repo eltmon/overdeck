@@ -1,0 +1,324 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T20:57:46Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7660: After a start the CI of a project is empty when main moved meanwhile"
+  },
+  "plan": {
+    "id": "pan-7660",
+    "title": "After a start the CI of a project is empty when main moved meanwhile",
+    "status": "running",
+    "uid": "aac9ca56-c27c-46a8-9495-0074d23a0120",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T20:57:46Z",
+    "updated": "2026-12-27T20:57:46Z",
+    "references": [
+      {
+        "uri": "pan-76607660",
+        "label": "PAN-7660",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76607436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The read model holds the state of CI of each project in memory. After a start it is empty. The first refill comes 2 minutes later, and brings back what was kept only for the same commit of main with the same result. So the CI chip of every project is missing for 2 minutes after each start, and longer when main moved while Overdeck was down, until GitHub was asked. With the limit of #7499 switched on that can take some minutes more. While the server runs, the last state stays shown after a push.",
+      "Proposal": "The last finished state of CI of each project is kept on disk whenever the read model has a new one. When the server starts and its read model is ready, that state goes into it at once, marked as last known. The chip, the project line, the meta line and the Flywheel page show it, with its own commit, and say that it is from before the start. Everything that decides something reads it as not known. Any state from GitHub replaces it.",
+      "NonGoals": "- The refill, its time and its requests stay as they are.\n- A state that was still running is not kept: after a start nobody knows how it went on.\n- Merges, holds and the red-main watch do not change.\n- No new request to GitHub.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "record",
+        "title": "The read model can hold a last known state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:57:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7660",
+          "files_scope": [
+            "packages/contracts/src/types.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/__tests__/project-ci-reducer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/project-ci-reducer.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "packages/contracts: ProjectCiSnapshot and the payload of project.ci_head_observed get an optional lastKnown. event-reducers.ts: such an event is taken only when the project has no state; any other event about the project treats a last known state as none. A suite that is not of the CI head leaves it as it is."
+        },
+        "items": [
+          {
+            "id": "record.ac1",
+            "title": "Given a project without a state, when a last known one arrives, then it is shown, and a second one or one after a real state changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac2",
+            "title": "Given a last known state, when any observed head or a suite of the CI head arrives, then it replaces it, also when its time is older",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac3",
+            "title": "Given a last known state, when a suite of another commit arrives, then the last known one stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep",
+        "title": "The last finished state is kept and comes back at the start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:57:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7660",
+          "files_scope": [
+            "src/dashboard/server/services/github-wait/project-ci-view.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/domain-services.ts",
+            "src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "project-ci-view.ts: noteProjectCiEvent keeps the record of the project under last:<key> in the kept answers of CI when it has suites and all are finished. project-ci-refill-startup.ts appends them once when the projection is ready, before the refill is started, for projects that still have the same repository and branch."
+        },
+        "items": [
+          {
+            "id": "keep.ac1",
+            "title": "Given a project whose CI finished, when the server starts again and main moved meanwhile, then its last state is in the read model before the first question to GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep.ac2",
+            "title": "Given a state that was still running at the stop, when the server starts, then the last finished one before it is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep.ac3",
+            "title": "Given a project that got another repository or default branch, when the server starts, then nothing is brought back for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep.ac4",
+            "title": "Given a peer dashboard, when it starts, then it writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decide",
+        "title": "What decides does not see it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:57:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7660",
+          "files_scope": [
+            "src/dashboard/server/services/github-wait/project-ci-view.ts",
+            "src/dashboard/server/routes/flywheel.ts",
+            "src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "project-ci-view.ts: readProjectCi returns null for a last known state; readShownProjectCi returns it. Only routes/flywheel.ts uses the second one, for the health strip."
+        },
+        "items": [
+          {
+            "id": "decide.ac1",
+            "title": "Given a last known red state, when the red-main watch, a merge hold, the wait for CI or the refill reads the state, then it is not known, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decide.ac2",
+            "title": "Given a last known state, when the Flywheel page asks for the health strip, then it has that state with its commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chip",
+        "title": "The chip says that it is from before the start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:57:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7660",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectCiChip.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "ProjectCiChip.tsx: the title of a last known state ends with from before the restart. The other places show it as they show any state."
+        },
+        "items": [
+          {
+            "id": "chip.ac1",
+            "title": "Given a last known state, when the project tree is shown, then the chip has its result, and its title names the commit and says that it is from before the restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chip.ac2",
+            "title": "Given a state from GitHub, when it is shown, then the title says nothing of that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:57:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7660",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7660.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md in the table of what survives a restart. changelog.d/pan-7660.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the CI of a project after a restart, then the last known state is there, and who does not see it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7660.md, when npm run lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "record",
+        "to": "keep",
+        "type": "blocks"
+      },
+      {
+        "from": "keep",
+        "to": "decide",
+        "type": "blocks"
+      },
+      {
+        "from": "decide",
+        "to": "chip",
+        "type": "blocks"
+      },
+      {
+        "from": "chip",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

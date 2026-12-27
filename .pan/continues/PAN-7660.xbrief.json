@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "issueId": "PAN-7660",
+  "created": "2026-12-27T20:57:46Z",
+  "updated": "2026-12-27T21:02:06.354Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A mark of its own, and not just the old record: the patrol of a red main and the refill take a record for the state of now, and would ask GitHub again or hold merges.",
+      "recordedAt": "2026-12-27T20:57:46Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Kept when the event arrives and not at each refill: a deploy often follows a merge within minutes, and a refill comes every 15.",
+      "recordedAt": "2026-12-27T20:57:46Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Somebody takes the old state for the current one.",
+      "mitigation": "The chip names the commit and says from before the restart. The real one follows within 2 minutes, or with the first message of GitHub."
+    }
+  ],
+  "items": {
+    "record": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "keep": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "keep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "keep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "keep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "keep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "decide": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "decide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "decide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "chip": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
+    }
+  }
+}
