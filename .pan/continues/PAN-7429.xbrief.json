@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7429",
   "created": "2026-12-27T07:41:11.986Z",
-  "updated": "2026-12-27T07:49:51.146Z",
+  "updated": "2026-12-27T07:49:51.714Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "host-continue-op.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T07:49:51.145Z"
+    },
+    "continue-after-sign-in": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7429",
+      "claimedAt": "2026-12-27T07:49:51.714Z"
     }
   }
 }
