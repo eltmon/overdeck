@@ -6,6 +6,7 @@
  * PAN-5279 · the Details narrative for an open epic between slices. An epic
  * lands in slices, so one merged slice is progress, never "Shipped".
  */
+import { PLANNING_STANDING } from '../../CommandDeck/issueStanding'
 import { describe, expect, it } from 'vitest'
 import { builderStanding, stalledStanding } from '../../CommandDeck/issueStanding'
 import { deriveNarrative, planCountsOf } from './StatusNarrative'
@@ -87,6 +88,7 @@ describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
   it('keeps its texts for an agent of its own, failing checks, a review, an approval and a merge', () => {
     const failing = { summary: { total: 3, passed: 2, failed: 1, running: 0, skipped: 0, pending: 0, cancelled: 0 } } as never
     expect(deriveNarrative({ ...base, workRunning: true, standing: building }).headline).toBe('The crew is writing code — 3 of 7 tasks done')
+    expect(deriveNarrative({ ...base, standing: PLANNING_STANDING })).toMatchObject({ headline: 'Planning', next: 'A plan gets written before any code. Nothing needs you yet.' })
     expect(deriveNarrative({ ...base, ci: failing, standing: building }).headline).toBe('Automated checks are failing (2/3 passing)')
     for (const state of ['in-review', 'changes-requested', 'ready', 'merged', 'closed'] as const) {
       const issue = { ...working, state }
@@ -185,11 +187,11 @@ describe('deriveNarrative', () => {
   })
   it.each<[DerivedIssueState['closeOut'], string, string, boolean]>([
     [undefined, 'Merged', 'Merged. It is not known yet when the issue closes.', false],
-    [{ status: 'not-live' }, 'Merged · live after the next restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
-    [{ status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'Merged · closes by itself at 23:59', 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
-    [{ status: 'held', reason: 'short', details: 'Full.', needsYou: true }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', true],
-    [{ status: 'held', reason: 'short', details: 'Full.' }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', false],
-    [{ status: 'manual', details: 'Off.' }, 'Merged · close it yourself', 'Off. Use Close out in the Actions menu.', false],
+    [{ status: 'not-live' }, 'Merged, waits for a restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
+    [{ status: 'scheduled', closesAt: new Date(Date.now() + 90 * 60_000 + 30_000).toISOString() }, 'Merged, closes by itself in 1h 31m', 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
+    [{ status: 'held', reason: 'short', details: 'Full.', needsYou: true }, 'Merged, not closed: short', 'Full. Overdeck looks again by itself.', true],
+    [{ status: 'held', reason: 'short', details: 'Full.' }, 'Merged, not closed: short', 'Full. Overdeck looks again by itself.', false],
+    [{ status: 'manual', details: 'Off.' }, 'Merged, close it yourself', 'Off. Use Close out in the Actions menu.', false],
   ])('says of a merged issue with closeOut %j: %s', (closeOut, headline, next, needsYou) => {
     expect(merged(closeOut)).toEqual({ headline, next, needsYou })
     // A question of the Flywheel or an agent still counts.
@@ -208,7 +210,7 @@ describe('deriveNarrative', () => {
       issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false }, closeOut: { status: 'manual', details: 'Off.' } },
     })
     expect(model).toEqual({
-      headline: 'Merged · close it yourself',
+      headline: 'Merged, close it yourself',
       next: 'The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.',
       needsYou: false,
     })
@@ -224,7 +226,7 @@ describe('deriveNarrative', () => {
       plan: undefined,
       workRunning: false,
     })
-    expect(model.headline).toBe('Shipped — this change is on main')
+    expect(model.headline).toBe('Merged')
     expect(model.next).toBe('The ticket is QA in Jira. Nothing needs you.')
     expect(model.needsYou).toBe(false)
   })
@@ -258,18 +260,41 @@ describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () 
 
   it('says a conversation is still working on it', () => {
     const model = narrative({ prNumber: 7, fix: 'x', worktreePath: '/hoff', workingConversation: '20261219-6193' })
-    expect(model.headline).toBe('A conversation is still working on this')
+    expect(model.headline).toBe('Built in a conversation')
     expect(model.needsYou).toBe(false)
   })
 
   it('says review never started when no conversation uses the branch', () => {
     const model = narrative({ prNumber: 7, fix: 'x' })
-    expect(model.headline).toBe('The pull request is open, but review never started')
+    expect(model.headline).toBe('Review never started')
     expect(model.needsYou).toBe(true)
   })
 
-  it('keeps the reviewer sentence for a PR inside the pipeline', () => {
-    expect(narrative().headline).toBe('The reviewer is checking the finished work')
+  it('says In review for a PR inside the pipeline', () => {
+    expect(narrative()).toMatchObject({ headline: 'In review', next: 'If it passes, it lines up to ship. Nothing needs you yet.' })
+  })
+})
+
+describe('deriveNarrative from the review on has the words of the issue lists (PAN-7616)', () => {
+  const PR = { url: 'u', number: 7, reviewState: 'approved', checks: 'pending', mergeable: true } as const
+  const failing = { summary: { total: 3, passed: 2, failed: 1, running: 0, skipped: 0, pending: 0, cancelled: 0 } } as never
+  it.each<[string, Partial<DerivedIssueState>, string, string]>([
+    ['ready', { state: 'ready' }, 'Approved, waits for the merge', 'Waiting on you: press Merge when you want it on main.'],
+    ['changes requested', { state: 'changes-requested' }, 'Changes requested', 'The crew is addressing them, then review runs again. Nothing needs you yet.'],
+    ['a second review', { state: 'changes-requested', times: { spans: [{ step: 'review', from: 1 }] } }, 'In review again', 'If it passes, it lines up to ship. Nothing needs you yet.'],
+    ['tests that run', { state: 'in-review', pr: { ...PR, approvedAtHead: true, checksLeft: 2 } }, 'Approved, 2 tests left', 'It can merge when its last checks pass. Nothing needs you yet.'],
+    ['a failed test', { state: 'in-review', pr: { ...PR, approvedAtHead: true, checks: 'red' } }, 'Approved, a test failed', 'The crew fixes the checks before anything ships. Nothing needs you yet.'],
+  ])('%s', (_name, state, headline, next) => {
+    const issue = { issueId: 'PAN-1', state: 'backlog', ...state } as DerivedIssueState
+    expect(deriveNarrative({ hasPlan: true, issue, ci: undefined, plan: undefined, workRunning: false })).toMatchObject({ headline, next })
+  })
+
+  it('says who goes on with a review whose checks fail', () => {
+    const issue = { issueId: 'PAN-1', state: 'in-review', pr: { ...PR, checks: 'red' } } as DerivedIssueState
+    const stalled = stalledStanding(0, 0)
+    const args = { hasPlan: true, issue, ci: failing, plan: undefined, workRunning: false }
+    expect(deriveNarrative(args)).toMatchObject({ headline: 'In review, a test failed', next: 'The crew fixes the checks before anything ships. Nothing needs you yet.' })
+    expect(deriveNarrative({ ...args, standing: stalled })).toMatchObject({ headline: 'In review, a test failed', next: 'Start an agent or a conversation to go on.' })
   })
 })
 

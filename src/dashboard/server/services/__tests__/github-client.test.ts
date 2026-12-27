@@ -1,5 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Cause, Effect, Exit } from 'effect';
+
+import { passTime } from '../../../../../tests/helpers/pass-time.js';
 
 // ─── Mock global fetch ────────────────────────────────────────────────────────
 
@@ -67,6 +72,29 @@ describe('GitHubClient Effect service', () => {
     const { withGitHubEvent } = await import('../../../../lib/github-quota/event.js');
     await withGitHubEvent('planning', 'PAN-7', () => Effect.runPromise(steps));
     expect(new Set(events)).toEqual(new Set(['planning PAN-7']));
+  });
+
+  it.each(['a read', 'a write'])('sends %s of a ticket that GitHub refused for a burst once more after the pause (PAN-7625)', async (kind) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
+    const home = mkdtempSync(join(tmpdir(), 'github-client-'));
+    vi.stubEnv('OVERDECK_HOME', home);
+    try {
+      const { getGitHubClientForTest } = await withEvents();
+      const client = await getGitHubClientForTest();
+      mockFetch.mockReset()
+        .mockResolvedValueOnce(new Response('{"message":"You have exceeded a secondary rate limit"}', { status: 403, headers: { 'retry-after': '3' } }))
+        .mockImplementation(async () => Response.json({ number: 7, title: 't', state: 'open', labels: [] }));
+      const done = Effect.runPromise(kind === 'a read' ? client.getIssue('o', 'r', 7) as Effect.Effect<unknown> : client.addLabel('o', 'r', 7, 'planned') as Effect.Effect<unknown>).then(() => 'done', (error: unknown) => error);
+      await passTime(2_500);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      await passTime(2_000);
+      expect(await done).toBe('done');
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   describe('GitHubClientLive layer', () => {
@@ -350,24 +378,25 @@ describe('GitHubClient quota metering (PAN-4264)', () => {
     }).pipe(Effect.provide(GitHubClientLive));
   }
 
-  it('writes a 30-second secondary pause and fails with RateLimited for a 429 with Retry-After: 30', async () => {
+  it('writes a 90-second secondary pause and fails with RateLimited at once for a 429 with Retry-After: 90', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 8, 27, 15, 0));
     try {
       mockFetch.mockResolvedValueOnce(new Response('{"message":"slow down"}', {
         status: 429,
-        headers: { 'Retry-After': '30' },
+        headers: { 'Retry-After': '90' },
       }));
 
       const err = await runProgramFail(await getIssueEffect());
       const { RateLimited } = await import('../typed-errors.js');
       expect(err).toBeInstanceOf(RateLimited);
-      expect((err as InstanceType<typeof RateLimited>).retryAfter).toBe(30);
+      expect((err as InstanceType<typeof RateLimited>).retryAfter).toBe(90);
 
       const { readActivePause } = await import('../../../../lib/github-quota/pause-gate.js');
       const [pause] = readActivePause();
       expect(pause).toMatchObject({ pool: 'pat', bucket: 'rest', kind: 'secondary', caller: 'tracker-client' });
-      expect(Date.parse(pause!.until) - Date.now()).toBe(30_000);
+      expect(Date.parse(pause!.until) - Date.now()).toBe(90_000);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

@@ -907,7 +907,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
       listKeys: listWatchedPullRequestKeys,
       notify: (snapshots: Parameters<typeof notifyPullRequestWatches>[0]) =>
         notifyPullRequestWatches(snapshots, {
-          listActiveOwners: async () => new Set(['agent:agent-pan-1']),
+          listActiveOwners: async () => new Set(['agent:agent-pan-1', 'agent:agent-pan-2']),
           deliverToAgent,
           deliverToConversation: async () => true,
         }),
@@ -924,9 +924,9 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     };
   }
 
-  function watch(number: number, last: { state: 'open' | 'merged' | 'closed'; checks: 'green' | 'red' | 'pending'; reviewState: string; mergeable: boolean | null }) {
+  function watch(number: number, last: { state: 'open' | 'merged' | 'closed'; checks: 'green' | 'red' | 'pending'; reviewState: string; mergeable: boolean | null }, agentId = 'agent-pan-1') {
     return addPullRequestWatch({
-      agentId: 'agent-pan-1',
+      agentId,
       agentKind: 'agent',
       key: { host: 'github.com', repository: 'eltmon/overdeck', number, url: `https://github.com/eltmon/overdeck/pull/${number}` },
       last: last as never,
@@ -999,10 +999,10 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     }
   });
 
-  it('asks for the last check before the message as somebody who waits, and not once everybody was told (PAN-7561)', async () => {
+  it('asks for the last check before the message as somebody who waits, and never once everybody was told (PAN-7561, PAN-7641)', async () => {
     conversation('feature/unrelated');
     await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
-    prRows = [pr(99, 'some-other-branch')];
+    prRows = [pr(99, 'some-other-branch', { headRefOid: 'sha-a' })];
     const seen: boolean[] = [];
     const readPullRequest = vi.fn(async () => null);
     const deps = { ...watchDeps(), listKeys: listWatchedPullRequestKeys, confirmChecks: async (_key: unknown, _row: unknown, snapshot: never) => { seen.push(isDeliberate()); return { ...snapshot as object, checks: 'green' } as never; } };
@@ -1010,7 +1010,13 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
     await runPullRequestSyncOnce(T0 + 60_000, readPullRequest, undefined, deps);
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([true]);
+    // Told holds for one commit (PAN-7643). Nobody waits for the next one, so it is a look, once.
+    prRows = [pr(99, 'some-other-branch', { headRefOid: 'sha-b' })];
+    await runPullRequestSyncOnce(T0 + 120_000, readPullRequest, undefined, deps);
+    await runPullRequestSyncOnce(T0 + 180_000, readPullRequest, undefined, deps);
     expect(seen).toEqual([true, false]);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
   });
 
   it('a slow confirmation of one watched PR does not hold back another PR\'s notice (PAN-6867)', async () => {
@@ -1048,6 +1054,56 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     await runPullRequestSyncOnce(T0 + 60_000, async () => null, undefined, deps);
     expect(notices()).toHaveLength(3);
     expect(notices()[2]).toContain('#97: checks passed');
+  });
+
+  it('a last check that is cut off sends no second message to whoever was told (PAN-7624)', async () => {
+    conversation('feature/unrelated');
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [pr(99, 'some-other-branch')];
+    let answer = async () => {};
+    const deps = { ...watchDeps(), confirmChecks: async (_key: unknown, _row: unknown, snapshot: PullRequestSnapshot) => { await answer(); return snapshot; } };
+    await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+
+    // Somebody else begins to watch, so the check is made again.
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true }, 'agent-pan-2');
+    let asked = () => {};
+    const isAsked = new Promise<void>((resolve) => { asked = resolve; });
+    answer = () => { asked(); return new Promise<void>(() => {}); };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const cutOff = runPullRequestSyncOnce(T0 + 60_000, async () => null, undefined, deps);
+    await isAsked;
+    await vi.advanceTimersByTimeAsync(WATCH_CONFIRM_BUDGET_MS);
+    vi.useRealTimers();
+    await cutOff;
+
+    answer = async () => {};
+    await runPullRequestSyncOnce(T0 + 120_000, async () => null, undefined, deps);
+    expect(deliverToAgent.mock.calls.map(([agentId]: unknown[]) => agentId)).toEqual(['agent-pan-1', 'agent-pan-2']);
+  });
+
+  it('the sweep leaves a watched PR that the local state holds alone, and hands on only the others (PAN-7624)', async () => {
+    conversation('feature/unrelated');
+    for (const number of [97, 98, 99]) await watch(number, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [97, 98, 99].map((number) => pr(number, `branch-${number}`));
+    const held = new Set([97]);
+    const withdraw = setGitHubLocalState({
+      openPullRequests: () => null,
+      pullRequest: (_: string, number: number) => (held.has(number) ? { value: { key: { host: 'github.com', repository: 'eltmon/overdeck', number }, state: 'open' }, confirmedAt: 0, restored: false } : null),
+    } as unknown as GitHubLocalState);
+    try {
+      const confirmed: number[] = [];
+      const deps = {
+        ...capturingWatchDeps(),
+        // The state gets to know #98 while its last check runs.
+        confirmChecks: async (key: { number: number }, _row: unknown, snapshot: PullRequestSnapshot) => { confirmed.push(key.number); held.add(98); return snapshot; },
+      };
+      await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+      expect(confirmed).toEqual([98, 99]);
+      expect([...deps.seen[0]!]).toEqual([['github.com/eltmon/overdeck#99', expect.objectContaining({ checks: 'green', syncedAt: new Date(T0).toISOString() })]]);
+    } finally {
+      withdraw();
+    }
   });
 
   it('an empty watch store adds no extra readPullRequest call', async () => {

@@ -206,4 +206,46 @@ describe('orders resolver', () => {
       expect(result.get('JGOTU-3')).toMatchObject({ open: true, parked: true });
     });
   });
+
+  describe('issues closed without their work (PAN-7627)', () => {
+    async function lookupOf(...rows: Array<Record<string, unknown>>) {
+      await ensureOrderIssueStore();
+      vi.mocked(getSharedIssueService).mockReturnValue({ getIssues: vi.fn(() => rows) } as never);
+      return liveOrderIssueLookup;
+    }
+    const notPlanned = { identifier: 'PAN-1', title: 'One', canonicalStatus: 'done', status: 'Done', closedWithoutWork: true };
+    const done = { identifier: 'PAN-2', title: 'Two', canonicalStatus: 'done', status: 'Done' };
+
+    it('an abandoned issue is terminal but not landed', async () => {
+      const progress = computeBookProgress(book('b', 'running', ['PAN-1', 'PAN-2']), await lookupOf(notPlanned, done));
+
+      expect(progress.items[0]).toMatchObject({ closed: true, terminal: true, abandoned: true });
+      expect(progress.items[1]).not.toHaveProperty('abandoned');
+      expect(progress).toMatchObject({ landed: 1, total: 2, drained: true });
+    });
+
+    it('closed-out wins over not planned', async () => {
+      const lookup = await lookupOf({ ...notPlanned, labels: ['closed-out'] });
+      const progress = computeBookProgress(book('b', 'running', ['PAN-1']), lookup);
+
+      expect(progress.landed).toBe(1);
+      expect(progress.items[0]).not.toHaveProperty('abandoned');
+    });
+
+    it('a canceled row reads as abandoned', async () => {
+      const lookup = await lookupOf({ identifier: 'PAN-1', title: 'One', canonicalStatus: 'canceled', status: 'Todo', state: 'canceled' });
+
+      expect(lookup(['PAN-1']).get('PAN-1')).toMatchObject({ open: false, abandoned: true });
+    });
+
+    it('marks an open issue that carries a merged label', async () => {
+      const lookup = await lookupOf(
+        { identifier: 'PAN-1', title: 'One', canonicalStatus: 'verifying_on_main', labels: ['verifying-on-main'] },
+        { ...done, labels: ['merged'] },
+      );
+
+      expect(lookup(['PAN-1']).get('PAN-1')).toMatchObject({ open: true, mergedLabel: true });
+      expect(lookup(['PAN-2']).get('PAN-2')).not.toHaveProperty('mergedLabel');
+    });
+  });
 });

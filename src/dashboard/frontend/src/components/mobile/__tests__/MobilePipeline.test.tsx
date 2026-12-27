@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useConnectionState } from '../../../lib/connectionState';
-import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { useDashboardStore } from '../../../lib/store';
 import type { DerivedIssueState, Issue } from '../../../types';
 import { MobilePipeline } from '../MobilePipeline';
@@ -83,21 +82,33 @@ describe('MobilePipeline', () => {
     expect(document.querySelector('[data-issue-id="PAN-41"]')).toBeInTheDocument();
   });
 
-  it('PAN-5208: shows the project name and the age in the row', () => {
-    useConnectionState.setState({ hasSnapshot: true, liveSnapshot: true });
-    const updatedAt = new Date(Date.now() - 5 * 60_000).toISOString();
-    useDashboardStore.setState({
-      issuesRaw: [issue({ identifier: 'PAN-30', title: 'With project', updatedAt, project: { id: 'p', name: 'overdeck', color: '' } })],
-      derivedIssueStateByIssueId: {
-        'PAN-30': { issueId: 'PAN-30', state: 'working' },
-      } satisfies Record<string, DerivedIssueState>,
-      agentsById: {},
-    } as Parameters<typeof useDashboardStore.setState>[0]);
+  it('shows the project, the state words, the time in the state and the time open, and no time of the last change (PAN-7616)', () => {
+    const now = Date.parse('2026-12-27T12:00:00Z');
+    vi.useFakeTimers({ now });
+    try {
+      useConnectionState.setState({ hasSnapshot: true, liveSnapshot: true });
+      useDashboardStore.setState({
+        issuesRaw: [issue({
+          identifier: 'PAN-30', title: 'With project', project: { id: 'p', name: 'overdeck', color: '' },
+          createdAt: new Date(now - 28 * 3_600_000).toISOString(), updatedAt: new Date(now - 5 * 60_000).toISOString(),
+          pipelineMembership: { available: true, inPipeline: true, bucket: 'post_merge_limbo', labelDrift: null },
+        })],
+        derivedIssueStateByIssueId: {
+          'PAN-30': { issueId: 'PAN-30', state: 'merged', closeOut: { status: 'not-live' }, times: { spans: [{ step: 'restart', from: now - 187 * 60_000 }] } },
+        } satisfies Record<string, DerivedIssueState>,
+        agentsById: {},
+      } as Parameters<typeof useDashboardStore.setState>[0]);
 
-    render(<MobilePipeline onOpen={vi.fn()} />);
-    const row = document.querySelector('[data-issue-id="PAN-30"]') as HTMLElement;
-    expect(row.textContent).toContain('overdeck');
-    expect(within(row).getByText(formatRelativeTime(updatedAt, new Date()))).toBeInTheDocument();
+      render(<MobilePipeline onOpen={vi.fn()} />);
+      const row = document.querySelector('[data-issue-id="PAN-30"]') as HTMLElement;
+      expect(row.textContent).toContain('overdeck');
+      expect(within(row).getByTestId('issue-state-words').textContent).toBe('Merged, waits for a restart');
+      expect(within(row).getByTestId('issue-state-time')).toHaveTextContent(/^3h 7m$/);
+      expect(within(row).getByTestId('issue-open-time')).toHaveTextContent(/^open 1d 4h$/);
+      expect(row.textContent).not.toMatch(/ago/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('renders non-empty board phases in order and omits the closed issue and the empty ready section', () => {

@@ -1,0 +1,384 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7624: A watched pull request reports a change up to a minute late",
+    "updated": "2026-12-27T16:57:13.960Z"
+  },
+  "plan": {
+    "id": "pan-7624",
+    "title": "A watched pull request reports a change up to a minute late",
+    "status": "running",
+    "uid": "8913ea4b-4a89-407d-9efb-ace645c985e7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T16:55:00Z",
+    "updated": "2026-12-27T16:57:13.960Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7624",
+        "label": "PAN-7624",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6698",
+        "label": "PAN-6698, FR-14",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "github",
+      "pull-requests"
+    ],
+    "narratives": {
+      "Problem": "watch_pull_request compares a pull request with its watch only in the sweep that runs once a minute, so an agent hears of a change up to a minute after the dashboard knows it.",
+      "Proposal": "A look at the watches starts from the change signal that the waits use, with one slow look every 5 minutes for a lost event, and the sweep keeps only the watches that the local GitHub state does not hold.",
+      "NonGoals": "- No change to pan pr wait, wait_pull_request, pan ci wait or wait_ci.\n- No change to the text of the messages, to which changes are told, or to the limits and the format of pr-watches.json.\n- No request to GitHub from a look except the last check before \"checks passed\", and that one not more often than once a minute for each pull request.\n- No faster looks for github_reader.mode off, for GitHub Enterprise hosts, or for a pull request that the local state does not hold: no event reaches them.\n- No change to the links, the epic items or the settling of conversations in the minute sweep.\n- No flag and no setting.\n- No added lines in src/lib/github-state/reader.ts, and no raised row in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The slow look runs every 5 minutes.",
+        "rationale": "PRD D-1. The issue names no interval. 5 minutes is the reader's own pulse interval, and a look costs no request."
+      },
+      {
+        "summary": "The minute sweep keeps the watches that the local state does not hold.",
+        "rationale": "PRD D-5. The issue's reason for the change is that the look takes the local state; without one no event can wake it, and 5 minutes would be later than today."
+      },
+      {
+        "summary": "\"Checks passed\" is told about 6 seconds after the last check instead of 1.",
+        "rationale": "PRD D-6. Expected point 4 forbids additional requests, and asking at once would add a read whenever a job ends before the next one is created."
+      },
+      {
+        "summary": "A pull request with an unfinished last check is looked at again after 60 seconds.",
+        "rationale": "PRD D-7. No event ends that state, and today's sweep has the same pace."
+      },
+      {
+        "summary": "A told watch stays green when a last check is cut off.",
+        "rationale": "PRD WI-1. It removes a second message for one change, which expected point 3 asks for."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-rules",
+        "title": "The sweep's rules for a watch can be used by another caller",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7624",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "expected_outputs": [
+            "pull-request-sync-service.test.ts passes with its existing watch tests unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7624.md: export watchedSnapshot and confirmWatchedChecks, and keep a told watch green until the last check answers."
+        },
+        "items": [
+          {
+            "id": "shared-rules.ac1",
+            "title": "Given a watcher that was told that the checks passed, when a later last check is cut off after 5 seconds and the next sweep gets the answer green, then the watcher receives no second \"checks passed\" message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rules.ac2",
+            "title": "Given the existing tests of the group \"PR watch pass\", when the sweep runs, then it sends the same messages and makes the same reads as before, and none of these tests was edited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-looks",
+        "title": "A change of the local state starts a look at the watches",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7624",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-watch-looks.ts",
+            "src/dashboard/server/services/pull-request-watch-notifier.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts src/dashboard/server/services/__tests__/pull-request-watch-notifier.test.ts"
+          ],
+          "expected_outputs": [
+            "pull-request-watch-looks.test.ts and pull-request-watch-notifier.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "last-check",
+            "hand-over"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7624.md: the new module with one timer, the change signal of the waits, the slow look and the look after a start. Nothing starts it yet."
+        },
+        "items": [
+          {
+            "id": "event-looks.ac1",
+            "title": "Given a watched open pull request, when a webhook brings a failed check, then its agent receives \"checks failed (was pending)\" within 1 second and no request goes to GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-looks.ac2",
+            "title": "Given a change whose announcement was lost, when 5 minutes have passed, then the agent receives the message; given a lost webhook, when the pulse finds the change, then the agent receives it within 1 second after that pulse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-looks.ac3",
+            "title": "Given three failed checks and a merge conflict within one second, or a change that arrives during a look, when the looks are over, then the agent receives each change once, and the changes of one second in one message with the text of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-looks.ac4",
+            "title": "Given looks that started before the GitHub state service, when a pull request was merged while the dashboard was down, then its agent receives one \"merged\" message within 1 second of GitHub's first answer, or within 1 minute when that answer takes longer than 10 seconds, and the watch ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-looks.ac5",
+            "title": "Given a watch whose agent has no active token, when its pull request changes, then the watch is removed and nothing is delivered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "last-check",
+        "title": "The last check before \"checks passed\" waits a moment and is made once a minute at most",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7624",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-watch-looks.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "pull-request-watch-looks.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7624.md: the four cases for an open pull request whose visible checks passed."
+        },
+        "items": [
+          {
+            "id": "last-check.ac1",
+            "title": "Given visible checks that pass for 2 seconds until the next job appears, when the looks run, then no last check is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-check.ac2",
+            "title": "Given visible checks that stay passed for 5 seconds, when the last check answers green, then exactly one last check is made, it is asked for (isDeliberate() returns true), and the agent receives \"checks passed\" once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-check.ac3",
+            "title": "Given a last check that answers pending, when other events come within the next 60 seconds, then it is not made again before the 60 seconds are over, and when they are over it is made again without any event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-check.ac4",
+            "title": "Given a look started by a webhook that ran inside asAsked, when everybody was told already, then the last check is not asked for (isDeliberate() returns false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-check.ac5",
+            "title": "Given a watch whose last known state is failed checks, when all checks pass, then the message says \"checks passed (was red)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hand-over",
+        "title": "The looks take over from the minute sweep",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7624",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/pr-sync-local.ts",
+            "src/dashboard/server/services/conversation-sweeps.ts",
+            "src/dashboard/server/services/pull-request-watch-notifier.ts",
+            "src/dashboard/server/routes/self-pull-requests.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-sweeps-backfill.test.ts",
+            "src/dashboard/server/__tests__/self-pull-requests-routes.test.ts",
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7624.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts src/dashboard/server/services/__tests__/pull-request-sync-epic-items.test.ts src/dashboard/server/services/__tests__/conversation-sweeps-backfill.test.ts src/dashboard/server/__tests__/self-pull-requests-routes.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7624.md: start the looks, leave to the sweep only what the local state does not hold, look after a new watch, and correct the docs."
+        },
+        "items": [
+          {
+            "id": "hand-over.ac1",
+            "title": "Given one watched pull request that the local state holds and one that it does not hold, when the sweep runs, then it passes only the second one to the notifier, with a snapshot of this sweep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hand-over.ac2",
+            "title": "Given github_reader.mode off, when the sweep runs, then every watch is looked at once a minute with the reads of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hand-over.ac3",
+            "title": "Given a primary dashboard, when it starts and stops, then the looks start and stop with the other conversation sweeps, and a peer dashboard starts none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hand-over.ac4",
+            "title": "Given an agent that calls watch_pull_request, when the watch is created, then a look is requested; when the watch existed already, then none is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hand-over.ac5",
+            "title": "The section \"When checks passed\" of docs/EXTERNAL-EVENT-STREAM.md contains the 5-second wait and the 60-second pace, docs/GITHUB-STATE.md says which watches the minute sweep still covers, and changelog.d/pan-7624.md passes npm run lint:docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-rules",
+        "to": "event-looks",
+        "type": "blocks"
+      },
+      {
+        "from": "event-looks",
+        "to": "last-check",
+        "type": "blocks"
+      },
+      {
+        "from": "last-check",
+        "to": "hand-over",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7624-a-watched-pull-request-reports-a-change-up-to-a-minute-late.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

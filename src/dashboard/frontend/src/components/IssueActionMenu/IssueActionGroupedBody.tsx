@@ -8,6 +8,7 @@ import {
   type NonIssueActionEntry,
   type PipelinePhase,
 } from '../../lib/issueActions';
+import { useBusyText } from '../../lib/useBusyText';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 
 const EXPLAIN_PREFERENCE_KEY = 'overdeck.issueActions.explain';
@@ -58,7 +59,7 @@ function phaseLabel(phase: PipelinePhase) {
 }
 
 function ActionContent({ view, explain }: { view: IssueActionView; explain: boolean }) {
-  const label = view.isPending ? `${view.action.label}…` : view.action.label;
+  const label = useBusyText(view.isPending, view.isPending ? `${view.action.label}…` : view.action.label);
 
   return (
     <span className="min-w-0 flex-1">

@@ -31,6 +31,7 @@ import { getProjectSync } from '../projects.js';
 import type { OrderIssueState } from './types.js';
 
 const CLOSED_OUT_LABEL = 'closed-out';
+const MERGED_LABELS = ['merged', 'verifying-on-main'];
 /** The GitHub listing holds at most 100 open pull requests, so at 100 it may be incomplete. */
 const LISTED_OPEN_CAP = 100;
 
@@ -241,19 +242,25 @@ export async function readMergeLanding(issueId: string, deps: MergeLandingDeps =
   }
 }
 
-/** The order-rule row for one tracker issue. `epic` and `closedOut` are left out when false. */
+/** The order-rule row for one tracker issue. Every optional field is left out when false. */
 export function orderIssueStateOf(issue: {
   issue: string;
   open: boolean;
   labels: readonly string[];
   title: string;
+  /** The tracker says that the issue was closed without its work (PAN-7627). */
+  closedWithoutWork?: boolean;
 }): OrderIssueState {
   const labels = issue.labels.map((label) => label.toLowerCase());
+  const closedOut = labels.includes(CLOSED_OUT_LABEL);
   return {
     issue: issue.issue,
     open: issue.open,
     parked: labels.includes(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((label) => labels.includes(label)),
     ...(detectIsEpic(issue.title, labels) ? { epic: true as const } : {}),
-    ...(labels.includes(CLOSED_OUT_LABEL) ? { closedOut: true as const } : {}),
+    ...(closedOut ? { closedOut: true as const } : {}),
+    // The close-out proved the merge, so it wins over the close reason.
+    ...(!issue.open && issue.closedWithoutWork && !closedOut ? { abandoned: true as const } : {}),
+    ...(issue.open && MERGED_LABELS.some((label) => labels.includes(label)) ? { mergedLabel: true as const } : {}),
   };
 }

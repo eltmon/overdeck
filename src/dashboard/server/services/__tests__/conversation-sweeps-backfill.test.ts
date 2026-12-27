@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   startConversationModelBackfill: vi.fn(),
   resolveSessionFile: vi.fn(),
+  startWatchLooks: vi.fn(),
+  stopWatchLooks: vi.fn(),
 }));
 
 vi.mock('../../../../lib/overdeck/conversation-runtime.js', () => ({
@@ -20,6 +22,9 @@ vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({
 vi.mock('../pull-request-sync-service.js', () => ({
   startPullRequestSyncService: vi.fn(),
   stopPullRequestSyncService: vi.fn(),
+}));
+vi.mock('../pull-request-watch-looks.js', () => ({
+  startPullRequestWatchLooks: () => { mocks.startWatchLooks(); return mocks.stopWatchLooks; },
 }));
 vi.mock('../conversation-schedule-service.js', () => ({
   startConversationScheduleService: vi.fn(),
@@ -51,6 +56,18 @@ describe('startConversationSweeps', () => {
 
     expect(mocks.startConversationModelBackfill).toHaveBeenCalledTimes(1);
     expect(mocks.startConversationModelBackfill).toHaveBeenCalledWith(mocks.resolveSessionFile);
+  });
+
+  it('starts and stops the looks at the watched pull requests with the other sweeps (PAN-7624)', () => {
+    stopConversationSweeps();
+    mocks.stopWatchLooks.mockClear();
+
+    startConversationSweeps();
+    expect(mocks.startWatchLooks).toHaveBeenCalledTimes(1);
+    expect(mocks.stopWatchLooks).not.toHaveBeenCalled();
+
+    stopConversationSweeps();
+    expect(mocks.stopWatchLooks).toHaveBeenCalledTimes(1);
   });
 
   it('does not start the backfill when only stopConversationSweeps runs', () => {

@@ -3,6 +3,7 @@
  */
 import type { OrderBook } from '@overdeck/contracts';
 
+import type { BookWorkView } from '../../../../../lib/orders/book-work.js';
 import type { OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 
 export interface OrderBookProgressItemView {
@@ -12,6 +13,8 @@ export interface OrderBookProgressItemView {
   terminal: boolean;
   /** PAN-7353: merged but still open in the tracker; it releases its dependents. */
   merged?: boolean;
+  /** PAN-7627: closed without its work being done; never counted as landed. */
+  abandoned?: boolean;
 }
 
 export interface OrderBookProgressView {
@@ -42,6 +45,8 @@ export interface OrderBookView extends OrderBook {
   /** Every issue is terminal and the book has at least one issue. */
   finished: boolean;
   progress: OrderBookProgressView;
+  /** PAN-7627: what was left when the server answered. The page counts from live state (`bookWorkOf`). */
+  work?: BookWorkView;
   validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
   itemReadiness?: Record<string, { hasPrd: boolean }>;
   prerequisiteTerminal?: Record<string, boolean>;

@@ -15,6 +15,7 @@ import type { DerivedPrChecksState } from '@overdeck/contracts';
 
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { combinedCheckNumbers } from './derived-pr-facts.js';
 import { approvalHeads, type LoadedPr } from './gitlab-mr-listing.js';
 import { type GhPrRow, isPartialListing, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 
@@ -88,7 +89,7 @@ function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHead
   const reviewState = open.find((next) => next.reviewState === 'changes-requested')?.reviewState
     ?? open.find((next) => next.reviewState !== 'approved')?.reviewState
     ?? 'approved';
-  return { ...open[0]!, checks, mergeable, reviewState, openHeads: heads };
+  return { ...open[0]!, checks, mergeable, reviewState, openHeads: heads, ...combinedCheckNumbers(open) };
 }
 
 /**

@@ -13,7 +13,7 @@ import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { fetchProjects, type ProjectData } from '../../CommandDeck/projectsData';
 import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 import { startVisiblePoll } from '../../../lib/visiblePoll';
-import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
+import type { ProjectFeature } from '../../CommandDeck/ProjectTree/feature-types';
 
 export async function fetchAllSessionTrees(projectKeys: string[]): Promise<ProjectSessionTree[]> {
   if (projectKeys.length === 0) return [];

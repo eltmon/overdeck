@@ -11,7 +11,7 @@
  * A row is unique by repository and number, inserted with `INSERT OR IGNORE`,
  * and never updated or deleted. NULL means unknown, never zero. No pipeline,
  * merge or review code reads this table: it is measurement history, never
- * pipeline state. A write never throws; a failed one logs the issue id only.
+ * pipeline state. The times on issue rows (PAN-7616) read it for display. A write never throws; a failed one logs the issue id only.
  */
 import type { DeliveryStep, DeliveryTimeline, DeliveryWay } from '@overdeck/contracts';
 
@@ -75,6 +75,16 @@ export function recordDeliveryTimeline(row: DeliveryTimelineRow, db?: SqliteData
 export function hasDeliveryTimeline(issueId: string, journaledAt: number, db: SqliteDatabase = getOverdeckDatabase()): boolean {
   return db.prepare('SELECT 1 AS found FROM delivery_timelines WHERE issue_id = ? AND journaled_at = ? LIMIT 1')
     .get<{ found: number }>(issueId.toUpperCase(), journaledAt) !== undefined;
+}
+
+/** When an issue's work began and its pull request opened. */
+export type DeliveryStart = Pick<DeliveryTimelineRow, 'way' | 'startedAt' | 'workStartedAt' | 'openedAt'>;
+
+/** PAN-7616: the starts of an issue's merged pull requests, newest merge first. For the times on issue rows only. */
+export function deliveryStartsOfIssue(issueId: string, db: SqliteDatabase = getOverdeckDatabase()): DeliveryStart[] {
+  return db.prepare('SELECT way, started_at, work_started_at, opened_at FROM delivery_timelines WHERE issue_id = ? ORDER BY journaled_at DESC')
+    .all<{ way: string; started_at: number | null; work_started_at: number | null; opened_at: number }>(issueId.toUpperCase())
+    .map((row) => ({ way: row.way as DeliveryWay, startedAt: row.started_at, workStartedAt: row.work_started_at, openedAt: row.opened_at }));
 }
 
 type StoredRow = Record<string, number | null> & { issue_id: string; project_key: string; repository: string; way: string };

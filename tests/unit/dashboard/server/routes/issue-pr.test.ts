@@ -18,7 +18,10 @@
  * approve-push.test.ts so the test stays insulated from the rest of issues.ts.
  */
 
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { getGitHubQuotaDir } from '../../../../../src/lib/github-quota/ledger.js';
 
 const mockExec = vi.fn();
 const mockResolveGitHubIssue = vi.fn();
@@ -96,9 +99,13 @@ import {
 } from '../../../../../src/lib/overdeck/pull-requests.js';
 import { clearIssuePrTabCacheForTests } from '../../../../../src/dashboard/server/services/pr-tab-cache.js';
 
+const endGitHubPause = () => rmSync(join(getGitHubQuotaDir(), 'pause.json'), { force: true });
+
 beforeEach(() => {
   vi.clearAllMocks();
   clearIssuePrTabCacheForTests();
+  // A refusal in one test would hold the reads of the next ones (PAN-7625).
+  endGitHubPause();
 });
 
 describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
@@ -291,6 +298,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, state: 'OPEN' }), stderr: '' });
 
+    endGitHubPause();
     const second = await fetchIssuePullRequest('PAN-830');
     expect(second.pr?.number).toBe(642);
     expect(second.error).toBeUndefined();

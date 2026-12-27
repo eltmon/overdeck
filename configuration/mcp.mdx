@@ -40,7 +40,7 @@ There is no second path to any operation.
 | `start_issue` | Starts a planned issue's work agent on this machine through the same gates as the dashboard's Start button, or on `machine` through that machine's work door. `issueId`, optional `model`, `harness`, `effort`, `machine`, `needs`. An unplanned issue answers an error that says to run `pan start <id>`, which plans first. | `operate` |
 | `list_order_books` | Lists a project's order books with their progress and problems. Optional `project`. | `read:state` |
 | `get_order_book` | Reads one order book: its issues, lanes, progress and the problems that block it. `book`, optional `project`. | `read:state` |
-| `list_order_book_candidates` | Lists the top backlog issues that are in no order book. Optional `limit` (1 to 100, default 10), `project`. | `read:state` |
+| `list_order_book_candidates` | Lists the top open backlog issues that nobody works on and that are in no order book. It leaves out closed, merged and parked issues. `position` counts from 1; `rank` is the raw backlog rank. While the dashboard still loads the issues, the list is empty and `loading` is true. Optional `limit` (1 to 100, default 10), `project`. | `read:state` |
 | `preview_order_book_brief` | Shows the brief the Flywheel receives for an order book. `book`, optional `project`. | `read:state` |
 | `create_order_book` | Creates a draft order book. Nothing starts from a draft. `name`, optional `project`. | `operate` |
 | `update_order_book` | Renames an order book, changes its parallel limit or extra instructions file, pauses or resumes pickup, or changes its status (`ready` queues it, `draft` unqueues it, `complete` archives it). `book`, optional `name`, `parallelLimit` (1 to 8), `briefFile`, `pickup` (`open` or `paused`), `pickupReason`, `status`, `project`. | `operate` |
@@ -238,9 +238,13 @@ still refuse a listed tool, for example a linked machine's ceiling, with
 ### Pull requests
 
 `watch_pull_request` gets an agent a message when a GitHub pull request it
-cares about changes, without needing a conversation of its own. Overdeck
-checks watched pull requests about once a minute, through the existing PR
-sync sweep on this machine's primary dashboard, never a separate poller.
+cares about changes, without needing a conversation of its own. The message
+comes within a few seconds after this machine's primary dashboard learns of the
+change. "Checks passed" usually comes about 6 seconds after the last check, and
+up to a minute later when GitHub was asked about the same pull request just
+before or its answer is not final yet. Overdeck checks
+about once a minute instead when `github_reader.mode` is `off`, and for a pull
+request on another host than github.com.
 GitHub pull requests only; GitLab merge requests are refused.
 
 A watch delivers one message per change, naming every event the change

@@ -8,6 +8,7 @@ import { resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests } from '../../network/data-mode.js';
 import { isConnectionFailure } from '../../network/failure.js';
 import { networkLoad, resetNetworkCallsForTests, withNetworkLane, type NetworkLane } from '../../network/network-call.js';
+import { resetWriteTurnsForTests } from '../write-turn.js';
 import { startWireCount } from '../../network/wire-count.js';
 import { GitHubBudget, setGitHubBudgetDoor } from '../budget.js';
 import { startGitHubConnection, withGitHubConnection } from '../connection.js';
@@ -36,6 +37,7 @@ beforeEach(async () => {
   resetBreakersForTests();
   resetDataModeForTests();
   resetNetworkCallsForTests();
+  resetWriteTurnsForTests();
   server = createServer((request, response) => {
     request.resume();
     received.push(`${request.method} ${request.url}`);
@@ -153,6 +155,8 @@ describe('requests at once', () => {
     const second = write('/second');
     await eventually(() => { expect(held).toHaveLength(2); });
     const waiting = [read('/a', 'background'), read('/b', 'background'), write('/third')];
+    // One second after the write before it (PAN-7625).
+    await eventually(() => { expect(networkLoad(GITHUB_API_HOST)).toEqual({ running: 2, waiting: 3 }); });
     held[0]!.answer();
     await eventually(() => { expect(held).toHaveLength(3); });
     expect(received[2]).toBe('POST /third');

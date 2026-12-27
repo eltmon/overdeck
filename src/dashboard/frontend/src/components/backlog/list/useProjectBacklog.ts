@@ -19,8 +19,9 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { Issue } from '../../../types';
 import { useDashboardStore } from '../../../lib/store';
-import { useNow } from '../../../hooks/useNow';
-import { issueCreatedAtById, issueTitlesByKey } from '../../CommandDeck/agentIdsByIssueKey';
+import { issueMoments } from '../../../lib/issueTimes';
+import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
+import { issueTitlesByKey } from '../../CommandDeck/agentIdsByIssueKey';
 import type { OrderBookView } from '../../orders/types';
 import type { SequenceNode, SequenceResponse } from '../sequence';
 import { pickupStageFor } from '../pickupStatus';
@@ -112,7 +113,6 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
   });
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issuesRaw = useDashboardStore((s) => s.issuesRaw) as Issue[];
-  const now = useNow(60_000);
   const refetch = () => {
     void sequence.refetch();
     void books.refetch();
@@ -138,9 +138,9 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
 
   const nodeById = new Map(nodes.map((node) => [node.issueId.toUpperCase(), node] as const));
   const active = (books.data ?? []).find((book) => book.phase === 'active') ?? null;
-  const createdAt = issueCreatedAtById(issuesRaw);
   const titles = issueTitlesByKey(issuesRaw);
-  const stateOf = (issueId: string) => (derivedById[issueId] ?? derivedById[issueId.toUpperCase()])?.state;
+  const derivedOf = (issueId: string) => derivedById[issueId] ?? derivedById[issueId.toUpperCase()];
+  const stateOf = (issueId: string) => derivedOf(issueId)?.state;
   const flightWordsOf = (issueId: string) => LANE_WORDS[input.laneOf?.get(issueId.toUpperCase()) ?? ''] ?? STATE_WORDS[stateOf(issueId) ?? ''] ?? null;
   const rows = buildBacklogRows({
     nodes,
@@ -148,11 +148,10 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
     exclude: input.laneIssueIds,
     stageOf: (issueId) => pickupStageFor(stateOf(issueId)),
     flightWordsOf,
-    createdAtOf: (issueId) => createdAt[issueId] ?? createdAt[issueId.toUpperCase()],
+    momentsOf: (issueId) => issueMoments(issueId, derivedOf(issueId), issueByIdentifier(issuesRaw, issueId)),
     titleOf: (issueId) => titles[issueId] ?? titles[issueId.toLowerCase()],
     autoPickupBacklog: sequence.data.autoPickupBacklog === true,
     activeBook: active ? { name: active.name, issues: new Set(active.items.map((item) => item.issue.toUpperCase())) } : null,
-    now: now.getTime(),
   });
   const rowById = new Map(rows.map((row) => [row.issueId.toUpperCase(), row] as const));
   const wordsFor = (issueId: string) => {

@@ -11,6 +11,10 @@
  *
  * PAN-7439: a process that keeps its connections to GitHub sets a transport. Its requests then take turns for
  * these connections, and a `gh` process takes a turn of another kind, because it opens its own.
+ *
+ * PAN-7625: a call that names its limit waits here while GitHub has asked for a pause (`burst-pause.ts`): before its turn,
+ * and before every time limit. Only the outermost call waits; one inside it would do so in its turn and under its limit.
+ * Writes of a process are one second apart (`write-turn.ts`).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -19,13 +23,15 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { callSite } from '../call-site.js';
 import { noteAnswered } from '../network/breaker.js';
 import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
-import { currentNetworkLane, defaultNetworkLane, isWaitedFor, networkCall, type NetworkLane, NetworkPausedError } from '../network/network-call.js';
+import { currentNetworkLane, defaultNetworkLane, isDeliberate, isWaitedFor, networkCall, type NetworkLane, NetworkPausedError } from '../network/network-call.js';
 import { countsWire, newWireTally, withWireTally, type WireTally } from '../network/wire-count.js';
 import { classOfGitHubCall, gitHubBudgetDoor, nextBudgetCallId, type BudgetCall, type BudgetDoor } from './budget.js';
+import { goesOnceMore, passBurstPause, stoppedBy, type CallLimit, type Patience } from './burst-pause.js';
 import { currentGitHubCaller } from './caller-context.js';
 import { addToGitHubEvent, currentGitHubEvent, type GitHubEvent } from './event.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { laneForGitHubCaller } from './no-answer.js';
+import { takeWriteTurn } from './write-turn.js';
 
 export const GITHUB_API_HOST = 'api.github.com';
 
@@ -73,6 +79,43 @@ export interface GitHubNetworkCallOptions {
   ledger?: LedgerEntryInput;
   /** `run` starts a program (`gh`) that opens its own connection. */
   program?: boolean;
+  /** Which of GitHub's limits the call counts against. Without it, no burst pause holds it. */
+  limit?: CallLimit;
+  /** `stop`: a burst pause that holds the call ends it, in place of a wait. For a caller that has to look again after a pause. */
+  inPause?: 'stop';
+  /** Shared by the tries of one call, when its caller tells a refusal only after the call (`withOnceMore`). */
+  patience?: Patience;
+}
+
+/** Whether a call waits for the end of a burst pause. All others are looks that nobody waits for. */
+export function waitsInPause(caller: GitHubQuotaCaller | undefined, write: boolean): boolean {
+  const lane = gitHubLane(caller, write);
+  return lane === 'foreground' || isWaitedFor() || !['pulse', 'background'].includes(classOfGitHubCall(caller, write, lane, currentGitHubEvent() !== null));
+}
+
+/** Set around a call that is under way. A timer keeps this context after the call, so it says whether it still counts. */
+const underWay = new AsyncLocalStorage<{ live: boolean }>();
+const isInsideCall = (): boolean => underWay.getStore()?.live === true;
+
+/** A pause began while the call waited for its turn. */
+class PauseBegan extends Error {}
+
+/**
+ * For a door that learns only after its call that GitHub refused it: `attempt` throws `GitHubRateLimitedError`, and is run
+ * once more after the pause. `mayRepeat`: false when a part of it may have arrived.
+ */
+export async function withOnceMore<T>(
+  { caller = currentGitHubCaller(), write, mayRepeat = () => true }: { caller?: GitHubQuotaCaller; write: boolean; mayRepeat?: (refusal: unknown) => boolean },
+  attempt: (patience: Patience) => Promise<T>,
+): Promise<T> {
+  const patience: Patience = {};
+  const waits = waitsInPause(caller, write) && !isInsideCall();
+  try {
+    return await attempt(patience);
+  } catch (error) {
+    if (!mayRepeat(error) || !goesOnceMore(error, waits, patience)) throw error;
+    return attempt(patience);
+  }
 }
 
 /** Set around a call that has its place. A timer keeps this context after the call is over, so it says whether it still counts. */
@@ -124,8 +167,33 @@ function nameWithoutEvent(write: boolean, caller: GitHubQuotaCaller | undefined)
   console.log(`[github-budget] ${line}`);
 }
 
-/** Run one GitHub request (or `gh` process) through `networkCall`. */
+/** Run one GitHub request (or `gh` process) through `networkCall`, after the end of a burst pause of its limit. */
 export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, run: () => Promise<T>): Promise<T> {
+  const { caller = currentGitHubCaller(), write, signal, limit, patience = {} } = options;
+  if (isInsideCall()) return sendInTurn(options, run);
+  const important = waitsInPause(caller, write);
+  const waits = important && options.inPause !== 'stop';
+  for (;;) {
+    if (limit) await passBurstPause(limit, { important, waits }, patience, signal);
+    const endWriteTurn = write ? await takeWriteTurn(isDeliberate(), signal) : null;
+    const place = { live: true };
+    try {
+      return await sendInTurn(options, () => {
+        if (limit && stoppedBy(limit, important)) throw new PauseBegan();
+        endWriteTurn?.(true);
+        return underWay.run(place, run);
+      });
+    } catch (error) {
+      // Without a limit nobody knows which pause to wait for, so nothing is repeated.
+      if (!(error instanceof PauseBegan) && !(limit && goesOnceMore(error, waits, patience))) throw error;
+    } finally {
+      place.live = false;
+      endWriteTurn?.(false);
+    }
+  }
+}
+
+async function sendInTurn<T>(options: GitHubNetworkCallOptions, run: () => Promise<T>): Promise<T> {
   const { caller = currentGitHubCaller(), write, waitLimitMs, signal, ledger, program = false } = options;
   const lane = gitHubLane(caller, write);
   // Taken here: the wait for a turn can be longer than the event.

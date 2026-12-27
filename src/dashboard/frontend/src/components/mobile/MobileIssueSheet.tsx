@@ -7,6 +7,7 @@
  *     when `issueNeedsOperator`), Agent, Browser (PAN-6051), Cost, Pull request and Checks,
  *     Description, then Project, Timelapse (PAN-6709), Labels, Updated, and
  *     an Open-in-tracker link.
+ * PAN-7616 State says what the issue waits for, with the times of its steps.
  * D-4661-11 It does not reuse `IssueActionMenu`, `AutoMergeToggle`,
  *     `IssuePeek`, the desktop `IssueRow` or the issue drawer — none of
  *     those are read-only.
@@ -19,13 +20,31 @@ import type { PhoneIssueEvent } from '@overdeck/contracts';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { derivedForIssue, firstAgentByIssueId, getPipelineIssuePhase } from '../../lib/pipeline-state';
 import { useDashboardStore, selectAgents } from '../../lib/store';
-import type { Agent } from '../../types';
+import type { Agent, Issue } from '../../types';
+import { IssueTimes } from '../issue-times/IssueTimes';
+import { StateTimeText } from '../issue-times/StateTimeText';
+import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { IssueHeaderTitle } from '../issue-view/IssueHeaderTitle';
 import { useIssueRecord } from '../issue-view/useIssueRecord';
 import { PHASE_LABELS } from '../primitives/PhaseHeader';
 import { eventLine } from './issueSheetData';
 import { AgentRow, BrowserSection, CostSection, DescriptionSection, PrChecksSection, SheetHeader, TimelapseSection, WhatHappened } from './IssueSheetSections';
 import { issueNeedsOperator, NeedsYouMark } from './MobilePipeline';
+
+/** A component of its own, so that the clock renders this section alone. */
+function StateSection({ issueId, issue }: { issueId: string; issue: Issue | null }) {
+  const model = useIssueTimes(issueId, null, issue);
+  const { derived, words, time } = model;
+  return (
+    <div data-testid="mobile-issue-state">
+      <dt className="text-xs text-muted-foreground">State</dt>
+      <dd className="break-words text-sm">
+        {derived ? <>{words.text}{time && <> <span className="whitespace-nowrap tabular-nums text-muted-foreground"><StateTimeText time={time} /></span></>}</> : 'Not available'}
+      </dd>
+      {derived && <dd className="mt-2"><IssueTimes model={model} table /></dd>}
+    </div>
+  );
+}
 
 export function MobileIssueSheet({
   issueId,
@@ -58,10 +77,7 @@ export function MobileIssueSheet({
           <dt className="text-xs text-muted-foreground">Phase</dt>
           <dd className="break-words text-sm">{PHASE_LABELS[phase]}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">State</dt>
-          <dd className="break-words text-sm">{derived?.state ?? 'Not available'}</dd>
-        </div>
+        <StateSection issueId={identifier} issue={issue} />
         {needsYou && (
           <div>
             <dt className="text-xs text-muted-foreground">Needs you</dt>

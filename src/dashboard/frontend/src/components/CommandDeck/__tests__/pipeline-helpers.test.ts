@@ -3,7 +3,6 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import type { IssueBuilder } from '../../../lib/issueBuilders';
 import {
-  formatAge,
   groupPipelineEntries,
   homeLaneFor,
   homeStageTag,
@@ -516,6 +515,15 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(issueStanding(started(48), { agentsPending: true })).toBeNull();
     });
 
+    it('says that a planner works on an issue whose state does not say so yet (PAN-7616)', () => {
+      const planner = (presence: string) => ({ sessions: [{ type: 'planning', sessionId: 'p', model: 'claude-sonnet-5', presence }] as unknown as ProjectFeature['sessions'] });
+      const entry = (state: 'planned' | 'backlog' | 'in-review', presence: string) => ({ ...started(1, planner(presence)), derived: derivedState(state) });
+      for (const state of ['planned', 'backlog'] as const) expect(issueStanding(entry(state, 'active'))).toMatchObject({ kind: 'planning', text: 'Planning' });
+      expect(homeWhoFor(entry('planned', 'idle'))).toBe(homeWhoFor({ ...entry('planned', 'idle'), derived: derivedState('working', { plan: 'planning' }) }));
+      expect(issueStanding(entry('planned', 'ended'))?.kind).not.toBe('planning');
+      expect(issueStanding(entry('in-review', 'active'))).toBeNull();
+    });
+
     it('leaves a backlog issue in the backlog while a conversation that is only linked to it waits', () => {
       const backlog = { ...started(48), derived: derivedState('backlog'), phase: 'todo' as const };
       expect(laneOf({ ...backlog, ...fixLogin({ kind: 'waiting', onlyLinked: true }) })).toBeUndefined();
@@ -989,36 +997,35 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
     };
     const status = pipelineRowStatus(entry, false);
     expect(status.rest).toBe(': PR #7 · checks failing');
-    expect(status.headline).toBe('Blocked');
+    expect(status).toMatchObject({ tone: 'stuck', headline: 'In review, a test failed' });
+  });
+
+  it.each([
+    ['in-review', { approvedAtHead: true, checksLeft: 2, checks: 'pending' }, 'review', 'live', 'Approved, 2 tests left'],
+    ['in-review', { approvedAtHead: true, checks: 'red' }, 'review', 'stuck', 'Approved, a test failed'],
+    ['changes-requested', { checks: 'green' }, 'review', 'live', 'Changes requested'],
+    ['ready', { checks: 'green' }, 'ship', 'done', 'Approved, waits for the merge'],
+  ] as const)('%s with %j uses the words of the other surfaces (PAN-7616)', (state, pr, phase, tone, headline) => {
+    const entry = { feature: makeFeature(), derived: derivedState(state, { pr: { url: 'u', number: 7, reviewState: 'none', mergeable: true, ...pr } }), phase };
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone, headline });
+    expect(pipelineRowStatus(entry, true)).toMatchObject({ tone: 'need', headline: 'Needs you' });
+  });
+
+  it('a blocked entry without a pull request stays Blocked', () => {
+    const entry = { feature: makeFeature({ agentStatus: 'failed' }), derived: derivedState('in-review'), phase: 'review' as const };
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'stuck', headline: 'Blocked' });
   });
 
   it('a building entry is live and a ready entry is done', () => {
     const building = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running' }), derivedState('working')), false);
     expect(building).toMatchObject({ tone: 'live', headline: 'Building' });
     const ready = pipelineRowStatus({ feature: makeFeature(), derived: derivedState('ready'), phase: 'ship' }, false);
-    expect(ready).toMatchObject({ tone: 'done', headline: 'Ready' });
+    expect(ready).toMatchObject({ tone: 'done', headline: 'Approved, waits for the merge' });
   });
 
   it('a stalled-looking entry reads Loading while agents are pending', () => {
     const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }));
     expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'wait', headline: 'Stalled', rest: ': no agent' });
     expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Loading', rest: ': reading agent state' });
-  });
-});
-
-describe('formatAge (PAN-5294 G-D7)', () => {
-  const MINUTE = 60 * 1000;
-  const HOUR = 60 * MINUTE;
-
-  it('uses minutes under an hour, hours under 48 hours and days after', () => {
-    expect(formatAge(59 * MINUTE)).toBe('59 m');
-    expect(formatAge(47 * HOUR)).toBe('47 h');
-    expect(formatAge(48 * HOUR)).toBe('2 d');
-  });
-
-  it('shows a dash for an unknown time', () => {
-    expect(formatAge(undefined)).toBe('—');
-    expect(formatAge(0)).toBe('—');
-    expect(formatAge(Number.NaN)).toBe('—');
   });
 });

@@ -10,6 +10,7 @@ import { join } from 'path';
 
 import { appendLedgerEntry, getGitHubQuotaDir, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import {
+  activeBurstPauses,
   activeGitHubPause,
   assertGitHubCallAllowed,
   GitHubQuotaPausedError,
@@ -282,13 +283,13 @@ describe('GitHub pause gate (PAN-4264)', () => {
       const file = JSON.parse(readFileSync(join(getGitHubQuotaDir(), 'pause.json'), 'utf8')) as { pauses: Record<string, unknown> };
       expect(Object.keys(file.pauses)).toEqual(['user:rest:actions']);
 
-      // A non-essential caller still reads other REST families; only Actions calls are refused.
-      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'core')).not.toThrow();
-      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'checks')).not.toThrow();
+      // Other REST families go on; only Actions calls are held, and by the door (PAN-7625).
+      expect(activeBurstPauses('user', 'rest', 'core')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest', 'checks')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest', 'actions')).toEqual([pause]);
+      expect(new GitHubQuotaPausedError(pause).message).toMatch(/^GitHub asked for a pause until \d{2}:\d{2} \(secondary rate limit on actions calls\)$/);
       expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest')).not.toThrow();
-      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'actions'))
-        .toThrowError(/GitHub rest calls paused until \d{2}:\d{2} \(secondary rate limit on actions calls\)/);
-      expect(() => assertGitHubCallAllowed('agent', 'user', 'rest', Date.now(), 'actions')).not.toThrow();
       expect(activeGitHubPause('user', 'rest')).toBeUndefined();
       expect(activeGitHubPause('user', 'rest', Date.now(), 'actions')).toMatchObject({ family: 'actions' });
 
@@ -372,8 +373,7 @@ describe('GitHub pause gate (PAN-4264)', () => {
         pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: { kind: 'secondary' },
       });
       expect(pause.family).toBeUndefined();
-      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'core'))
-        .toThrowError(GitHubQuotaPausedError);
+      expect(activeBurstPauses('user', 'rest', 'core')).toEqual([pause]);
     });
 
     it('leaves a family pause alone when a sample reconciles the bucket', async () => {

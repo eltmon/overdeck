@@ -1,17 +1,16 @@
 /**
- * PAN-7452: what a merged, open issue says about itself. The project tree, the
- * Pipeline page and the issue header all take their words from here.
+ * PAN-7452: what a merged, open issue says about itself. `issueStateWords` gives
+ * these words to every surface.
  *
  * Overdeck closes most merged issues by itself, so the words name what happens
  * next: when the issue closes, what holds it, or that a person has to close it.
  */
 import type { DerivedCloseOut } from '@overdeck/contracts';
+import { formatSpan } from './issueTimes';
 
 export interface MergedWords {
-  /** "Merged", or "Merged · " and `next`. */
+  /** "Merged", and what happens next when that is known. */
   text: string;
-  /** Null while it is not known. */
-  next: string | null;
   /** The hover text, and the next step on the issue page. */
   title: string;
   needsYou: boolean;
@@ -30,12 +29,11 @@ export function closesByItself(closeOut: DerivedCloseOut | undefined, now = Date
   return closeOut.needsYou !== true;
 }
 
-/** "17:44", or "on Dec 28 at 09:10" when that is another day. */
+/** "in 39 min", "in 3h 7m", or "soon". Whole minutes, rounded up. */
 function closingTime(closesAt: string, now: number): string {
-  const at = new Date(closesAt);
-  const time = at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  if (at.toDateString() === new Date(now).toDateString()) return `at ${time}`;
-  return `on ${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${time}`;
+  const minutes = Math.ceil((Date.parse(closesAt) - now) / 60_000);
+  if (minutes <= 0) return 'soon';
+  return minutes < 60 ? `in ${minutes} min` : `in ${formatSpan(minutes * 60_000)}`;
 }
 
 /** The details as whole sentences, with one more after them. */
@@ -44,19 +42,20 @@ function sentences(details: string | undefined, last: string): string {
   return `${details}${/[.!?]$/.test(details) ? '' : '.'} ${last}`;
 }
 
-export function mergedWords(closeOut: DerivedCloseOut | undefined, now = Date.now()): MergedWords {
-  const words = (next: string, title: string, needsYou = false): MergedWords => ({ text: `Merged · ${next}`, next, title, needsYou });
+/** `live`: the running Overdeck has the change, after a wait for its restart. */
+export function mergedWords(closeOut: DerivedCloseOut | undefined, now = Date.now(), live = false): MergedWords {
+  const words = (next: string, title: string, needsYou = false, first = 'Merged'): MergedWords => ({ text: `${first}, ${next}`, title, needsYou });
   if (closeOut && !isOverdue(closeOut, now)) {
     switch (closeOut.status) {
       case 'not-live':
-        return words('live after the next restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.');
+        return words('waits for a restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.');
       case 'scheduled':
-        return words(`closes by itself ${closingTime(closeOut.closesAt!, now)}`, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.');
+        return words(`closes by itself ${closingTime(closeOut.closesAt!, now)}`, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false, live ? 'Live' : 'Merged');
       case 'held':
         return words(`not closed: ${closeOut.reason}`, sentences(closeOut.details, 'Overdeck looks again by itself.'), closeOut.needsYou === true);
       case 'manual':
         return words('close it yourself', sentences(closeOut.details, 'Use Close out in the Actions menu.'));
     }
   }
-  return { text: 'Merged', next: null, title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
+  return { text: 'Merged', title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
 }

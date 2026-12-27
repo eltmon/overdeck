@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { PICKUP_ORDER, type IssueSort, type IssueSortKey } from '../list/backlogRows';
 
-const KEYS: ReadonlySet<string> = new Set<IssueSortKey>(['rank', 'id', 'title', 'status', 'size', 'age', 'score']);
+const KEYS: ReadonlySet<string> = new Set<IssueSortKey>(['rank', 'id', 'title', 'status', 'size', 'age', 'score', 'inState']);
 
 export function issueSortStorageKey(project: string | null): string {
   return `overdeck.backlog.issueSort:${project ?? ''}`;

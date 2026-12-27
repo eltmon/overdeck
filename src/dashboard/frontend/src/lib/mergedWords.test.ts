@@ -4,41 +4,45 @@ import { closesByItself, mergedWords } from './mergedWords';
 // Local parts, so that the time zone of the machine does not matter.
 const NOW = new Date(2026, 11, 26, 17, 0).getTime();
 const at = (day: number, hour: number, minute: number) => ({ status: 'scheduled' as const, closesAt: new Date(2026, 11, day, hour, minute).toISOString() });
-const UNKNOWN = { text: 'Merged', next: null, title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
+const UNKNOWN = { text: 'Merged', title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
 
 describe('mergedWords (PAN-7452)', () => {
   it('says only Merged while nothing is known', () => {
     expect(mergedWords(undefined, NOW)).toEqual(UNKNOWN);
   });
 
-  it('says that the change goes live after the next restart', () => {
+  it('says that the change waits for a restart', () => {
     expect(mergedWords({ status: 'not-live', details: 'build 1111' }, NOW)).toEqual({
-      text: 'Merged · live after the next restart',
-      next: 'live after the next restart',
+      text: 'Merged, waits for a restart',
       title: 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.',
       needsYou: false,
     });
   });
 
   it.each([
-    [at(26, 17, 44), 'closes by itself at 17:44'],
+    [at(26, 17, 44), 'closes by itself in 44 min'],
     [at(26, 9, 5), null],
-    [at(28, 9, 10), 'closes by itself on Dec 28 at 09:10'],
-    [at(27, 0, 0), 'closes by itself on Dec 27 at 00:00'],
+    [at(28, 9, 10), 'closes by itself in 1d 16h'],
+    [at(26, 18, 0), 'closes by itself in 1h 0m'],
+    [at(26, 17, 0), 'closes by itself soon'],
     // A few minutes late is normal; after 15 the pass does not run.
-    [at(26, 16, 45), 'closes by itself at 16:45'],
+    [at(26, 16, 45), 'closes by itself soon'],
     [at(26, 16, 44), null],
     [{ status: 'scheduled' as const }, null],
   ])('%j: %s', (closeOut, next) => {
     expect(mergedWords(closeOut, NOW)).toEqual(next === null ? UNKNOWN : {
-      text: `Merged · ${next}`, next, title: 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', needsYou: false,
+      text: `Merged, ${next}`, title: 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', needsYou: false,
     });
+  });
+
+  it('says Live after a wait for the restart', () => {
+    expect(mergedWords(at(26, 17, 39), NOW, true).text).toBe('Live, closes by itself in 39 min');
+    expect(mergedWords(undefined, NOW, true)).toEqual(UNKNOWN);
   });
 
   it('gives the short reason of a hold, and the full one in the title', () => {
     expect(mergedWords({ status: 'held', reason: 'it is parked', details: 'The issue has the label "parked".' }, NOW)).toEqual({
-      text: 'Merged · not closed: it is parked',
-      next: 'not closed: it is parked',
+      text: 'Merged, not closed: it is parked',
       title: 'The issue has the label "parked". Overdeck looks again by itself.',
       needsYou: false,
     });
@@ -48,8 +52,7 @@ describe('mergedWords (PAN-7452)', () => {
 
   it('says when a person has to close it', () => {
     expect(mergedWords({ status: 'manual', details: 'Automatic close-out is off in Settings.' }, NOW)).toEqual({
-      text: 'Merged · close it yourself',
-      next: 'close it yourself',
+      text: 'Merged, close it yourself',
       title: 'Automatic close-out is off in Settings. Use Close out in the Actions menu.',
       needsYou: false,
     });

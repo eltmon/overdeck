@@ -285,7 +285,7 @@ describe('the issue lists', () => {
       github.set('O/a', { changedAt: '2026-12-26T20:01:00Z', issues: [{ number: 1, state: 'CLOSED', labels: [] }, { number: 2, state: 'OPEN', labels: [] }] });
       const { open } = await membershipIssues('O', 'a');
       const byNumber = vi.fn(async () => []);
-      expect(await listIssueStatesCached('O', 'a', [1], byNumber, undefined, { numbers: open.map(({ number }) => number), provenComplete: isProvenComplete(open) })).toEqual([{ number: 1, state: 'closed' }]);
+      expect(await listIssueStatesCached('O', 'a', [1], byNumber, undefined, { numbers: open.map(({ number }) => number), restsOnProven: isProvenComplete(open) })).toEqual([{ number: 1, state: 'closed' }]);
       expect(byNumber).not.toHaveBeenCalled();
     } finally {
       stop();

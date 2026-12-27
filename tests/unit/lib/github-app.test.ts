@@ -98,10 +98,12 @@ import {
 } from '../../../src/lib/github-app.js';
 import { getInstallationAccessToken } from '../../../src/lib/github-app-auth.js';
 import { withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
+import { resetWriteTurnsForTests } from '../../../src/lib/github-quota/write-turn.js';
 
 // PAN-4264: installation tokens are memoized per process; every test starts
 // without one so its fetch mock sees the mint it expects.
 beforeEach(() => {
+  resetWriteTurnsForTests();
   repoLookupMock.mockReset();
   repoLookupMock.mockRejectedValue(new Error('no installation lookup in this test'));
   resolveWorkspaceRemoteMock.mockReset();
@@ -809,22 +811,22 @@ describe('App REST quota metering (PAN-4264)', () => {
     expect(merge).toMatchObject({ caller: 'merge', pool: 'app', family: 'core', status: 200, outcome: 'ok' });
   });
 
-  it('records a refused merge PUT and keeps the merge error the merge loop reads (PAN-6698)', async () => {
+  it('records a refused merge PUT, and says until when GitHub takes nothing (PAN-6698, PAN-7625)', async () => {
     fetchMock
       .mockResolvedValueOnce(tokenResponse())
       .mockResolvedValueOnce(new Response('{"message":"You have exceeded a secondary rate limit."}', {
-        status: 403, headers: { 'retry-after': '30' },
+        status: 403, headers: { 'retry-after': '90' },
       }));
 
     await expect(mergePullRequestWithApp('eltmon', 'overdeck', 7))
-      .rejects.toThrow('GitHub merge failed: 403 {"message":"You have exceeded a secondary rate limit."}');
+      .rejects.toThrow(/^GitHub asked for a pause until \d\d:\d\d \(secondary rate limit on core calls\)$/);
 
     const { readFile } = await import('fs/promises');
     const { getGitHubQuotaDir } = await import('../../../src/lib/github-quota/ledger.js');
     const pauseFile = JSON.parse(await readFile(`${getGitHubQuotaDir()}/pause.json`, 'utf8'));
     expect(pauseFile.pauses['app:rest:core']).toMatchObject({ pool: 'app', bucket: 'rest', family: 'core', kind: 'secondary', caller: 'merge' });
     const refused = (await readLedgerLines()).find((l) => l.outcome === 'secondary_limited');
-    expect(refused).toMatchObject({ caller: 'merge', op: 'PUT repos/:o/:r/pulls/:n/merge', status: 403, retryAfterSec: 30 });
+    expect(refused).toMatchObject({ caller: 'merge', op: 'PUT repos/:o/:r/pulls/:n/merge', status: 403, retryAfterSec: 90 });
   });
 
   it('records the caller that named itself instead of the door default (PAN-6698)', async () => {

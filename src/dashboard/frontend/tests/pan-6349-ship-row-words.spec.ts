@@ -2,7 +2,7 @@
 /**
  * PAN-6349 — the project-tree ship-lane row wording distinguishes a mergeable
  * PR, a merged-but-open issue, and a closed one, instead of calling all three
- * "Ready to merge".
+ * "Ready to merge". PAN-7616 changed the first to "Approved, waits for the merge".
  *
  * Page setup follows pan-4201-issue-tree.spec.ts: DASHBOARD_URL (default
  * http://localhost:3450), the same /api/issues/resource-allocated and
@@ -231,7 +231,7 @@ test.describe('PAN-6349 ship row words', () => {
     await gotoIssueTree(page);
 
     const readyRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99601"]');
-    await expect(readyRow).toContainText('Ready to merge');
+    await expect(readyRow).toContainText('Approved, waits for the merge');
 
     const mergedRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99602"]');
     await expect(mergedRow).toContainText('Merged');

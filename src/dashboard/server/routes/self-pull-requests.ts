@@ -28,6 +28,7 @@ import {
 } from '../../../lib/overdeck/pull-request-watches.js';
 import { jsonResponse } from '../http-helpers.js';
 import { githubPullRequestKeyFromUrl, readPullRequestSnapshotNow, refreshPullRequestLinkNow } from '../services/pull-request-sync-service.js';
+import { lookAtWatchesSoon } from '../services/pull-request-watch-looks.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -36,6 +37,7 @@ import type { SelfRouteResult } from './self-jobs.js';
 export interface SelfPullRequestsRouteDeps {
   caller?: SelfCallerDeps;
   readSnapshot?: typeof readPullRequestSnapshotNow;
+  watchAdded?: () => void;
 }
 
 const BAD_BODY = { error: 'body must be a JSON object', code: 'bad-body' } as const;
@@ -115,6 +117,8 @@ export async function handlePullRequestWatchCreate(
   const link = await linkBestEffort(caller, key, snapshot);
   const added = await addPullRequestWatch({ ...owner, key, last: baselineFromSnapshot(snapshot) });
   if (!added.ok) return { status: 429, body: added.code === 'owner-limit' ? TOO_MANY_WATCHES : WATCH_LIMIT };
+  // Nobody may listen to this repository yet, and the pull request may have changed since it was read above (PAN-7624).
+  if (added.created) (deps.watchAdded ?? lookAtWatchesSoon)();
 
   return {
     status: added.created ? 201 : 200,
