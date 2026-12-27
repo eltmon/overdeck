@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7429",
   "created": "2026-12-27T07:41:11.986Z",
-  "updated": "2026-12-27T07:43:31.598Z",
+  "updated": "2026-12-27T07:43:37.530Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "failed-run-reader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "host-continue-op": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7429",
+      "claimedAt": "2026-12-27T07:43:37.530Z"
     }
   }
 }
