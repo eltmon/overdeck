@@ -261,7 +261,7 @@ describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (P
       refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', at });
       expect(build).not.toHaveBeenCalled();
       refreshOnPipelineJournalEntry({ type: 'merge.completed', issueId: 'PAN-7', at, data: { sourceBranch: 'feature/pan-7' } });
-      expect(build).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-7', at: Date.parse(at), branch: 'feature/pan-7' });
+      expect(build).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-7', at: Date.parse(at), branch: 'feature/pan-7' }, true);
     } finally {
       _resetDeliveryTimelineRecorderForTests();
       vi.useRealTimers();
