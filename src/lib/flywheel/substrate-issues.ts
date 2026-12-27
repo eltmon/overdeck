@@ -33,7 +33,8 @@ export interface SubstrateIssue {
 interface State { since: number; asOf: number; allAt: number; issues: SubstrateIssue[] }
 
 const states = new Map<string, State>();
-const running = new Map<string, Promise<State>>();
+/** `since`: how far back the answer will reach. */
+const running = new Map<string, { since: number; answer: Promise<State> }>();
 const retryAt = new Map<string, number>();
 let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
 const MARK = 'issues';
@@ -94,8 +95,11 @@ async function read(repo: string, before: State | undefined, since: number): Pro
 function readOnce(repo: string, before: State | undefined, since: number): Promise<State> {
   const same = running.get(repo);
   // A wider window that is asked for meanwhile gets a read of its own.
-  if (same && before && before.since <= since) return same;
+  if (same && same.since <= since) return same.answer;
   const next = read(repo, before, since).then((state) => {
+    const now = states.get(repo);
+    // A wider one that began meanwhile was faster.
+    if (now !== before && now && now.since < state.since) return state;
     states.set(repo, state);
     retryAt.delete(repo);
     kept?.set(keptKey(repo), MARK, state);
@@ -103,8 +107,8 @@ function readOnce(repo: string, before: State | undefined, since: number): Promi
   }, (error: unknown) => {
     retryAt.set(repo, Date.now() + SUBSTRATE_RETRY_MS);
     throw error;
-  }).finally(() => { if (running.get(repo) === next) running.delete(repo); });
-  running.set(repo, next);
+  }).finally(() => { if (running.get(repo)?.answer === next) running.delete(repo); });
+  running.set(repo, { since: Math.min(since, before?.since ?? since), answer: next });
   return next;
 }
 
