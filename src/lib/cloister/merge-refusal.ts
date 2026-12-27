@@ -83,6 +83,14 @@ export function refusalData(reason: string, facts: { head?: string | null; prUrl
   };
 }
 
+/**
+ * A failed merge that an agent or a later try takes care of. Nobody is notified of it: when that does not help,
+ * `merge.refusal-escalated` follows.
+ */
+export function handledWithoutPerson(type: string, data: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  return type === 'merge.failed' && (data?.['refusal'] === 'workflow-files' || Boolean(data?.['passing']));
+}
+
 /** Entries after which a refusal says nothing about the pull request any more. */
 const CLOSES_REFUSAL: ReadonlySet<string> = new Set(['merge.completed', 'review.requested', 'verification.started', 'review.verdict']);
 /** Every entry that opens a refusal, moves it on or ends it: the derived state is worked out again after each. */

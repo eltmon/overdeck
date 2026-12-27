@@ -137,13 +137,13 @@ export function buildConflictRepairPrompt(input: {
  * transport that cannot enforce the key gets one unkeyed retry (the
  * `review-verdict-feedback.ts` precedent).
  */
-async function defaultDeliver(agentId: string, prompt: string, dedupKey: string): Promise<MessageDeliveryOutcome> {
+export async function deliverRepair(agentId: string, prompt: string, dedupKey: string, source: string = SOURCE): Promise<MessageDeliveryOutcome> {
   try {
-    return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });
+    return await messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true, dedupKey });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     if (!reason.includes('cannot enforce a dedup key')) throw err;
-    return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });
+    return messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true });
   }
 }
 
@@ -214,7 +214,7 @@ function resolveDeps(deps: ConflictRepairDeps): Resolved {
     evaluateGate: deps.evaluateGate ?? previewGate,
     confirmGate: deps.confirmGate ?? deps.evaluateGate ?? ((issueId) => decisionRead({ kind: 'conflict', subject: issueId.toUpperCase() }, () => freshGate(issueId))),
     resolveTarget: deps.resolveTarget ?? ((issueId) => resolveIssueFeedbackTarget(issueId)),
-    deliver: deps.deliver ?? defaultDeliver,
+    deliver: deps.deliver ?? deliverRepair,
     surfaceNeedsYou: deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou,
     probeConflictPaths: deps.probeConflictPaths ?? defaultProbeConflictPaths,
     requestReview: deps.requestReview ?? defaultRequestReview,

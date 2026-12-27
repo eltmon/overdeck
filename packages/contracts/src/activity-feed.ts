@@ -390,6 +390,7 @@ const IGNORED_WHEN_DONE: ReadonlySet<string> = new Set([
   "handoff.abandoned",
   "review.stall-escalated",
   "conflict.repair-escalated",
+  "merge.refusal-escalated",
   "verification.deferral-escalated",
   "planning.finalized",
 ])
@@ -490,6 +491,7 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
       return state.questions.delete(str(data.questionId) ?? "")
     case "review.stall-escalated":
     case "conflict.repair-escalated":
+    case "merge.refusal-escalated":
     case "verification.deferral-escalated":
       state.escalation = { text: `${PHONE_ISSUE_EVENT_LABELS[type]}.`, at }
       return true
@@ -928,6 +930,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "feedback.followup_settled": "All review comments were settled before the merge.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",
+  "merge.repair-requested": "Overdeck asked the work agent to merge main, because GitHub refused the merge.",
   "blocked.woken": "The blocker finished.",
   "merge.attempted": "Merge started.",
   "operator.decision-answered": "The question was answered.",
