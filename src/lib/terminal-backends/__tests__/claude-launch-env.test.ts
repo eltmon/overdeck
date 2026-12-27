@@ -1,7 +1,7 @@
 /**
- * PAN-6352 / PAN-6755 / PAN-7479: the env `launchAgentPane` adds to a Claude Code pane. An agent
+ * PAN-6352 / PAN-6755 / PAN-7479 / PAN-7457: the env `launchAgentPane` adds to a Claude Code pane. An agent
  * pane drops the operator's claude.ai connectors; an operator conversation keeps them. Only
- * planners and conversations keep the advisor tool.
+ * planners and conversations keep the advisor tool. Only conversations load native memory.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +14,7 @@ const ADVISOR_OFF_ROLES: readonly AgentRole[] = ['work', 'worker', 'review', 'te
 const ADVISOR_OFF_ENV = {
   CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1',
   ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
   CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
 };
 
@@ -34,13 +35,17 @@ describe('claudeLaunchEnv', () => {
     }
   });
 
-  it('keeps the advisor setting of the user in a planner pane, without connectors (PAN-7479)', () => {
+  it('keeps the advisor setting of the user in a planner pane, without connectors or native memory (PAN-7479, PAN-7457)', () => {
     const env = claudeLaunchEnv('claude-code', 'plan');
-    expect(env).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' });
+    expect(env).toEqual({
+      CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1',
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    });
     expect(env).not.toHaveProperty('CLAUDE_CODE_DISABLE_ADVISOR_TOOL');
   });
 
-  it('keeps claude.ai connectors and the advisor setting in an operator conversation pane', () => {
+  it('keeps claude.ai connectors, native memory and the advisor setting in an operator conversation pane', () => {
     const env = claudeLaunchEnv('claude-code', 'conversation');
     expect(env).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
     expect(env).not.toHaveProperty('CLAUDE_CODE_DISABLE_ADVISOR_TOOL');

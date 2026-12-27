@@ -246,6 +246,35 @@ The pipeline depends on these 11 skills, so they are always on and cannot be ove
 
 `pan`, `pan-done`, `pan-flywheel`, `pan-foreman`, `pan-plan`, `pan-start`, `pan-task`, `pan-tell`, `pan-worker`, `work-complete`, `write-xbrief`
 
+### Pipeline agents see a shorter list
+
+A Claude Code session starts with the description of every skill you have, and each one costs tokens. A
+pipeline agent needs few of them, so it starts with the descriptions of the core skills and of its role's
+own list:
+
+| Role | Skills with a description, besides the core skills |
+|------|-----------------------------------------------------|
+| Work | `pan-browser`, `pan-commit`, `pan-dev`, `pan-review`, `pan-style-guide`, `pan-sync-main`, `semgrep` |
+| Plan | `pan-browser`, `pan-map`, `pan-style-guide` |
+| Review | `pan-style-guide`, `semgrep` |
+| Test | `pan-browser`, `pan-dev` |
+| Worker | `pan-browser`, `pan-commit`, `pan-style-guide` |
+| Sequencer | none |
+
+Every other skill is **name-only**: the agent sees the name without the description, and can still load
+the skill by name, for example when an issue asks for it. A skill that you turned off stays off.
+
+To keep a skill's description for the agents of one project or one issue, turn it on at that level:
+
+```bash
+pan skills set <skill> on --project <key>
+pan skills set <skill> on --issue <id>
+```
+
+A skill that you set under `skillOverrides` in your own Claude Code settings keeps your value. A project's
+own skills in `.pan/skills/` always keep their descriptions. Conversations and other harnesses see the
+full list.
+
 ### Where each level is stored
 
 | Level | Stored in |
