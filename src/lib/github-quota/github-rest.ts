@@ -83,7 +83,7 @@ export async function githubRest<T>(request: GitHubRestRequest, deps: GitHubRest
 
   const appToken = await (deps.installationToken ?? getRepoInstallationToken)(owner, name);
   const pool: GitHubQuotaPool = appToken === null ? 'user' : 'app';
-  assertGitHubCallAllowed(caller, pool, 'rest', Date.now(), family);
+  assertGitHubCallAllowed(caller, pool, 'rest');
   const token = appToken ?? await (deps.userToken ?? getGhUserToken)();
   if (token === null) throw new Error(`GitHub REST ${op}: no GitHub App installation on ${repo} and no gh login`);
 
@@ -118,5 +118,5 @@ export async function githubRest<T>(request: GitHubRestRequest, deps: GitHubRest
     const etag = response.headers.get('etag') ?? undefined;
     if (etagKey !== undefined && etag !== undefined && request.deferEtag !== true) etags.set(etagKey, etag);
     return { status: 200 as const, body, ...(etag === undefined ? {} : { etag }), nextPath: nextPathOf(response.headers) };
-  }, { caller, ledger: { kind: 'call', caller, pool, bucket: 'rest', cost: 0, estimated: false, outcome: 'ok', family, op } });
+  }, { caller, ledger: { kind: 'call', caller, pool, bucket: 'rest', cost: 0, estimated: false, outcome: 'ok', family, op }, limit: { pool, bucket: 'rest', family } });
 }

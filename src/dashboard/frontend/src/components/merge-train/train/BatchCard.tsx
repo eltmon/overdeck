@@ -50,6 +50,7 @@ import {
   shortName,
   whatToUatLabel,
 } from './trainCopy';
+import { useBusyText } from '../../../lib/useBusyText';
 import { useInvalidateBoard, useNow } from './useMergeTrainBoard';
 
 /** Statuses `POST …/promote` accepts (`PROMOTABLE`, uat-promote.ts): only `ready` (PAN-5966). */
@@ -136,6 +137,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
       invalidate();
     },
   });
+  const mergeLabel = useBusyText(promote.isPending, promote.isPending ? 'Merging…' : mergeBatchLabel(gen.members.length));
 
   const stack = useMutation({
     mutationFn: () => postJson<{ frontendUrl: string; evicted: string[] }>(`/api/merge-train/generations/${generationParam(gen.name)}/stack`),
@@ -332,7 +334,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
           {promotable && <StackButton gen={gen} pending={stack.isPending} onStart={() => void onStack()} />}
           {promotable && (
             <button type="button" className={PRIMARY} disabled={promote.isPending} onClick={() => setConfirming(true)} data-testid={`batch-merge-${name}`}>
-              {promote.isPending ? 'Merging…' : mergeBatchLabel(gen.members.length)}
+              {mergeLabel}
             </button>
           )}
           {gen.status === 'ready' && (
@@ -364,7 +366,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
           )}
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={PRIMARY} disabled={promote.isPending} onClick={() => submitPromote()} data-testid={`batch-merge-confirm-submit-${name}`}>
-              {promote.isPending ? 'Merging…' : mergeBatchLabel(gen.members.length)}
+              {mergeLabel}
             </button>
             <button type="button" className={BUTTON} onClick={() => { setConfirming(false); setUnhealthy(null); setOverrideOpen(false); }}>Cancel</button>
           </div>

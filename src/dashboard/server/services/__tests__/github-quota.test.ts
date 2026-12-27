@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -21,7 +21,11 @@ vi.mock('../../../../lib/github-quota/identity.js', () => ({
   getGitHubLogin: vi.fn(async () => 'octo-login'),
 }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { passBurstPause } from '../../../../lib/github-quota/burst-pause.js';
+import { getGitHubLogin } from '../../../../lib/github-quota/identity.js';
 import { appendLedgerEntry } from '../../../../lib/github-quota/ledger.js';
+import { notifyGitHubRefusal } from '../../../../lib/github-quota/refusal-listeners.js';
 import { recordGitHubRefusal } from '../../../../lib/github-quota/pause-gate.js';
 import { buildGitHubQuotaSnapshot } from '../../../../lib/github-quota/snapshot.js';
 import {
@@ -78,6 +82,37 @@ describe('GitHub quota publisher (PAN-4264)', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(emitOnly).toHaveBeenCalledTimes(2);
     expect(emitOnly.mock.calls[1]![0].payload.pauses).toEqual([]);
+    stop();
+  });
+
+  it('publishes a burst pause at once when a call of the server is refused, and when one starts to wait (PAN-7625)', async () => {
+    const stop = startGitHubQuotaPublisher();
+    await vi.advanceTimersByTimeAsync(0);
+    emitOnly.mockClear();
+    const refuse = (retryAfterSec: number) => recordGitHubRefusal({ pool: 'app', bucket: 'rest', caller: 'merge', refusal: { kind: 'secondary', family: 'core', retryAfterSec } as never });
+    const until = () => emitOnly.mock.calls.at(-1)?.[0].payload.pauses[0]?.until;
+    await refuse(20);
+    await eventually(() => { expect(until()).toBe(new Date(NOW + 20_000).toISOString()); }, { advanceFakeTimers: false });
+
+    // The pause of another process: only its file says so.
+    const file = join(home, 'github-quota', 'pause.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll(new Date(NOW + 20_000).toISOString(), new Date(NOW + 25_000).toISOString()).concat(' '));
+    const patience = new AbortController();
+    const waiting = passBurstPause({ pool: 'app', bucket: 'rest', family: 'core' }, { important: true, waits: true }, {}, patience.signal).catch(() => 'left');
+    await eventually(() => { expect(until()).toBe(new Date(NOW + 25_000).toISOString()); }, { advanceFakeTimers: false });
+    patience.abort();
+    expect(await waiting).toBe('left');
+    stop();
+  });
+
+  it('rebuilds twice at most for many calls that are refused together (PAN-7625)', async () => {
+    const stop = startGitHubQuotaPublisher();
+    await vi.advanceTimersByTimeAsync(0);
+    const login = vi.mocked(getGitHubLogin);
+    login.mockClear();
+    for (let call = 0; call < 20; call += 1) notifyGitHubRefusal({ caller: 'merge', pool: 'app', bucket: 'rest', kind: 'secondary', ownUsageLow: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(login).toHaveBeenCalledTimes(2);
     stop();
   });
 

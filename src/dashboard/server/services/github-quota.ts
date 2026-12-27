@@ -10,6 +10,8 @@
 
 import type { GitHubQuotaSnapshot } from '@overdeck/contracts';
 import { getGitHubLogin } from '../../../lib/github-quota/identity.js';
+import { onBurstWait } from '../../../lib/github-quota/burst-pause.js';
+import { onGitHubRefusal } from '../../../lib/github-quota/refusal-listeners.js';
 import { buildGitHubQuotaSnapshot } from '../../../lib/github-quota/snapshot.js';
 import { getEventStore } from '../event-store.js';
 
@@ -49,15 +51,36 @@ export async function refreshGitHubQuotaSnapshot(nowMs: number = Date.now()): Pr
 
 /** Start the 30-second publisher (first run immediately). Returns the stop function. */
 export function startGitHubQuotaPublisher(intervalMs: number = GITHUB_QUOTA_PUBLISH_INTERVAL_MS): () => void {
-  const tick = () => {
+  const tick = (): Promise<unknown> => (
     refreshGitHubQuotaSnapshot().catch((err: unknown) => {
       console.warn('[github-quota] snapshot publish failed:', err instanceof Error ? err.message : String(err));
+    })
+  );
+  void tick();
+  const timer = setInterval(() => void tick(), intervalMs);
+  timer.unref?.();
+  // PAN-7625: a button that waits says so at once. The pause can come from another process, so the wait counts as well.
+  // Many calls can be refused together: one rebuild runs, and one more after it for all that came meanwhile.
+  let rebuilding = false;
+  let again = false;
+  const atOnce = (): void => {
+    if (rebuilding) {
+      again = true;
+      return;
+    }
+    rebuilding = true;
+    void tick().finally(() => {
+      rebuilding = false;
+      if (!again) return;
+      again = false;
+      atOnce();
     });
   };
-  tick();
-  const timer = setInterval(tick, intervalMs);
-  timer.unref?.();
-  return () => clearInterval(timer);
+  const stops = [onGitHubRefusal(atOnce), onBurstWait(atOnce)];
+  return () => {
+    clearInterval(timer);
+    for (const stop of stops) stop();
+  };
 }
 
 /** Forget the published snapshot (tests only). */

@@ -8,6 +8,7 @@ import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useBusyText } from '../../lib/useBusyText';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
@@ -41,6 +42,7 @@ export function SimpleReadySection({
   onOpenIssue: (issueId: string) => void;
 }) {
   const actions = useSimpleActions();
+  const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
   const total = ready.length + readyToStart.length + filed.length;
   if (total === 0) return null;
 
@@ -57,7 +59,7 @@ export function SimpleReadySection({
             <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
           )}
           <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>
-            Merge to main
+            {mergeLabel}
           </RowButton>
         </>
       )}
