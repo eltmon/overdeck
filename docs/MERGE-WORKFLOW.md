@@ -834,6 +834,26 @@ an entry's `strike/<issue>` branch instead whenever one existed, without that
 gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
 
+### When the scheduler asks GitHub (PAN-7575)
+
+The pass runs once a minute and checks everything on this machine first: the
+labels of the issue, the merge policy, holds, the queue, and from the local
+GitHub state the draft, a conflict and the checks. All of that acts in the next
+pass without a request. Only the verdicts on a pull request need a look at
+GitHub (`src/dashboard/server/services/merge-answer-inputs.ts` lists each input
+and who tells us when it changes; a new input does not compile without its line).
+
+- **No look** while the checks of a commit run and events show that nobody has
+  judged that commit. The reason is "nobody has judged this commit yet".
+- **A look in the next pass** after an approval, also while checks run, so the
+  merge waits in the queue when they turn green.
+- **A look as before** once the checks have ended. A lost approval is found
+  with the next pulse, or then, or after 15 minutes.
+- A main that turns green and a rollout hold that ends need no look: the merge
+  waits in the queue, and the executor asks for both every 30 seconds.
+
+The state right before a merge is read live.
+
 ### The window to cancel (PAN-7368)
 
 An automatic merge gives the operator a full 5 minutes to cancel

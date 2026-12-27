@@ -77,7 +77,9 @@ import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
 import { decisionAnswer, decisionRead } from '../../../lib/github-state/decision-read.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
+import { isUnjudged } from '../../../lib/github-state/pr-events.js';
 import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
@@ -141,6 +143,8 @@ export interface AutoMergeSchedulerDeps {
   mergeSetPr?: (issueId: string) => Promise<Pick<PrFacts, 'url'> | null>;
   /** A strike is gated on its own branch (`preferBranch: strike/<id>`). */
   mergeGate?: (issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }) => Promise<GateAnswer>;
+  /** PAN-7575: events show that no verdict on this commit can exist yet. */
+  isUnjudged?: (prUrl: string | undefined, headSha: string) => boolean;
   /** The schedule door; `postAutoMergeSchedulePayload` with a guarded insert by default. */
   schedule?: (issueId: string, canSchedule: CanSchedule, kind?: GateCandidate['kind']) => Promise<DoorResult>;
   /**
@@ -402,6 +406,13 @@ async function defaultForgeOf(): Promise<(projectPath: string) => 'github' | 'gi
 import { autoMergeCancelledReason, latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 export { latestAutoMergeAllowsSchedule };
 
+/** PAN-7575: false also when the local state does not know the PR at this head. */
+function defaultIsUnjudged(prUrl: string | undefined, headSha: string): boolean {
+  const [, repository, number] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl ?? '') ?? [];
+  const pr = repository ? gitHubLocalState()?.pullRequest(repository, Number(number))?.value : undefined;
+  return repository !== undefined && pr?.headSha === headSha && isUnjudged(repository, Number(number), pr);
+}
+
 /** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
 async function defaultMergeGate(issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }): Promise<GateAnswer> {
   const [{ automaticMergeGate, evaluateMergeSetGate }, { previewIssueMergeGate }] = await Promise.all([import('./merge-set-gate.js'), import('../../../lib/cloister/preview-gate.js')]);
@@ -584,8 +595,14 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           skip(refusedReason.get(mergeSetKey) ?? 'the merge set was not ready');
           continue;
         }
-        // PAN-7368: while checks run, the forge is asked again only once something happened on the PR (a review, a push).
         const running = candidate.running;
+        // PAN-7575: nothing can merge while checks run, and without a verdict there is nothing to queue. When they end it is asked.
+        if (running?.head && !mergeSet && (deps.isUnjudged ?? defaultIsUnjudged)(candidate.url, running.head)) {
+          head = running.head;
+          skip(`nobody has judged this commit yet; ${running.reason}`);
+          continue;
+        }
+        // PAN-7368: while checks run, the forge is asked again only once something happened on the PR (a review, a push).
         const seen = running && notApproved.get(candidateKey(candidate));
         if (running && seen?.settled && seen.state === running.state) {
           head = running.head;
