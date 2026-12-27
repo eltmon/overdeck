@@ -1,0 +1,147 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:49:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7537: A long list stops short of its end: the wheel reaches it, then the rows grow and push it away",
+    "updated": "2026-12-27T05:56:52.971Z"
+  },
+  "plan": {
+    "id": "pan-7537",
+    "title": "A long list stops short of its end: the wheel reaches it, then the rows grow and push it away",
+    "status": "running",
+    "uid": "1fbbdcfa-06f1-40bf-a8cb-ae8cf1515604",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T05:49:38Z",
+    "updated": "2026-12-27T05:56:52.971Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7537",
+        "label": "PAN-7537",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "virtual-list",
+      "scroll"
+    ],
+    "narratives": {
+      "Problem": "A scroll to the end of a long list stops short of it, because the rows drawn there turn out taller than their estimates after the scroll position is fixed.",
+      "Proposal": "useVirtualList remembers the end a scroll was asked for, and goes to the real end when the scroll reached it and rows got their first real height.",
+      "NonGoals": "- No option, flag or setting switches the behaviour on or off.\n- No anchorTo: 'end' and no change to the row estimates of any list.\n- The list does not follow rows that are added at its end, and does not move when a person opens a row.\n- keepRowInView in VirtualConversationRows.tsx stays as it is.\n- The chat timeline (MessagesTimeline.tsx) does not use this hook and is not changed.\n- An animated scroll through a very long list can stop halfway, and is not repaired here. Measured on a test page with 300 rows and today's code: 6,799 px short for the End key in Chromium, 10,933 px for the wheel in WebKit. With the library's own scroll writes switched off it was 681 and 722 px, so those writes cancel the animation. The change of this plan neither causes nor repairs it.\n- No raised timeout, retry or skipped expectation in the browser spec."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan does not follow the rule of the draft in the issue comment; it replaces it with one that also covers animated scrolls.",
+        "rationale": "PRD D-2. Measured with the real hook on a test page: with the comment's rule an animated scroll still stopped 66 px short (48 rows), a last row 40 px over its estimate left 90 px, and opening a row whose estimate was exact pulled the list down 200 px. The issue's three expectations are the requirement; the comment is a proposal."
+      },
+      {
+        "summary": "Only the ends at the time of the last request and of the last scroll event count, not every end of a scroll.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The hook writes the scroll position also while a finger is on the screen.",
+        "rationale": "PRD D-7. This is not tested: iOS momentum cannot be reproduced here."
+      },
+      {
+        "summary": "The stall of an animated scroll in very long lists is left out and named as a non-goal.",
+        "rationale": "It has another cause (the library writes scrollTop during the animation) and unmodified code shows it too."
+      },
+      {
+        "summary": "One work item for hook, tests, browser spec and docs.",
+        "rationale": "They cannot be reverted separately, and the change stays under 300 lines."
+      }
+    ],
+    "items": [
+      {
+        "id": "keep-the-end",
+        "title": "A list that reaches its end stays there while its rows get their real heights",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T05:49:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7537",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useVirtualList.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useVirtualList.test.tsx",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7537.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/useVirtualList.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7480-left-side.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "useVirtualList.test.tsx passes with the new tests of \"the end of the list (PAN-7537)\"",
+            "the React Compiler check reports no new skip and no stale row",
+            "every test of pan-7480-left-side.spec.ts passes, the new animated-scroll test included",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "It is the only item of the plan."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7537.md: make useVirtualList go to the real end when a scroll reached the end the list had, with its unit tests, browser tests and docs."
+        },
+        "items": [
+          {
+            "id": "keep-the-end.ac1",
+            "title": "Given 60 conversations that no one scrolled yet, when one wheel turn of 6000 px or one animated scrollBy goes to the end, then the list comes to rest less than 2 px from its end and renders its last row in view (pan-7480-left-side.spec.ts, at 1366x768 and 1500x1200 for the wheel); and given animated scrolls asked for one after the other, when the last one comes to rest on the end of the moment it was asked for, then the hook applies the real end (unit test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-the-end.ac2",
+            "title": "Given a list on its end, when a row that was measured before grows, also one whose first height equalled its estimate, or when rows are added at the end, then the hook preserves scrollTop (unit tests)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-the-end.ac3",
+            "title": "Given a reader who turned back up, before the measured rows were laid out or after that, or who stopped without a wheel or key event on an end the list had only in between, when the rows get their real heights, then the hook preserves the reader's scrollTop (unit tests, and a turn of -120 that leaves more than 100 px in the browser test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-the-end.ac4",
+            "title": "Given a list that still fits its box, when its rows outgrow the box, then the hook preserves scrollTop 0; and given a list below other content in the same scroller (getListElement), when a scroll reaches the end, then the hook applies the scroller's real end (unit tests)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-the-end.ac5",
+            "title": "The useVirtualList bullet in docs/DASHBOARD-ARCHITECTURE.md and the header of the hook state which growth keeps the end and which moves nothing, changelog.d/pan-7537.md names the visible fix, and the React Compiler check exits 0 with an unchanged baseline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7537-a-long-list-stops-short-of-its-end-the-wheel-reaches-it-then-the-rows-grow-and-push-it-away.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
