@@ -16,6 +16,7 @@ import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
 import { doubtMainRuns, mainRunsMoved } from '../../../lib/ci/main-runs.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { getBotIdentity } from '../../../lib/github-app.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
 import { githubRest, type GitHubRestRequest } from '../../../lib/github-quota/github-rest.js';
 import { githubGraphqlPartial } from '../../../lib/github-quota/graphql-partial.js';
@@ -37,6 +38,7 @@ import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
+import { asAsked } from '../../../lib/network/network-call.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
@@ -247,7 +249,12 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       pulseWantedByEvent(repository, `mergeable #${number}`);
       reader.wantMergeable(repository, number);
     },
-    wantReviews: (repository) => askSoon(repository, 'review'),
+    wantReviews: (repository, mergeWaits) => {
+      askSoon(repository, 'review');
+      // A merge waits for the answer, so the limit of the looks does not hold it (PAN-7668).
+      if (mergeWaits) void asAsked(() => reader.refresh(repository)).catch(() => undefined);
+    },
+    isOwnBot: (login) => login === getBotIdentity().name,
     issuesChanged: (repository, updatedAt) => reader.issuesChanged(repository, updatedAt),
   };
 

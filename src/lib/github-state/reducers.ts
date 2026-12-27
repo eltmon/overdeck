@@ -31,8 +31,10 @@ export interface GitHubStateSink {
   recordPush: (repository: string, branch: string, sha: string) => void;
   /** GitHub is computing `mergeable`, or it may have changed. */
   wantMergeable: (repository: string, number: number) => void;
-  /** The review decision may have changed. Only the pulse can say what it is. */
-  wantReviews: (repository: string) => void;
+  /** The review decision may have changed. Only the pulse can say what it is. `mergeWaits`: somebody who may approve approved the head commit. */
+  wantReviews: (repository: string, mergeWaits?: boolean) => void;
+  /** Whether the login is the bot of Overdeck's own GitHub App. */
+  isOwnBot: (login: string) => boolean;
   /** An issue changed at this time (GitHub's `updatedAt`). */
   issuesChanged: (repository: string, updatedAt: string) => void;
 }
@@ -60,7 +62,7 @@ export interface GitHubStatePayload {
   issue?: { number?: number; updated_at?: string; pull_request?: unknown; [field: string]: unknown };
   /** `issue_comment` and `pull_request_review` events, and what an `edited` one changed. */
   comment?: { body?: string | null };
-  review?: { state?: string; body?: string | null };
+  review?: { state?: string; body?: string | null; commit_id?: string | null; author_association?: string; user?: { login?: string; type?: string } | null };
   changes?: { body?: { from?: string }; base?: unknown };
   /** `status` event. */
   sha?: string;
@@ -101,6 +103,20 @@ function noteWhatChanged(event: string, repository: string, payload: GitHubState
   notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}) }, now);
 }
 
+const MAY_APPROVE = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+/**
+ * PAN-7668: an approval that a merge may wait for. It proves nothing and only makes Overdeck ask GitHub at once: anybody
+ * can approve in a public repository, so one by a stranger does not even do that. GitHub calls an App a contributor, as
+ * everybody who had a pull request merged, so Overdeck's own is known by its name, which nobody else can have.
+ */
+function approvesHead({ action, review, pull_request: pr }: GitHubStatePayload, sink: GitHubStateSink): boolean {
+  if (action !== 'submitted' || review?.state?.toLowerCase() !== 'approved' || pr?.state !== 'open') return false;
+  if (!review.commit_id || review.commit_id !== pr.head?.sha) return false;
+  const { login, type } = review.user ?? {};
+  return type === 'Bot' ? login !== undefined && sink.isOwnBot(login) : MAY_APPROVE.has(review.author_association ?? '');
+}
+
 function reducePullRequest(repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {
   const pr = payload.pull_request;
   if (!pr) return;
@@ -134,7 +150,7 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
 
     case 'pull_request_review':
       // One approval may not satisfy the required count, so the payload never sets the review state (D-3).
-      sink.wantReviews(repository);
+      sink.wantReviews(repository, approvesHead(payload, sink));
       return;
 
     case 'check_run': {
