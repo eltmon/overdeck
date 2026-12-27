@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useLeftLists } from '../../lib/leftLists';
 import { useDashboardStore } from '../../lib/store';
 import { conversation, summary } from '../epics/__tests__/epicFixtures';
 import { useEpicOpened } from '../epics/epicOpened';
@@ -72,6 +73,8 @@ beforeEach(() => {
   onSelectWorkspace = vi.fn();
   onOpenAllWorkspaces = vi.fn();
   useEpicOpened.setState({ openedAt: {} });
+  // In one project the section is a closed line until it is opened (PAN-7480).
+  useLeftLists.setState({ workspacesOpen: true });
   useDashboardStore.setState({ issuesRaw: [], derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
 });

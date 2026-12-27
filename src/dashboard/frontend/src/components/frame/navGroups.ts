@@ -2,11 +2,11 @@
  * navGroups — the "More" navigation groups (PAN-5293 F-D11, moved verbatim
  * from Sidebar.tsx). Every route outside the primary nav stays reachable here.
  * Board, Pipeline (List) and Metrics (Analytics) are Work views, reached through
- * the primary Work entry (PAN-6510).
+ * the primary Work entry (PAN-6510). Settings is always in the menu's bottom part.
  */
 
 import {
-  Bot, Server, Terminal, HeartPulse, Cpu, Settings,
+  Bot, Server, Terminal, HeartPulse, Cpu,
   Zap, GitMerge, History, Mic, FileText, BookOpen, Shield, ListOrdered,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -55,7 +55,6 @@ export const MORE_GROUPS: NavGroup[] = [
       { id: 'knowledge' as Tab, label: 'Knowledge', icon: BookOpen },
       { id: 'skills' as Tab, label: 'Skills', icon: Cpu },
       { id: 'context' as Tab, label: 'Context', icon: FileText },
-      { id: 'settings' as Tab, label: 'Settings', icon: Settings },
       { id: 'god-view' as Tab, label: 'God View', icon: Zap },
     ],
   },

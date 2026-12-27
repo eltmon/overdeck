@@ -387,7 +387,13 @@ the PR head is the test gate**:
   `Effect.forkChild` meant no handler ran). When a `check_run` or failing
   `check_suite` payload lists no pull requests, the handler resolves the PR
   from the head branch and accepts it only when the forge reports it open at
-  the same head SHA. For a CI-mode project the relay reads
+  the same head SHA. A check that ran on another commit than the head of the
+  pull request in the event starts no relay: a push cancels the checks of the
+  commit before it, and their events name the new head (PAN-7509). Relays of one
+  head that wait for each other share a read of the pull request and of its
+  failures, but only one that began after their event came in
+  (`cloister/reads-after-events.ts`). An answer that only says that the read
+  failed is not shared: the next relay reads for itself. For a CI-mode project the relay reads
   the PR's checks, and when the test job is red on the head the webhook
   reported, it records the failure once per head as a per-run verification
   artifact (`via: 'ci'`), appends
@@ -5129,6 +5135,13 @@ running is skipped and logged, never stacked.
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
       below apply. The delay counts from the merge, and the close comment
       names the pull request.
+    - **Requests.** For an issue with one repository on GitHub, one live
+      question serves the holds, the merge and the labels read again, and the
+      gate. A last look comes right before the clean-up and reads the labels
+      live, so an issue parked meanwhile is left alone; when it finds a
+      change, the pass logs it and looks again 30 minutes later. One write
+      closes the issue (PAN-7465; "What a close-out asks GitHub" in
+      [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -5229,7 +5242,9 @@ running is skipped and logged, never stacked.
       failure after the gate backs the issue off for 30 minutes, and a miss
       keeps doing so over a deacon restart while nothing about the issue
       changed. A scan examines at most 3 issues at GitHub, the least recently
-      examined first, so it also closes at most 3 (PAN-7441).
+      examined first, so it also closes at most 3 (PAN-7441). When due issues
+      are left for the next pass, one line in the log says how many, which
+      ones and why (PAN-7465).
     - **Outlook (PAN-7452).** Each look notes what it learned about the issue
       in `cloister/close-out-outlook.ts`:
 

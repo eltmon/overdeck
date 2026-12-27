@@ -295,9 +295,9 @@ export class StartWorld {
   #graphqlIssue(repository: string, { number, state, labels, updatedAt }: Issue): GraphqlObject {
     const pr = this.github.repositories.get(repository)!.prs.find((candidate) => candidate.branch === branchOf(number) && candidate.state === 'merged');
     return {
-      databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
+      id: `issue-${number}`, databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
       closedAt: state === 'closed' ? updatedAt : null, url: `https://github.com/${repository}/issues/${number}`, author: { login: 'octo' },
-      assignees: { nodes: [] }, labels: { nodes: labels.map((name) => ({ name })) }, comments: { totalCount: 0, nodes: [] },
+      assignees: { nodes: [] }, labels: { totalCount: labels.length, nodes: labels.map((name) => ({ id: `label-${name}`, name })) }, comments: { totalCount: 0, nodes: [] },
       closedByPullRequestsReferences: { nodes: pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : [] },
       timelineItems: { nodes: [] }, repository: { nameWithOwner: repository },
     };
@@ -328,6 +328,10 @@ export class StartWorld {
     return {
       nameWithOwner: repository, hasIssuesEnabled: true,
       defaultBranchRef: { name: 'main', target: { oid: head.sha } },
+      ref: { branchProtectionRule: null },
+      label: ({ name }) => ({ id: `label-${String(name)}` }),
+      refs: ({ query, first }) => connection(prs.filter((pr) => (pr.state ?? 'open') === 'open' && pr.branch.includes(String(query)))
+        .map((pr) => ({ name: pr.branch, target: { __typename: 'Commit', oid: pr.sha, associatedPullRequests: { totalCount: 1, nodes: [this.#graphqlPullRequest(repository, pr)] } } })), first),
       issue: ({ number }) => {
         const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
         return issue ? this.#graphqlIssue(repository, issue) : null;

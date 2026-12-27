@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { memo, useState, useCallback, useMemo, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ForkModal } from './ForkModal';
 import { ConversationThreadRowImpl, threadRowPropsEqual } from './ConversationThreadRow';
@@ -139,6 +139,13 @@ interface ConversationListProps {
   onShowAllOrigins?: () => void;
   /** PAN-7110 WI-8: an archived row was clicked. Absent: the click goes to /conv/<id>. */
   onOpenArchived?: (conv: Conversation) => void;
+  /** PAN-7480: the Favorites choice, when the caller keeps it; absent, the list keeps its own (`mc-conv-tab`). */
+  favorites?: boolean;
+  onFavoritesChange?: (favorites: boolean) => void;
+  /** PAN-7480: more controls at the end of the control row. */
+  controlsEnd?: ReactNode;
+  /** PAN-7480: given, the list fills its parent, the control row stays in place, and this element scrolls the rows. */
+  rowsRef?: RefObject<HTMLDivElement | null>;
 }
 
 /** The sections the 'active' scope shows. */
@@ -208,10 +215,11 @@ function writeExpandedSections(ids: ReadonlySet<ConversationSectionId>): void {
 
 const ConversationThreadRow = memo(ConversationThreadRowImpl, threadRowPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins, onOpenArchived }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins, onOpenArchived, favorites, onFavoritesChange, controlsEnd, rowsRef }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
-  const [tab, setTab] = useState<ListTab>(loadTab);
+  const [ownTab, setOwnTab] = useState<ListTab>(loadTab);
+  const tab: ListTab = favorites === undefined ? ownTab : favorites ? 'favorites' : 'all';
 
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
   const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus);
@@ -256,10 +264,14 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     try { localStorage.setItem(SORT_STORAGE_KEY, v); } catch { /* ignore */ }
   }, []);
 
-  const handleTabChange = useCallback((t: ListTab) => {
-    setTab(t);
+  const handleTabChange = (t: ListTab) => {
+    if (onFavoritesChange) {
+      onFavoritesChange(t === 'favorites');
+      return;
+    }
+    setOwnTab(t);
     try { localStorage.setItem(TAB_STORAGE_KEY, t); } catch { /* ignore */ }
-  }, []);
+  };
 
   // PAN-4639 D5: snooze wake is decided client-side on every render; no
   // timer, no server job, no write.
@@ -359,6 +371,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     const target = e.target as HTMLElement;
     const isEditable = !!target.closest('input, textarea, select, [contenteditable="true"]');
     if (e.key === 'Escape') {
+      // A menu of the list took it; its keys bubble here through the React tree.
+      if (e.defaultPrevented) return;
       setSelected((previous) => (previous.size > 0 ? new Set() : previous));
       anchorRef.current = null;
       return;
@@ -451,13 +465,25 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     clearSelection();
   }, [selected, mutations, bulkLabel, clearSelection]);
 
+  // PAN-7480: with `rowsRef` the scroller is the same element while the list loads and after, so its caller can attach to it once.
+  const frame = (controls: ReactNode, rows: ReactNode, dialogs?: ReactNode) => (
+    <div className={rowsRef ? styles.conversationPane : styles.conversationListWrapper} onKeyDown={handleKeyDown}>
+      {controls}
+      {rowsRef
+        ? <div ref={rowsRef} data-testid="left-column-conversations" className={styles.conversationPaneRows}><div>{rows}</div></div>
+        : rows}
+      {dialogs}
+    </div>
+  );
+
   if (isLoading) {
-    return (
+    const skeleton = (
       <div className={styles.skeletonList}>
         <div className={styles.skeletonItem} />
         <div className={styles.skeletonItem} />
       </div>
     );
+    return rowsRef ? frame(null, skeleton) : skeleton;
   }
 
   const favCount = conversations.filter((c) => c.isFavorited).length;
@@ -607,8 +633,22 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     return rendered;
   });
 
-  return (
-    <div className={styles.conversationListWrapper} onKeyDown={handleKeyDown}>
+  const sortMenu = (
+    <select
+      className={styles.convSortSelect}
+      value={sort}
+      onChange={handleSortChange}
+      aria-label="Sort conversations"
+      title="Sort conversations"
+    >
+      {(Object.keys(SORT_LABELS) as SortOption[]).map((opt) => (
+        <option key={opt} value={opt}>{SORT_LABELS[opt]}</option>
+      ))}
+    </select>
+  );
+
+  return frame(
+    <>
       {/* Controls bar: All/Favorites tabs + sort */}
       <div className={styles.conversationControls}>
         <div className={styles.convTabBar}>
@@ -626,17 +666,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             {favCount > 0 && <span className={styles.convTabCount}>{favCount}</span>}
           </button>
         </div>
-        <select
-          className={styles.convSortSelect}
-          value={sort}
-          onChange={handleSortChange}
-          aria-label="Sort conversations"
-          title="Sort conversations"
-        >
-          {(Object.keys(SORT_LABELS) as SortOption[]).map((opt) => (
-            <option key={opt} value={opt}>{SORT_LABELS[opt]}</option>
-          ))}
-        </select>
+        {controlsEnd ? <div className={styles.convControlsEnd}>{sortMenu}{controlsEnd}</div> : sortMenu}
       </div>
 
       {/* Bulk bar (PAN-4639 D15) */}
@@ -675,7 +705,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         </div>
       )}
 
-      {/* List */}
+    </>,
+    <>
       <ConversationOriginNotice filter={originFilter} count={hiddenCount} onShowAll={onShowAllOrigins} />
       {totalCount === 0 ? (
         <div className={styles.conversationEmpty}>
@@ -697,8 +728,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         archivedRows={[...archived.children.values()].flatMap((entry) => entry.rows)}
         overlay={(rows) => withPendingPaneChoices(withPendingAgentRequests(rows, agentRequests), pendingInputRows)}
       />
-
-      {mutations.forkTarget && (
+    </>,
+    mutations.forkTarget && (
         <ForkModal
           conversation={mutations.forkTarget}
           initialMode={mutations.forkTargetMode}
@@ -709,7 +740,6 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             mutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey, handoffExtras);
           }}
         />
-      )}
-    </div>
+      ),
   );
 }

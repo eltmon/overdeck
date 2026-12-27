@@ -60,7 +60,7 @@ export async function listClosingPullRequests({ owner, repo, number }: NonNullab
   return nodes as ClosingPullRequestRef[];
 }
 
-const defaultDeps: ClosingPullRequestDeps = {
+export const defaultClosingPullRequestDeps: ClosingPullRequestDeps = {
   listClosingPullRequests,
   fetchPullRequest: fetchPullRequestByNumber,
   resolveRepos: resolveProjectReposForIssue,
@@ -107,7 +107,7 @@ export function applyFinishingMerge(ctx: LifecycleContext, merged: { status: str
 
 export async function readClosingPullRequest(
   ctx: LifecycleContext,
-  deps: ClosingPullRequestDeps = defaultDeps,
+  deps: ClosingPullRequestDeps = defaultClosingPullRequestDeps,
 ): Promise<ClosingPullRequest> {
   const { github } = ctx;
   if (!github) return { pr: null };

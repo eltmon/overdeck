@@ -6,6 +6,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
 import { runGh } from '../github-quota/run-gh.js';
+import type { IssuePrEndpointResponse } from '../overdeck/pull-requests.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
 
@@ -74,6 +75,8 @@ export interface VerifyBranchMergedOptions {
    * covered.
    */
   requireBranchCovered?: boolean;
+  /** The issue's pull request, when the caller has just read it (PAN-7465). */
+  readPullRequest?: (issueId: string) => Promise<IssuePrEndpointResponse>;
 }
 
 /** The ref the merged check compares against, and why when it is not origin/<target>. */
@@ -179,8 +182,8 @@ async function verifyBranchMergedChecks(
     // The forge owns "merged": ask it before falling back to git ancestry.
     if (!spanning) {
       try {
-        const { fetchIssuePullRequest } = await import('../overdeck/pull-requests.js');
-        const response = await fetchIssuePullRequest(ctx.issueId);
+        const readPullRequest = options.readPullRequest ?? (await import('../overdeck/pull-requests.js')).fetchIssuePullRequest;
+        const response = await readPullRequest(ctx.issueId);
         if (response.pr?.mergedAt) {
           if (!requireBranchCovered) {
             return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);

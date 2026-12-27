@@ -57,8 +57,14 @@ export interface IssueRepository {
   path: string;
 }
 
+export type PullRequestsWanted = 'open' | { mergedFrom: string };
+
 export interface CloseOutHoldDeps {
   gh: (args: string[], pick?: GhPick) => Promise<string>;
+  /** The open pull requests, or the merged ones of a branch, without those of forks. Asked through `gh` when left out. */
+  listPullRequests?: (slug: string, which: PullRequestsWanted) => Promise<PullRequestText[]>;
+  /** See `commitIsMerged`. Asked through `gh` when left out. */
+  commitIsMerged?: (slug: string, sha: string) => Promise<boolean>;
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
   /** When Overdeck last closed the issue out, and when someone last reopened it (epoch ms), or null. */
   readHistory: (github: NonNullable<LifecycleContext['github']>) => Promise<{ closedOutAt: number | null; reopenedAt: number | null }>;
@@ -88,7 +94,7 @@ const HISTORY_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   } }
 }`;
 
-/** How soon after its label the post-merge step reopens the issue; one label edit and a dozen removals lie between. */
+/** How soon after its label the post-merge step reopens the issue; one edit of its labels lies between. */
 const POST_MERGE_REOPEN_MS = 5 * 60_000;
 
 interface HistoryEvent { createdAt: string; label?: { name?: string } }
@@ -102,11 +108,11 @@ export function readIssueHistory(labeled: readonly HistoryEvent[], reopened: rea
   return { closedOutAt: timesOf('closed-out').at(-1) ?? null, reopenedAt: bySomeone.at(-1) ?? null };
 }
 
-const defaultDeps: CloseOutHoldDeps = {
+export const defaultHoldDeps: CloseOutHoldDeps = {
   gh: async (args, pick) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024, pick })).stdout,
   listClosingPullRequests,
   readHistory: async ({ owner, repo, number }) => {
-    const stdout = await defaultDeps.gh(['api', 'graphql', '-f', `query=${HISTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
+    const stdout = await defaultHoldDeps.gh(['api', 'graphql', '-f', `query=${HISTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
     const issue = JSON.parse(stdout)?.data?.repository?.issue;
     if (!Array.isArray(issue?.labeled?.nodes) || !Array.isArray(issue?.reopened?.nodes)) throw new Error('the issue history could not be read');
     return readIssueHistory(issue.labeled.nodes, issue.reopened.nodes);
@@ -123,7 +129,7 @@ const defaultDeps: CloseOutHoldDeps = {
   issueBranch: reviewBranchFor,
 };
 
-interface PullRequestText {
+export interface PullRequestText {
   number: number;
   title: string;
   body: string;
@@ -132,13 +138,15 @@ interface PullRequestText {
   isCrossRepository?: boolean;
 }
 
-async function listPullRequests(slug: string, filter: string[], deps: CloseOutHoldDeps): Promise<PullRequestText[]> {
-  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', '100', '--json', 'number,title,body,headRefName,mergedAt,isCrossRepository']);
+export async function listPullRequests(slug: string, which: PullRequestsWanted, deps: CloseOutHoldDeps): Promise<PullRequestText[]> {
+  if (deps.listPullRequests) return deps.listPullRequests(slug, which);
+  const filter = which === 'open' ? ['--state', 'open'] : ['--state', 'merged', '--head', which.mergedFrom];
+  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', which === 'open' ? '1000' : '100', '--json', 'number,title,body,headRefName,mergedAt,isCrossRepository']);
   return ownRepositoryRows(JSON.parse(stdout) as PullRequestText[]);
 }
 
 /** Whether the commit reached its target through a merged pull request, squashed or not. */
-export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHoldDeps['gh'] = defaultDeps.gh): Promise<boolean> {
+export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHoldDeps['gh'] = defaultHoldDeps.gh): Promise<boolean> {
   const merged = JSON.parse(await gh(['pr', 'list', '--repo', slug, '--state', 'merged', '--search', sha, '--json', 'number'])) as unknown[];
   if (merged.length > 0) return true;
   // A commit that was pushed to the default branch without a pull request.
@@ -161,7 +169,7 @@ function ownMergedPullRequests(issueId: string, deps: CloseOutHoldDeps): OwnMerg
   const lists = new Map<string, Promise<PullRequestText[]>>();
   return (slug) => {
     let list = lists.get(slug);
-    if (!list) lists.set(slug, list = listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
+    if (!list) lists.set(slug, list = listPullRequests(slug, { mergedFrom: deps.issueBranch(issueId) }, deps));
     return list;
   };
 }
@@ -200,7 +208,7 @@ function belongsTo(pr: PullRequestText, issueId: string): boolean {
 async function openPullRequests(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<PullRequestText[]> {
   const open: PullRequestText[] = [];
   for (const { slug } of repositories) {
-    open.push(...(await listPullRequests(slug, ['--state', 'open'], deps)).filter((pr) => belongsTo(pr, ctx.issueId)));
+    open.push(...(await listPullRequests(slug, 'open', deps)).filter((pr) => belongsTo(pr, ctx.issueId)));
   }
   return open;
 }
@@ -239,7 +247,8 @@ async function openBranchHolds(
       // The pattern also matches PAN-71990 for PAN-7199. A branch with an open pull request is already named.
       if (!sha || !branch || !branchNamesIssue(branch, ctx.issueId) || openBranches.has(branch)) continue;
       if (branch === `evidence/${ctx.issueId.toLowerCase()}` && await holdsOnlyPictures(slug, sha, deps.gh)) continue;
-      if (await commitIsMerged(slug, sha, deps.gh) || await deps.contentIsMerged(path, sha, await mergedNumbers(slug))) continue;
+      const isMerged = deps.commitIsMerged ?? ((of, commit) => commitIsMerged(of, commit, deps.gh));
+      if (await isMerged(slug, sha) || await deps.contentIsMerged(path, sha, await mergedNumbers(slug))) continue;
       holds.push({ kind: 'open-branch', text: `the pushed branch ${branch} has commits that are not merged`, branch: { name: branch, sha, repoPath: path } });
     }
   }
@@ -249,7 +258,7 @@ async function openBranchHolds(
 /** Everything that says the issue is not finished; empty when nothing does. Never throws. */
 export async function readCloseOutHolds(ctx: LifecycleContext, overrides: Partial<CloseOutHoldDeps> = {}): Promise<CloseOutHold[]> {
   if (!ctx.github) return [];
-  const deps: CloseOutHoldDeps = { ...defaultDeps, ...overrides };
+  const deps: CloseOutHoldDeps = { ...defaultHoldDeps, ...overrides };
   const holds: CloseOutHold[] = [];
   const read = async <T>(what: string, load: () => Promise<T>): Promise<T | null> => {
     try {

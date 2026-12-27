@@ -1,6 +1,7 @@
 /*
- * PAN-6898 — the filled New conversation split button on project Home. The
- * breakpoints read Home's `project-home` container (Stage/HomePane/home.module.css).
+ * PAN-6898 — the filled New conversation split button. On project Home the
+ * breakpoints read Home's `project-home` container (Stage/HomePane/home.module.css);
+ * in the left column they read the project line's `project-line` container (PAN-7480).
  */
 .split {
   --cta: var(--primary);
@@ -49,6 +50,46 @@
 .options:hover,
 .options[aria-expanded='true'] {
   background: color-mix(in srgb, black 14%, transparent);
+}
+
+/* PAN-7480: the small button of the project line. */
+.compact {
+  height: 30px;
+  border-radius: 6px;
+}
+
+.compact > .main {
+  gap: 7px;
+  padding: 0 9px;
+  border-radius: 6px 0 0 6px;
+}
+
+.compact > .options {
+  padding: 0 5px;
+  border-radius: 0 6px 6px 0;
+}
+
+.key {
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: var(--font-mono-ui);
+  font-size: 10.5px;
+  line-height: 15px;
+  opacity: 0.75;
+}
+
+/* The container is the list column without its 1 px border. */
+@container project-line (max-width: 258px) {
+  .key {
+    display: none;
+  }
+}
+
+@container project-line (max-width: 223px) {
+  .word {
+    display: none;
+  }
 }
 
 /* PAN-6899: the options variant, the model and effort button in Home's message box. */

@@ -267,6 +267,7 @@ test.describe('Command Deck resource strip', () => {
     // seconds, and a click that races the mount silently no-ops, leaving the
     // rows un-rendered and flaking the first toBeVisible below.
     await selectSidebarProject(page, 'overdeck');
+    await page.getByTestId('left-list-tab-issues').click();
 
     const pan862Item = page.locator('[data-component="feature-item"][data-issue-id="PAN-862"]');
     const pan777Item = page.locator('[data-component="feature-item"][data-issue-id="PAN-777"]');

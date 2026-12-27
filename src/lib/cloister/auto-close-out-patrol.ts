@@ -380,6 +380,9 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
   const ageCounts = !firstPass;
   firstPass = false;
   let examined = 0;
+  /** The issues whose delay is over, and those of them that this pass did not look at. */
+  let due = 0;
+  const left: string[] = [];
   // Else the first ones of the list, due again after each back-off, would keep the last ones from ever being examined.
   const inTurn = [...candidates].sort((a, b) => (examinedAt.get(a.issueId) ?? 0) - (examinedAt.get(b.issueId) ?? 0));
   for (const candidate of inTurn) {
@@ -479,7 +482,11 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         deps.noteOutlook(issueId, { status: 'scheduled', since: new Date(anchor.at).toISOString() });
         continue;
       }
-      if (!mayExamine()) continue;
+      due += 1;
+      if (!mayExamine()) {
+        left.push(issueId);
+        continue;
+      }
       const holds = await deps.readHolds(ctx);
       if (holds.length > 0) {
         // The pull request that finishes the issue may be a later one, so its merge is read again.
@@ -495,6 +502,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       const newest = await deps.readMerge(issueId);
       if ('waitingOn' in newest || newest.mergedAt !== merge.mergedAt) {
         forgetMerge(issueId);
+        logWait(issueId, `auto-close-out: ${issueId} waits: ${'waitingOn' in newest ? newest.waitingOn : `another pull request finished it at ${newest.mergedAt}, so its delay starts again`}`);
         continue;
       }
       const refusal = await deps.writeRefusal(issueId);
@@ -533,6 +541,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         // the skips at the top of the loop, so no failure entry and no back-off.
         actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
         deps.noteOutlook(issueId, pauseOutlook('paused'));
+      } else if (result.steps.some((step) => step.step === 'close-out:last-look')) {
+        // Something changed while the gate read: no failure, and the next look judges it anew.
+        forgetMerge(issueId);
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} waits: ${result.steps.find((step) => step.step === 'close-out:last-look')?.error ?? 'it changed'}`);
+        deps.noteOutlook(issueId, null);
       } else {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         const line = await announceRefusal(issueId, result, deps);
@@ -543,6 +557,11 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
       console.warn(`[deacon-lite] auto close-out of ${issueId} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+  // Every other due issue has a line of its own.
+  if (left.length > 0) {
+    const why = examined >= AUTO_CLOSE_OUT_MAX_PER_PASS ? `a pass takes at most ${AUTO_CLOSE_OUT_MAX_PER_PASS}` : 'the first pass after a start takes only what was looked at before it';
+    actions.push(`auto-close-out: ${due} due, ${due - left.length} taken, ${left.length} left for the next pass (${why}): ${left.join(', ')}`);
   }
   return actions;
 }

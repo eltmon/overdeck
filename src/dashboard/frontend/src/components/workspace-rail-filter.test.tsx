@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacesSection } from './frame/WorkspacesSection';
 import { isRailWorkspace, isUserFacingWorkspace, type WorkspaceRegistryRow } from './frame/workspaceRows';
 import { CommandPalette } from '../test-utils/paletteUnderTest';
+import { useLeftLists } from '../lib/leftLists';
 
 function workspaceRow(overrides: Partial<WorkspaceRegistryRow> = {}): WorkspaceRegistryRow {
   const kind = overrides.kind ?? 'issue';
@@ -81,6 +82,8 @@ async function workspacesRail(): Promise<HTMLElement> {
 beforeEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
+  // In one project the section is a closed line until it is opened (PAN-7480).
+  useLeftLists.setState({ workspacesOpen: true });
 });
 
 describe('isRailWorkspace', () => {

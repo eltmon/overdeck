@@ -2,28 +2,35 @@
  * ProjectSwitcher — the left column's project picker (PAN-5293 F-D7, F-D8).
  * Replaces the Sidebar's Projects tree.
  *
- * The button shows the selected project's mark (two-letter initials), name
- * and path. Its menu renders every registered project through the shared
+ * The button shows the selected project's mark (two-letter initials) and name;
+ * its tooltip holds the path, or the counts of All projects (PAN-7480). Its menu
+ * renders every registered project through the shared
  * ProjectPickerList (PAN-6126 WI-2): owner groups (as the Sidebar did), each
  * row with its machine count and status word, then No project, projects on
- * other machines, Add a project, New workspace and, for a selected project,
- * Review branches, which opens the branch review page in a new window
- * (PAN-6703). PAN-5343 H-D2: the first
- * menu item selects the All projects deck. A filter input appears when there
- * are more than 8 projects.
+ * other machines, Add a project, New workspace and, for a selected project, its
+ * CI, deploy and identity, Review branches, which opens the branch review page
+ * in a new window (PAN-6703), Rename (edited in place of the name) and Copy
+ * project name. PAN-5343 H-D2: the first menu item selects the All projects
+ * deck. A filter input appears when there are more than 8 projects.
  */
 
 import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronsUpDown, FolderPlus, GitCompare, Plus } from 'lucide-react';
+import { ChevronsUpDown, Copy, FolderPlus, GitCompare, Pencil, Plus } from 'lucide-react';
 import { branchReviewPath } from '@overdeck/contracts';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 import { OtherMachineProjects } from '../sidebar/OtherMachineProjects';
+import { Tooltip } from '../shared/Tooltip';
+import { BesideMenu } from './BesideMenu';
+import { ProjectFactsLine } from './ProjectFactsLine';
 import { ProjectMark } from './ProjectMark';
 import { ProjectPickerList, useDeckProjectList, useEmptyProjectListWords } from './ProjectPickerList';
+import { ProjectRename } from './ProjectRename';
+import { useMenuHint } from './useMenuHint';
 
 export { projectInitials } from './ProjectMark';
 
@@ -32,9 +39,11 @@ export interface ProjectSwitcherProps {
   onSelectProject: (name: string) => void;
   onNewProject: () => void;
   onNewWorkspace: (projectKey?: string) => void;
-  /** The collapsed column shows only the mark. */
+  /** The narrow menu shows only the mark, while the lists are folded away. */
   collapsed: boolean;
 }
+
+const ACTION_CLASS = 'list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground';
 
 /** A path with the home directory (/home/<user>, /Users/<user>) shortened to ~. */
 export function tildeHomePath(path: string): string {
@@ -54,6 +63,8 @@ function useActiveConversationCount(): number {
 
 export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject, onNewWorkspace, collapsed }: ProjectSwitcherProps) {
   const [open, setOpen] = useState(false);
+  const tip = useMenuHint(open);
+  const [renaming, setRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const projects = useDeckProjectList();
 
@@ -73,37 +84,58 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
     close();
   };
 
+  const mark = selected
+    ? <ProjectMark name={selected.name} projectKey={selected.key} />
+    : <ProjectMark name={label} muted glyph={isAllProjects ? '✱' : undefined} />;
+  const details = selected ? tildeHomePath(selected.path) : isAllProjects ? allSubtitle : null;
+
+  const renameField = renaming && selected && (
+    <ProjectRename projectKey={selected.key} name={selected.name} onClose={() => setRenaming(false)} onRenamed={onSelectProject} />
+  );
+  if (renameField && !collapsed) {
+    return (
+      <div className="flex min-w-0 flex-1 items-start gap-2 px-1 py-1">
+        {mark}
+        {renameField}
+      </div>
+    );
+  }
+
+  const trigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      data-testid="project-switcher"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={collapsed ? label : undefined}
+      title={collapsed ? undefined : details ? `${label} · ${details}` : label}
+      onClick={() => (open ? close() : setOpen(true))}
+      onBlur={tip.onBlur}
+      className={`list-row flex min-w-0 flex-1 items-center gap-2 rounded-md text-left ${collapsed ? 'h-9 justify-center' : 'px-1 py-1'}`}
+    >
+      {mark}
+      {!collapsed && (
+        <>
+          <span data-testid="project-switcher-name" className="min-w-0 truncate font-display text-sm text-foreground [font-weight:var(--thread-strong-weight,500)]">{label}</span>
+          <ChevronsUpDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </>
+      )}
+    </button>
+  );
+
   return (
-    <div className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid="project-switcher"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={collapsed ? label : undefined}
-        onClick={() => (open ? close() : setOpen(true))}
-        className={`list-row flex w-full items-center gap-2 rounded-md text-left ${collapsed ? 'justify-center p-1' : 'px-2 py-1.5'}`}
-      >
-        {selected
-          ? <ProjectMark name={selected.name} projectKey={selected.key} />
-          : <ProjectMark name={label} muted glyph={isAllProjects ? '✱' : undefined} />}
-        {!collapsed && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span data-testid="project-switcher-name" className="block truncate font-display text-sm font-medium text-foreground">{label}</span>
-              {selected && (
-                <span className="block truncate font-mono text-[11px] text-muted-foreground">{tildeHomePath(selected.path)}</span>
-              )}
-              {isAllProjects && (
-                <span data-testid="project-switcher-subtitle" className="block truncate text-[11px] text-muted-foreground">{allSubtitle}</span>
-              )}
-            </span>
-            <ChevronsUpDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          </>
-        )}
-      </button>
-      {open && (
+    <div className="flex min-w-0 flex-1">
+      {collapsed
+        ? <Tooltip side="right" content={details ? `${label} · ${details}` : label} open={tip.open} onOpenChange={tip.onOpenChange}>{trigger}</Tooltip>
+        : trigger}
+      {renameField && (
+        // The mark alone has no room for a name (PAN-7480).
+        <BesideMenu anchorRef={triggerRef} data-testid="project-rename-card">
+          <div className="flex w-64 rounded-md border border-border bg-popover p-2 shadow-overlay">{renameField}</div>
+        </BesideMenu>
+      )}
+      {open && createPortal(
         <>
           <MenuOverlay onClick={close} />
           <PopoverSurface
@@ -111,7 +143,9 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
             data-testid="project-switcher-menu"
             onClose={close}
             returnFocusRef={triggerRef}
-            className={`absolute top-full z-[1000] mt-1 w-[280px] max-h-[70vh] overflow-y-auto ${collapsed ? 'left-full ml-1 top-0 mt-0' : 'left-0'}`}
+            anchorRef={triggerRef}
+            anchorSide={collapsed ? 'right' : 'bottom-start'}
+            className="fixed z-[1000] w-[280px] max-h-[70vh] overflow-y-auto"
           >
             <ProjectPickerList
               projects={projects}
@@ -160,38 +194,71 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
               role="menuitem"
               onClick={() => { close(); onNewProject(); }}
               data-testid="project-switcher-add-project"
-              className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+              className={ACTION_CLASS}
             >
               <Plus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
               Add a project
             </button>
+            {selected && (
+              <>
+                <MenuSeparator />
+                <p className="truncate px-2 pt-1 text-[11px] font-medium text-muted-foreground">{selected.name}</p>
+                <ProjectFactsLine projectKey={selected.key} className="px-2 pb-1" />
+              </>
+            )}
             <button
               type="button"
               role="menuitem"
               onClick={() => { close(); onNewWorkspace(selected?.key); }}
               data-testid="project-switcher-new-workspace"
-              className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+              className={ACTION_CLASS}
             >
               <FolderPlus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
               {selected ? `New workspace in ${selected.name}…` : 'New workspace…'}
             </button>
             {selected && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  window.open(branchReviewPath({ project: selected.key }), '_blank', 'width=1200,height=850');
-                }}
-                data-testid="project-switcher-review-branches"
-                className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
-              >
-                <GitCompare aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-                {`Review branches in ${selected.name}…`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    close();
+                    window.open(branchReviewPath({ project: selected.key }), '_blank', 'width=1200,height=850');
+                  }}
+                  data-testid="project-switcher-review-branches"
+                  className={ACTION_CLASS}
+                >
+                  <GitCompare aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                  {`Review branches in ${selected.name}…`}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { close(); setRenaming(true); }}
+                  data-testid="project-switcher-rename"
+                  className={ACTION_CLASS}
+                >
+                  <Pencil aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                  Rename project
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    close();
+                    navigator.clipboard?.writeText(selected.name).catch(() => { /* not allowed */ });
+                  }}
+                  data-testid="project-switcher-copy-name"
+                  className={ACTION_CLASS}
+                >
+                  <Copy aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                  Copy project name
+                </button>
+              </>
             )}
           </PopoverSurface>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );

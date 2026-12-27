@@ -45,6 +45,8 @@ import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
+import { IssueRowDot } from './IssueRowDot';
+import rowStyles from './issueRow.module.css';
 import styles from '../styles/command-deck.module.css';
 export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
@@ -746,6 +748,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               onClick={handleRowClick}
             >
           <span className={styles.featureTitleLine}>
+            <IssueRowDot feature={feature} />
             {feature.isShadow ? (
               <span className={styles.featureStatus}><Eye size={14} style={{ color: 'var(--primary)' }} /></span>
             ) : feature.isRally ? (
@@ -753,7 +756,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
                 <StatusIcon status={feature.status} agentStatus={feature.agentStatus} stateLabel={feature.stateLabel} isRally={feature.isRally} isReady={isReady} />
               </span>
             ) : null}
-            <span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>
             <span className={titleClassName} title={displayTitle}>
               {displayTitle}
             </span>
@@ -761,8 +763,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               <span className={styles.featureCost}><Money usd={cost} mode="compact" /></span>
             )}
           </span>
-          <span className={styles.featureMetaLine} data-testid="feature-meta-words">
-            <FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} sessions={feature.sessions} taskTotals={feature.taskTotals} />
+          <span className={`${styles.featureMetaLine} ${rowStyles.words}`}>
+            <span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>
+            <span className={styles.featureMetaLine} data-testid="feature-meta-words"><FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} sessions={feature.sessions} taskTotals={feature.taskTotals} /></span>
           </span>
         </button>
       </ContextMenuTrigger>

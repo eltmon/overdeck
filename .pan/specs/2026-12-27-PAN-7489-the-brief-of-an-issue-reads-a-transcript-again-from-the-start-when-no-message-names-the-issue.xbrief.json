@@ -1,0 +1,150 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T02:38:13.000Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7489: a transcript is read once, and who wrote the work comes first",
+    "updated": "2026-12-27T02:38:14.873Z"
+  },
+  "plan": {
+    "id": "pan-7489",
+    "title": "The brief of an issue reads a transcript again from the start when no message names the issue",
+    "status": "active",
+    "uid": "163a0d25-169c-44df-9ba3-b981a2c0ad34",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T02:38:13.000Z",
+    "updated": "2026-12-27T02:38:14.873Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7489",
+        "label": "PAN-7489",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7324",
+        "label": "PAN-7324",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Two small leftovers of PAN-7324. The review of pull request 7483 found that a transcript in which no message names the issue is read whole at every request for the brief. The live check found that the Conversation tab lists the reviewer above the conversation that wrote the work, because agents come before conversations.",
+      "Proposal": "Remember for each transcript and issue up to which byte it was read, and go on from there: a transcript only grows. In the list, whoever wrote the work comes first.",
+      "NonGoals": "- No change to what counts as the message that gave the job\n- No change to which row is opened: that is already the one that wrote the work\n- No stored index and no setting"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "read-once",
+        "title": "A transcript is read once, then only what was added",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T02:38:13.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7489",
+          "files_scope": [
+            "src/lib/overdeck/issue-brief.ts",
+            "src/lib/overdeck/__tests__/issue-brief.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/issue-brief.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-brief.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "firstMessageAbout keeps the byte after the last whole line it read without a match, in memory and for a limited number of transcripts, and starts the next read there."
+        },
+        "items": [
+          {
+            "id": "read-once.ac1",
+            "title": "Given a transcript without a message that names the issue, when the brief is asked for again, then only what was added since is read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-once.ac2",
+            "title": "Given a message that names the issue in the added part, when the brief is asked for, then it is returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-once.ac3",
+            "title": "Given a transcript that became shorter, when the brief is asked for, then it is read from the start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "author-first",
+        "title": "Who wrote the work comes first in the Conversation tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T02:38:13.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7489",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-7489.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-detail/IssueSessionList.test.tsx"
+          ],
+          "expected_outputs": [
+            "IssueSessionList.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "IssueSessionList puts the rows whose work includes commits first and keeps the order of the others."
+        },
+        "items": [
+          {
+            "id": "author-first.ac1",
+            "title": "Given a reviewer and a conversation that wrote the work, when the list is shown, then the conversation is the first row and the reviewer the second.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-first.ac2",
+            "title": "Given a work agent, a reviewer and a planner, when the list is shown, then their order is as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7489-the-brief-of-an-issue-reads-a-transcript-again-from-the-start-when-no-message-names-the-issue.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

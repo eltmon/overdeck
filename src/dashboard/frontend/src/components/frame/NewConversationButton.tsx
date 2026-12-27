@@ -1,31 +1,32 @@
 /**
- * NewConversationButton — the left column's split button (PAN-5293 F-D12).
- * The main part quick-creates a conversation in the selected project (an
- * unscoped one for No project or no project) with the newConversationDefaults
- * model, harness and effort, and opens it in the deck. The caret menu holds
- * the model, harness and effort pickers, the Retrospective button and
- * "New conversation with options…". It owns the `N` shortcut.
+ * NewConversationButton — the project line's New button (PAN-5293 F-D12,
+ * PAN-7480 FR-2). The main part quick-creates a conversation in the selected
+ * project (an unscoped one for No project or no project) with the
+ * newConversationDefaults model, harness and effort, and opens it in the deck.
+ * The arrow's menu names those defaults and holds their pickers, the
+ * Retrospective button and "New conversation with options…". It owns the `N`
+ * shortcut. While the lists are folded away it is a `+` entry of the left menu.
  *
  * NewConversationControl is the split button itself, which Project home also
  * renders (PAN-6736). Home can run in a detached window, so the control
  * registers no shortcut and uses no deck navigation: its caller decides what
  * a press does.
  *
- * PAN-6898: Home renders the `primary` variant, one filled split button whose
- * right half names the model. Its menu is portaled to document.body, because
- * Home's size container can become the containing block of a fixed child.
+ * PAN-6898: the filled split button. Home's `primary` variant names the model
+ * in its right half; the project line's `compact` one has only the arrow there.
+ * The menu is portaled to document.body, because Home's size container and the
+ * project line's can become the containing block of a fixed child.
  *
  * PAN-6899: a press of Home's `primary` variant opens Home's message box; only
- * the column variant creates at once. The `options` variant is the model and effort button alone, with
- * the same menu; Home's message box shows it beside its send button.
+ * the left column's button creates at once. The `options` variant is the model
+ * and effort button alone, with the same menu; Home's message box shows it
+ * beside its send button.
  *
- * PAN-5343 H-D13: in the All projects deck it creates in the last real
- * project, and the second line starts with that project's name.
- *
- * PAN-6825: when `projectKey` is undefined — no project selected, or the No
- * project deck — the second line starts with No project and the title
- * includes it. Project Home needs no change of its own: it already passes
- * `newConversationProjectKey(api.deckKey)`, which is undefined there.
+ * PAN-5343 H-D13: in the All projects deck it creates in the last real project.
+ * PAN-6825: with no project selected, or in the No project deck, it creates in
+ * No project. The tooltip and the arrow's menu say where, and
+ * NewConversationTarget says it under the project line when that is not the
+ * project shown there.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -39,6 +40,7 @@ import { openNewConversationDialog } from '../newConversation/newConversationDia
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 import { ProviderIcon } from '../shared/branding';
 import { useAvailableModels } from '../shared/ModelPicker';
+import { MenuButton } from './MenuButton';
 import { useCreateConversation } from './deck/useCreateConversation';
 import { newConversationProjectKey } from '../../lib/lastProject';
 import { useNewConversationDefaults } from './deck/newConversationDefaults';
@@ -47,11 +49,21 @@ import styles from './newConversationButton.module.css';
 
 export interface NewConversationButtonProps {
   selectedProject: string | null;
-  /** The collapsed column shows only a `+` icon. */
-  collapsed: boolean;
+  /** Set while the lists are folded away: the button is a menu entry, with its name when this is true. */
+  menuOpen?: boolean;
 }
 
-export function NewConversationButton({ selectedProject, collapsed }: NewConversationButtonProps) {
+/** Where New starts a conversation, when that is not the project the line shows. */
+export function NewConversationTarget({ selectedProject }: { selectedProject: string | null }) {
+  if (selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY) return null;
+  return (
+    <p data-testid="new-conversation-target" className="truncate px-3 pb-1.5 text-[11px] text-muted-foreground">
+      New starts in {newConversationProjectKey(selectedProject) ?? NO_PROJECT_LABEL}
+    </p>
+  );
+}
+
+export function NewConversationButton({ selectedProject, menuOpen }: NewConversationButtonProps) {
   const { create } = useCreateConversation(selectedProject);
   const projectKey = newConversationProjectKey(selectedProject);
   const quickCreate = useCallback(() => {
@@ -68,7 +80,8 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
     <NewConversationControl
       projectKey={projectKey}
       allProjects={selectedProject === ALL_PROJECTS_KEY}
-      collapsed={collapsed}
+      variant="compact"
+      menuOpen={menuOpen}
       onPress={quickCreate}
     />
   );
@@ -77,9 +90,9 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
 interface NewConversationControlProps {
   projectKey?: string;
   allProjects?: boolean;
-  collapsed?: boolean;
-  /** `primary` is Home's filled button; `column` is the sidebar's two-line one; `options` only opens the menu. */
-  variant?: 'column' | 'primary' | 'options';
+  menuOpen?: boolean;
+  /** `primary` is Home's filled button; `compact` is the project line's; `options` only opens the menu. */
+  variant: 'compact' | 'primary' | 'options';
   /** The main button's action; the `options` variant has no main button. */
   onPress?: () => void;
   /** The `primary` variant's main button. */
@@ -88,8 +101,8 @@ interface NewConversationControlProps {
   autoFocus?: boolean;
 }
 
-/** Project Home also runs in a standalone pane. Only the sidebar needs deck navigation and owns N. */
-export function NewConversationControl({ projectKey, allProjects, collapsed, variant = 'column', onPress, label = 'New conversation', autoFocus }: NewConversationControlProps) {
+/** Project Home also runs in a standalone pane. Only the left column needs deck navigation and owns N. */
+export function NewConversationControl({ projectKey, allProjects, menuOpen, variant, onPress, label = 'New conversation', autoFocus }: NewConversationControlProps) {
   const [open, setOpen] = useState(false);
   const caretRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -101,21 +114,10 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, var
     () => newConversationSummary({ model: defaults.model, harness: defaults.harness, effort: defaults.effort, groups }),
     [defaults.model, defaults.harness, defaults.effort, groups],
   );
-  const title = newConversationTitle(summary, !projectKey);
+  const title = newConversationTitle(summary, projectKey ? (allProjects ? projectKey : undefined) : NO_PROJECT_LABEL);
 
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        data-testid="new-conversation-button"
-        onClick={onPress}
-        title={title}
-        aria-label="New conversation"
-        className="list-row flex w-full items-center justify-center rounded-md py-2 text-body-foreground"
-      >
-        <Plus aria-hidden className="h-4 w-4" />
-      </button>
-    );
+  if (menuOpen !== undefined) {
+    return <MenuButton testId="new-conversation-button" label="New conversation" hint={title} icon={Plus} open={menuOpen} onClick={onPress} />;
   }
 
   const primary = variant === 'primary';
@@ -130,9 +132,17 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, var
         onClose={() => setOpen(false)}
         returnFocusRef={caretRef}
         anchorRef={optionsOnly ? caretRef : anchorRef}
-        anchorSide={primary ? 'bottom-end' : 'bottom-start'}
+        anchorSide={optionsOnly ? 'bottom-start' : 'bottom-end'}
         className="fixed z-[1000] w-[280px]"
       >
+        {variant === 'compact' && (
+          <p data-testid="new-conversation-summary" className="flex min-w-0 items-center gap-1.5 px-2 pt-1 text-xs text-foreground">
+            {summary.provider && <ProviderIcon provider={summary.provider} label={summary.providerLabel} className="h-3 w-3 shrink-0" />}
+            <span className="truncate">
+              {[projectKey ? (allProjects ? projectKey : null) : NO_PROJECT_LABEL, summary.shortName, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}
+            </span>
+          </p>
+        )}
         <p className="eyebrow px-2 pt-1 pb-1">Defaults for N</p>
         <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
           <NewConversationPickers
@@ -223,26 +233,18 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, var
   }
 
   return (
-    <div ref={anchorRef} className="relative flex items-stretch rounded-md border border-border">
+    <div ref={anchorRef} className={`${styles.split} ${styles.compact}`}>
       <button
         type="button"
         data-testid="new-conversation-button"
         onClick={onPress}
         title={title}
         aria-label="New conversation"
-        className="list-row flex min-w-0 flex-1 flex-col items-stretch gap-0.5 rounded-l-md px-2 py-1.5 text-left text-sm font-medium text-foreground"
+        className={styles.main}
       >
-        <span className="flex items-center gap-2">
-          <Plus aria-hidden className="h-4 w-4 text-muted-foreground" />
-          <span className="flex-1 truncate">New conversation</span>
-          <span className="keycap rounded-md px-1.5 font-mono text-xs text-muted-foreground" aria-hidden>N</span>
-        </span>
-        <span data-testid="new-conversation-summary" className="flex min-w-0 items-center gap-1 pl-6 text-[11px] text-muted-foreground">
-          {summary.provider && <ProviderIcon provider={summary.provider} label={summary.providerLabel} className="h-3 w-3 shrink-0" />}
-          <span className="truncate">
-            {[projectKey ? (allProjects ? projectKey : null) : NO_PROJECT_LABEL, summary.shortName, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}
-          </span>
-        </span>
+        <Plus aria-hidden size={15} />
+        <span className={styles.word}>New</span>
+        <span className={styles.key} aria-hidden>N</span>
       </button>
       <button
         ref={caretRef}
@@ -251,12 +253,13 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, var
         aria-label="New conversation options"
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={optionsTitle}
         onClick={() => setOpen((v) => !v)}
-        className="list-row flex items-center rounded-r-md border-l border-border px-1.5 text-muted-foreground"
+        className={styles.options}
       >
-        <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+        <ChevronDown aria-hidden size={14} />
       </button>
-      {open && menu}
+      {open && createPortal(menu, document.body)}
     </div>
   );
 }

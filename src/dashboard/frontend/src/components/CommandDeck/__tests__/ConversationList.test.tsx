@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useRef } from 'react';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -944,6 +945,16 @@ describe('origin filter (PAN-6825)', () => {
     expect(screen.getByText('No favorites started by you')).toBeInTheDocument();
   });
 
+  it('keeps its own Favorites choice and one flowing block when its caller passes none of the pane props (PAN-7480)', () => {
+    renderOrigin([originConv(1, 'plain', 'operator')], { tab: 'favorites' });
+    expect(localStorage.getItem('mc-conv-tab')).toBe('favorites');
+    expect(queryRowByName('plain')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('left-column-conversations')).not.toBeInTheDocument();
+    const controls = screen.getByRole('combobox', { name: 'Sort conversations' }).parentElement!;
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'All' }));
+    expect(controls.lastElementChild).toBe(screen.getByRole('combobox', { name: 'Sort conversations' }));
+  });
+
   it('shows both "Inbox clear" and "1 hidden by Mine · Show all" with a settled operator row and an Inbox agent row', () => {
     renderOrigin([
       originConv(1, 'settled-operator', 'operator', { settledAt: '2026-09-01T00:00:00.000Z' }),
@@ -1521,5 +1532,56 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
       return n >= 100 && n <= 125;
     })).toBe(true);
     expect(titles.length).toBeLessThan(40);
+  });
+});
+
+describe('ConversationList as a pane of the left column (PAN-7480 WI-3)', () => {
+  function Pane({ favorites = false, onFavoritesChange = () => {} }: { favorites?: boolean; onFavoritesChange?: (next: boolean) => void }) {
+    const rowsRef = useRef<HTMLDivElement>(null);
+    return (
+      <ConversationList
+        selectedConversation={null}
+        onSelectConversation={() => {}}
+        favorites={favorites}
+        onFavoritesChange={onFavoritesChange}
+        controlsEnd={<button type="button">More</button>}
+        rowsRef={rowsRef}
+      />
+    );
+  }
+
+  function renderPane(rows: Array<typeof mockConversation> | undefined, props: Parameters<typeof Pane>[0] = {}) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    if (rows) client.setQueryData(['conversations'], rows);
+    client.setQueryData(['registered-projects'], []);
+    render(<DialogProvider><QueryClientProvider client={client}><Pane {...props} /></QueryClientProvider></DialogProvider>);
+    return client;
+  }
+
+  it('leaves the Favorites choice to its caller and writes no key of its own', () => {
+    const onFavoritesChange = vi.fn();
+    localStorage.removeItem('mc-conv-tab');
+    renderPane([{ ...mockConversation, name: 'one', title: 'one' }], { favorites: true, onFavoritesChange });
+    expect(queryRowByName('one')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(onFavoritesChange).toHaveBeenCalledWith(false);
+    expect(localStorage.getItem('mc-conv-tab')).toBeNull();
+  });
+
+  it('scrolls the rows in the element it was given, which is there before they are', async () => {
+    let answer: (rows: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).startsWith('/api/conversations')
+      ? new Promise<Response>((resolve) => { answer = resolve; }) : Promise.resolve(Response.json([])))));
+    try {
+      renderPane(undefined);
+      const scroller = screen.getByTestId('left-column-conversations');
+      await act(async () => { answer(Response.json([{ ...mockConversation, name: 'one', title: 'one' }])); });
+      await waitFor(() => expect(rowByName('one')).toBeInTheDocument());
+      expect(screen.getByTestId('left-column-conversations')).toBe(scroller);
+      expect(scroller).toContainElement(rowByName('one'));
+      expect(scroller).not.toContainElement(screen.getByRole('button', { name: 'More' }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

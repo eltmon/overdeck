@@ -165,7 +165,10 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
       localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', feed);
       localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
       if (dock) localStorage.setItem(`overdeck.dock.${projectKey}`, JSON.stringify({ open: true, tab: 'changes', width: 340 }));
-      if (listsSplit !== null) localStorage.setItem('overdeck.ui.leftColumnListsSplit', String(listsSplit));
+      if (listsSplit !== null) {
+        localStorage.setItem('overdeck.ui.leftColumnListsSplit', String(listsSplit));
+        localStorage.setItem('overdeck.ui.leftLists', JSON.stringify({ layout: 'both' }));
+      }
     },
     {
       theme: seed.theme,
