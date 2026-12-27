@@ -5,6 +5,7 @@ vi.mock('../github-app-activation.js', () => ({ activateGitHubApp: vi.fn() }));
 
 import {
   GITHUB_APP_CHECK_BOOT_DELAY_MS,
+  GITHUB_APP_CHECK_DUE_DELAY_MS,
   GITHUB_APP_CHECK_INTERVAL_MS,
   gitHubAppCheckSnapshot,
   runGitHubAppCheck,
@@ -132,6 +133,17 @@ describe('a restart (PAN-7439)', () => {
     await restartAfter(HOUR, overrides);
     expect(gitHubAppCheckSnapshot().check).toBeNull();
     await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_BOOT_DELAY_MS);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[0, 10], [0.5, 20]])('with a kept result that is due, comes at a random time after minute 10 (PAN-7615)', async (random, minute) => {
+    expect(GITHUB_APP_CHECK_DUE_DELAY_MS).toEqual([10 * 60_000, 30 * 60_000]);
+    start();
+    await runGitHubAppCheck();
+    await restartAfter(7 * HOUR, { random: () => random });
+    await vi.advanceTimersByTimeAsync(minute * 60_000 - 1);
+    expect(check).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(check).toHaveBeenCalledTimes(1);
   });
 
