@@ -102,7 +102,7 @@ function ProviderSection({ provider, nowMs }: { provider: PlanUsageProvider; now
           {updated !== null && <>Updated <span className="font-mono-ui">{updated}m</span> ago</>}
         </span>
       </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 @[768px]/usage:grid-cols-2 @[1024px]/usage:grid-cols-3">
         {pools.map((pool) => <LimitCard key={pool.key} provider={provider} pool={pool} unit={prefs.unit} nowMs={nowMs} />)}
         {provider.accounts.some((account) => account.credits?.enabled) && <CreditsCard provider={provider} />}
       </div>

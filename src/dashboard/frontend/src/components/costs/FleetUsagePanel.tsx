@@ -49,32 +49,32 @@ export function FleetUsagePanel() {
       <table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground border-b border-border">
           <tr>
-            <th className="text-left font-normal px-4 py-2">Machine</th>
-            <th className="text-right font-normal px-4 py-2">Today</th>
-            <th className="text-right font-normal px-4 py-2">Week</th>
-            <th className="text-right font-normal px-4 py-2">Month</th>
+            <th className="text-left font-normal px-2 @[640px]/usage:px-4 py-2">Machine</th>
+            <th className="text-right font-normal px-2 @[640px]/usage:px-4 py-2">Today</th>
+            <th className="text-right font-normal px-2 @[640px]/usage:px-4 py-2">Week</th>
+            <th className="text-right font-normal px-2 @[640px]/usage:px-4 py-2">Month</th>
           </tr>
         </thead>
         <tbody>
           {data.machines.map((row) => (
             <tr key={row.environmentId} className="border-b border-border/50" data-testid={`fleet-usage-row-${row.label}`}>
-              <td className="px-4 py-2">
-                <span className="text-foreground">{row.label}{row.self ? ' (this machine)' : ''}</span>
+              <td className="px-2 @[640px]/usage:px-4 py-2">
+                <span className="text-foreground [overflow-wrap:anywhere]">{row.label}{row.self ? ' (this machine)' : ''}</span>
                 {row.cached && row.fetchedAt && <span className="block text-xs text-muted-foreground">cached {formatRelativeTime(row.fetchedAt)}</span>}
                 {!row.self && !row.cached && !row.month && <span className="block text-xs text-muted-foreground">{row.state}, no numbers yet</span>}
               </td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.today, display)}</td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.week, display)}</td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.month, display)}</td>
+              <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(row.today, display)}</td>
+              <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(row.week, display)}</td>
+              <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(row.month, display)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="font-medium">
-            <td className="px-4 py-2 text-foreground">All machines</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.today, display)}</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.week, display)}</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.month, display)}</td>
+            <td className="px-2 @[640px]/usage:px-4 py-2 text-foreground">All machines</td>
+            <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(data.allMachines.today, display)}</td>
+            <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(data.allMachines.week, display)}</td>
+            <td className="px-2 @[640px]/usage:px-4 py-2 text-right font-mono">{money(data.allMachines.month, display)}</td>
           </tr>
         </tfoot>
       </table>

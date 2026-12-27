@@ -23,7 +23,7 @@ export function OverdeckStats({ stats }: { stats: UsageStats }) {
     ['Tracking since', stats.trackingSince === null ? '—' : SINCE.format(new Date(stats.trackingSince))],
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-5" data-testid="usage-overdeck-stats">
+    <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-3 @[768px]/usage:grid-cols-5" data-testid="usage-overdeck-stats">
       {items.map(([label, value]) => (
         <div key={label}>
           <div className="text-xs text-muted-foreground">{label}</div>
