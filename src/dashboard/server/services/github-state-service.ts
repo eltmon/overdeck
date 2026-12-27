@@ -23,6 +23,7 @@ import { setActiveGitHubState } from '../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { onHostReachabilityChange } from '../../../lib/network/breaker.js';
 import { doubtIssueEvents } from '../../../lib/github-state/issue-events.js';
+import { doubtPrEvents } from '../../../lib/github-state/pr-events.js';
 import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
@@ -289,7 +290,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   stops.push(onHostReachabilityChange((host, reachability) => {
     if (host !== 'api.github.com') return;
     // Events that came meanwhile are lost (PAN-7574).
-    if (wasOffline && reachability === 'online') doubtIssueEvents();
+    if (wasOffline && reachability === 'online') {
+      doubtIssueEvents();
+      doubtPrEvents();
+    }
     wasOffline = reachability === 'offline' || (wasOffline && reachability !== 'online');
   }));
   reader.start();

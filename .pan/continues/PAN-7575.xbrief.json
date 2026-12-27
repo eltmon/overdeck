@@ -1,0 +1,124 @@
+{
+  "version": "1",
+  "issueId": "PAN-7575",
+  "created": "2026-12-27T12:59:12Z",
+  "updated": "2026-12-27T13:03:55.234Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The rule \"ask nothing while checks run\" was dropped: it would have undone #7368.",
+      "recordedAt": "2026-12-27T12:59:12Z"
+    },
+    {
+      "id": "D2",
+      "summary": "While checks run nothing can merge anyway, so a lost approval costs at most the time until they end.",
+      "recordedAt": "2026-12-27T12:59:12Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Conditions of the lead: the list comes from the code, a label of the ticket or a changed policy acts at once, and a main that turns green asks for what waited.",
+      "recordedAt": "2026-12-27T12:59:12Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A verdict could come in a form that no event shows.",
+      "mitigation": "Every comment with a verdict marker and every review counts. What no event explains is asked about, and after 15 minutes in any case."
+    },
+    {
+      "id": "H2",
+      "summary": "A new input of the gate could rest on the look without anybody noticing.",
+      "mitigation": "It does not compile without its line, and the test reads which facts the gate uses."
+    }
+  ],
+  "items": {
+    "inputs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "inputs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "inputs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "inputs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "events": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "kept": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "kept.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "kept.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "kept.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "unjudged": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "unjudged.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "unjudged.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "unjudged.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "unjudged.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:03:55.234Z"
+    }
+  }
+}

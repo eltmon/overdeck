@@ -989,6 +989,19 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
     expect(mergeIssue).toHaveBeenCalledWith('PAN-1487', expect.anything(), 'feature');
   });
 
+  it('merges what waited for a red main on the tick after it is green (PAN-7575)', async () => {
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    let main: string | null = 'waits because main is red';
+    const tick = () => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], mergeGate: async () => gate(), mergeIssue, latestEntry: () => pendingEntry(), noteHold: vi.fn(), redMainHold: async () => main,
+    });
+    await tick();
+    expect(mergeIssue).not.toHaveBeenCalled();
+    main = null;
+    await tick();
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a batch-routed row until the first look says whether it repairs a red main (PAN-7272)', async () => {
     const markBlocked = vi.fn(() => true);
     const tick = (unknown: boolean) => tickAutoMergeExecutor({
