@@ -22,7 +22,9 @@ import { fetchProjects, type ProjectData } from '../CommandDeck/projectsData';
 import { OwnerGroupHeader } from '../sidebar/OwnerGroupHeader';
 import { ProjectMachineCount } from '../sidebar/OtherMachineProjects';
 import { groupProjectsByOwner, OTHER_OWNER_KEY, useCollapsedOwners } from '../sidebar/projectOwners';
+import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPersonal';
 import { ProjectMark } from './ProjectMark';
+import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {
@@ -95,25 +97,30 @@ export interface ProjectPickerRowProps {
   testId: string;
   title?: string;
   onPick: (project: ProjectData) => void;
+  /** Absent: this project cannot be starred, and the row has no star. */
+  star?: Pick<ProjectStarButtonProps, 'starred' | 'onToggle' | 'role'>;
 }
 
-export function ProjectPickerRow({ project, selected, showCheck, testId, title, onPick }: ProjectPickerRowProps) {
+export function ProjectPickerRow({ project, selected, showCheck, testId, title, onPick, star }: ProjectPickerRowProps) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={() => onPick(project)}
-      title={title}
-      data-testid={testId}
-      aria-current={selected ? 'true' : undefined}
-      className={`${PROJECT_ROW_CLASS} ${selected ? 'text-foreground' : 'text-body-foreground'}`}
-    >
-      <ProjectMark size="sm" name={project.name} projectKey={project.key} />
-      <span className="truncate">{project.name}</span>
-      <ProjectMachineCount projectKey={project.key} />
-      <ProjectStatusWord project={project} />
-      {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
-    </button>
+    <div role="none" className="list-row flex w-full items-center rounded-md">
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => onPick(project)}
+        title={title}
+        data-testid={testId}
+        aria-current={selected ? 'true' : undefined}
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
+      >
+        <ProjectMark size="sm" name={project.name} projectKey={project.key} />
+        <span className="truncate">{project.name}</span>
+        <ProjectMachineCount projectKey={project.key} />
+        <ProjectStatusWord project={project} />
+        {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
+      </button>
+      {star && <ProjectStarButton name={project.name} testId={`project-star-${project.key}`} {...star} />}
+    </div>
   );
 }
 
@@ -125,6 +132,8 @@ export interface ProjectPickerListProps {
   filterTestId: string;
   showCheck?: boolean;
   rowTitle?: (project: ProjectData) => string;
+  /** The role of the star buttons: `menuitemcheckbox` when the list is inside a `role="menu"`. */
+  starRole?: ProjectStarButtonProps['role'];
   /** Rendered between the filter input and the project rows (e.g. the switcher's All projects row). */
   header?: ReactNode;
 }
@@ -134,10 +143,12 @@ export interface ProjectPickerListProps {
  * groups and the rows. An empty `projects` renders no rows and no text:
  * callers own their own empty state.
  */
-export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, header }: ProjectPickerListProps) {
+export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, starRole, header }: ProjectPickerListProps) {
   const [filter, setFilter] = useState('');
   const [collapsedOwners, toggleOwner] = useCollapsedOwners();
   const ownerGroups = groupProjectsByOwner(projects);
+  const { stars, canStar } = useProjectPersonal();
+  const toggleStar = useToggleProjectStar();
 
   const showFilter = projects.length > PROJECT_FILTER_THRESHOLD;
   const needle = filter.trim().toLowerCase();
@@ -154,6 +165,11 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
       testId={rowTestId(project)}
       title={rowTitle?.(project)}
       onPick={onPick}
+      star={canStar(project.key) ? {
+        starred: stars.has(project.key),
+        onToggle: () => toggleStar(project.key, !stars.has(project.key)),
+        role: starRole,
+      } : undefined}
     />
   );
 

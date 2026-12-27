@@ -133,6 +133,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
             rowTestId={(p) => `home-project-row-${p.key}`}
             filterTestId="home-project-filter"
             showCheck
+            starRole="menuitemcheckbox"
           />
           <hr className="my-1 border-0 border-t border-border" />
           <button

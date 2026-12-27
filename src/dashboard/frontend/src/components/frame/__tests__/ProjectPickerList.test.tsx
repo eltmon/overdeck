@@ -1,5 +1,5 @@
 /** PAN-6126 WI-1: the shared project-picker row, status hook and list. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectPickerList, projectStatusWord } from '../ProjectPickerList';
@@ -21,9 +21,10 @@ const project = (name: string, key?: string, githubRepo: string | null = null): 
 
 function renderList(
   projects: ProjectData[],
-  options: { selected?: string; showCheck?: boolean } = {},
+  options: { selected?: string; showCheck?: boolean; starRole?: 'menuitemcheckbox' } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['registered-projects'], projects.filter((p) => p.key !== 'not-registered').map(({ key, name, path }) => ({ key, name, path })));
   const onPick = vi.fn();
   render(
     <QueryClientProvider client={client}>
@@ -34,6 +35,7 @@ function renderList(
         rowTestId={(p) => `row-${p.name}`}
         filterTestId="picker-filter"
         showCheck={options.showCheck}
+        starRole={options.starRole}
       />
     </QueryClientProvider>,
   );
@@ -145,5 +147,42 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
       </QueryClientProvider>,
     );
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('the star of a row (PAN-7679)', () => {
+  const personal = { stars: ['bravo'], lastUsed: {}, open: [] };
+  const rowOrder = () => screen.getAllByTestId(/^row-/).map((row) => row.dataset.testid);
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
+      url.endsWith('/personal/star') ? { ...personal, stars: ['alpha', 'bravo'] } : url.endsWith('/personal') ? personal : {},
+    )));
+  });
+
+  it('turns on at once, picks nothing, moves no row and sits beside the row button', async () => {
+    const onPick = renderList([project('Charlie'), project('Bravo'), project('Alpha')]);
+    const star = await screen.findByRole('button', { name: 'Star Alpha' });
+    expect(screen.getByRole('button', { name: 'Unstar Bravo' })).toHaveAttribute('aria-pressed', 'true');
+    const before = rowOrder();
+    fireEvent.click(star);
+    await waitFor(() => expect(star).toHaveAttribute('aria-pressed', 'true'));
+    expect(star).toHaveAccessibleName('Unstar Alpha');
+    expect(rowOrder()).toEqual(before);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(document.querySelector('button button')).toBeNull();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/registered-projects/personal/star', expect.objectContaining({ body: '{"key":"alpha","starred":true}' })));
+  });
+
+  it('is a checkbox item inside a menu', async () => {
+    renderList([project('Alpha'), project('Bravo')], { starRole: 'menuitemcheckbox' });
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Unstar Bravo' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Star Alpha' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('is absent on a row that is not a registered project', async () => {
+    renderList([project('Alpha'), project('Loose', 'not-registered')]);
+    await screen.findByTestId('project-star-alpha');
+    expect(screen.queryByTestId('project-star-not-registered')).not.toBeInTheDocument();
   });
 });

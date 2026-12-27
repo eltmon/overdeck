@@ -108,6 +108,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
+  { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
+  { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },
   // PAN-6896: the phone's Needs-you shows what the GitHub App lacks. POST /api/github/app/connect and
   // POST /api/github/app/check have no row (root credentials only).

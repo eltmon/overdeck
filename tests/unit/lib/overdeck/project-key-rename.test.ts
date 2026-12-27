@@ -27,7 +27,8 @@ const FIXED: Record<string, Record<string, string>> = {
   browser_profile_bindings: { scope_kind: 'project' },
 };
 
-const LAZY_BROWSER_DDL = [
+const LAZY_DDL = [
+  'CREATE TABLE IF NOT EXISTS `project_personal` (`project_key` text PRIMARY KEY NOT NULL, `starred_at` integer, `last_used_at` integer)',
   'CREATE TABLE IF NOT EXISTS `browser_history` (`entry_id` text PRIMARY KEY NOT NULL, `project_key` text, `profile_id` text NOT NULL, `url` text NOT NULL, `title` text NOT NULL DEFAULT \'\', `visit_count` integer NOT NULL DEFAULT 1, `last_visited_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profiles` (`profile_id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `kind` text NOT NULL, `owner_kind` text, `owner_ref` text, `source_json` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))',
@@ -59,7 +60,7 @@ function seedRow(db: SqliteDatabase, table: string, values: Record<string, unkno
 function seedAll(key: string): void {
   const db = openDatabase(dbPath);
   try {
-    for (const ddl of LAZY_BROWSER_DDL) db.exec(ddl);
+    for (const ddl of LAZY_DDL) db.exec(ddl);
     seedRow(db, 'projects', { id: key, primary_path: `/p/${key}` });
     for (const column of PROJECT_KEY_COLUMNS) {
       if (column.table === 'projects') continue;
@@ -142,6 +143,21 @@ describe('dbRenameStep (PAN-6230 W18)', () => {
     await step.apply(ctx({ resume: true }));
     expect(Object.values(keyCounts(NEW)).every((n) => n === 1)).toBe(true);
     expect(readFileSync(join(home, 'projects.yaml'), 'utf-8')).toBe(yaml);
+  });
+
+  it('moves the star and the last use of a project, and skips the table while no project has one (PAN-7679)', async () => {
+    const step = dbRenameStep(registryRewrite(ctx()));
+    const starless = openDatabase(dbPath);
+    try {
+      seedRow(starless, 'projects', { id: OLD, primary_path: '/p/overdeck' });
+      expect((await step.preflight(ctx())).refusal).toBeUndefined();
+      starless.exec(LAZY_DDL[0]!);
+      starless.prepare('INSERT INTO project_personal VALUES (?, ?, ?)').run(OLD, 11, 22);
+    } finally {
+      starless.close();
+    }
+    await step.apply(ctx());
+    expect(readDb('SELECT * FROM project_personal')).toEqual([{ project_key: NEW, starred_at: 11, last_used_at: 22 }]);
   });
 
   it('rolls every row back and leaves projects.yaml unchanged when the registry write throws', async () => {
