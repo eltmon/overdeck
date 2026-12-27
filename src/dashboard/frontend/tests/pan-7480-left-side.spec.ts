@@ -249,6 +249,14 @@ test.describe('widths', () => {
     expect(await widthOf(lists)).toBe(200);
   });
 
+  test('Settings keeps its section list beside the default left side and the Activity feed', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/settings', { local: { 'overdeck.ui.sessionFeedSidebarOpen': 'true' } });
+    await expect(page.getByTestId('activity-feed')).toBeVisible();
+    // The page waits for its settings before it draws the list.
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible({ timeout: 30_000 });
+  });
+
   test('the page beside it keeps 480 px', async ({ page }) => {
     await page.setViewportSize({ width: 940, height: 800 });
     await open(page, '/command-deck/Alpha', { local: { 'overdeck.ui.leftColumnWidth': '480', 'overdeck.ui.leftMenuOpen': 'true' } });
@@ -523,7 +531,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
       await page.waitForFunction(() => document.activeElement?.closest('[data-index]')?.getAttribute('data-index') === '0');
       await page.keyboard.press('End');
       await page.waitForTimeout(450); // longer than a jump keeps its row in view
-      expect(await focusedRow(), `round ${round}`).toBe(lastRow);
+      await expect.poll(focusedRow, `round ${round}`).toBe(lastRow);
       await expect(page.locator('[role="treeitem"]:focus')).toBeInViewport({ ratio: 0.98 });
     }
   });
