@@ -4,17 +4,17 @@
     "created": "2026-12-27T14:18:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7186: Phones and linked machines download whole lists uncompressed",
-    "updated": "2026-12-27T14:24:10.148Z"
+    "updated": "2026-12-27T14:24:38.804Z"
   },
   "plan": {
     "id": "pan-7186",
     "title": "Phones and linked machines download whole lists uncompressed",
-    "status": "proposed",
+    "status": "running",
     "uid": "651c916a-9a23-41fe-b438-6592f9ca8e6c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T14:18:42Z",
-    "updated": "2026-12-27T14:24:10.148Z",
+    "updated": "2026-12-27T14:24:38.804Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7186",
@@ -400,5 +400,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
