@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7670",
   "created": "2026-12-27T23:09:13.328Z",
-  "updated": "2026-12-27T23:52:25.742Z",
+  "updated": "2026-12-27T23:52:26.649Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
         "kind": "file",
         "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7670/.tmp/pan-7670-real-check.md"
       }
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7670",
+      "claimedAt": "2026-12-27T23:52:26.649Z"
     }
   }
 }
