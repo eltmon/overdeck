@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7517",
   "created": "2026-12-27T04:12:05Z",
-  "updated": "2026-12-27T04:12:05Z",
+  "updated": "2026-12-27T04:22:35.665Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -37,37 +37,48 @@
   ],
   "items": {
     "nothing-left": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "nothing-left.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "nothing-left.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "nothing-left.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "settled-stays": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "settled-stays.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "settled-stays.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "settled-stays.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:22:35.665Z"
     }
   }
 }
