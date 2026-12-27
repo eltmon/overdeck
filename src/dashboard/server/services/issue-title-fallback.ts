@@ -32,6 +32,9 @@ import { createJiraTrackerForIssue, createTracker } from '../../../lib/tracker/f
 import { ISSUES_PER_REQUEST, readGitHubIssueBatch, type GitHubIssueRef } from '../../../lib/tracker/github-issue-batch.js';
 import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/interface.js';
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
+import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { changedSince } from '../../../lib/issue-changes.js';
+import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 
@@ -53,6 +56,15 @@ type LookupResult = { kind: 'found'; issue: Issue; partial?: true } | { kind: Is
 type Lookups = Map<string, LookupResult>;
 
 const resolvedIssues = new Map<string, { issue: Issue; at: number; partial: boolean }>();
+/** PAN-7496: GitHub's answers survive a restart. `at`: before the question left (ms). */
+type KeptIssue = { issue: Issue; at: number };
+let kept: Pick<KeptAnswers<KeptIssue>, 'get' | 'set'> | null = null;
+const KEPT = 'issue';
+
+/** Only the primary dashboard calls this. */
+export function keepLookedUpIssues(store: typeof kept): void {
+  kept = store;
+}
 const failedLookups = new Map<string, { at: number; until: number; kind: IssueLookupFailure }>();
 /** Issues whose last question got no answer. It never stops the next question. */
 const unanswered = new Set<string>();
@@ -189,6 +201,7 @@ async function askTracker(type: TrackerType, questions: readonly Question[], lan
 }
 
 async function askTrackers(keys: readonly string[], lane: NetworkLane): Promise<Lookups> {
+  const askedAt = Date.now();
   const results: Lookups = new Map();
   await Promise.all([...planQuestions(keys, lane, results)].map(([type, questions]) => {
     if (lane === 'foreground') return askTracker(type, questions, lane, results);
@@ -199,15 +212,40 @@ async function askTrackers(keys: readonly string[], lane: NetworkLane): Promise<
   for (const key of keys) {
     const result = results.get(key);
     if (!result) unanswered.add(key);
-    else remember(key, result);
+    else remember(key, result, askedAt);
   }
   return results;
 }
 
-function remember(key: string, result: LookupResult): void {
+/** The GitHub issue behind the id, when GitHub holds the ticket. */
+function onGitHub(key: string): GitHubIssueRef | null {
+  const ref = resolveTrackerType(key) === 'github' ? resolveGitHubIssue(key) : null;
+  return ref?.isGitHub ? ref : null;
+}
+
+/**
+ * Whether GitHub named the issue as changed since: true, false, or null when nobody knows. It is known only while the
+ * answers reach the newest change of the repository.
+ */
+function changedOnGitHub(key: string, { issue, at }: KeptIssue): boolean | null {
+  const ref = onGitHub(key);
+  if (!ref) return null;
+  const repository = `${ref.owner}/${ref.repo}`;
+  const changes = changedSince(repository, at);
+  const newest = gitHubLocalState()?.issuesChangedAt(repository)?.value;
+  if (!changes || newest === undefined || changes.mark !== newest) return null;
+  if (changes.states.has(ref.number)) return true;
+  if (changes.complete) return false;
+  // A list of all open issues says that a closed one is still closed. Of an open one it does not say what changed.
+  return issue.state === 'closed' && !changes.allOpen!.has(ref.number) ? false : null;
+}
+
+function remember(key: string, result: LookupResult, askedAt: number): void {
   unanswered.delete(key);
   if (result.kind === 'found') {
-    resolvedIssues.set(key, { issue: result.issue, at: Date.now(), partial: result.partial === true });
+    resolvedIssues.set(key, { issue: result.issue, at: askedAt, partial: result.partial === true });
+    // The body is not kept; whoever opens the issue reads it.
+    if (kept && onGitHub(key)) kept.set(key, KEPT, { issue: { ...result.issue, description: '' }, at: askedAt });
     failedLookups.delete(key);
     return;
   }
@@ -216,10 +254,18 @@ function remember(key: string, result: LookupResult): void {
 }
 
 function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boolean }): Issue | null {
-  const memo = resolvedIssues.get(key);
-  if (!memo) return null;
+  let memo = resolvedIssues.get(key);
+  if (!memo) {
+    const saved = kept?.get(key, KEPT)?.value;
+    // From before the start: used only when it is known that nothing changed since.
+    if (!saved || changedOnGitHub(key, saved) !== false) return null;
+    resolvedIssues.set(key, memo = { ...saved, partial: true });
+  }
   if (options.withBody && memo.partial) return null;
-  const stale = options.rereadOpen && memo.issue.state !== 'closed' && Date.now() - memo.at >= OPEN_ISSUE_MAX_AGE_MS;
+  if (!options.rereadOpen) return memo.issue;
+  const changed = changedOnGitHub(key, memo);
+  if (changed !== null) return changed ? null : memo.issue;
+  const stale = memo.issue.state !== 'closed' && Date.now() - memo.at >= OPEN_ISSUE_MAX_AGE_MS;
   return stale ? null : memo.issue;
 }
 
@@ -292,9 +338,10 @@ export async function resolveMissingIssue(
  */
 export async function readIssueNow(issueId: string): Promise<Issue | null> {
   const key = issueId.toUpperCase();
+  const askedAt = Date.now();
   const result = await withNetworkLane('foreground', () => lookupIssue(key)).catch(() => null);
   if (result?.kind !== 'found') return null;
-  remember(key, result);
+  remember(key, result, askedAt);
   return result.issue;
 }
 

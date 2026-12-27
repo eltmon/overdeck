@@ -261,7 +261,8 @@ export async function previewPrFacts(issueId: string, options: { preferBranch?: 
   return hasGitLabCode(issueId) ? getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr: null }) }) : unknownPrFacts(issueId);
 }
 
-function hasGitLabCode(issueId: string): boolean {
+/** The issue can be on GitHub and its code on GitLab: then no pull request on GitHub says nothing. */
+export function hasGitLabCode(issueId: string): boolean {
   try {
     return gitLabReposInOrder(resolveProjectReposForIssue(issueId) ?? []).length > 0;
   } catch {
