@@ -4,17 +4,17 @@
     "created": "2026-12-27T14:15:17.639Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7112: narrow page layouts of Work Loop, Conversations and Usage, and a spec for Backlog",
-    "updated": "2026-12-27T14:22:09.511Z"
+    "updated": "2026-12-27T14:22:35.318Z"
   },
   "plan": {
     "id": "pan-7112",
     "title": "Backlog, Work Loop, Conversations, Usage and Home scroll sideways or clip controls when the page is narrow",
-    "status": "proposed",
+    "status": "running",
     "uid": "ca35d44b-19b0-4477-9196-7404579f26f5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T14:15:17.639Z",
-    "updated": "2026-12-27T14:22:09.511Z",
+    "updated": "2026-12-27T14:22:35.318Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7112",
@@ -467,5 +467,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
