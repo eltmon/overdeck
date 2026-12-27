@@ -1,0 +1,534 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T07:40:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7429: Codex: messages that failed on an expired sign-in are not resumed after signing in again",
+    "updated": "2026-12-27T07:40:43.648Z"
+  },
+  "plan": {
+    "id": "pan-7429",
+    "title": "Codex: messages that failed on an expired sign-in are not resumed after signing in again",
+    "status": "proposed",
+    "uid": "1aa9b032-461c-4ddc-abe9-0d3c8442e05c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T07:40:00.000Z",
+    "updated": "2026-12-27T07:40:43.648Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7429",
+        "label": "PAN-7429",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "codex",
+      "conversations",
+      "sign-in",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Codex messages whose turn failed on an expired sign-in stay unanswered after the person signs in again, until they send another message.",
+      "Proposal": "When auth.json changes to a valid sign-in, start one empty Codex turn that answers the waiting messages, or offer a Continue button when work may have begun.",
+      "NonGoals": "- No text of an earlier message is sent to Codex again, by the timer or by the button.\n- No automatic continuation for work agents, workers, or conversations without a live session.\n- No automatic continuation after a usage limit, a full context window or any other failure.\n- No change for other harnesses, including Claude Code models that sign in through CLIProxy.\n- No conversation UI for failed Codex turns beyond the sign-in notice; PAN-5636 plans that.\n- No stored record of continuations, no new setting and no feature flag.\n- No new notice in the phone app's composer; it shows the timeline rows only.\n- No change to how a Codex sign-in is made, refreshed or checked before a start.\n- No notice in the pop-out window; its conversation route carries no provider error."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One continued turn answers all failed messages, instead of one turn per message",
+        "rationale": "PRD D-1: the messages are already in the thread, so a turn per message would need to send text again."
+      },
+      {
+        "summary": "The continuation is an empty turn, not a new message such as 'continue'",
+        "rationale": "PRD D-1 and D-2: it was checked with codex-cli 0.180.0 and adds no message the person did not write."
+      },
+      {
+        "summary": "Unknown rollout records count as 'work may have begun'",
+        "rationale": "PRD D-3: a wrong guess costs a click instead of repeated work."
+      },
+      {
+        "summary": "Automatic continuation only for failures of the last 24 hours",
+        "rationale": "PRD D-7: the issue names no limit; without one, a dashboard update would wake conversations that failed weeks ago."
+      },
+      {
+        "summary": "The watch looks at auth.json, not only at the dashboard's re-authentication dialog",
+        "rationale": "PRD D-5: codex login can run in any terminal."
+      },
+      {
+        "summary": "Conversations only; work agents and workers are left out",
+        "rationale": "The report is about a conversation, and agents have their own resume and stop rules in the pipeline."
+      },
+      {
+        "summary": "The button uses the existing resume route with a flag instead of a new route",
+        "rationale": "PRD D-8: the verb, scope and access rules already fit."
+      },
+      {
+        "summary": "The button also appears when an automatic continuation was not possible",
+        "rationale": "FR-5: the person can always see that messages wait and continue them."
+      }
+    ],
+    "items": [
+      {
+        "id": "failed-run-reader",
+        "title": "Read which messages failed on the sign-in, and whether work began",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7429",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/codex-sign-in-run.ts",
+            "src/lib/conversations/__tests__/codex-sign-in-run.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/codex-sign-in-run.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "codex-sign-in-run.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "host-continue-op",
+            "continue-after-sign-in",
+            "continue-button",
+            "timeline-rows"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7429.md: add readCodexSignInRun and the turn-trigger constant with their tests."
+        },
+        "items": [
+          {
+            "id": "failed-run-reader.ac1",
+            "title": "Given a rollout whose two newest turns ended with codex_error_info unauthorized, readCodexSignInRun returns the newest failed turn id, its failure time, messageCount 2 and workMayHaveBegun false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-run-reader.ac2",
+            "title": "Given an answered turn before the failed ones, the function returns a count that excludes every message of the answered turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-run-reader.ac3",
+            "title": "Given a failed turn that holds a tool call, an assistant message or a record type outside the allowlist, the function returns workMayHaveBegun true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-run-reader.ac4",
+            "title": "Given a first turn that writes 200 KB before its failure, the function returns workMayHaveBegun false; given a turn that starts more than 4 MiB before the end, it returns workMayHaveBegun true and messageCount null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-run-reader.ac5",
+            "title": "Given a newest turn that is running, answered, aborted, or failed on a usage limit or a full context, the function returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-continue-op",
+        "title": "Host operation that starts one empty turn for a failed run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7429",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/app-server-host-sign-in.ts",
+            "src/lib/codex/app-server-host-text.ts",
+            "src/lib/codex/app-server-manager.ts",
+            "src/lib/codex/__tests__/app-server-host-sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host-sign-in.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "app-server-host-sign-in.test.ts and app-server-host.test.ts pass",
+            "lint-file-size.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "continue-after-sign-in"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7429.md: add the continue-after-sign-in operation in its own module and keep app-server-host.ts at or below 1000 lines."
+        },
+        "items": [
+          {
+            "id": "host-continue-op.ac1",
+            "title": "Given a failed run without work, the operation emits exactly one turn/start frame with an empty input array and turnTrigger overdeck_sign_in_resume, and no frame that holds text of an earlier message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-continue-op.ac2",
+            "title": "Given two calls for the same failed turn, one after the other or at the same time, the host accepts one and rejects the other with 409 and a code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-continue-op.ac3",
+            "title": "Given an active turn or a newest turn other than failedTurnId, the operation rejects with 409 turn-active or turn-changed and emits no turn/start frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-continue-op.ac4",
+            "title": "Given workMayHaveBegun, the operation rejects with 409 work-may-have-begun without confirmed: true and starts the empty turn with it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-continue-op.ac5",
+            "title": "Given a host that has not opened its saved thread, the operation resumes that thread strictly; without a thread and a resume target it rejects with 409 no-thread and emits no thread/start frame; when Codex rejects the turn, a later call is accepted again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "continue-after-sign-in",
+        "title": "Continue failed conversations by itself after a Codex sign-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7429",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-sign-in-resume.ts",
+            "src/lib/overdeck/__tests__/conversation-sign-in-resume.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-7429.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-sign-in-resume.test.ts",
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-sign-in-resume.test.ts passes, including 'answers two failed messages after a sign-in and sends no text twice'",
+            "lint:docs exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "continue-button"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7429.md: add the resume door and the auth.json watch, start it in the primary dashboard, and rewrite the sign-in docs."
+        },
+        "items": [
+          {
+            "id": "continue-after-sign-in.ac1",
+            "title": "Given two messages whose turns failed on an expired sign-in, when auth.json is rewritten with a valid sign-in, a new turn answers both without a new message; across two ticks and one button call, each message text appears in exactly one turn/start frame and exactly one frame has empty input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-after-sign-in.ac2",
+            "title": "Given a failed run in which work may have begun, or one that failed more than 24 hours ago, a tick after the sign-in sends no host operation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-after-sign-in.ac3",
+            "title": "Given a continuation that fails on the sign-in again, later ticks send nothing until auth.json is written again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-after-sign-in.ac4",
+            "title": "The watch runs only in the primary dashboard, waits while the Deacon is frozen and then handles the pending sign-in, and wakes the codexAuth page status once per new sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-after-sign-in.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and configuration/harnesses.mdx state that Overdeck continues unanswered messages after a sign-in, when it does not, and what the Continue button does; neither tells the reader to send a message to resume every conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "continue-button",
+        "title": "Notice above the composer with a Continue button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/codex-provider-error.ts",
+            "src/lib/overdeck/conversation-provider-error.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts",
+            "src/lib/overdeck/__tests__/conversation-sign-in-resume.test.ts",
+            "src/dashboard/frontend/src/components/chat/SignInResumeNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/SignInResumeNotice.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts src/lib/overdeck/__tests__/conversation-sign-in-resume.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/SignInResumeNotice.test.tsx",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both src/lib/overdeck test files pass",
+            "SignInResumeNotice.test.tsx passes",
+            "lint-file-size.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7429.md: add signInRun to providerError, the afterSignIn flag of the resume route and SignInResumeNotice."
+        },
+        "items": [
+          {
+            "id": "continue-button.ac1",
+            "title": "Given a live conversation whose failed turn may have done work and a newer sign-in, the notice renders 'The stopped turn may have done some work, so it was not continued.' with a Continue button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-button.ac2",
+            "title": "When the person presses Continue, the page sends POST /api/conversations/<name>/resume with afterSignIn true, the button shows Continuing… and is disabled, and the notice hides on success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-button.ac3",
+            "title": "When the server refuses, the notice shows the error text of the answer and the button accepts another press",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-button.ac4",
+            "title": "Given afterSignIn true and a live session, handleConversationResume returns the answer of the sign-in door; without the flag it returns the same answer as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-button.ac5",
+            "title": "Given a sign-in that is still broken, providerError has no signInRun, its text still points to the Codex banner, and the notice does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-rows",
+        "title": "Timeline shows the continuation and drops the old sign-in text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/codex-conversation-parser.ts",
+            "src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts src/dashboard/server/services/__tests__/codex-incremental-parser.test.ts"
+          ],
+          "expected_outputs": [
+            "codex-conversation-parser.test.ts and codex-incremental-parser.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7429.md: handle the trigger's task_started in both Codex parsers and rewrite healed sign-in rows."
+        },
+        "items": [
+          {
+            "id": "timeline-rows.ac1",
+            "title": "Given a turn started with trigger overdeck_sign_in_resume, the timeline renders the row 'Codex sign-in works again. Overdeck continued with your unanswered messages.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-rows.ac2",
+            "title": "Given that turn is running and has written nothing else, both the full parser and the tail scan return a conversation that is working",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-rows.ac3",
+            "title": "Given an answer after the failed turns, their rows keep their ids and render 'Sign-in had expired' instead of the text that asks the person to sign in again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-rows.ac4",
+            "title": "Given a continuation that fails on the sign-in again, the earlier rows keep their error text and a new Turn failed row renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-rows.ac5",
+            "title": "Given the same rollout, an incremental read and a full read return equal rows, and a usage-limit failure row stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "failed-run-reader",
+        "to": "host-continue-op",
+        "type": "blocks"
+      },
+      {
+        "from": "failed-run-reader",
+        "to": "continue-after-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "host-continue-op",
+        "to": "continue-after-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "failed-run-reader",
+        "to": "continue-button",
+        "type": "blocks"
+      },
+      {
+        "from": "continue-after-sign-in",
+        "to": "continue-button",
+        "type": "blocks"
+      },
+      {
+        "from": "failed-run-reader",
+        "to": "timeline-rows",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7429-codex-messages-that-failed-on-an-expired-sign-in-are-not-resumed-after-signing-in-again.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
