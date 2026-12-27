@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 import { renderPrompt } from './prompts.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { buildDeftWorkAgentPrompt } from '../deft/kickoff.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
@@ -396,7 +397,7 @@ export async function readPlanningContext(workspacePath: string, projectRoot?: s
 
 function inferIssueIdFromWorkspace(workspacePath: string): string | null {
   const base = workspacePath.split('/').pop() || '';
-  const match = base.match(/^feature-([a-z]+-\d+)$/i);
+  const match = base.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 

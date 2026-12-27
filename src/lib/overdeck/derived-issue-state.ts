@@ -87,6 +87,7 @@ import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js'
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
@@ -797,7 +798,7 @@ export async function getDerivedIssueState(
 
 /** `feature/pan-3917` → `PAN-3917`. Anything else has no issue. */
 export function issueIdFromBranch(branch: string | undefined): string | null {
-  const match = /^feature\/([a-z]+-\d+)$/i.exec(branch ?? '');
+  const match = new RegExp(`^feature/(${RALLY_ID}|[a-z]+-\\d+)$`, 'i').exec(branch ?? '');
   return match?.[1] ? match[1].toUpperCase() : null;
 }
 

@@ -78,9 +78,9 @@ export function isValidAgentDirectoryName(name: string): boolean {
 
   // Specialist directories: agent-<issueId>-<role> or agent-<issueId>-<role>-<subRole>
   // e.g. agent-pan-457-review-correctness, agent-pan-457-test, agent-pan-457-ship
-  // Also work agents with slots: agent-pan-457-1
+  // Also work agents with slots: agent-pan-457-1. A Rally id is one part: agent-us100-review
   const parts = suffix.split('-');
-  for (let i = 2; i <= parts.length; i++) {
+  for (let i = 1; i <= parts.length; i++) {
     const candidate = parts.slice(0, i).join('-');
     if (parseIssueId(candidate) !== null) {
       const remainder = parts.slice(i).join('-');
