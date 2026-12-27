@@ -4,8 +4,9 @@
  * fits it becomes an overlay. The rule reads the host's width, which a mode switch
  * does not change, so it cannot flicker.
  *
- * It also holds the left column's saved width and collapsed state, so the other
- * side panels can work out the page's room before React renders the column.
+ * It also holds the left column's saved widths and folded states, so the other
+ * side panels can work out the page's room before React renders the column. The
+ * column is a menu (52 px, or 204 px with names) and a list column (PAN-7480 D-2).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
@@ -14,12 +15,16 @@ export const PAGE_MIN_WIDTH = 480;
 /** The Stage pane beside an inline work dock is never narrower than this. */
 export const PANE_MIN_WIDTH = 400;
 
+/** PAN-7480: the width of the list column alone. */
 export const LEFT_COLUMN_WIDTH_KEY = 'overdeck.ui.leftColumnWidth';
+/** The list column is folded away; the menu stays. */
 export const LEFT_COLUMN_COLLAPSED_KEY = 'overdeck.ui.leftColumnCollapsed';
-export const LEFT_COLUMN_DEFAULT_WIDTH = 264;
-export const LEFT_COLUMN_MIN_WIDTH = 240;
-export const LEFT_COLUMN_MAX_WIDTH = 640;
-export const LEFT_COLUMN_COLLAPSED_WIDTH = 48;
+export const LEFT_COLUMN_DEFAULT_WIDTH = 350;
+export const LEFT_COLUMN_MIN_WIDTH = 200;
+export const LEFT_COLUMN_MAX_WIDTH = 480;
+export const LEFT_MENU_WIDTH = 52;
+export const LEFT_MENU_OPEN_WIDTH = 204;
+export const LEFT_MENU_OPEN_KEY = 'overdeck.ui.leftMenuOpen';
 
 export interface SidePanelFit { overlay: boolean; width: number }
 
@@ -74,8 +79,14 @@ export function readLeftColumnCollapsed(): boolean {
   try { return localStorage.getItem(LEFT_COLUMN_COLLAPSED_KEY) === 'true'; } catch { return false; }
 }
 
-/** The left column's width in a window 900 px or wider, before React renders it. */
+/** Whether the menu shows names beside its icons. */
+export function readLeftMenuOpen(): boolean {
+  try { return localStorage.getItem(LEFT_MENU_OPEN_KEY) === 'true'; } catch { return false; }
+}
+
+/** The menu and the list column in a window 900 px or wider, before React renders them. */
 export function savedLeftColumnWidth(): number {
-  if (readLeftColumnCollapsed()) return LEFT_COLUMN_COLLAPSED_WIDTH;
-  return Math.min(readLeftColumnWidth(), window.innerWidth - PAGE_MIN_WIDTH);
+  const menu = readLeftMenuOpen() ? LEFT_MENU_OPEN_WIDTH : LEFT_MENU_WIDTH;
+  if (readLeftColumnCollapsed()) return menu;
+  return Math.min(menu + readLeftColumnWidth(), window.innerWidth - PAGE_MIN_WIDTH);
 }

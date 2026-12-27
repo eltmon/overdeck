@@ -19,9 +19,11 @@ Plan usage is what the provider reports about your subscription. It is not the s
 [Costs and spend](/features/costs), which estimates what the same tokens would cost at API
 prices.
 
-## The sidebar widget
+## The menu widget
 
-The **Plan usage** widget sits directly above the footer of the left column.
+The **Plan usage** widget sits in the menu at the far left, above **Machines**. While the menu shows
+icons only, the widget is one ring per provider: point at a ring, or move to it with `Tab`, for its
+value and reset time. With **Show names** it shows more:
 
 - **Compact** (the default) shows one chip per provider: its logo and the percentage of its
   tightest window. A model-scoped window adds the model name ("3% Fable"). When a provider
@@ -49,16 +51,14 @@ A chip changes when a window needs attention:
 When the chips do not fit, countdowns go first, then calm chips (under 80 %) collapse into a
 `+N` tag, lowest first. A chip near its limit is never hidden while a calm one is visible.
 
-With the column collapsed to the 48 px rail (press `[`), the widget becomes one ring per
-provider; hover a ring for its value and reset time. In a narrow window the column is a drawer,
-and the widget shows inside it.
+In a narrow window the left column is a drawer, and the widget shows inside it.
 
 The refresh button asks the dashboard to read every account again; a source read in the last
 60 seconds is not read again.
 
 When no provider has usage to show (nothing is set up yet, or every provider waits for usage
 access), the widget shows **Configure usage tracking** instead. Hover or click it for a short
-card with **Connect an account**, which opens Settings → Usage, and **Hide**, which removes the
+card beside the menu with **Connect an account**, which opens Settings → Usage, and **Hide**, which removes the
 row from this browser.
 
 Two notices can appear once each, 1.8 seconds after the widget first shows data: **Show more
@@ -416,7 +416,7 @@ An invalid value reads as its default.
 ## The Usage page
 
 The Usage page (`/usage`) puts plan limits, cost and tokens in one place. Open it from the
-**Usage** button in the left column, from the command palette ("Open Usage" or "Open Usage:
+**Usage** entry in the menu, which also shows your tightest limit, from the command palette ("Open Usage" or "Open Usage:
 cost"), with the `G U` chord, or from **Usage details & history** in the popover. It is not an
 experimental view. The old Costs page address, `/costs`, now opens the Usage page on Cost.
 

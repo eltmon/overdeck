@@ -9,6 +9,7 @@ import { useDeckHistory } from './useDeckHistory';
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../lib/deckLayoutStore';
 import { collectLeafIds } from '../lib/paneLayout';
 import { ALL_PROJECTS_KEY } from '../lib/deckKeys';
+import { chooseLeftList, projectListsOf, reloadLeftLists, useLeftLists } from '../lib/leftLists';
 import { revealBrowserTab } from '../lib/uiCommands/revealBrowserTab';
 import { useCreateConversation } from '../components/frame/deck/useCreateConversation';
 import { TestDeckNavigationProvider } from '../components/frame/deck/deckNavigation';
@@ -100,6 +101,86 @@ describe('mounted deck history in StrictMode', () => {
     expect(push).not.toHaveBeenCalled();
     expect(history.state.otherConsumer).toBe(42);
     expect(readDeckHistoryEntry()?.deckKey).toBe('alpha');
+  });
+});
+
+describe('a link opens the list that holds what it names (PAN-7480 D-6)', () => {
+  const tabOf = (key = 'alpha') => projectListsOf(useLeftLists.getState(), key).tab;
+  beforeEach(() => reloadLeftLists());
+
+  it('openInDeck opens Conversations for a conversation, Issues for an issue, and nothing for a project', () => {
+    const { result } = mount();
+    act(() => result.current.openInDeck({ projectKey: 'alpha', issueId: 'PAN-1' }));
+    expect(tabOf()).toBe('issues');
+    expect(useLeftLists.getState().pendingIssueRow).toBe('PAN-1');
+    act(() => result.current.openInDeck({ projectKey: 'alpha' }));
+    expect(tabOf()).toBe('issues');
+    act(() => { addConversation('A'); result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: 'A' }); });
+    expect(tabOf()).toBe('conversations');
+  });
+
+  it('a first load reads the address: an issue names its project, a conversation waits for one', () => {
+    history.replaceState({}, '', '/command-deck/alpha/PAN-1');
+    const first = mount();
+    expect(tabOf()).toBe('issues');
+    first.unmount();
+    history.replaceState({}, '', '/conv/A');
+    mount();
+    expect(useLeftLists.getState().pendingReveal).toBe('conversations');
+  });
+
+  it('a visit follows its issue link once: a reload and Back leave the tab chosen since, a new visit follows it again', () => {
+    history.replaceState({}, '', '/command-deck/alpha/PAN-1');
+    const first = mount();
+    const link = { state: history.state, path: location.pathname };
+    act(() => chooseLeftList('alpha', 'conversations'));
+    first.unmount();
+    reloadLeftLists();
+    const { result } = mount();
+    expect(tabOf()).toBe('conversations');
+
+    act(() => result.current.handleSelectProject('beta'));
+    act(() => { history.replaceState(link.state, '', link.path); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('conversations');
+
+    act(() => { history.pushState({}, '', '/command-deck/alpha/PAN-1'); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('issues');
+    // The mark is about one address: a push copies the state of the entry before it.
+    act(() => chooseLeftList('alpha', 'conversations'));
+    act(() => { history.pushState(history.state, '', '/command-deck/alpha/PAN-2'); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('issues');
+  });
+
+  it('a followed address does too', () => {
+    const { result } = mount();
+    act(() => { history.pushState({}, '', '/command-deck/alpha/PAN-1'); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('issues');
+  });
+
+  it('a Stage tab change, Back, a project change and a reload leave the chosen tab alone', () => {
+    const { result, unmount } = mount();
+    let a = '';
+    act(() => { a = addConversation('A'); result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: 'A' }); });
+    const onA = visit();
+    act(() => chooseLeftList('alpha', 'issues'));
+
+    act(() => { addConversation('B'); });
+    act(() => usePanesStore.getState().setActivePane('alpha', a));
+    expect(tabOf()).toBe('issues');
+    act(() => { history.replaceState(onA.state, '', onA.path); result.current.restoreDeckRoute(); });
+    expect(result.current.selectedConvId).toBe('A');
+    expect(tabOf()).toBe('issues');
+    act(() => result.current.handleSelectProject('beta'));
+    act(() => result.current.handleSelectProject('alpha'));
+    expect(tabOf()).toBe('issues');
+
+    act(() => usePanesStore.getState().setActivePane('alpha', a));
+    expect(location.pathname).toBe('/conv/A');
+    unmount();
+    reloadLeftLists();
+    mount();
+    expect(tabOf()).toBe('issues');
+    expect(useLeftLists.getState().pendingReveal).toBeNull();
   });
 });
 

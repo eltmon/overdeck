@@ -1,10 +1,8 @@
 /**
- * columnDividers — the left column's resizable boundaries (PAN-6600): the top
- * divider between the nav block and the lists area (WI-1), and the split
- * divider between the Conversations pane and the lower pane (Issues; WI-2).
- * `ColumnDivider` is the shared drag/keyboard primitive, which the Workspaces
- * block uses too (WorkspacesBlock.tsx, PAN-7144);
- * `useColumnDividers` owns both dividers' state, refs and storage.
+ * columnDividers — the left column's resizable boundary (PAN-6600): the split
+ * divider between Conversations and Issues while both are on screen (PAN-7480).
+ * `ColumnDivider` is the drag/keyboard primitive; `useListsSplit` owns the
+ * split's state, refs and storage.
  */
 
 import {
@@ -14,43 +12,12 @@ import {
   type RefObject,
 } from 'react';
 
-export const LEFT_COLUMN_TOP_HEIGHT_KEY = 'overdeck.ui.leftColumnTopHeight';
-/** PAN-7144: the New conversation button and its gap, so it is never covered. */
-export const TOP_MIN_HEIGHT = 64;
-const TOP_STEP = 16;
-
-/** null means natural height: no key is stored. */
-export function clampTopHeight(px: number, natural: number): number | null {
-  if (!Number.isFinite(px) || px <= 0) return null;
-  if (natural > 0 && px >= natural) return null;
-  return Math.max(TOP_MIN_HEIGHT, Math.round(px));
-}
-
-function readTopHeight(): number | null {
-  try {
-    const raw = localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY);
-    if (raw === null) return null;
-    return clampTopHeight(Number(raw), 0);
-  } catch {
-    return null;
-  }
-}
-
-function persistTopHeight(value: number | null) {
-  try {
-    if (value === null) localStorage.removeItem(LEFT_COLUMN_TOP_HEIGHT_KEY);
-    else localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, String(value));
-  } catch {
-    // storage unavailable
-  }
-}
-
 export const LEFT_COLUMN_LISTS_SPLIT_KEY = 'overdeck.ui.leftColumnListsSplit';
 export const SPLIT_MIN = 15;
 export const SPLIT_MAX = 85;
 const SPLIT_STEP = 5;
 
-/** null means no saved split: the default cap rule applies. */
+/** null means no saved split: both parts are the same height. */
 export function clampSplit(pct: number): number | null {
   if (!Number.isFinite(pct) || pct <= 0) return null;
   return Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Math.round(pct)));
@@ -176,89 +143,34 @@ export function ColumnDivider({
   );
 }
 
-export interface UseColumnDividersResult {
-  topRef: RefObject<HTMLDivElement | null>;
-  topContentRef: RefObject<HTMLDivElement | null>;
-  topHeight: number | null;
-  topDivider: ColumnDividerHandlers;
-  topValueNow: number | undefined;
-  topValueMin: number;
-  topValueMax: number | undefined;
+export interface ListsSplit {
   listsRef: RefObject<HTMLDivElement | null>;
   convRef: RefObject<HTMLDivElement | null>;
-  lowerContentRef: RefObject<HTMLDivElement | null>;
   split: number | null;
   splitDivider: ColumnDividerHandlers;
   splitValueNow: number | undefined;
-  splitValueMin: number;
-  splitValueMax: number;
-  /** The lower pane's natural (unclamped) height, for the default split cap. null until measured. */
-  lowerNatural: number | null;
 }
 
-export function useColumnDividers(collapsed: boolean, hasLower: boolean): UseColumnDividersResult {
-  const topRef = useRef<HTMLDivElement | null>(null);
-  const topContentRef = useRef<HTMLDivElement | null>(null);
-  const [topHeight, setTopHeight] = useState<number | null>(readTopHeight);
-  const topHeightRef = useRef(topHeight);
+/** `shown`: both lists are on screen and neither is folded. */
+export function useListsSplit(shown: boolean): ListsSplit {
   const listsRef = useRef<HTMLDivElement | null>(null);
   const convRef = useRef<HTMLDivElement | null>(null);
-  const lowerContentRef = useRef<HTMLDivElement | null>(null);
   const [split, setSplit] = useState<number | null>(readSplit);
   const splitRef = useRef(split);
-  const [topValueNow, setTopValueNow] = useState<number>();
-  const [topValueMax, setTopValueMax] = useState<number>();
   const [splitValueNow, setSplitValueNow] = useState<number>();
-  const [lowerNatural, setLowerNatural] = useState<number | null>(null);
 
-  // Expanding the rail or leaving All projects mounts new elements to observe.
   useEffect(() => {
-    if (collapsed || typeof ResizeObserver === 'undefined') return;
-    const top = topRef.current;
-    const content = topContentRef.current;
     const lists = listsRef.current;
     const conv = convRef.current;
-    const lower = hasLower ? lowerContentRef.current : null;
-    if (!top || !content || !lists || !conv) return;
-
+    if (!shown || !lists || !conv || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
       const total = lists.getBoundingClientRect().height;
-      const height = conv.getBoundingClientRect().height;
-      setTopValueNow(Math.ceil(top.getBoundingClientRect().height));
-      setTopValueMax(Math.ceil(content.getBoundingClientRect().height));
-      setSplitValueNow(lower && total > 0 ? Math.round(height / total * 100) : undefined);
-      setLowerNatural(lower ? Math.ceil(lower.getBoundingClientRect().height) : null);
+      setSplitValueNow(total > 0 ? Math.round(conv.getBoundingClientRect().height / total * 100) : undefined);
     });
-    for (const element of [top, content, lists, conv, lower]) {
-      if (element) observer.observe(element);
-    }
+    observer.observe(lists);
+    observer.observe(conv);
     return () => observer.disconnect();
-  }, [collapsed, hasLower]);
-
-  const naturalTopHeight = () => topContentRef.current?.getBoundingClientRect().height ?? 0;
-  const renderedTopHeight = () => topRef.current?.getBoundingClientRect().height ?? 0;
-
-  const topDivider: ColumnDividerHandlers = {
-    onDragStart: renderedTopHeight,
-    onDragPreview: (startValue, deltaY) => {
-      // A drag beyond the edge stops at the minimum. Only invalid stored values reset.
-      topHeightRef.current = clampTopHeight(Math.max(TOP_MIN_HEIGHT, startValue + deltaY), naturalTopHeight());
-      setTopHeight(topHeightRef.current);
-    },
-    onDragEnd: (moved) => {
-      if (!moved) return;
-      persistTopHeight(topHeightRef.current);
-    },
-    onReset: () => {
-      setTopHeight(null);
-      persistTopHeight(null);
-    },
-    onStep: (direction) => {
-      const next = clampTopHeight(renderedTopHeight() + direction * TOP_STEP, naturalTopHeight());
-      setTopHeight(next);
-      persistTopHeight(next);
-    },
-  };
+  }, [shown]);
 
   const renderedSplitPercent = () => {
     const total = listsRef.current?.getBoundingClientRect().height ?? 0;
@@ -289,22 +201,5 @@ export function useColumnDividers(collapsed: boolean, hasLower: boolean): UseCol
     },
   };
 
-  return {
-    topRef,
-    topContentRef,
-    topHeight,
-    topDivider,
-    topValueNow,
-    topValueMin: TOP_MIN_HEIGHT,
-    topValueMax,
-    listsRef,
-    convRef,
-    lowerContentRef,
-    split,
-    splitDivider,
-    splitValueNow,
-    splitValueMin: SPLIT_MIN,
-    splitValueMax: SPLIT_MAX,
-    lowerNatural,
-  };
+  return { listsRef, convRef, split, splitDivider, splitValueNow };
 }

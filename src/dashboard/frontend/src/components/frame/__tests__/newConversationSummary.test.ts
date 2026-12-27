@@ -42,13 +42,14 @@ describe('newConversationTitle (PAN-5335 WI-8/D-7)', () => {
     expect(newConversationTitle(summary)).toBe('New conversation with Claude Opus 5.5 (1M context) · High (N)');
   });
 
-  it('names No project first when unscoped is true (PAN-6825)', () => {
+  it('names where the conversation starts when it is given (PAN-6825, PAN-7480)', () => {
     const summary = newConversationSummary({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high', groups: FALLBACK_GROUPS });
-    expect(newConversationTitle(summary, true)).toBe('New conversation in No project with Claude Opus 5.5 (1M context) · High (N)');
+    expect(newConversationTitle(summary, 'No project')).toBe('New conversation in No project with Claude Opus 5.5 (1M context) · High (N)');
+    expect(newConversationTitle(summary, 'overdeck')).toBe('New conversation in overdeck with Claude Opus 5.5 (1M context) · High (N)');
   });
 
-  it('omits No project when unscoped is false, same as the one-argument call', () => {
+  it('names no place without one, same as the one-argument call', () => {
     const summary = newConversationSummary({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high', groups: FALLBACK_GROUPS });
-    expect(newConversationTitle(summary, false)).toBe(newConversationTitle(summary));
+    expect(newConversationTitle(summary, undefined)).toBe(newConversationTitle(summary));
   });
 });

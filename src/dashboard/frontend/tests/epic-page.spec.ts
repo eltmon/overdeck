@@ -18,6 +18,7 @@ import type {
   EpicFoundPullRequest, EpicListedPullRequest, EpicReadResponse, EpicSummary, EpicTicket, EpicTicketStateName, EpicWait,
 } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { openOnIssues } from './fixtures/left-lists.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const KEY = 'FERRY-200';
@@ -160,6 +161,7 @@ async function openEpic(browser: Browser, mock: Mock, { theme = 'light', width =
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
     sessionStorage.setItem('overdeck.logoSting.played', '1');
   }, theme);
+  await openOnIssues(page, ['', '__all-projects__', 'web'], { workspacesOpen: true });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
@@ -201,7 +203,7 @@ async function shootPage(page: Page, file: string): Promise<void> {
 }
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  const overflow = await page.evaluate(() => [document.scrollingElement!, ...document.querySelectorAll('[data-testid="epic-page"], [data-testid="epic-work"], [data-testid="left-column-workspaces"]')]
+  const overflow = await page.evaluate(() => [document.scrollingElement!, ...document.querySelectorAll('[data-testid="epic-page"], [data-testid="epic-work"], [data-testid="left-column-lower"]')]
     .map((element) => [element.getAttribute('data-testid') ?? 'document', element.scrollWidth - element.clientWidth]));
   expect(overflow.filter(([, pixels]) => Number(pixels) > 0)).toEqual([]);
 }

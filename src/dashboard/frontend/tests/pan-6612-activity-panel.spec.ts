@@ -32,6 +32,8 @@ async function installFixtures(page: Page) {
   await page.addInitScript(({ data, at }) => {
     if (!localStorage.getItem('pan-snapshot-cache-v1')) localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data, timestamp: at }));
     if (!localStorage.getItem('overdeck.ui.lastProjectKey')) localStorage.setItem('overdeck.ui.lastProjectKey', 'alpha');
+    // A left side of 264 px with its menu, so the feed fits beside the page at 1024 px (PAN-7480).
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '212');
   }, { data: snapshot, at: timestamp });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [
     { key: 'alpha', name: 'Alpha', path: '/fixture/alpha' },
@@ -162,5 +164,21 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   await expect(column).toBeVisible();
   await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
   await expect(page.getByTestId('activity-feed-tab').getByTestId('activity-feed')).toBeVisible();
+  await context.close();
+});
+
+test('beside the default left side the feed is a drawer at 1024 px and a column at 1440 px (PAN-7480)', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 800 } });
+  const page = await context.newPage();
+  await installFixtures(page);
+  await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+  await page.goto(`${dashboard.baseUrl}/conv/${FIRST}`);
+  await expect(page.getByText(MESSAGE)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('right-column')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Toggle activity feed' }).click();
+  await expect(page.getByTestId('right-column-overlay')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(page.getByTestId('right-column')).toBeVisible();
+  await expect(page.getByTestId('right-column-overlay')).toHaveCount(0);
   await context.close();
 });

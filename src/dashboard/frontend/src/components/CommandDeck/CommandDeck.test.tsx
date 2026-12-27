@@ -149,7 +149,6 @@ vi.mock('./ProjectTree/ProjectNode', () => ({
     return (
       <div
         data-testid="project-node"
-        data-project-key={props.projectKey}
         data-selected={props.selectedProject === props.name ? 'true' : 'false'}
       >
         <button data-testid={`project-${props.name}`} onClick={() => props.onSelectProject?.(props.name)}>
@@ -239,6 +238,11 @@ vi.mock('../../lib/store', () => ({
   selectAgents: vi.fn(() => []),
   selectIssues: vi.fn(() => []),
   selectDashboardLifecycle: vi.fn(() => ({ active: false })),
+}));
+
+// ProjectFactsLine.test covers what it shows; here only the key it gets (PAN-7480).
+vi.mock('../frame/ProjectFactsLine', () => ({
+  ProjectFactsLine: (props: any) => <div data-testid="project-facts" data-project-key={props.projectKey} />,
 }));
 
 vi.mock('../../lib/wsTransport', () => ({
@@ -524,7 +528,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     };
     renderCommandDeck({ selectedProject: 'test-project' });
 
-    expect(await screen.findByTestId('project-node')).toHaveAttribute('data-project-key', 'test-key');
+    expect(await screen.findByTestId('project-node')).toBeInTheDocument();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(
       'Pipeline membership determines which issues appear here. It could not be loaded for test-project, so this issue list may be incomplete.',
@@ -536,7 +540,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry membership' }));
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(screen.getByTestId('project-node')).toHaveAttribute('data-project-key', 'test-key');
+    expect(screen.getByTestId('project-node')).toBeInTheDocument();
   });
 
   it('toggles spec-only planned issues across the tree, count, and project home', async () => {
@@ -596,10 +600,10 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     expect(latestStageProps.renderHome({}).props.features).toHaveLength(2);
   });
 
-  it('passes the immutable registration key to the project tree node', async () => {
+  it('passes the immutable registration key to the line with the project facts', async () => {
     renderCommandDeck({ selectedProject: 'Other Project' });
 
-    expect(await screen.findByTestId('project-node')).toHaveAttribute(
+    expect(await screen.findByTestId('project-facts')).toHaveAttribute(
       'data-project-key',
       'other-project',
     );

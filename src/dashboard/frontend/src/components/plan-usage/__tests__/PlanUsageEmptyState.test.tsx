@@ -72,11 +72,21 @@ describe('PlanUsageEmptyState', () => {
     expect(screen.queryByRole('button', { name: 'Configure usage tracking' })).toBeNull();
   });
 
-  it('shows one icon button in the collapsed rail that opens Settings → Usage', () => {
+  it('shows one icon while the menu is narrow, with the same card beside it (PAN-7480)', () => {
     useDashboardStore.setState({ planUsage: nothingToShow() });
     render(<PlanUsageWidget collapsed />);
-    const button = screen.getByTitle('Configure usage tracking');
+    const button = screen.getByRole('button', { name: 'Configure usage tracking' });
     fireEvent.click(button);
+    const card = screen.getByRole('dialog', { name: 'Agent usage limits' });
+    // The menu clips, so the card is outside it, and a click moves the focus there.
+    expect(screen.getByTestId('plan-usage-empty')).not.toContainElement(card);
+    const connect = within(card).getByRole('button', { name: 'Connect an account' });
+    expect(connect).toHaveFocus();
+    fireEvent.click(connect);
     expect(settings.openSettingsSection).toHaveBeenCalledWith('usage');
+
+    fireEvent.keyDown(connect, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Agent usage limits' })).toBeNull();
+    expect(button).toHaveFocus();
   });
 });

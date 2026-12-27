@@ -1,16 +1,18 @@
 /**
- * LeftNav — the left column's navigation (PAN-5293 F-D11): Project home,
- * Files (PAN-5448: opens the selected deck's work dock on Files, like
- * Ctrl+Shift+E), Work (PAN-6510: Board, List, Loop and Analytics, with the Needs-you count), Flywheel (with "running" while a run is going), Order
- * books, and a More ▾ menu holding every other view (MORE_GROUPS). Home
- * (`/`) is the top-bar brand. Experimental views appear only when the
- * setting is on.
+ * LeftNav — the top part of the left menu (PAN-5293 F-D11, PAN-7480 FR-1):
+ * Project home, Files (PAN-5448: opens the selected deck's work dock on Files,
+ * like Ctrl+Shift+E), Work (PAN-6510: Board, List, Loop and Analytics, with the
+ * Needs-you count), Flywheel (with "running" while a run is going), Order
+ * books, Usage (with the tightest plan limit), and More, which holds every other
+ * view (MORE_GROUPS): a popup while the menu is narrow, unfolded in place when
+ * it shows names. Home (`/`) is the top-bar brand. Experimental views appear
+ * only when the setting is on.
  */
 
 import { countNeedsYou } from '@overdeck/contracts';
-import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, ChevronDown, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
@@ -22,6 +24,11 @@ import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { useWorkDockStore } from '../dock/workDockStore';
 import { currentPlatform, formatSpec } from '../../lib/shortcuts/keys';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { selectPlanUsage, useDashboardStore } from '../../lib/store';
+import { visibleProviders } from '../plan-usage/planUsageShared';
+import { activeAccount, headline, shownPercent, sortProvidersByTightest, unitWord, USAGE_CRIT_PERCENT } from '../plan-usage/usageFormat';
+import { usePlanUsagePrefs } from '../plan-usage/usePlanUsagePrefs';
+import { MenuButton } from './MenuButton';
 import { MORE_GROUPS } from './navGroups';
 
 export interface LeftNavProps {
@@ -32,47 +39,33 @@ export interface LeftNavProps {
   onOpenProjectHome: () => void;
   /** Show the selected project's deck without changing its active pane (the deck door). */
   onOpenProjectDeck: () => void;
-  /** The collapsed column shows icons only. */
-  collapsed: boolean;
+  /** The menu shows names beside its icons. */
+  open: boolean;
 }
 
-interface NavButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
-  testId: string;
-  label: string;
-  icon: LucideIcon;
-  active: boolean;
-  collapsed: boolean;
-  onClick: () => void;
-  trailing?: ReactNode;
+/** The headline window of the provider that is closest to its limit. */
+function useTightestUsage(): { text: string; state: string; critical: boolean } | null {
+  const snapshot = useDashboardStore(selectPlanUsage);
+  const [prefs] = usePlanUsagePrefs();
+  const provider = snapshot ? sortProvidersByTightest(visibleProviders(snapshot, prefs.hidden))[0] : undefined;
+  const top = provider ? headline(activeAccount(provider)) : null;
+  if (!top) return null;
+  const text = `${shownPercent(top.usedPercent, prefs.unit)}%`;
+  return { text, state: `${text} ${unitWord(prefs.unit)}`, critical: top.usedPercent >= USAGE_CRIT_PERCENT };
 }
 
-const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButton(
-  { testId, label, icon: Icon, active, collapsed, onClick, trailing, ...rest },
-  ref,
-) {
-  return (
-    <button
-      {...rest}
-      ref={ref}
-      type="button"
-      data-testid={testId}
-      title={collapsed ? label : undefined}
-      aria-current={active ? 'page' : undefined}
-      onClick={onClick}
-      className={`list-row flex w-full items-center gap-2.5 rounded-md text-sm font-medium ${collapsed ? 'justify-center py-2' : 'px-2 py-1.5'} ${active ? 'selected-row' : 'text-body-foreground'}`}
-    >
-      <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-      {!collapsed && <span className="truncate">{label}</span>}
-      {!collapsed && trailing}
-    </button>
-  );
-});
-
-export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
+export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, open }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
   const needsCount = countNeedsYou(useNeedsYouItems());
   const needsGaps = useNeedsYouGaps();
+  const usage = useTightestUsage();
   const [moreOpen, setMoreOpen] = useState(false);
+  // A popup must not turn into an unfolded group, nor the other way round.
+  const [moreForm, setMoreForm] = useState(open);
+  if (moreForm !== open) {
+    setMoreForm(open);
+    setMoreOpen(false);
+  }
   const moreRef = useRef<HTMLButtonElement>(null);
   const { data: experimentalFeaturesEnabled = false } = useQuery({
     queryKey: ['settings', 'experimental-features'],
@@ -90,8 +83,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
   );
   const activePane = usePanesStore(selectActivePane(selectedProject ?? ''));
   const homeActive = activeTab === 'command-deck' && (activePane === null || activePane.paneType === 'home');
-  const moreActive = activeTab !== 'settings'
-    && visibleMoreGroups.some((group) => group.items.some((item) => item.id === activeTab));
+  const moreActive = visibleMoreGroups.some((group) => group.items.some((item) => item.id === activeTab));
 
   const singleProject = selectedProject && selectedProject !== ALL_PROJECTS_KEY ? selectedProject : null;
   const filesShown = useWorkDockStore((s) => {
@@ -111,119 +103,112 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
     onOpenProjectDeck();
   };
 
+  const needsText = needsYouCount(needsCount, needsGaps);
+  const pickMore = (id: Tab) => {
+    if (!open) setMoreOpen(false);
+    onTabChange(id);
+  };
+
   return (
-    <nav aria-label="Primary" className="flex flex-col gap-0.5" data-testid="left-nav">
+    <nav aria-label="Primary" className="flex shrink-0 flex-col gap-0.5" data-testid="left-nav">
       {singleProject && (
         <>
-          <NavButton
-            testId="left-nav-project-home"
-            label="Project home"
-            icon={Home}
-            active={homeActive}
-            collapsed={collapsed}
-            onClick={onOpenProjectHome}
-          />
-          <NavButton
+          <MenuButton testId="left-nav-project-home" label="Project home" icon={Home} open={open} active={homeActive} onClick={onOpenProjectHome} />
+          <MenuButton
             testId="left-nav-files"
             label="Files"
             icon={FolderTree}
+            open={open}
             active={filesActive}
-            collapsed={collapsed}
             onClick={openFiles}
-            trailing={
-              <span aria-hidden className="keycap ml-auto text-[11px] text-muted-foreground">
-                {formatSpec(platform === 'mac' ? 'Meta+Shift+E' : 'Ctrl+Shift+E', platform)}
-              </span>
-            }
+            trailing={<span aria-hidden className="keycap text-[11px]">{formatSpec(platform === 'mac' ? 'Meta+Shift+E' : 'Ctrl+Shift+E', platform)}</span>}
           />
         </>
       )}
-      <NavButton
+      <MenuButton
         testId="sidebar-work"
         label="Work"
         icon={LayoutGrid}
+        open={open}
         active={isWorkTab(activeTab)}
-        collapsed={collapsed}
         onClick={() => onTabChange(lastWorkTab())}
-        trailing={needsCount > 0 ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-work-count">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
-            {needsYouCount(needsCount, needsGaps)}
-          </span>
-        ) : undefined}
+        state={needsCount > 0 ? `${needsText} ${needsText === 1 ? 'needs' : 'need'} you` : null}
+        dot={needsCount > 0 ? 'bg-state-needs-you' : null}
+        trailing={needsCount > 0 && <span data-testid="sidebar-work-count">{needsText}</span>}
       />
-      <NavButton
+      <MenuButton
         testId="sidebar-flywheel"
         label="Flywheel"
         icon={Activity}
+        open={open}
         active={activeTab === 'flywheel'}
-        collapsed={collapsed}
         onClick={() => onTabChange('flywheel')}
-        trailing={flywheelRunning
-          ? <span className="ml-auto text-[11px] text-muted-foreground" data-testid="sidebar-flywheel-live">running</span>
-          : undefined}
+        state={flywheelRunning ? 'running' : null}
+        dot={flywheelRunning ? 'bg-activity' : null}
+        trailing={flywheelRunning && <span data-testid="sidebar-flywheel-live">running</span>}
       />
-      <NavButton
-        testId="sidebar-orders"
-        label="Order books"
-        icon={BookOpen}
-        active={activeTab === 'orders'}
-        collapsed={collapsed}
-        onClick={() => onTabChange('orders')}
-      />
-      <NavButton
+      <MenuButton testId="sidebar-orders" label="Order books" icon={BookOpen} open={open} active={activeTab === 'orders'} onClick={() => onTabChange('orders')} />
+      <MenuButton
         testId="sidebar-usage"
         label="Usage"
         icon={Gauge}
+        open={open}
         active={activeTab === 'usage'}
-        collapsed={collapsed}
         onClick={() => onTabChange('usage')}
+        state={usage?.state}
+        dot={usage?.critical ? 'bg-warning' : null}
+        trailing={usage && <span data-testid="sidebar-usage-percent">{usage.text}</span>}
       />
-      <div className="relative">
-        <NavButton
-          ref={moreRef}
-          testId="left-nav-more"
-          label="More"
-          icon={MoreHorizontal}
-          active={moreActive}
-          collapsed={collapsed}
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((open) => !open)}
-          trailing={<span aria-hidden className="ml-auto text-[11px] text-muted-foreground">▾</span>}
-        />
-        {moreOpen && (
-          <>
-            <MenuOverlay onClick={() => setMoreOpen(false)} />
-            <MenuSurface
-              aria-label="More views"
-              data-testid="left-nav-more-menu"
-              onClose={() => setMoreOpen(false)}
-              returnFocusRef={moreRef}
-              anchorRef={moreRef}
-              anchorSide={collapsed ? 'right' : 'bottom-start'}
-              className="fixed z-[1000] w-[220px] max-h-[70vh] overflow-y-auto"
-            >
-              {visibleMoreGroups.map((group) => (
-                <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>
-                  <p className="eyebrow px-2 pt-2 pb-1">{group.label}</p>
-                  {group.items.map(({ id, label, icon: Icon }) => (
-                    <MenuItemButton
-                      key={id}
-                      data-testid={`sidebar-${id}`}
-                      active={activeTab === id}
-                      onClick={() => { setMoreOpen(false); onTabChange(id); }}
-                    >
-                      <Icon aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-                      {label}
-                    </MenuItemButton>
-                  ))}
-                </div>
+      <MenuButton
+        ref={moreRef}
+        testId="left-nav-more"
+        label="More"
+        icon={MoreHorizontal}
+        open={open}
+        active={moreActive && !(open && moreOpen)}
+        aria-haspopup={open ? undefined : 'menu'}
+        aria-expanded={moreOpen}
+        onClick={() => setMoreOpen((shown) => !shown)}
+        trailing={<ChevronDown aria-hidden className={`h-3.5 w-3.5 ${moreOpen ? 'rotate-180' : ''}`} />}
+      />
+      {open && moreOpen && (
+        <div data-testid="left-nav-more-list">
+          {visibleMoreGroups.map((group) => (
+            <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>
+              <p className="px-3 pt-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">{group.label}</p>
+              {group.items.map(({ id, label, icon }) => (
+                <MenuButton key={id} testId={`sidebar-${id}`} label={label} icon={icon} open active={activeTab === id} onClick={() => pickMore(id)} />
               ))}
-            </MenuSurface>
-          </>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!open && moreOpen && (
+        <>
+          <MenuOverlay onClick={() => setMoreOpen(false)} />
+          <MenuSurface
+            aria-label="More views"
+            data-testid="left-nav-more-menu"
+            onClose={() => setMoreOpen(false)}
+            returnFocusRef={moreRef}
+            anchorRef={moreRef}
+            anchorSide="right"
+            className="fixed z-[1000] w-[220px] max-h-[70vh] overflow-y-auto"
+          >
+            {visibleMoreGroups.map((group) => (
+              <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>
+                <p className="eyebrow px-2 pt-2 pb-1">{group.label}</p>
+                {group.items.map(({ id, label, icon: Icon }) => (
+                  <MenuItemButton key={id} data-testid={`sidebar-${id}`} active={activeTab === id} onClick={() => pickMore(id)}>
+                    <Icon aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                    {label}
+                  </MenuItemButton>
+                ))}
+              </div>
+            ))}
+          </MenuSurface>
+        </>
+      )}
     </nav>
   );
 }

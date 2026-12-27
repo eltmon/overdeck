@@ -2,14 +2,19 @@
  * PAN-5293 WI-7: the left column's project switcher. Replaces the Sidebar's
  * owner-group and project/No-project cases.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectSwitcher, projectInitials, tildeHomePath } from '../ProjectSwitcher';
+import { TooltipProvider } from '../../shared/Tooltip';
 import { useDashboardStore } from '../../../lib/store';
 import { COLLAPSED_OWNERS_KEY } from '../../sidebar/projectOwners';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY, type ProjectData } from '../../CommandDeck/projectsData';
 
+vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../lib/wsTransport')>(),
+  dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test-csrf-token' }),
+}));
 const working: Record<string, number> = {};
 vi.mock('../../../lib/selectors/agentsWorking', () => ({
   useAgentsWorking: (opts?: { projectKey?: string }) => ({ count: working[opts?.projectKey ?? ''] ?? 0, byRole: {}, rows: [] }),
@@ -85,12 +90,12 @@ describe('ProjectSwitcher without a project list (PAN-7251)', () => {
 });
 
 describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
-  it('shows the selected project mark, name and home-shortened path', () => {
+  it('shows the selected project mark and name, and its home-shortened path in the tooltip (PAN-7480)', () => {
     renderSwitcher([project('Overdeck')], 'Overdeck');
     const trigger = screen.getByTestId('project-switcher');
     expect(trigger).toHaveTextContent('OV');
     expect(trigger).toHaveTextContent('Overdeck');
-    expect(trigger).toHaveTextContent('~/Projects/overdeck');
+    expect(trigger).toHaveAttribute('title', 'Overdeck · ~/Projects/overdeck');
   });
 
   it('reads "Choose a project" with no project selected', () => {
@@ -163,12 +168,12 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(props.onSelectProject).toHaveBeenCalledWith('__all-projects__');
   });
 
-  it('shows the All projects mark, name and subtitle on the closed button when selected', () => {
+  it('shows the All projects mark and name on the closed button when selected, and its counts in the tooltip', () => {
     renderSwitcher([project('Overdeck'), project('DFAI')], '__all-projects__', [{ name: 'a', sessionAlive: true }]);
     const trigger = screen.getByTestId('project-switcher');
     expect(screen.getByTestId('project-switcher-name')).toHaveTextContent('All projects');
     expect(trigger.querySelector('[aria-hidden="true"]')).toHaveTextContent('✱');
-    expect(screen.getByTestId('project-switcher-subtitle')).toHaveTextContent('2 projects · 1 active');
+    expect(trigger).toHaveAttribute('title', 'All projects · 2 projects · 1 active');
     expect(screen.getByTestId('project-switcher-row-all-projects')).toHaveAttribute('aria-current', 'true');
   });
 
@@ -240,12 +245,139 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     open.mockRestore();
   });
 
+  it('lists the projects that only another machine has', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(String(url).endsWith('/api/fleet/projects')
+      ? { combine: true, projects: [{ gitOrigin: 'git@example.test:a/far.git', name: 'Far', local: null, machines: [{ environmentId: 'env-1', label: 'laptop', state: 'online', key: 'far', name: 'Far' }] }] }
+      : { self: { label: 'desk' }, machines: [] })));
+    renderSwitcher([project('Overdeck')], 'Overdeck', []);
+    expect(await screen.findByTestId('sidebar-remote-project-Far')).toHaveTextContent('on laptop');
+    expect(screen.getByTestId('project-switcher-menu')).toContainElement(screen.getByTestId('sidebar-remote-project-Far'));
+  });
+
   it('shows no Review branches item for All projects or No project', () => {
     renderSwitcher([project('Overdeck')], ALL_PROJECTS_KEY);
     expect(screen.queryByTestId('project-switcher-review-branches')).not.toBeInTheDocument();
     cleanup();
     renderSwitcher([project('Overdeck')], NO_PROJECT_KEY);
     expect(screen.queryByTestId('project-switcher-review-branches')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSwitcher in the narrow menu (PAN-7480 D-3)', () => {
+  it('is the mark alone, named by the project, and opens the same menu', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['command-deck-projects'], [project('Overdeck')]);
+    client.setQueryData(['conversations'], []);
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider><ProjectSwitcher selectedProject="Overdeck" collapsed {...props} /></TooltipProvider>
+      </QueryClientProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Overdeck' });
+    expect(trigger).toHaveTextContent(/^OV$/);
+    act(() => trigger.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Overdeck · ~/Projects/overdeck');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('project-switcher-row-Overdeck')).toBeInTheDocument();
+    // The mark has no room for a name, so the field stands in a card beside the menu.
+    fireEvent.click(screen.getByTestId('project-switcher-rename'));
+    expect(within(screen.getByTestId('project-rename-card')).getByRole('textbox', { name: 'Rename Overdeck' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Overdeck' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(screen.queryByTestId('project-rename-card')).not.toBeInTheDocument();
+  });
+});
+
+describe('the selected project in the switcher menu (PAN-7480)', () => {
+  const RECORD = {
+    projectKey: 'overdeck', repo: 'eltmon/overdeck', branch: 'main', headSha: 'abcdef1234567890', observedAt: '2026-12-26T00:00:00Z',
+    suites: { 1: { suiteId: 1, name: 'CI', status: 'completed', conclusion: 'success', url: 'https://example.test/1', updatedAt: '2026-12-26T00:00:00Z' } },
+  };
+
+  it('shows its CI state, and no facts line for All projects', () => {
+    useDashboardStore.setState({ ciByProjectKey: { overdeck: RECORD } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderSwitcher([project('Overdeck')], 'Overdeck');
+    expect(screen.getByTestId('project-facts')).toContainElement(screen.getByTestId('project-ci-chip'));
+    cleanup();
+    renderSwitcher([project('Overdeck')], ALL_PROJECTS_KEY);
+    expect(screen.queryByTestId('project-facts')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('project-switcher-rename')).not.toBeInTheDocument();
+    useDashboardStore.setState({ ciByProjectKey: {} });
+  });
+
+  it('copies the project name', () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderSwitcher([project('Overdeck')], 'Overdeck');
+    fireEvent.click(screen.getByTestId('project-switcher-copy-name'));
+    expect(writeText).toHaveBeenCalledWith('Overdeck');
+    expect(screen.queryByTestId('project-switcher-menu')).not.toBeInTheDocument();
+  });
+
+  function rename() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['command-deck-projects'], [project('Overdeck')]);
+    client.setQueryData(['conversations'], []);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectSwitcher selectedProject="Overdeck" collapsed={false} {...props} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId('project-switcher'));
+    fireEvent.click(screen.getByTestId('project-switcher-rename'));
+    return { invalidate, input: screen.getByRole<HTMLInputElement>('textbox', { name: 'Rename Overdeck' }) };
+  }
+
+  it('opens a focused and selected name field in the project line, without selecting a project', () => {
+    const { input } = rename();
+    expect(input).toHaveValue('Overdeck');
+    expect(input).toHaveFocus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'Overdeck'.length]);
+    expect(screen.queryByTestId('project-switcher')).not.toBeInTheDocument();
+    expect(props.onSelectProject).not.toHaveBeenCalled();
+  });
+
+  it('posts an Enter rename once, refreshes the project-name queries and keeps the project selected', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ key: 'overdeck', name: 'Overdeck App' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { input, invalidate } = rename();
+    fetchMock.mockClear();
+    fireEvent.change(input, { target: { value: 'Overdeck App' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+
+    await waitFor(() => expect(props.onSelectProject).toHaveBeenCalledWith('Overdeck App'));
+    const posts = fetchMock.mock.calls.filter(([url]: unknown[]) => String(url).endsWith('/rename')) as unknown as Array<[string, RequestInit]>;
+    expect(posts).toHaveLength(1);
+    expect(posts[0]![0]).toBe('/api/projects/overdeck/rename');
+    expect(posts[0]![1]).toMatchObject({ method: 'POST', headers: { 'x-overdeck-csrf-token': 'test-csrf-token' }, body: JSON.stringify({ name: 'Overdeck App' }) });
+    for (const key of ['command-deck-projects', 'registered-projects', 'session-trees']) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+    }
+    expect(screen.queryByTestId('project-rename')).not.toBeInTheDocument();
+  });
+
+  it('Escape cancels and an unchanged name saves nothing', () => {
+    const renames = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/rename'));
+    fireEvent.keyDown(rename().input, { key: 'Escape' });
+    expect(screen.queryByTestId('project-rename')).not.toBeInTheDocument();
+    expect(screen.getByTestId('project-switcher')).toBeInTheDocument();
+    cleanup();
+    fireEvent.blur(rename().input);
+    expect(screen.queryByTestId('project-rename')).not.toBeInTheDocument();
+    expect(renames()).toHaveLength(0);
+  });
+
+  it('keeps the field and the draft after an error', async () => {
+    const conflict = "Project name 'Krux' conflicts with existing project 'krux'";
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).endsWith('/rename') ? Response.json({ error: conflict }, { status: 409 }) : Response.json({}))));
+    const { input } = rename();
+    fireEvent.change(input, { target: { value: 'Krux' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(conflict);
+    expect(screen.getByRole('textbox', { name: 'Rename Overdeck' })).toHaveValue('Krux');
+    expect(props.onSelectProject).not.toHaveBeenCalled();
   });
 });
 

@@ -85,10 +85,15 @@ function installTitleBreakCheck(): void {
   };
 }
 
-interface CellArgs { selector: string; right: 'none' | 'feed' | 'dock' }
+interface CellArgs {
+  selector: string;
+  right: 'none' | 'feed' | 'dock';
+  /** The narrowest window with room for the dock's 240 px and the pane's 400 px beside the left side. */
+  dockFrom: number;
+}
 
 /** One read of every matrix rule (PRD WI-10 checks 1–8); returns the problems found. */
-function cellProblems({ selector, right }: CellArgs): string[] {
+function cellProblems({ selector, right, dockFrom }: CellArgs): string[] {
   const found: string[] = [];
   const win = window.innerWidth;
   const shown = (el: Element | null): el is HTMLElement => !!el && el.getClientRects().length > 0;
@@ -104,7 +109,7 @@ function cellProblems({ selector, right }: CellArgs): string[] {
   const feed = document.querySelector('[data-testid="right-column"]');
   if (right === 'feed' && !shown(feed)) found.push('the Activity feed is not shown');
   const dock = document.querySelector<HTMLElement>('[data-testid="work-dock"]');
-  if (right === 'dock' && win >= 768 && !shown(dock)) found.push('the work dock is not shown');
+  if (right === 'dock' && win >= dockFrom && !shown(dock)) found.push('the work dock is not shown');
 
   // 2. An inline dock leaves Home 400 px; at 375 px no dock shows.
   if (dock && getComputedStyle(dock).position !== 'absolute' && box(home).width < 399.5) {
@@ -189,9 +194,11 @@ for (const left of ['open', 'collapsed'] as const) {
       });
       await expect(page.locator(HOME).getByTestId('needs-you-row')).toHaveCount(1);
       await useLongTitle(page);
+      // The open left side is 52 + 350 px (PAN-7480); below 900 px it is a drawer, but a closed dock stays closed.
+      const dockFrom = left === 'open' ? 402 + 640 : 768;
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
-        await expect.poll(() => page.evaluate(cellProblems, { selector: HOME, right }), { message: `${left}-${right}-${width}` }).toEqual([]);
+        await expect.poll(() => page.evaluate(cellProblems, { selector: HOME, right, dockFrom }), { message: `${left}-${right}-${width}` }).toEqual([]);
         if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${left}-${right}-${width}.png`) });
       }
     });

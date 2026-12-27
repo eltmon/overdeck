@@ -2,8 +2,9 @@
  * PAN-6446: ConversationList's flat rows (section headers, project-group
  * headers, conversation rows) rendered through useVirtualList.
  *
- * Conversations scrolls independently of Issues and Workspaces. Measure
- * offsets from the list's top because its header and controls share the pane.
+ * On the workspace page the list's header and controls share its scroller, so
+ * offsets are measured from the list's top. In the left column the rows fill
+ * their own scroller (PAN-7480).
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';
@@ -52,6 +53,39 @@ export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number
   }
 }
 
+const SETTLE_FRAMES = 20;
+/** The jump each scroller follows. A new one ends the one before it: two would pull the list both ways. */
+const currentJump = new WeakMap<HTMLElement, AbortController>();
+
+/**
+ * Keeps the row a jump went to in view. The virtualizer's jump ends at the estimated heights; the rows it
+ * mounts there are measured after that, and as they grow they push the row out of view (PAN-7480). Ends when
+ * three frames changed nothing, or when the operator scrolls.
+ */
+function keepRowInView(list: HTMLElement | null, index: number): void {
+  const scroller = findScrollParent(list);
+  if (!list || !scroller) return;
+  let frames = SETTLE_FRAMES;
+  let still = 0;
+  currentJump.get(scroller)?.abort();
+  const jump = new AbortController();
+  currentJump.set(scroller, jump);
+  for (const type of ['wheel', 'pointerdown', 'touchmove']) {
+    scroller.addEventListener(type, () => jump.abort(), { passive: true, signal: jump.signal });
+  }
+  const step = () => {
+    if (jump.signal.aborted) return;
+    const before = scroller.scrollTop;
+    const row = list.querySelector(`[data-index="${index}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    still = row && scroller.scrollTop === before ? still + 1 : 0;
+    frames -= 1;
+    if (still < 3 && frames > 0) requestAnimationFrame(step);
+    else jump.abort();
+  };
+  requestAnimationFrame(step);
+}
+
 export function VirtualConversationRows({ rows, className, picking = false, pendingFocus, onFocusHandled }: {
   rows: ConversationFlatRow[];
   className: string;
@@ -89,6 +123,7 @@ export function VirtualConversationRows({ rows, className, picking = false, pend
     if (scrolledTo.current !== request) {
       scrolledTo.current = request;
       list.scrollToIndex(index, { align: 'auto' });
+      keepRowInView(listRef.current, index);
     }
     const target = listRef.current?.querySelector<HTMLButtonElement>(
       `[data-conversation-name="${CSS.escape(pendingFocus)}"]`,
@@ -120,6 +155,7 @@ export function VirtualConversationRows({ rows, className, picking = false, pend
     event.preventDefault();
     if (to === 'toggled') return;
     list.scrollToIndex(to, { align: 'auto' });
+    keepRowInView(listRef.current, to);
     navKey.current = rows[to]!.key;
     setNavTick((tick) => tick + 1);
   };

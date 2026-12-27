@@ -3,11 +3,12 @@
  * shortcut it owns.
  */
 import { useEffect } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NewConversationButton, NewConversationControl } from '../NewConversationButton';
+import { NewConversationButton, NewConversationControl, NewConversationTarget } from '../NewConversationButton';
 import { useNewConversationDefaults } from '../deck/newConversationDefaults';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
+import { TooltipProvider } from '../../shared/Tooltip';
 import { NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
 
 const create = vi.fn();
@@ -53,7 +54,13 @@ vi.mock('../../CommandDeck/NewConversationPickers', () => ({
 
 function Harness({ selectedProject }: { selectedProject: string | null }) {
   useEffect(() => installShortcutListener(), []);
-  return <NewConversationButton selectedProject={selectedProject} collapsed={false} />;
+  return <NewConversationButton selectedProject={selectedProject} />;
+}
+
+/** The model line heads the arrow's menu. */
+function openMenu() {
+  fireEvent.click(screen.getByTestId('new-conversation-caret'));
+  return screen.getByTestId('new-conversation-summary');
 }
 
 beforeEach(() => {
@@ -109,8 +116,10 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     fireEvent.click(screen.getAllByTestId('new-conversation-caret')[1]!);
     fireEvent.click(screen.getByTestId('effort-chip'));
     expect(useNewConversationDefaults.getState().effort).toBe('low');
-    expect(screen.getAllByTestId('new-conversation-summary')[0]).toHaveTextContent('Low');
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(screen.getByTestId('new-conversation-menu'), { key: 'Escape' });
+    fireEvent.click(screen.getAllByTestId('new-conversation-caret')[0]!);
+    expect(within(screen.getByTestId('new-conversation-menu')).getByTestId('new-conversation-summary')).toHaveTextContent('Low');
+    fireEvent.keyDown(screen.getByTestId('new-conversation-menu'), { key: 'Escape' });
     fireEvent.keyDown(document.body, { key: 'n' });
     expect(create).toHaveBeenCalledTimes(1);
     expect(homePress).not.toHaveBeenCalled();
@@ -136,43 +145,67 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  // PAN-5335 WI-8: the second line names the model, harness and effort it will spawn with.
-  it('shows the default model and effort on a second line, and tracks a live default change', () => {
+  // PAN-5335 WI-8, PAN-7480: the menu's first line and the tooltip name the model, harness and effort it will spawn with.
+  it('shows the default model and effort on the first line of its menu and in its tooltip, and tracks a live default change', () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
     render(<Harness selectedProject="proj" />);
 
-    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent('Opus 5.5 · High');
-    expect(screen.getByTestId('new-conversation-button')).toHaveAccessibleName('New conversation');
+    const button = screen.getByTestId('new-conversation-button');
+    expect(button).toHaveAccessibleName('New conversation');
+    expect(button).toHaveTextContent('NewN');
+    expect(button).toHaveAttribute('title', expect.stringMatching(/Opus 5\.5.* · High \(N\)$/));
+    expect(openMenu()).toHaveTextContent('Opus 5.5 · High');
 
     act(() => { useNewConversationDefaults.getState().setEffort('low'); });
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent('Opus 5.5 · Low');
   });
 
-  it('names No project on the second line and in the title when no project is selected (PAN-6825)', () => {
+  it('names No project in its menu and in the title when no project is selected (PAN-6825)', () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
     render(<Harness selectedProject={null} />);
-    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+    expect(openMenu()).toHaveTextContent(/^No project · Opus 5.5 · High$/);
     expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
   });
 
   it('names No project for the No project deck too (PAN-6825)', () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
     render(<Harness selectedProject={NO_PROJECT_KEY} />);
-    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+    expect(openMenu()).toHaveTextContent(/^No project · Opus 5.5 · High$/);
     expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
   });
 
   it('says nothing about No project when a real project is selected (PAN-6825)', () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
     render(<Harness selectedProject="proj" />);
-    expect(screen.getByTestId('new-conversation-summary')).not.toHaveTextContent('No project');
+    expect(openMenu()).not.toHaveTextContent('No project');
     expect(screen.getByTestId('new-conversation-button')).not.toHaveAttribute('title', expect.stringContaining('in No project'));
   });
 
-  it('the collapsed + button names No project in its title with no project selected (PAN-6825)', () => {
+  it('as a menu entry names No project in its tooltip with no project selected, and creates at once (PAN-6825, PAN-7480 D-3)', async () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
-    render(<NewConversationButton selectedProject={null} collapsed />);
-    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
+    render(<TooltipProvider><NewConversationButton selectedProject={null} menuOpen={false} /></TooltipProvider>);
+    const button = screen.getByRole('button', { name: 'New conversation' });
+    act(() => button.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('New conversation in No project with');
+    fireEvent.click(button);
+    expect(create).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByTestId('new-conversation-caret')).not.toBeInTheDocument();
+  });
+
+  it('a line says where New starts, only when that is not the project shown (PAN-7480 FR-2)', () => {
+    const line = (selectedProject: string | null) => {
+      const view = render(<NewConversationTarget selectedProject={selectedProject} />);
+      const text = screen.queryByTestId('new-conversation-target')?.textContent ?? null;
+      view.unmount();
+      return text;
+    };
+    expect(line('proj')).toBeNull();
+    expect(line(NO_PROJECT_KEY)).toBeNull();
+    expect(line(null)).toBe('New starts in No project');
+    expect(line('__all-projects__')).toBe('New starts in No project');
+    localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck');
+    expect(line('__all-projects__')).toBe('New starts in overdeck');
+    localStorage.removeItem('overdeck.ui.lastProjectKey');
   });
 
   it('clicking New conversation with no project still creates at once and opens no dialog (PAN-6825)', () => {
@@ -183,18 +216,19 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('in the All projects deck creates in the last project and names it first on the second line (PAN-5343 H-D13)', () => {
+  it('in the All projects deck creates in the last project and names it first in its menu and in the title (PAN-5343 H-D13)', () => {
     localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck');
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
     const view = render(<Harness selectedProject="__all-projects__" />);
-    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^overdeck · Opus 5.5 · High$/);
+    expect(openMenu()).toHaveTextContent(/^overdeck · Opus 5.5 · High$/);
+    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in overdeck with'));
     fireEvent.click(screen.getByTestId('new-conversation-button'));
     expect(create).toHaveBeenCalledWith('overdeck');
     view.unmount();
 
     localStorage.removeItem('overdeck.ui.lastProjectKey');
     render(<Harness selectedProject="__all-projects__" />);
-    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+    expect(openMenu()).toHaveTextContent(/^No project · Opus 5.5 · High$/);
     fireEvent.click(screen.getByTestId('new-conversation-button'));
     expect(create).toHaveBeenLastCalledWith(undefined);
   });
@@ -252,10 +286,10 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     expect(caret).toHaveFocus();
   });
 
-  it('keeps the sidebar menu inside the control', () => {
+  it('portals the left column\'s menu too: the project line is a size container (PAN-7480)', () => {
     const { container } = render(<Harness selectedProject="proj" />);
     fireEvent.click(screen.getByTestId('new-conversation-caret'));
-    expect(container).toContainElement(screen.getByTestId('new-conversation-menu'));
+    expect(container).not.toContainElement(screen.getByTestId('new-conversation-menu'));
   });
 });
 
@@ -287,6 +321,8 @@ describe('NewConversationControl options variant (PAN-6899)', () => {
     fireEvent.click(screen.getByTestId('effort-chip'));
     expect(useNewConversationDefaults.getState().effort).toBe('low');
     expect(screen.getByRole('button', { name: /^New conversation options, now/ })).toHaveTextContent(/^Opus 5.5 · Low$/);
+    fireEvent.keyDown(screen.getByTestId('new-conversation-menu'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }));
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^Opus 5.5 · Low$/);
   });
 

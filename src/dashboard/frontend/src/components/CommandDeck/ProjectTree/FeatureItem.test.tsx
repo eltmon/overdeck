@@ -1697,6 +1697,30 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
     expect(screen.getByTestId('feature-meta-words')).toHaveTextContent('Building · opus-5-5 · 3 of 8 items');
   });
 
+  it('has the dot, the title and the cost on its first line, and the issue ID before the words on its second (PAN-7480)', () => {
+    renderFeature(<FeatureItem feature={makeFeature({ stateLabel: 'Todo' })} title="Keep the draft" cost={1.5} isSelected={false} onSelect={() => {}} />);
+    const line = (element: HTMLElement) => element.parentElement!;
+    const first = line(screen.getByTestId('issue-row-dot'));
+    expect(first).toContainElement(screen.getByText('Keep the draft'));
+    expect(first.firstElementChild).toBe(screen.getByTestId('issue-row-dot'));
+    expect(first).not.toHaveTextContent('PAN-821');
+    const second = line(screen.getByTestId('feature-meta-words'));
+    expect(second.firstElementChild).toHaveTextContent('PAN-821');
+    expect(second).not.toBe(first);
+  });
+
+  it.each([
+    ['needs-you', { state: 'working', attention: 'needs-you' }, 'active'],
+    ['working', { state: 'working' }, 'active'],
+    ['rest', { state: 'working' }, 'idle'],
+    ['rest', { state: 'working' }, 'ended'],
+    ['done', { state: 'merged' }, 'ended'],
+  ] as const)('the dot reads "%s" for %o with an agent that is %s (PAN-7480)', (dot, state, presence) => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', ...state } }, agentRuntimeById: {} } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderFeature(<FeatureItem feature={makeFeature({ stateLabel: 'Todo', sessions: [makeSession({ presence })] })} isSelected={false} onSelect={() => {}} />);
+    expect(screen.getByTestId('issue-row-dot')).toHaveAttribute('data-dot', dot);
+  });
+
   it('starts with "Needs you" when the issue needs the operator', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', state: 'working', attention: 'needs-you' } },

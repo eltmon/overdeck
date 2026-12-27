@@ -7,14 +7,15 @@
  *   ("More agents report usage"), with Usage settings and Got it.
  *
  * The first qualifying notice the viewer has not dismissed appears as a
- * 320 px card above the widget 1.8 s after the widget renders with data;
+ * 320 px card beside the left menu 1.8 s after the widget renders with data;
  * one notice per page load, so the other waits for a later load. Escape, Got
  * it and either action add its id to the `dismissedNotices` pref.
  */
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 
 import { openSettingsSection } from '../../lib/settingsSection';
+import { BesideMenu } from '../frame/BesideMenu';
 import { Button } from '../primitives/Button';
 import { activeAccount } from './usageFormat';
 import { usePlanUsagePrefs } from './usePlanUsagePrefs';
@@ -68,7 +69,7 @@ export function pickNotice(snapshot: PlanUsageSnapshot, dismissed: readonly stri
   return null;
 }
 
-export function PlanUsageNotices({ snapshot }: { snapshot: PlanUsageSnapshot }) {
+export function PlanUsageNotices({ snapshot, anchorRef }: { snapshot: PlanUsageSnapshot; anchorRef: RefObject<HTMLElement | null> }) {
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const [shownId, setShownId] = useState<NoticeId | null>(null);
   const [doneThisLoad, setDoneThisLoad] = useState(false);
@@ -99,18 +100,20 @@ export function PlanUsageNotices({ snapshot }: { snapshot: PlanUsageSnapshot }) 
 
   if (!visible || !notice) return null;
   return (
-    <div
-      role="dialog"
-      aria-label={notice.title}
-      className="absolute bottom-full left-2 z-[200] mb-1 w-[320px] max-w-[calc(100vw-16px)] rounded-lg border border-border bg-popover p-3 text-[12.5px] shadow-lg"
-      data-testid={`plan-usage-notice-${notice.id}`}
-    >
-      <div className="mb-1 text-[13px] font-medium text-foreground">{notice.title}</div>
-      <p className="mb-2.5 text-muted-foreground">{notice.body}</p>
-      <div className="flex items-center gap-2">
-        <Button variant="primary" size="sm" onClick={() => { openSettingsSection(notice.section); dismiss(); }}>{notice.action}</Button>
-        <Button variant="ghost" size="sm" onClick={dismiss}>Got it</Button>
+    <BesideMenu anchorRef={anchorRef}>
+      <div
+        role="dialog"
+        aria-label={notice.title}
+        className="w-[320px] max-w-[calc(100vw-24px)] rounded-lg border border-border bg-popover p-3 text-[12.5px] shadow-lg"
+        data-testid={`plan-usage-notice-${notice.id}`}
+      >
+        <div className="mb-1 text-[13px] font-medium text-foreground">{notice.title}</div>
+        <p className="mb-2.5 text-muted-foreground">{notice.body}</p>
+        <div className="flex items-center gap-2">
+          <Button variant="primary" size="sm" onClick={() => { openSettingsSection(notice.section); dismiss(); }}>{notice.action}</Button>
+          <Button variant="ghost" size="sm" onClick={dismiss}>Got it</Button>
+        </div>
       </div>
-    </div>
+    </BesideMenu>
   );
 }
