@@ -1,5 +1,5 @@
 import type { NetworkStatus } from '@overdeck/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { networkNotice, OVERDUE_MS, SHOW_AGE_MS } from './networkStatus';
 
 const NOW = new Date(2026, 11, 25, 14, 45).getTime();
@@ -37,9 +37,31 @@ describe('networkNotice (PAN-7396)', () => {
     expect(text({ outages, gitHub: gitHub({ lastPulseAt: null, savedAt: at(12, 40) }) })).toBe('Offline since 14:05 · GitHub data 2 h old');
   });
 
-  it('names the day of an outage that did not begin today', () => {
-    const since = new Date(2026, 11, 24, 22, 10).getTime();
-    expect(text({ outages: [outage('api.github.com', since)], gitHub: gitHub({ lastPulseAt: since }) })).toMatch(/^Offline since .*24.*, 22:10 · GitHub data 16 h old$/);
+  // PAN-7475: the bar has no room for a day and a time.
+  describe.each(['UTC', 'America/New_York', 'Asia/Kolkata'])('across midnight in %s', (zone) => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+    const HOUR = 60 * MINUTE;
+    const night = () => {
+      vi.stubEnv('TZ', zone);
+      return new Date(2026, 11, 27, 0, 20).getTime();
+    };
+    const since = (now: number, ago: number, host = 'api.github.com') =>
+      networkNotice(status({ outages: [outage(host, now - ago)], gitHub: gitHub({ lastPulseAt: now - MINUTE }) }), now)!;
+
+    it('says the time alone until the outage is a day old, and then the day alone', () => {
+      const now = night();
+      expect(since(now, 10 * MINUTE).text).toBe('Offline since 00:10');
+      expect(since(now, 42 * MINUTE).text).toBe('Offline since 23:38');
+      expect(since(now, 24 * HOUR - MINUTE).text).toBe('Offline since 00:21');
+      expect(since(now, 24 * HOUR).text).toMatch(/^Offline since (?:Dec 26|26 Dec|26\.? .+)$/);
+      expect(since(now, 42 * MINUTE, 'gitlab.com').text).toBe('gitlab.com not reachable since 23:38');
+    });
+
+    it('says the day and the time in the tooltip', () => {
+      const now = night();
+      expect(since(now, 42 * MINUTE).detail).toMatch(/since .*26.*, 23:38\./);
+      expect(since(now, 10 * MINUTE).detail).toContain('since 00:10.');
+    });
   });
 
   it('says why data is saved; while offline, that is only in the tooltip', () => {

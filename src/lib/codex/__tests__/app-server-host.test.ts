@@ -16,6 +16,7 @@ import {
 } from '../app-server-manager.js';
 import { createFakeAppServer } from './fake-app-server.js';
 import { readDeveloperInstructions } from '../app-server-host-args.js';
+import { createCodexTurnMemory } from '../prompt-memory.js';
 import { readSessionIndex } from '../../session-history.js';
 import { createCodexCompanionAdapter } from '../../overdeck/companion-terminal/codex-adapter.js';
 import { createCompanionTerminalLifecycle, type CompanionOwner } from '../../overdeck/companion-terminal/lifecycle.js';
@@ -813,7 +814,10 @@ describe('CodexAppServerHost', () => {
 
   describe('owner thread tree with no native CLI attached (PAN-3835 review)', () => {
     /** A real manager over a scripted stdio app-server, the way work and review agents run. */
-    async function startOwner(onOwnerNotification?: CodexAppServerHostOptions['onOwnerNotification']) {
+    async function startOwner(
+      onOwnerNotification?: CodexAppServerHostOptions['onOwnerNotification'],
+      more: Partial<CodexAppServerHostOptions> = {},
+    ) {
       const app = createFakeAppServer((message, server) => {
         if (message.method === 'initialize') server.send({ id: message.id, result: {} });
         if (message.method === 'thread/start') server.send({ id: message.id, result: { thread: { id: 'owner' } } });
@@ -822,7 +826,7 @@ describe('CodexAppServerHost', () => {
       const manager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.153.4', spawnProcess: () => app.child });
       const recordActivity = vi.fn((_agentId: string, _activity: { at?: string; costSoFar?: number }) => true);
       const { stdout, lines } = captureStdout();
-      const host = makeHost(manager as unknown as FakeManager, { recordActivity, stdout, onOwnerNotification, model: 'gpt-5.6-sol', effort: 'high' });
+      const host = makeHost(manager as unknown as FakeManager, { recordActivity, stdout, onOwnerNotification, model: 'gpt-5.6-sol', effort: 'high', ...more });
       await manager.start();
       await host.handleOp({ op: 'message', content: 'delegate this', model: 'gpt-5.6-sol' });
       return { app, manager, host, recordActivity, lines };
@@ -840,6 +844,30 @@ describe('CodexAppServerHost', () => {
       expect(observe).not.toHaveBeenCalled();
       app.send(failed('owner'));
       expect(observe).toHaveBeenCalledExactlyOnceWith(failed('owner'));
+    });
+
+    it('tells the memory request about a compaction of the owner thread only (PAN-7461)', async () => {
+      const compacted: unknown[] = [];
+      const memory = createCodexTurnMemory({
+        token: () => 'token',
+        env: {},
+        baseUrl: () => 'http://127.0.0.1:1',
+        fetchImpl: (async (_url: string, init: RequestInit) => {
+          compacted.push(JSON.parse(init.body as string).compacted);
+          return new Response(JSON.stringify({ ok: true, context: '' }));
+        }) as unknown as typeof fetch,
+      });
+      const { app, host } = await startOwner(memory.observe, { promptMemory: memory.apply });
+      const compaction = (threadId: string) => ({ method: 'item/completed', params: { threadId, item: { type: 'contextCompaction', id: 'c' } } });
+      const message = () => host.handleOp({ op: 'message', content: 'next', model: 'gpt-5.6-sol' });
+
+      app.send({ method: 'thread/started', params: { thread: { id: 'sub', parentThreadId: 'owner' } } });
+      app.send(compaction('sub'));
+      await message();
+      app.send(compaction('owner'));
+      await message();
+      await message();
+      expect(compacted).toEqual([undefined, undefined, true, undefined]);
     });
 
     it('surfaces a sub-agent approval request so the parent turn can continue', async () => {

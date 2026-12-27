@@ -72,7 +72,7 @@ export const UNKNOWN_CHANGE_MS = 6 * 60 * 60_000;
 function issuesMark(state: GitHubLocalState, repository: string): string | null {
   const changed = state.issuesChangedAt(repository);
   if (changed) return changed.value;
-  // A repository without issues has no newest one; one that was not asked about yet has no pull requests either.
+  // One that was not asked about yet has no pull requests either.
   if (!state.openPullRequests(repository)) return null;
   // GitHub may also have failed to answer this one part, again and again: then no change would ever be seen.
   return `none since ${Math.floor(Date.now() / UNKNOWN_CHANGE_MS)}`;

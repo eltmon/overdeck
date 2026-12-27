@@ -30,7 +30,9 @@ export interface Rates {
   input: number;
   output: number;
   cacheRead: number;
+  /** A 5-minute cache write, and one of unknown duration. */
   cacheWrite: number;
+  cacheWrite1h: number;
 }
 
 export interface ReadPricing {
@@ -46,6 +48,8 @@ export interface PricedEventLike {
   output?: number | null;
   cacheRead?: number | null;
   cacheWrite?: number | null;
+  /** The part of `cacheWrite` written for 1 hour. */
+  cacheWrite1h?: number | null;
 }
 
 export interface EffectivePricing {
@@ -91,6 +95,7 @@ function ratesFromTable(pricing: ModelPricing): Rates {
     output: pricing.outputPer1k * 1000,
     cacheRead: (pricing.cacheReadPer1k ?? 0) * 1000,
     cacheWrite: (pricing.cacheWrite5mPer1k ?? 0) * 1000,
+    cacheWrite1h: (pricing.cacheWrite1hPer1k ?? pricing.cacheWrite5mPer1k ?? 0) * 1000,
   };
 }
 
@@ -101,6 +106,7 @@ function ratesFromLiteLlm(rates: LiteLlmRates): Rates {
     output: rates.output,
     cacheRead: rates.cacheRead ?? rates.input,
     cacheWrite: rates.cacheWrite ?? rates.input,
+    cacheWrite1h: rates.cacheWrite ?? rates.input,
   };
 }
 
@@ -110,7 +116,14 @@ function overlay(base: Rates, row: ModelPriceOverride): Rates {
     output: row.output ?? base.output,
     cacheRead: row.cacheRead ?? base.cacheRead,
     cacheWrite: row.cacheWrite ?? base.cacheWrite,
+    cacheWrite1h: row.cacheWrite ?? base.cacheWrite1h,
   };
+}
+
+/** Both parts of the cache writes at their own rates, in USD × 1M. */
+export function cacheWriteCost(event: Pick<PricedEventLike, 'cacheWrite' | 'cacheWrite1h'>, rates: Rates): number {
+  const written1h = event.cacheWrite1h ?? 0;
+  return ((event.cacheWrite ?? 0) - written1h) * rates.cacheWrite + written1h * rates.cacheWrite1h;
 }
 
 function computeCost(event: PricedEventLike, rates: Rates): number {
@@ -118,8 +131,15 @@ function computeCost(event: PricedEventLike, rates: Rates): number {
     (event.input ?? 0) * rates.input
     + (event.output ?? 0) * rates.output
     + (event.cacheRead ?? 0) * rates.cacheRead
-    + (event.cacheWrite ?? 0) * rates.cacheWrite
+    + cacheWriteCost(event, rates)
   ) / 1e6;
+}
+
+/** The rates of a price the user set; its `cache_write` is used for both durations. */
+function ownRates(row: ModelPriceOverride): Rates {
+  const input = row.input ?? 0;
+  const cacheWrite = row.cacheWrite ?? input;
+  return { input, output: row.output ?? 0, cacheRead: row.cacheRead ?? input, cacheWrite, cacheWrite1h: cacheWrite };
 }
 
 function mappedRates(provider: string | null | undefined, row: ModelPriceOverride, p: ReadPricing): Rates | null {
@@ -130,8 +150,7 @@ function mappedRates(provider: string | null | undefined, row: ModelPriceOverrid
   if (base) return overlay(base, row);
   // The mapped model is unknown; the row's own input/output alone still price it.
   if (row.input !== undefined || row.output !== undefined) {
-    const input = row.input ?? 0;
-    return { input, output: row.output ?? 0, cacheRead: row.cacheRead ?? input, cacheWrite: row.cacheWrite ?? input };
+    return ownRates(row);
   }
   return null;
 }
@@ -145,8 +164,7 @@ export function effectivePricing(event: PricedEventLike, p: ReadPricing): Effect
     const rates = mappedRates(event.provider, row, p);
     if (rates) return { cost: computeCost(event, rates), source: 'mapped', rates };
   } else if (row && (row.input !== undefined || row.output !== undefined)) {
-    const input = row.input ?? 0;
-    const rates: Rates = { input, output: row.output ?? 0, cacheRead: row.cacheRead ?? input, cacheWrite: row.cacheWrite ?? input };
+    const rates = ownRates(row);
     return { cost: computeCost(event, rates), source: 'override', rates };
   }
 

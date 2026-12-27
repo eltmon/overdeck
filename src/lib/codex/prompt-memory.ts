@@ -7,6 +7,7 @@
 import { getDashboardLoopbackApiUrl } from '../config.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { dashboardAuthHeaders, isIsolatedAgentContext } from '../dashboard-client/agent-credential.js';
+import type { AppServerMessage } from './app-server-manager.js';
 import { wrapCodexTurnContext } from '../codex-rollout-message.js';
 
 export const CODEX_PROMPT_MEMORY_TIMEOUT_MS = 1500;
@@ -16,6 +17,8 @@ export interface CodexPromptMemoryInput {
   agentId: string;
   sessionId: string;
   conversation?: string;
+  /** The thread was compacted since the last answered request, so the facts it had are gone. */
+  compacted?: boolean;
 }
 
 export interface CodexPromptMemoryDeps {
@@ -24,6 +27,8 @@ export interface CodexPromptMemoryDeps {
   baseUrl?: () => string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  /** Called when the dashboard answered OK, also with an empty context. */
+  onAnswer?: () => void;
 }
 
 export interface CodexPromptMemoryResult {
@@ -65,12 +70,14 @@ export async function applyCodexPromptMemory(
         sessionId: input.sessionId,
         agentId: input.agentId,
         ...(input.conversation ? { conversation: input.conversation } : {}),
+        ...(input.compacted ? { compacted: true } : {}),
       }),
       signal: controller.signal,
     });
     if (!response.ok) return unchanged;
     const body = await response.json().catch(() => null) as { ok?: unknown; context?: unknown } | null;
     if (body?.ok !== true || typeof body.context !== 'string') return unchanged;
+    deps.onAnswer?.();
     const text = wrapCodexTurnContext(body.context, input.prompt);
     return text ? { text, contextChars: body.context.length } : unchanged;
   } catch {
@@ -78,4 +85,29 @@ export async function applyCodexPromptMemory(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Memory for the turns of one owner thread (PAN-7461). The dashboard sends a fact once per session, and
+ * Codex has no SessionStart hook to report a compaction. So `observe` takes the owner thread's
+ * notifications, and each request says `compacted` until the dashboard has answered one.
+ */
+export function createCodexTurnMemory(deps: CodexPromptMemoryDeps = {}) {
+  let compactions = 0;
+  let reported = 0;
+  return {
+    observe(message: AppServerMessage): void {
+      const item = (message.params as { item?: { type?: unknown } } | undefined)?.item;
+      const isCompaction = message.method === 'thread/compacted'
+        || (message.method === 'item/completed' && item?.type === 'contextCompaction');
+      if (isCompaction) compactions += 1;
+    },
+    apply(input: CodexPromptMemoryInput): Promise<CodexPromptMemoryResult> {
+      const seen = compactions;
+      return applyCodexPromptMemory(
+        { ...input, compacted: seen > reported },
+        { ...deps, onAnswer: () => { reported = seen; } },
+      );
+    },
+  };
 }

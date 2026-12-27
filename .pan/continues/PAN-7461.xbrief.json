@@ -1,0 +1,144 @@
+{
+  "version": "1",
+  "issueId": "PAN-7461",
+  "created": "2026-12-26T23:34:08.997Z",
+  "updated": "2026-12-27T00:07:04.960Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T00:04Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-27T00:04:40.925Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T00:07Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-27T00:07:04.960Z"
+    }
+  ],
+  "items": {
+    "one-registration": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7461",
+      "claimedAt": "2026-12-26T23:34:08.997Z",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "one-registration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "one-registration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "one-registration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "one-registration.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "one-registration.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "short-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7461",
+      "claimedAt": "2026-12-26T23:37:19.735Z",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "short-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "short-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "short-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "short-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "short-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:42:56.661Z"
+    },
+    "once-per-session": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7461",
+      "claimedAt": "2026-12-26T23:42:57.442Z",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "once-per-session.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "once-per-session.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "once-per-session.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "once-per-session.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "once-per-session.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:46:01.125Z"
+    },
+    "proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7461",
+      "claimedAt": "2026-12-26T23:46:01.809Z",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
+    },
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T00:04:40Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7461\n\nPull request: https://github.com/eltmon/overdeck/pull/7472 (head `ffba134e`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160868237546/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52028058142/job/160868237546  \n```\nhttps\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2400) (node)\nTerminate orphan process: pid (2417) (overdeck-spawn-helper)\nTerminate orphan process: pid (2533) (node)\nTerminate orphan process: pid (3129) (cliproxy)\nTerminate orphan process: pid (3378) (tmux: server)\nTerminate orphan process: pid (3518) (tmux: server)\nTerminate orphan process: pid (6956) (tmux: server)\nTerminate orphan process: pid (14230) (tmux: server)\nTerminate orphan process: pid (16870) (tmux: server)\nTerminate orphan process: pid (18965) (tmux: server)\nTerminate orphan process: pid (25545) (tmux: server)\nTerminate orphan process: pid (26474) (tmux: server)\nTerminate orphan process: pid (31579) (tmux: server)\nTerminate orphan process: pid (42033) (tmux: server)\nTerminate orphan process: pid (61187) (tmux: server)\nTerminate orphan process: pid (72540) (tmux: server)\nTerminate orphan process: pid (87656) (tmux: server)\nTerminate orphan process: pid (112845) (tmux: server)\nTerminate orphan process: pid (116237) (tmux: server)\nTerminate orphan process: pid (116427) (tmux: server)\nTerminate orphan process: pid (117143) (tmux: server)\nTerminate orphan process: pid (119386) (tmux: server)\nTerminate orphan process: pid (127904) (tmux: server)\nTerminate orphan process: pid (132782) (tmux: server)\nTerminate orphan process: pid (138307) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T00:07:04Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7461\n\n# Review — PAN-7461\n## Verdict: CHANGES REQUESTED — AC 11 fails: a repeated question often gets a non-empty second answer\n## Context\n- Run ID: agent-pan-7461-review-ffba134e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7461/.pan/review/agent-pan-7461-review-ffba134e/context.json\n- Branch / workspace: feature/pan-7461, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7461 (PR #7472)\n- HEAD reviewed: ffba134e0ae79940b96fe32d8c54af37d0b45ac5\n- Base / prior cycle SHA: 405f349a0deafedd4675e51199e7550070dce533 / none (first cycle)\n- CodeRabbit: skipped, no findings. Semgrep: absent. Author replies: none.\n\n## Blocking Findings\n\n### [requirements] A repeated question often gets a second, non-empty answer — `src/lib/memory/injection.ts` (`selectWithinPromptLimit`, `finalize`)\n- Severity: !\n- Classification / requirement scope: specification defect (two plan statements conflict) that leaves an explicit acceptance criterion unmet; in_pr_scope\n- Trigger and changed-code connection: the best 3 facts and 2 hits do not all fit in `PROMPT_MEMORY_MAX_CHARS` (1,850). `selectWithinPromptLimit` skips a hit, and `finalize` leaves it out of `deliveredIds`. The next identical question finds only the skipped hits, so it sends them.\n- Expected: AC 11, \"when the same question comes again in that session, then the route returns an empty context and logs no-hits with reason already-sent\". `configuration/memory.mdx` in this PR says \"A question you repeat adds nothing.\"\n- Observed: the second answer has outcome `injected` and carries the skipped hits. Only the third is empty.\n- Impact: small for the agent. The hits are new to it and no fact is repeated. But the criterion and the new user documentation are false for ordinary input.\n- Evidence, both probes through `handleMemoryInjectFastPathBody`:\n  - Three facts at the length cap and two hits: 1,727 characters, then 732 (`injected`), then 0 (`already-sent`).\n  - This repo's committed facts, ranked by the real code, with 120 commit subjects as prompts and two stubbed hits of real length: 88 prompts got a fact, and for 33 of those 88 (38%) the second answer was not empty. None of the 33 repeated a fact.\n  - Limit: the hits were stubbed, so 38% applies to questions that match at least two hits.\n  - The AC 11 test in `hooks-memory-answer.test.ts` stubs `search` to return nothing, so it cannot see this case.\n- Cause in the plan: WI-3 defines `deliveredIds` as \"selected ids plus those found in the prompt\", which the code follows. The same paragraph says \"a repeated question adds nothing\".\n- Fix, any one of these:\n  1. Keep the behavior. Change AC 11 and the doc sentence to say that a repeated question adds only matches that did not fit before. This is the smallest change and loses no hits.\n  2. Size facts and hits so that the chosen five always fit.\n  3. Count chosen but skipped ids as delivered. This loses those hits until a compaction.\n\n  In each case add a test with three long facts and two hits, asked twice.\n\n## Non-blocking Findings\n\n### [correctness] An answer that times out during the final marker write is recorded as sent — `src/dashboard/server/routes/hooks.ts` (`handleMemoryInjectBody`)\n- Severity: ~\n- Classification / scope: implementation defect, narrow window; in_pr_scope\n- Trigger: `aborted` is checked before `await recordSessionDelivery(...)`. If the 750 ms timer fires during that read, write and rename, the route returns `''` but the marker keeps the fact ids and the index.\n- Impact: those facts stay away until a compaction, and the index for the whole session (D-7, AC 13).\n- Evidence: a probe with timeouts of 2 to 13 ms and 300 sessions gave 3 late answers, and all 3 were recorded as sent. Those timeouts are artificial and put the timer near the write. In production the window is the few milliseconds of one small file write inside 750 ms. I did not reproduce it at 750 ms.\n- The plan prescribes this order (\"Record at the end, only when ... not true\"), and the main late path is correct and tested.\n- Fix: check `aborted` again after the write and restore the earlier marker, or let `handleMemoryInjectFastPathBody` record once the race is won.\n\n### [correctness] The server can record an answer that the hook no longer waits for — `src/dashboard/server/routes/hooks.ts`\n- Severity: ?\n- \"Sent\" depends on the server's 750 ms timer, which starts when the handler runs. The global hook gives up 1 s after it connects (`curl -m 1`), and the Codex host after 1.5 s. If the request waits in a busy dashboard first, the server can answer inside its own limit after the client has left.\n- Before this change that cost one message. Now it costs the facts until a compaction and the index for the session.\n- Found by reading the code, not measured. Server `injected` decisions with an empty hook `stdout` for the same message would show how often it happens.\n\n### [correctness] Own-session hits are not filtered for Pi — `src/lib/memory/injection.ts` (`fromElsewhere`)\n- Severity: ?\n- Pi passes the agent id or conversation name as `identity.sessionId`. If its observations are stored under another session id, the filter does not match. This would need a check of stored Pi observations. The result is at most two redundant 200-character hits.\n\n### [correctness] `/clear` counts the current briefing lines as known — `src/lib/briefing-freshness.ts` (`recordBriefingSessionStart`)\n- Severity: ?\n- After `/clear` the system prompt still carries the briefing from launch, so a status line that changed between launch and `/clear` is not sent. The old mtime floor had the same effect, and the plan states the rule. Not a regression.\n\n### [correctness] One unwritable settings file stops the repair — `src/lib/caveman/workspace.ts` (`repairWorkspaceMemoryHooks`)\n- Severity: ?\n- `atomicWriteJson` is outside the `try`, so a `.claude` directory the user cannot write makes `pan sync` reject. `sweepCheckout` in `retired-hooks.ts` behaves the same way, and the plan names it as the model. No foreign-owned settings file exists on this machine.\n\n## Coverage\n\n### Changed files\n| File | Result |\n| --- | --- |\n| `src/lib/memory/injection.ts` | Reviewed. Spawn path keeps budgets, order and text. `rankScore` is higher-is-better, so the hit sort is right. Limit is checked on the escaped block. |\n| `src/lib/memory/prompt-answer.ts` | Reviewed. Order and limits hold; the warning is a fixed 105-character constant. |\n| `src/lib/memory/pi-prompt-memory.ts` | Reviewed. |\n| `src/lib/docs/injection.ts` | Reviewed. The block is refitted, never cut; a last excerpt that cannot fit is dropped. |\n| `src/lib/briefing-freshness.ts` | Reviewed, with the async-only rule. |\n| `src/dashboard/server/routes/hooks.ts` | Reviewed with authorization, subject identity and the fast path. 933 lines. |\n| `src/lib/caveman/workspace.ts` | Reviewed. |\n| `src/cli/commands/sync.ts` | Reviewed with `listCandidateCheckouts`. |\n| `src/lib/agents/runtime-command.ts` | Reviewed. 956 lines, under its 975 limit. |\n| `src/lib/codex/prompt-memory.ts`, `src/lib/codex/app-server-host.ts` | Reviewed. Observer runs for the owner thread only. The installed Codex binary contains both compaction names. |\n| `configuration/memory.mdx`, `docs/AGENT-ISOLATION.md`, `docs/CONTEXT-LAYERS.md`, `docs/DOCS-RAG.md`, `.overdeck/context/codebase/concerns.md`, `changelog.d/pan-7461.md` | Reviewed. One sentence is false (blocking finding). |\n| `hooks-memory-answer`, `hooks-memory-identity`, `hooks-docs-inject`, caveman `workspace`, Codex `prompt-memory` and `app-server-host`, docs `injection`, `pi-prompt-memory`, `workspace-capture`, `sync-mirror`, `briefing-freshness`, memory `injection` tests | Diffs read and all run. No snapshot file changed. |\n| `.pan/drafts/PAN-7461.md`, `.pan/continues/PAN-7461.xbrief.json`, `.pan/specs/...xbrief.json` | Draft read in full; the other two are planning artifacts, sampled only. |\n\n### Dimensions\n- **Correctness:** entry points traced for Claude (both global hooks), Codex and Pi. Findings above.\n- **Security:** both routes still authorize the session before the handler, so an agent token cannot reset another session's marker. Memory text stays escaped; index and pinned text escape `<`, so they cannot close their tag. The repair pattern matches only `/hooks/memory/*-memory-hook.js` with the two retired arguments.\n- **Performance:** one request less per message in workspaces. The index is read on the first message only. New server I/O is `fs/promises`; the synchronous JSON write is used only by the CLI. No GitHub call or polling is added.\n- **Requirements:** below. No non-goal is violated: no new config key, flag, route or outcome value.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 New workspace registers only `turn`; isolated launch matches | Met | `addMemoryHooks` is shared; caveman workspace tests |\n| 2 Old workspace repaired in both files | Met | `removes both duplicates from both settings files` |\n| 3 User and caveman hooks survive | Met | same test, deep equality |\n| 4 Unparseable or clean file keeps its bytes | Met | `keeps the exact bytes`, `writes nothing on the second run` |\n| 5 Old registration is quiet | Met | the spawned script sends no request and prints nothing |\n| 6 2,000 / 9,500 limits, docs block closed | Met | `hooks-memory-answer`, docs `injection` tests |\n| 7 Facts first, no status or index in the block | Met | memory `injection` test |\n| 8 Index once, and again after a late answer | Met | `hooks-memory-answer`; narrow marker-write race noted above |\n| 9 Only the changed status line | Met | `briefing-freshness` tests |\n| 10 Spawn snapshot unchanged | Met | test passes, no snapshot diff |\n| 11 Repeated question is empty, `already-sent` | **Unmet** | blocking finding; the test covers only the case without hits |\n| 12 Compact resends the fact, resume does not | Met | `hooks-memory-answer` |\n| 13 Fact comes after a late answer | Met | fake-timer test; narrow marker-write race noted above |\n| 14 Codex compaction, owner thread only | Met | host and `prompt-memory` tests |\n| 15 Docs and changelog | Met, except one false sentence | `lint:docs` passed; blocking finding |\n| 16 Before/after table on the issue | Met | issue comment, 15 messages. The author's numbers; I did not replay them |\n| 17 One fact now seen, live run | Met | same comment, message 6. The live run is the author's evidence, not repeated |\n\n## Verification\n- Vitest, ten named files: 185 passed.\n- Vitest, four more named files (`sync-mirror`, `workspace-capture`, `hooks-memory-token-identity`, `session-briefing`): 46 passed.\n- Probe in the session scratchpad with its own `OVERDECK_HOME`: results in the blocking finding and the marker-write finding. I changed no tracked file.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new. `npm run lint:docs`: passed.\n- CI on this head: build, lint, frontend tests, browser tests, three of four e2e shards and two of four test shards passed when last read. `test-shard (3/4)`, `test-shard (4/4)` and `bare-host-linux` were pending, so unverified.\n- CI failure: `test-e2e-shard (1/4)`, 1 failed and 133 passed. The failing test is `tests/pan-7408-network-notices.spec.ts:67`, \"every button of the top bar stays in the window beside the longest notice\". This PR changes no frontend file and the base commit 405f349a0de is green on main, so I found no link to this change and do not count it as a blocker of this review. I did not reproduce it. The merge gate still needs that check green.\n- Full test suite and live dashboard check: not run, by role rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7461/.pan/review/agent-pan-7461-review-ffba134e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7461 -m \"Fixed review issues\"`"
+    }
+  ]
+}

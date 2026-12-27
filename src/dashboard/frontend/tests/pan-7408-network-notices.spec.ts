@@ -1,6 +1,7 @@
 /**
  * PAN-7408: the notices about the network fit the window. Vitest applies no layout, so this measures
  * boxes on an **isolated** dashboard whose `/api/network/status` is answered here.
+ * The page has a fixed clock: the notice differs across midnight (PAN-7475).
  *
  * `npm run build` first. To save the pictures:
  *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7408-network-notices.spec.ts
@@ -24,12 +25,22 @@ const WORKING = ['Release notes draft', 'Calendar sync rollout', 'Theme contrast
   model: 'claude-opus-5-5', effort: 'high',
 }));
 const NORMAL: NetworkStatus = { dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null };
+const MINUTE = 60_000;
+/** What the clock of the page says, where nothing else is wanted. */
+const NOON = Date.parse('2026-12-26T12:00:00Z');
 /** The longest text there is: offline, and no read since the start. */
-const OFFLINE = (): NetworkStatus => ({
+const offline = (now = NOON, forMs = 42 * MINUTE): NetworkStatus => ({
   ...NORMAL,
-  outages: [{ host: 'api.github.com', since: Date.now() - 42 * 60_000, retryAt: Date.now() + 60_000 }],
-  gitHub: { lastPulseAt: null, nextPulseAt: Date.now() + 60_000, failure: null, repositories: {} },
+  outages: [{ host: 'api.github.com', since: now - forMs, retryAt: now + MINUTE }],
+  gitHub: { lastPulseAt: null, nextPulseAt: now + MINUTE, failure: null, repositories: {} },
 });
+/** 00:20 and 12:00 at two places, and an outage that is older than a day. */
+const TIMES = [
+  { name: 'at noon', timezoneId: 'UTC', now: NOON, forMs: 42 * MINUTE, says: 'Offline since 11:18' },
+  { name: 'across midnight in UTC', timezoneId: 'UTC', now: Date.parse('2026-12-27T00:20:00Z'), forMs: 42 * MINUTE, says: 'Offline since 23:38' },
+  { name: 'across midnight in New York', timezoneId: 'America/New_York', now: Date.parse('2026-12-27T05:20:00Z'), forMs: 42 * MINUTE, says: 'Offline since 23:38' },
+  { name: 'after more than a day', timezoneId: 'UTC', now: Date.parse('2026-12-27T00:20:00Z'), forMs: 30 * 60 * MINUTE, says: 'Offline since Dec 25' },
+];
 const HELD: NetworkStatus = {
   ...NORMAL,
   dataMode: { setting: 'auto', low: true, reason: 'iPhone hotspot' },
@@ -49,8 +60,10 @@ test.afterAll(async () => {
   rmSync(userHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-async function open(browser: Browser, width: number, status: NetworkStatus, url = '/'): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width, height: 844 } });
+async function open(browser: Browser, width: number, status: NetworkStatus, { url = '/', now = NOON, timezoneId = 'UTC' } = {}): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'en-US', timezoneId });
+  // The time stands still; timers go on.
+  await context.clock.setFixedTime(now);
   await context.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
   await context.route('**/api/network/status', (route) => route.fulfill({ json: status }));
   await context.route('**/api/conversations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: WORKING }) : route.fallback()));
@@ -66,10 +79,10 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 
-test('every button of the top bar stays in the window beside the longest notice', async ({ browser }) => {
-  const page = await open(browser, 1600, OFFLINE());
+for (const { name, timezoneId, now, forMs, says } of TIMES) test(`every button of the top bar stays in the window beside the longest notice, ${name}`, async ({ browser }) => {
+  const page = await open(browser, 1600, offline(now, forMs), { now, timezoneId });
   const chip = page.getByTestId('network-status-chip');
-  await expect(chip).toContainText('GitHub data from before the start', { timeout: 30_000 });
+  await expect(chip).toHaveText(`${says} · GitHub data from before the start`, { timeout: 30_000 });
   await expect(page.getByTestId('low-cost-mode-pill')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('agents-menu-trigger')).toHaveAttribute('aria-label', /^3 agents working/, { timeout: 30_000 });
   for (const width of [1600, 1440, 1366, 1280, 1152, 1024, 900, 768, 640]) {
@@ -91,7 +104,7 @@ test('every button of the top bar stays in the window beside the longest notice'
         sinceShows: range.getBoundingClientRect().right <= chipBox.getBoundingClientRect().right,
       };
     });
-    await shoot(page, `offline-${width}`);
+    await shoot(page, `offline-${name.replaceAll(' ', '-')}-${width}`);
     expect(seen.outside, `outside the window at ${width} px`).toEqual([]);
     // One of the two says it, never both and never none.
     expect([seen.shown, seen.signShown], `chip and sign at ${width} px`).toEqual([width >= 900, width < 900]);
@@ -102,7 +115,7 @@ test('every button of the top bar stays in the window beside the longest notice'
 });
 
 test('a phone shows it at the health dot and says it in the health menu', async ({ browser }) => {
-  const page = await open(browser, 390, OFFLINE());
+  const page = await open(browser, 390, offline());
   const pill = page.getByTestId('system-health-pill');
   await expect(pill.getByTestId('network-sign').locator('svg')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('system-health-dot')).toBeVisible();
@@ -124,7 +137,7 @@ test('a phone shows it at the health dot and says it in the health menu', async 
 });
 
 test('/m says it in one line below its header', async ({ browser }) => {
-  const page = await open(browser, 390, OFFLINE(), '/m');
+  const page = await open(browser, 390, offline(), { url: '/m' });
   const line = page.getByTestId('network-line');
   await expect(line).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Nothing needs you.')).toBeVisible({ timeout: 30_000 });

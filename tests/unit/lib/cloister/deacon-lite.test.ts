@@ -195,6 +195,9 @@ const {
   __resetClosedIssueReapForTests,
 } = await import('../../../../src/lib/cloister/deacon-lite.js');
 const { checkApiErrorAgents, __resetApiErrorRecoveryStateForTests } = await import('../../../../src/lib/cloister/deacon-api-recovery.js');
+const { firstAnswerAsked, firstAnswerCame, firstAnswerFailed, holdForFirstAnswer, resetFirstAnswerForTests } = await import('../../../../src/lib/network/first-answer.js');
+const { setGitHubLocalState } = await import('../../../../src/lib/github-state/local-state.js');
+const { localStateFrom } = await import('../../../../src/lib/github-state/local-view.js');
 const { listWorkspaces: listWorkspacesMock } = await import('../../../../src/lib/workspaces/resolver.js');
 const { tryReadPipelineJournal: tryReadPipelineJournalMock } = await import('../../../../src/lib/cloister/pipeline-journal.js');
 
@@ -866,6 +869,69 @@ describe('deacon-lite', () => {
 
       await expect(runDeaconLite()).resolves.toBeUndefined();
       expect(mocks.runAutoCloseOutPass).toHaveBeenCalledTimes(1);
+    });
+
+    describe('while it is not known what changed at GitHub (PAN-7441)', () => {
+      const HOST = 'api.github.com';
+      let withdraw = (): void => undefined;
+      const provide = (current?: () => boolean) => {
+        withdraw = setGitHubLocalState(localStateFrom(() => null, {
+          refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined, ...(current ? { current } : {}),
+        }));
+      };
+      const started = () => [mocks.reconcileClosedIssueAgents.mock.calls.length, mocks.runAutoCloseOutPass.mock.calls.length];
+
+      beforeEach(() => {
+        resetFirstAnswerForTests();
+        mocks.listAgentStates.mockReturnValue([]);
+        mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      });
+      afterEach(() => {
+        withdraw();
+        resetFirstAnswerForTests();
+      });
+
+      it('neither GitHub pass starts when the first pulse fails, the others run, and each starts once after the answer', async () => {
+        holdForFirstAnswer(HOST);
+        firstAnswerAsked(HOST);
+        provide();
+        await runDeaconLite();
+        firstAnswerFailed(HOST, Date.now() + 30_000);
+        await vi.advanceTimersByTimeAsync(0);
+        await runDeaconLite();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(started()).toEqual([0, 0]);
+        expect(mocks.watchFlywheelLoop).toHaveBeenCalledTimes(2);
+        // reconcileAgentLiveness reads the inventory; the routines after the two passes ran as well.
+        expect(mocks.liveAgentInventory).toHaveBeenCalled();
+        expect(mocks.recoverAdvisoryFollowups).toHaveBeenCalledTimes(2);
+
+        firstAnswerCame(HOST);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(started()).toEqual([0, 0]);
+        await runDeaconLite();
+        expect(started()).toEqual([1, 1]);
+      });
+
+      it('a patrol that began before the answer starts both with it, and is not held up', async () => {
+        holdForFirstAnswer(HOST);
+        firstAnswerAsked(HOST);
+        provide();
+        await runDeaconLite();
+        expect(started()).toEqual([0, 0]);
+        firstAnswerCame(HOST);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(started()).toEqual([1, 1]);
+      });
+
+      it('neither starts on a copy that is too old, and both start where no state is served', async () => {
+        provide(() => false);
+        await runDeaconLite();
+        expect(started()).toEqual([0, 0]);
+        withdraw();
+        await runDeaconLite();
+        expect(started()).toEqual([1, 1]);
+      });
     });
 
     it('does not wait for a reaper pass that has not finished (PAN-6066)', async () => {

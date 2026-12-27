@@ -94,14 +94,22 @@ vi.mock('../closed-issue-residue.js', () => ({
   hasClosedIssueResidue: mocks.hasClosedIssueResidue,
 }));
 
+vi.mock('../../tracker-utils.js', () => ({
+  resolveGitHubIssue: (issueId: string) => (issueId.startsWith('PAN-') ? { isGitHub: true, owner: 'o', repo: 'r', prefix: 'PAN', number: Number(issueId.slice(4)) } : { isGitHub: false }),
+}));
+
 // PAN-3917: "did this issue's PR merge?" is the forge's answer now.
 vi.mock('../pr-facts.js', () => ({
   getPrFacts: mocks.getPrFacts,
 }));
 
+import { setGitHubLocalState } from '../../github-state/local-state.js';
+import { localStateFrom } from '../../github-state/local-view.js';
+import { KeptAnswers } from '../../kept-answers.js';
 import {
   clearReapedResidueMemo,
   handleIssueStatusChangedClosed,
+  keepReapedIssues,
   LIVE_READS_PER_PASS,
   REAPED_RESIDUE_RECHECK_MS,
   reconcileClosedIssueAgents,
@@ -580,6 +588,101 @@ describe('reconcileClosedIssueAgents', () => {
       );
       expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-7005');
       rmSync(projectPath, { recursive: true, force: true });
+    });
+  });
+
+  describe('over a restart (PAN-7441)', () => {
+    const HOUR = 60 * 60_000;
+    const TEN = Array.from({ length: 10 }, (_, index) => `PAN-${7100 + index}`);
+    /** When an issue of the repository last changed; null while GitHub did not say. */
+    let changedAt: string | null;
+    let withdraw = (): void => undefined;
+    let store: KeptAnswers<{ issues: string | null }>;
+
+    const restartAfter = async (ms: number) => {
+      await store?.flush();
+      vi.setSystemTime(Date.now() + ms);
+      clearReapedResidueMemo();
+      store = new KeptAnswers('reaped-issues', { path: join(overdeckHome, 'reaped.json') });
+      keepReapedIssues(store);
+      vi.clearAllMocks();
+    };
+    /** Closed issues with a folder left, reaped before the stop. */
+    const reaped = async (ids: readonly string[]) => {
+      for (const id of ids) mkdirSync(join(overdeckHome, 'agents', `agent-${id.toLowerCase()}`), { recursive: true });
+      mocks.isIssueClosed.mockResolvedValue(true);
+      for (let pass = 0; pass < Math.ceil(ids.length / LIVE_READS_PER_PASS); pass += 1) await reconcileClosedIssueAgents();
+      expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(ids.length);
+    };
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-26T12:00:00Z') });
+      changedAt = '2026-12-26T11:00:00Z';
+      withdraw = setGitHubLocalState(localStateFrom(() => ({
+        open: null, finished: null, defaultBranch: null, issuesChangedAt: changedAt === null ? null : { value: changedAt, confirmedAt: 1, restored: false },
+      }), { refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined }));
+      mocks.resolveProjectForIssue.mockReturnValue({ path: overdeckHome });
+      await restartAfter(0);
+    });
+    afterEach(() => {
+      withdraw();
+      keepReapedIssues(null);
+    });
+
+    it('asks nothing about ten reaped issues 8 hours later when nothing changed, and again after 6 more', async () => {
+      await reaped(TEN);
+      await restartAfter(8 * HOUR);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + REAPED_RESIDUE_RECHECK_MS);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(LIVE_READS_PER_PASS);
+    });
+
+    it('skips an issue reaped less than 6 hours ago, whatever changed or is not known', async () => {
+      await reaped(['PAN-7100', 'MIN-7']);
+      changedAt = '2026-12-26T13:00:00Z';
+      await restartAfter(5 * HOUR);
+      await reconcileClosedIssueAgents();
+      changedAt = null;
+      await restartAfter(HOUR - 1);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['its repository changed', 'PAN-7100', '2026-12-26T19:00:00Z'],
+      ['it is not known what changed', 'PAN-7100', null],
+      ['its tracker has no mark', 'MIN-7', '2026-12-26T11:00:00Z'],
+    ])('asks the tracker live about an older entry when %s, and removes nothing of a reopened issue', async (_name, issueId, now) => {
+      await reaped([issueId]);
+      changedAt = now;
+      await restartAfter(8 * HOUR);
+      mocks.isIssueClosed.mockResolvedValue(false);
+      await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);
+      expect(mocks.isIssueClosed).toHaveBeenCalledExactlyOnceWith(issueId);
+      expect(mocks.stopAgent).not.toHaveBeenCalled();
+      expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+    });
+
+    it('still asks about an issue with a kept entry when an agent or a session of it runs', async () => {
+      await reaped(['PAN-7100', 'PAN-7101']);
+      await restartAfter(HOUR);
+      mocks.isIssueClosed.mockImplementation(async (id: string) => id === 'PAN-7101');
+      mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-7100', issueId: 'PAN-7100', role: 'work', status: 'running' }]));
+      mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-pan-7101']));
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed.mock.calls.map(([id]) => id)).toEqual(['PAN-7100', 'PAN-7101']);
+      expect(mocks.stopAgent.mock.calls).toEqual([['strike-pan-7101']]);
+    });
+
+    it('a process that keeps nothing, such as the dashboard, writes nothing', async () => {
+      const set = vi.spyOn(store, 'set');
+      keepReapedIssues(null);
+      mocks.isIssueClosed.mockResolvedValue(true);
+      await handleIssueStatusChangedClosed('PAN-7100');
+      expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+      expect(set).not.toHaveBeenCalled();
     });
   });
 

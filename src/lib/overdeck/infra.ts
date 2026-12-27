@@ -31,6 +31,7 @@ import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
 import { CONVERSATION_READ_STATE_TOP_UPS } from './conversation-read-state-schema.js';
 import { CONVERSATION_STARTED_BY_TOP_UPS } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
+import { COST_EVENT_COLUMN_DDL } from './cost-columns.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
@@ -155,7 +156,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
   // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency). PAN-7204: message senders.
-  for (const ddl of [...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL, ...EPIC_ITEMS_DDL, ...DELIVERY_TIMELINES_DDL]) runSchemaTopUp(db, ddl);
+  for (const ddl of [...COST_EVENT_COLUMN_DDL, ...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL, ...EPIC_ITEMS_DDL, ...DELIVERY_TIMELINES_DDL]) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');
@@ -179,10 +180,6 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text');
   // PAN-4499: the kickoff a held handoff has not sent yet; non-null means held.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text');
-  // PAN-4259: the effort a cost row's request ran at; NULL for legacy rows.
-  runSchemaTopUp(db, 'ALTER TABLE `cost_events` ADD COLUMN `effort` text');
-  // PAN-6056: which account served a cost row's request; NULL for legacy rows.
-  runSchemaTopUp(db, 'ALTER TABLE `cost_events` ADD COLUMN `account_key` text');
   // PAN-3822: pull requests linked to conversations (branch-detected by the
   // pull-request sync sweep). Mirrors the init migration for existing DBs.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { terminalHandle } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
 import { useDashboardStore } from '../../lib/store';
@@ -122,6 +123,29 @@ describe('StoppedAgentsBanner', () => {
       method: 'POST',
       body: JSON.stringify({ issueId: 'PAN-1420' }),
     }));
+  });
+
+  it('PAN-7454: an exited Herdr pane beside a live one of the same agent is not a stopped agent', () => {
+    seedStore([
+      agent({ id: 'agent-pan-7431', issueId: 'PAN-7431', status: 'running' }),
+      agent({ id: 'agent-pan-7432', issueId: 'PAN-7432', status: 'stopped' }),
+    ]);
+    const herdr = (id: string, handle: string, issue: string, state: BackendPane['state']): BackendPane => ({
+      id, issue, agentId: `agent-${issue.toLowerCase()}`, role: 'work', harness: 'claude-code', model: 'claude-opus-4-7',
+      state, terminalId: terminalHandle(handle),
+    });
+    const panes = [
+      herdr('w1:p1', 'term_65c6f40babca233', 'PAN-7431', 'exited'),
+      herdr('w1:p2', 'term_66390d8e1e6bbb2', 'PAN-7431', 'working'),
+      herdr('w2:p1', 'term_65c8b78d3f05a5d', 'PAN-7432', 'exited'),
+    ];
+    useDashboardStore.setState({ backendPanesById: Object.fromEntries(panes.map((pane) => [pane.id, pane])) });
+
+    render(<StoppedAgentsBanner />);
+
+    expect(screen.getByText('1 stopped')).toBeInTheDocument();
+    expect(screen.getByTestId('stopped-agents-banner')).toHaveTextContent('PAN-7432');
+    expect(screen.getByTestId('stopped-agents-banner')).not.toHaveTextContent('PAN-7431');
   });
 
   it('renders titled stop context, bare-ID fallback, scope, and issue navigation', () => {

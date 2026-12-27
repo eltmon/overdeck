@@ -19,17 +19,18 @@
  * runs this script on SubagentStop, where the transcript named by
  * `agent_transcript_path` is drained first. A subagent request whose dedup key
  * is already in `cost_events` (for example from `pan cost backfill`) is not
- * appended to the archive again.
+ * appended to the archive again; since PAN-7459 the main pass skips it too.
+ *
+ * PAN-7459: an advisor call inside a request is its own event, with session
+ * type `advisor` and the request id `<requestId>#advisor-<n>`.
  */
 
 import { readFileSync, existsSync, writeFileSync, mkdirSync, openSync, readSync, fstatSync, closeSync } from 'fs';
 import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { homedir } from 'os';
-import { calculateCost, getPricing, AIProvider } from '../../src/lib/cost.js';
-import { appendCostEvent } from '../../src/lib/costs/events.js';
-import { extractCostEventFromLine } from '../../src/lib/costs/claude-cost-lines.js';
-import { observedEffortFromRecord } from '../../src/lib/claude-effort-transcript.js';
+import { appendCostEvent, type CostEvent } from '../../src/lib/costs/events.js';
+import { extractCostEventsFromLine } from '../../src/lib/costs/claude-cost-lines.js';
 import {
   drainSubagentTranscript,
   isRequestRecorded,
@@ -55,22 +56,6 @@ interface PostToolUseEvent {
   hook_event_name?: string;
   /** PAN-6221: the finished subagent's transcript, set on SubagentStop. */
   agent_transcript_path?: string;
-}
-
-interface TranscriptUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-}
-
-interface TranscriptEntry {
-  type?: string;
-  message?: {
-    model?: string;
-    usage?: TranscriptUsage;
-  };
-  requestId?: string;
 }
 
 // ============== Main ==============
@@ -208,84 +193,26 @@ if (stat.size <= lastOffset) {
     if (!line.trim()) continue;
 
     try {
-      const entry = JSON.parse(line) as TranscriptEntry;
-
-      // Only process assistant messages that have usage data
-      if (entry.type !== 'assistant' || !entry.message?.usage) {
-        continue;
-      }
-
-      // Skip already-seen requestIds — transcript has multiple entries per API request (PAN-238)
-      const requestId = entry.requestId;
-      if (requestId) {
-        if (seenRequestIds.has(requestId)) {
-          continue; // Duplicate entry for this request — already emitted a cost event
+      // The request, then its advisor calls (PAN-7459). PAN-6079: the hook's row
+      // wins the request_id dedup, so it must carry the effort itself.
+      const extracted = extractCostEventsFromLine(line, { agentId, issueId, sessionType, sessionId });
+      for (const { warnings: _warnings, ...costEvent } of extracted) {
+        // Skip already-seen ids — transcript has multiple entries per API request (PAN-238).
+        // The cost correction sweep may have added a session's last reply before
+        // the session was resumed: it is then already in both stores (PAN-7459).
+        const key = costEvent.requestId;
+        if (key) {
+          if (seenRequestIds.has(key)) continue;
+          seenRequestIds.add(key);
+          if (isRequestRecorded(costDatabase(), key)) continue;
         }
-        seenRequestIds.add(requestId);
+        appendCostEvent({
+          ...costEvent,
+          ts: new Date().toISOString(),
+          accountKey: accountKeyFromEnv(process.env, extracted[0]!.provider),
+          ...(cavemanVariant ? { cavemanVariant } : {}),
+        }, { db: costDatabase() });
       }
-
-      const usage = entry.message.usage;
-      const model: string = entry.message.model || 'claude-sonnet-4';
-
-      const inputTokens = usage.input_tokens || 0;
-      const outputTokens = usage.output_tokens || 0;
-      const cacheReadTokens = usage.cache_read_input_tokens || 0;
-      const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
-
-      // Skip entries with zero tokens
-      if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) {
-        continue;
-      }
-      const effort = observedEffortFromRecord(entry);
-
-      // Determine provider from model name
-      let provider: AIProvider = 'anthropic';
-      if (model.includes('gpt')) {
-        provider = 'openai';
-      } else if (model.includes('gemini')) {
-        provider = 'google';
-      } else if (model.includes('kimi') || model.toLowerCase().startsWith('minimax')) {
-        provider = 'custom';
-      }
-
-      // Get pricing and calculate cost. The old Effect-returning facades were
-      // lazy and silently broke recording (PAN-1570); they're gone now (PAN-4002).
-      // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
-      const pricing = getPricing(provider, model);
-      const cost = pricing
-        ? calculateCost({
-          inputTokens,
-          outputTokens,
-          cacheReadTokens,
-          cacheWriteTokens,
-          cacheTTL: '5m',
-        }, pricing)
-        : 0;
-
-      // Record the cost event. PAN-1570: the old Effect-returning facade was a
-      // lazy Effect that did nothing unless run, which silently dropped every
-      // cost event after the PAN-1249 Effect migration; that facade is gone
-      // (PAN-4002), and this is now the only `appendCostEvent`.
-      appendCostEvent({
-        ts: new Date().toISOString(),
-        type: 'cost',
-        agentId,
-        issueId,
-        sessionType,
-        provider,
-        model,
-        input: inputTokens,
-        output: outputTokens,
-        cacheRead: cacheReadTokens,
-        cacheWrite: cacheWriteTokens,
-        cost,
-        ...(requestId ? { requestId } : {}),
-        sessionId,
-        // PAN-6079: the hook's row wins the request_id dedup, so it must carry the effort itself.
-        ...(effort ? { effort } : {}),
-        ...(cavemanVariant ? { cavemanVariant } : {}),
-        accountKey: accountKeyFromEnv(process.env, provider),
-      }, { db: costDatabase() });
     } catch {
       // Skip malformed lines silently
     }
@@ -303,20 +230,25 @@ try {
     const recordSubagentLine = (line: string): boolean => {
       // D13: skip lines that cannot carry usage before parsing them.
       if (!line.includes('"usage"')) return true;
-      const extracted = extractCostEventFromLine(line, {
+      const extracted = extractCostEventsFromLine(line, {
         agentId,
         issueId: resolveIssueId(),
         sessionType,
         sessionId,
         messageIdFallback: true,
       });
-      if (!extracted) return true;
-      const { warnings: _warnings, ...costEvent } = extracted;
-      const record = {
-        ...costEvent,
-        accountKey: accountKeyFromEnv(process.env, costEvent.provider),
-        ...(cavemanVariant ? { cavemanVariant } : {}),
-      };
+      let recorded = true;
+      for (const { warnings: _warnings, ...costEvent } of extracted) {
+        recorded = recordSubagentEvent({
+          ...costEvent,
+          accountKey: accountKeyFromEnv(process.env, extracted[0]!.provider),
+          ...(cavemanVariant ? { cavemanVariant } : {}),
+        }) && recorded;
+      }
+      return recorded;
+    };
+
+    const recordSubagentEvent = (record: CostEvent): boolean => {
       const key = record.requestId;
       const db = costDatabase();
 

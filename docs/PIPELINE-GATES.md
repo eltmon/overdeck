@@ -5203,8 +5203,10 @@ running is skipped and logged, never stacked.
       the issue and the set of missed rows, so the event store's
       idempotency key keeps it to one post across scans and deacon
       restarts, and a different set of misses posts again. A miss or a
-      failure after the gate backs the issue off for 30 minutes, and a scan
-      runs at most 3 close-outs.
+      failure after the gate backs the issue off for 30 minutes, and a miss
+      keeps doing so over a deacon restart while nothing about the issue
+      changed. A scan examines at most 3 issues at GitHub, the least recently
+      examined first, so it also closes at most 3 (PAN-7441).
     - **Outlook (PAN-7452).** Each look notes what it learned about the issue
       in `cloister/close-out-outlook.ts`:
 
@@ -5218,9 +5220,11 @@ running is skipped and logged, never stacked.
       | closed, no project, an unreadable pause, or changed labels | unknown | |
       | a failed read, an error, a back-off, or the delay is over and the holds are not read yet | the last outlook stays | |
 
-      It is in memory only, so after a start an issue is unknown until the
-      first pass. A held issue's kept reason (`KeptCloseOut`) carries its
-      outlook, so that one needs no GitHub read. The deacon child sends each
+      It is in memory only, so after a start an issue is unknown until it is
+      looked at: in the first pass, or, when nothing is kept of it, in a later
+      one that has room to examine it. The kept reason (`KeptCloseOut`) of a
+      held issue, or of one that missed a gate row, carries its outlook, so
+      that one needs no GitHub read. The deacon child sends each
       change to the dashboard over the IPC channel of `patrol-done`, as
       `close-out-outlook`. See "When a merged issue closes" in
       [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md) for what the

@@ -1,0 +1,151 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:26:17Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7475: The offline notice cuts off its time after midnight at 1366 px"
+  },
+  "plan": {
+    "id": "pan-7475",
+    "title": "The offline notice cuts off its time after midnight at 1366 px",
+    "status": "running",
+    "uid": "bb00c11d-5fab-499b-a1f5-28c3e8792a70",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T00:26:17Z",
+    "updated": "2026-12-27T00:26:17Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7475",
+        "label": "PAN-7475",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7408",
+        "label": "PAN-7408, the notice",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "network"
+    ],
+    "narratives": {
+      "Problem": "When an outage began before midnight, the notice in the top bar adds the day: \"Offline since Dec 26, 23:38\". That is longer than the bar has room for, so the time is cut off at 1366 px and the text is shortened at 1440 px and above. The browser test of the notice counts 42 minutes back from the real time, so it fails every day from 00:00 to 00:42 UTC, on main and on every pull request.",
+      "Proposal": "The notice says the time alone until the outage is a day old, because a time names one moment only within a day. After that it says the day alone. The tooltip has both, as today. The browser test gives the page a fixed clock and measures at noon, across midnight in UTC and in New York, and after more than a day.",
+      "NonGoals": "- Widths and look of the top bar do not change.\n- The tooltip, the health menu and Settings keep their texts.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "notice",
+        "title": "The notice says a time or a day, never both",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:26:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7475",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/networkStatus.ts",
+            "src/dashboard/frontend/src/lib/networkStatus.test.ts",
+            "configuration/network.mdx",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7475.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/networkStatus.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "networkStatus.ts: a short form for the two texts of the top bar that name a time (offline, another host). configuration/network.mdx and docs/GITHUB-STATE.md say it. changelog.d/pan-7475.md."
+        },
+        "items": [
+          {
+            "id": "notice.ac1",
+            "title": "Given 00:20 in UTC, New York and Kolkata and an outage of 42 minutes, when the notice is made, then it says \"Offline since 23:38\" and its tooltip names the day too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac2",
+            "title": "Given an outage of 24 hours or more, when the notice is made, then it names the day alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac3",
+            "title": "Given an outage of one minute less than 24 hours, when the notice is made, then it says the time alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-test",
+        "title": "The browser test does not depend on the time of day",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:26:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7475",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/networkStatus.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pan-7408-network-notices.spec.ts: a fixed clock and a time zone for the page; the top bar test runs for four times."
+        },
+        "items": [
+          {
+            "id": "browser-test.ac1",
+            "title": "Given noon, 00:20 UTC, 00:20 in New York and an outage of 30 hours, when the notice is measured from 640 to 1600 px, then no button leaves the window, the time or day is readable from 900 px on, and nothing is shortened from 1440 px on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-test.ac2",
+            "title": "Given the page without the change, when the same test runs at 00:20, then it fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "notice",
+        "to": "browser-test",
+        "type": "blocks"
+      }
+    ]
+  }
+}

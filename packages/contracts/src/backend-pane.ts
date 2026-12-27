@@ -7,6 +7,24 @@
 
 import { Schema } from "effect"
 
+declare const terminalHandleBrand: unique symbol
+
+/**
+ * The terminal backend's own id for a terminal: `term_…` on Herdr, the session
+ * name on tmux. Opaque on purpose (PAN-7454): a handle is never a session name,
+ * so using one where an agent name belongs does not compile. On the wire it is
+ * a plain string.
+ */
+export interface TerminalHandle {
+  readonly [terminalHandleBrand]: "TerminalHandle"
+}
+export const TerminalHandle = Schema.String as unknown as Schema.Codec<TerminalHandle, string>
+
+/** Marks a backend's terminal id as a handle, at the place where it enters a pane. */
+export const terminalHandle = (value: string): TerminalHandle => value as unknown as TerminalHandle
+
+/** True for a name of the form of a Herdr handle, which no agent carries. */
+export const isTerminalHandle = (value: string): boolean => /^term_[0-9a-f]+$/.test(value)
 
 export const BackendPane = Schema.Struct({
   /** Stable pane identity: the backend-native pane handle. */
@@ -22,8 +40,11 @@ export const BackendPane = Schema.Struct({
   state: Schema.Literals(["idle", "working", "blocked", "done", "exited", "unknown"]),
   /** Epoch millis the pane entered `state`; drives the `stuck` attention. */
   stateSince: Schema.optional(Schema.Number),
-  /** Handle the terminal WebSocket attaches to. */
-  terminalId: Schema.optional(Schema.String),
+  /**
+   * The backend's handle, never a session name: `/ws/terminal`, stop, costs and
+   * transcripts all take the agent name (`agentId`). It changes at every relaunch.
+   */
+  terminalId: Schema.optional(TerminalHandle),
   /** Working directory of the pane (the issue workspace path). */
   workspace: Schema.optional(Schema.String),
 })
@@ -44,7 +65,9 @@ export function isAgentPane(pane: Pick<BackendPane, "agentId">): boolean {
  * `agentId` token decides; tmux panes carry `agentId` = session name.
  */
 export function paneAgentKey(pane: BackendPane): string {
-  return pane.agentId ?? pane.terminalId ?? pane.id
+  // The one place a handle may stand in for a key: a pane without an agent id
+  // still needs a unique one.
+  return pane.agentId ?? (pane.terminalId as unknown as string | undefined) ?? pane.id
 }
 
 /**

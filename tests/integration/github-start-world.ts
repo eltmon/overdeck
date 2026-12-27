@@ -610,6 +610,8 @@ export interface Life { load: () => number; stop: () => Promise<void> }
 
 /** Starts what `main.ts` starts that can ask GitHub, in its order. */
 export async function startServer(world: StartWorld): Promise<Life & { report: () => GitHubStartReport; answerDeacon: (message: unknown, reply: (answer: unknown) => void) => void }> {
+  // PAN-7441: what `startNetworkBoot` does first. Automatic reads wait until the first pulse was answered.
+  (await import('../../src/lib/network/first-answer.js')).holdForFirstAnswer('api.github.com');
   const { networkLoad } = await import('../../src/lib/network/network-call.js');
   const budget = await import('../../src/lib/github-quota/budget.js');
   const link = await import('../../src/lib/github-quota/budget-link.js');
@@ -708,9 +710,10 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
   const { startRemoteGitHubLocalState } = await import('../../src/lib/github-state/remote-local-state.js');
   const stopLocalState = startRemoteGitHubLocalState({ dashboardUrl: DASHBOARD, token: 'simulated' });
+  const { flushKeptAnswers, KeptAnswers } = await import('../../src/lib/kept-answers.js');
+  (await import('../../src/lib/cloister/closed-issue-reaper.js')).keepReapedIssues(new KeptAnswers('reaped-issues'));
   const deacon = await import('../../src/lib/cloister/deacon-lite.js');
   deacon.startDeaconLite();
-  const { flushKeptAnswers } = await import('../../src/lib/kept-answers.js');
   const { closeOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js');
   return {
     load: () => loadOf(networkLoad),
