@@ -8,6 +8,7 @@ import { KeptAnswers } from '../../../lib/kept-answers.js';
 import { keepThreadCounts } from '../../../lib/cloister/unresolved-threads.js';
 import { keepSubstrateIssues } from '../../../lib/flywheel/substrate-issues.js';
 import { keepPullRequestAnswers } from '../../../lib/cloister/pr-facts-preview.js';
+import { keepMergedPullRequestsOfBranches } from '../../../lib/overdeck/pr-listing.js';
 import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
 import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
@@ -37,6 +38,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
   keepFinishedPullRequests(pullRequests);
+  keepMergedPullRequestsOfBranches(pullRequests);
   const pages = new KeptAnswers<unknown>('pages');
   keepThreadCounts(pages);
   keepSubstrateIssues(pages);
