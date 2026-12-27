@@ -5129,6 +5129,12 @@ running is skipped and logged, never stacked.
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
       below apply. The delay counts from the merge, and the close comment
       names the pull request.
+    - **Requests.** For an issue with one repository on GitHub, one live
+      question serves the holds, the merge and the labels read again, and the
+      gate. A last look comes right before the clean-up; when it finds a
+      change, the pass logs it and looks again 30 minutes later. One write
+      closes the issue (PAN-7465; "What a close-out asks GitHub" in
+      [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge

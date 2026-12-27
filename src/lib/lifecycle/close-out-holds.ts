@@ -93,7 +93,7 @@ const HISTORY_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   } }
 }`;
 
-/** How soon after its label the post-merge step reopens the issue; one label edit and a dozen removals lie between. */
+/** How soon after its label the post-merge step reopens the issue; one edit of its labels lies between. */
 const POST_MERGE_REOPEN_MS = 5 * 60_000;
 
 interface HistoryEvent { createdAt: string; label?: { name?: string } }

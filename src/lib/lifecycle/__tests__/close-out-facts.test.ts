@@ -96,6 +96,11 @@ describe('readLastLook (PAN-7465)', () => {
     expect(await look({ issue: { state: 'CLOSED' } })).toBeNull();
     // GitHub finds the branches of PAN-12 for PAN-1 as well.
     expect(await look({ pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-12': 'head-9' }) })).toBeNull();
+    // One on another branch that was open from the start was judged before.
+    const strike = { b1: page([pr({ number: 9, state: 'OPEN', headRefName: 'strike/pan-1' })]) };
+    expect(await look(strike, strike)).toBeNull();
+    const own = { b0: page([pr({ number: 9, state: 'OPEN' })]) };
+    expect(await look(own, own)).toBe('pull request #9 on feature/pan-1 is open');
     // A fork's pull request on the same branch name is not the issue's.
     expect(await look({ b0: page([{ number: 9, headRefName: 'feature/pan-1', isCrossRepository: true }]) })).toBeNull();
   });

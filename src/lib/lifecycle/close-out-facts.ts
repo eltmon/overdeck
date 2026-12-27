@@ -207,10 +207,13 @@ export async function readLastLook(
   const { issue, pushed } = raw;
   if (!issue || !pushed || pushed.nodes.length < pushed.totalCount) return `GitHub did not say all about ${issueId}`;
   if (facts.issue.value.closed && issue.state !== 'CLOSED') return `${issueId} was reopened`;
-  for (const [index] of branches.entries()) {
+  for (const [index, branch] of branches.entries()) {
     const page = raw[`b${index}`];
     if (!page || page.nodes.length < page.totalCount) return `GitHub did not say which pull requests of ${issueId} are open`;
-    const open = page.nodes.find((pr) => pr?.isCrossRepository === false);
+    // One that was open from the start was judged by the gate and the holds. Only on the issue's own branch it ends every close-out.
+    const read = facts.onBranch.get(branch);
+    const judged = branch === `feature/${issueId.toLowerCase()}` || !read || 'error' in read ? [] : read.value.filter(({ state }) => state === 'OPEN').map(({ number }) => number);
+    const open = page.nodes.find((pr) => pr?.isCrossRepository === false && !judged.includes(pr.number));
     if (open) return `pull request #${open.number} on ${open.headRefName} is open`;
   }
   const before = new Map(facts.pushed.value.map(({ name, sha }) => [name, sha]));
