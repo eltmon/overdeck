@@ -13,7 +13,9 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export const BACKLOG_GITIGNORE = ['manifest.json', 'examined-manifest.json', 'sequence-result.json', 'bodies/'].join('\n') + '\n';
+export const BACKLOG_GITIGNORE = [
+  'manifest.json', 'examined-manifest.json', 'order-key.txt', 'examined-order-key.txt', 'sequence-result.json', 'bodies/',
+].join('\n') + '\n';
 
 /** Only a plain issue id becomes a file name, so no path separator reaches the file system. */
 const BODY_FILE_ID_RE = /^[A-Z0-9]+-\d+$/i;

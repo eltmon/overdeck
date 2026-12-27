@@ -26,41 +26,19 @@ import {
   resolveProjectKeyForCwdAsync,
   resolveProjectPath,
 } from '../projects.js';
-import { collectOpenBacklog, normalizeBacklogIssues } from './backlog-input.js';
-import { backlogDirFor, bodiesDirFor, examinedManifestPathFor, manifestPathFor, sequenceMdPath } from './sequence-io.js';
+import { backlogOrderKey, collectOpenBacklog, normalizeBacklogIssues } from './backlog-input.js';
+import {
+  backlogDirFor,
+  bodiesDirFor,
+  examinedManifestPathFor,
+  examinedOrderKeyPathFor,
+  manifestPathFor,
+  orderKeyPathFor,
+  sequenceMdPath,
+} from './sequence-io.js';
 import { ensureBacklogGitignore, writeIssueBodies } from './backlog-scratch.js';
 import type { PassMode } from './types.js';
-import type { BacklogManifestEntry, CollectOpenBacklogResult } from './backlog-input.js';
-
-/** PAN-5357: a manifest's identity, minus `ageMs` (which changes every call). */
-export function backlogManifestKey(manifest: readonly BacklogManifestEntry[]): string {
-  return JSON.stringify(
-    [...manifest]
-      .map((e) => ({
-        id: e.id,
-        title: e.title,
-        labels: [...e.labels].sort(),
-        priority: e.priority ?? null,
-        inPipeline: e.inPipeline,
-        hasPrd: e.hasPrd,
-        ready: e.ready,
-        updatedAt: e.updatedAt,
-        isEpic: e.isEpic ?? null,
-        partOf: e.partOf ?? null,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-  );
-}
-
-/** The key of a manifest.json file's text, or null when it is not a manifest array. */
-export function manifestKeyFromText(text: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return Array.isArray(parsed) ? backlogManifestKey(parsed as BacklogManifestEntry[]) : null;
-  } catch {
-    return null;
-  }
-}
+import type { CollectOpenBacklogResult } from './backlog-input.js';
 
 /**
  * The single global sequencer id before PAN-1999. Nothing spawns it any more;
@@ -124,8 +102,8 @@ export type SpawnSequencerOptions = {
   /** Test seam for the finished-run reap; production callers pass nothing. */
   stopFinishedRun?: () => Promise<void>;
   /**
-   * PAN-5357: auto-trigger only. Return null instead of spawning when the
-   * manifest equals examined-manifest.json (the last submitted pass's manifest).
+   * PAN-5357: auto-trigger only. Return null instead of spawning when the order
+   * key (PAN-7460) equals the last submitted pass's.
    */
   skipWhenUnchanged?: boolean;
 };
@@ -351,16 +329,18 @@ export async function spawnSequencerAgent(
   // chat message that froze the dashboard conversation panel and blew past
   // small-context models (PAN-1866). The agent reads the file with the Read tool.
   const manifestPath = manifestPathFor(projectRoot);
-  const examinedPath = examinedManifestPathFor(projectRoot);
-  // PAN-5357 FR-5: the auto-trigger skips spawning when nothing has changed
-  // since the last pass that actually submitted a ranking. Never compare
-  // against manifest.json itself — it is written at spawn time, so a pass
-  // that died before submitting would leave a "matching" manifest behind.
+  const orderKeyPath = orderKeyPathFor(projectRoot);
+  const orderKey = backlogOrderKey(issues);
+  // PAN-5357 FR-5: the auto-trigger skips spawning when nothing that can change
+  // the order changed since the last pass that actually submitted a ranking
+  // (PAN-7460). Never compare against order-key.txt itself — it is written at
+  // spawn time, so a pass that died before submitting would leave a "matching"
+  // key behind.
   if (opts.skipWhenUnchanged && input.priorSequence !== null) {
-    const examinedText = await readFile(examinedPath, 'utf-8').catch(() => null);
-    if (examinedText !== null && manifestKeyFromText(examinedText) === backlogManifestKey(input.manifest)) {
+    const examinedKey = await readFile(examinedOrderKeyPathFor(projectRoot), 'utf-8').catch(() => null);
+    if (examinedKey === orderKey) {
       console.log(
-        `[sequencer] skipped ${resolvedPass} pass: backlog manifest unchanged since the last submitted pass (${input.manifest.length} issues)`,
+        `[sequencer] skipped ${resolvedPass} pass: nothing that can change the order changed since the last submitted pass (${input.manifest.length} issues)`,
       );
       return null;
     }
@@ -386,9 +366,11 @@ export async function spawnSequencerAgent(
   await ensureBacklogGitignore(backlogDirFor(projectRoot));
   await writeIssueBodies(bodiesDirFor(projectRoot), input.bodies.getBatch(0, input.bodies.count));
 
-  const priorManifestText = await readFile(manifestPath, 'utf-8').catch(() => null);
+  const restoreManifest = await priorContentRestorer(manifestPath);
+  const restoreOrderKey = await priorContentRestorer(orderKeyPath);
   await mkdir(dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, JSON.stringify(input.manifest, null, 2), 'utf-8');
+  await writeFile(orderKeyPath, orderKey, 'utf-8');
   try {
     const model = determineModel({ role: 'sequencer', model: opts.model, spawnKey: `sequencer:${projectKey}` });
     const prompt = buildSequencerPrompt(resolvedPass, {
@@ -407,11 +389,20 @@ export async function spawnSequencerAgent(
       startedBy: 'backlog-sequencer',
     });
   } catch (err) {
-    // PAN-5357 FR-6: a pass that never started must not replace the manifest a running pass will record.
-    if (priorManifestText === null) await rm(manifestPath, { force: true }).catch(() => {});
-    else await writeFile(manifestPath, priorManifestText, 'utf-8').catch(() => {});
+    // PAN-5357 FR-6: a pass that never started must not replace the files a running pass will record.
+    await restoreManifest();
+    await restoreOrderKey();
     throw err;
   }
+}
+
+/** Reads a file now; the returned function puts that content back, or removes the file if it was absent. */
+async function priorContentRestorer(path: string): Promise<() => Promise<void>> {
+  const prior = await readFile(path, 'utf-8').catch(() => null);
+  return async () => {
+    if (prior === null) await rm(path, { force: true }).catch(() => {});
+    else await writeFile(path, prior, 'utf-8').catch(() => {});
+  };
 }
 
 function registeredProjectRoot(projectKey: string): string {
