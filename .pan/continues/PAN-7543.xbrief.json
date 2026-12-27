@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7543",
   "created": "2026-12-27T06:10:10Z",
-  "updated": "2026-12-27T06:10:10Z",
+  "updated": "2026-12-27T06:11:53.601Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -22,19 +22,24 @@
   ],
   "items": {
     "uploads": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:11:53.601Z"
     },
     "uploads.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:11:53.601Z"
     },
     "uploads.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:11:53.601Z"
     },
     "uploads.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:11:53.601Z"
     },
     "uploads.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:11:53.601Z"
     }
   }
 }
