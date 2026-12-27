@@ -5,6 +5,7 @@ import type {
 import { appendDomainEventAsync } from '../activity-logger.js';
 import { resolveCiHead } from '../ci/main-runs.js';
 import {
+  ciWorkflowMissingAt,
   isFailedSuite,
   isFinishedSuite,
   projectCiGhApi,
@@ -251,7 +252,9 @@ export async function fillAllProjectCi(
     }
     const { branch, mark, record } = look;
     // With a record, a webhook may know a newer CI head already, and this fill would overwrite it.
-    const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) : null;
+    // Without a CI workflow it is the head of the branch, and the pulse names that one when it names the workflows (PAN-7546).
+    const hasNoCi = branch?.workflows !== undefined && ciWorkflowMissingAt(project.config.github_repo, workflowsMark(branch));
+    const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) ?? (hasNoCi ? branch.sha : null) : null;
     const observation = await fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,

@@ -48,8 +48,8 @@ export interface MainCiState {
   settled: number[];
   /** A listed run has not finished, so the answer changes when it does. */
   unfinished?: boolean;
-  /** The links of those runs. */
-  openRuns?: string[];
+  /** The suites of those runs; null for a run that names none. */
+  openSuites?: Array<string | null>;
   /** The commit of the newest listed run; null when there is none. */
   ciHead?: string | null;
 }
@@ -95,8 +95,8 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
   const current = verdict.kind === 'red' ? verdict.runId : null;
   const settled = verdict.kind === 'unknown' ? []
     : runs.filter((run) => run.id !== current && (FAILED.has(run.conclusion ?? '') || (run.run_attempt ?? 1) > 1)).map((run) => run.id);
-  const open = runs.filter((run) => run.status !== 'completed').map((run) => run.html_url);
-  return { verdict, settled, ciHead: runs[0]?.head_sha ?? null, unfinished: open.length > 0, ...(open.length > 0 ? { openRuns: open } : {}), recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
+  const open = runs.filter((run) => run.status !== 'completed').map((run) => (run.check_suite_id == null ? null : String(run.check_suite_id)));
+  return { verdict, settled, ciHead: runs[0]?.head_sha ?? null, unfinished: open.length > 0, ...(open.length > 0 ? { openSuites: open } : {}), recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
 }
 
 /** False when it cannot be told: then the branch counts as active. */

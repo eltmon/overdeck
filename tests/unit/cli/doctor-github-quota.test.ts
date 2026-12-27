@@ -104,6 +104,8 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     await doctorGithubQuotaCommand({ json: true });
     expect(JSON.parse(String(log.mock.calls[0]![0])).lastStart).toEqual(start);
 
+    await writeStartRecord({ ...start, endedAt: startedAt + 299_999 });
+    expect(checkGitHubStart()[0]!.message).toContain('in 5 minutes: 18 looks');
     await writeStartRecord({ ...start, endedAt: startedAt + 40_000 });
     expect(checkGitHubStart()[0]!.message).toContain('in less than a minute: 18 looks');
   });

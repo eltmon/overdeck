@@ -46,12 +46,12 @@ describe('the newest runs of main (PAN-7513)', () => {
 
   it('name the runs that have not finished, and only while there are some (PAN-7530)', async () => {
     state.runs = [run(3, 'c', null), ...state.runs];
-    expect(await watch()).toMatchObject({ unfinished: true, openRuns: ['https://ci/3'] });
+    expect(await watch()).toMatchObject({ unfinished: true, openSuites: ['3'] });
     mainRunsMoved('acme/web', 'main', 'c', { id: '3', status: 'completed', conclusion: 'success' });
     state.runs = [run(3, 'c', 'success'), run(1, 'a', 'success')];
     const done = await watch();
     expect(done.unfinished).toBe(false);
-    expect(done.openRuns).toBeUndefined();
+    expect(done.openSuites).toBeUndefined();
   });
 
   it('are read live for a merge right after the watch looked', async () => {

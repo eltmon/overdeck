@@ -56,7 +56,7 @@ const plural = (count: number, name: string) => `${count} ${name}${count === 1 ?
 function GitHubStart({ start }: { start: GitHubStartReport }) {
   const now = useNow().getTime();
   const { startedAt, endedAt, automatic, work, writes, limit, connections, deliberate, callers } = start;
-  const minutes = endedAt === null ? null : Math.floor((endedAt - startedAt) / 60_000);
+  const minutes = endedAt === null ? null : Math.floor((endedAt - startedAt + 1_000) / 60_000); // It can end a millisecond early.
   // An older server counts looks and work together, and the goal is for looks alone (PAN-7520).
   const requests = work === undefined
     ? `${plural(automatic, 'automatic request')} to GitHub`

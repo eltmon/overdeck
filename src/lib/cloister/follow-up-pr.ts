@@ -28,6 +28,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { findBranchWorktree, pipelineWorkspacePath } from '../overdeck/pr-outside-pipeline.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { getProjectSync } from '../projects.js';
 import { checkExternalReviewWorktree, forgetExternalReviewWorktree, recordExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
 import { externalReviewCheckout, isPlainBranchName, listExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
@@ -329,7 +330,9 @@ export interface StartNextDeps extends HandleOutsidePrDeps {
 export async function startNextFollowUp(repo: string, issueId: string, endedBranch: string, deps: StartNextDeps): Promise<void> {
   try {
     const ended = await (deps.forget ?? forgetExternalReviewWorktree)(issueId, endedBranch);
-    const open = (await (deps.openPrs ?? defaultOpenPrs)(repo)).filter((pr) => !pr.draft && pr.branch !== endedBranch).sort((a, b) => a.number - b.number);
+    // The step after the merge has ended, and its event with it. The review that may start below is work of its own (PAN-7546).
+    const listed = await withGitHubEvent('after-merge', issueId.toUpperCase(), () => (deps.openPrs ?? defaultOpenPrs)(repo));
+    const open = listed.filter((pr) => !pr.draft && pr.branch !== endedBranch).sort((a, b) => a.number - b.number);
     const toOutside = (pr: OpenPr): OutsidePr => ({ repo, number: pr.number, branch: pr.branch, ...(pr.headSha ? { headSha: pr.headSha } : {}) });
     const own = open.find((pr) => pr.branch.toLowerCase() === `feature/${issueId.toLowerCase()}`);
     if (own) {
