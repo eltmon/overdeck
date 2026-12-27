@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-27T23:55:14.699Z",
+  "updated": "2026-12-27T23:55:15.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
         "kind": "result",
         "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
       }
+    },
+    "operator-approval": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7694",
+      "claimedAt": "2026-12-27T23:55:15.453Z"
     }
   }
 }
