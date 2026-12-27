@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6602",
   "created": "2026-12-27T23:46:18.289Z",
-  "updated": "2026-12-27T23:50:38.275Z",
+  "updated": "2026-12-27T23:50:38.928Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "slack-dm-client.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T23:50:38.274Z"
+    },
+    "ask-answers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6602",
+      "claimedAt": "2026-12-27T23:50:38.927Z"
     }
   }
 }
