@@ -4,17 +4,17 @@
     "created": "2026-12-27T10:42:09Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-7342: The test role can still read comments of strangers through gh, and small gaps of the reviewer's refusal",
-    "updated": "2026-12-27T10:45:28.585Z"
+    "updated": "2026-12-27T10:45:51.047Z"
   },
   "plan": {
     "id": "pan-7342",
     "title": "The test role can still read comments of strangers through gh, and small gaps of the reviewer's refusal",
-    "status": "proposed",
+    "status": "running",
     "uid": "339d11f3-d14c-451b-b05f-d7b4e8c47519",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T10:42:09Z",
-    "updated": "2026-12-27T10:45:28.585Z",
+    "updated": "2026-12-27T10:45:51.047Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7342",
@@ -196,5 +196,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
