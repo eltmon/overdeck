@@ -106,5 +106,11 @@
     "name": "Finish the software factory campaign",
     "status": "draft",
     "updatedAt": "2026-12-27T22:43:08.997Z"
+  },
+  {
+    "id": "2026-12-27-many-projects",
+    "name": "Many projects",
+    "status": "draft",
+    "updatedAt": "2026-12-27T22:49:30.231Z"
   }
 ]
