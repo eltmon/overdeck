@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import { IssueRow, type IssueRowProps } from '../IssueRow';
@@ -31,7 +31,7 @@ describe('IssueRow', () => {
     expect(row.querySelector('[data-cell="id"]')).toHaveTextContent('PAN-42');
     expect(row.querySelector('[data-cell="title"]')).toHaveTextContent('Zone lock reader');
     expect(row.querySelector('[data-cell="status"]')).toHaveTextContent('Not released: nobody has told it to start');
-    expect(row.querySelector('[data-cell="age"]')).toHaveTextContent('not known');
+    expect(row.querySelector('[data-cell="age"]')).toBeEmptyDOMElement();
   });
 
   it('wraps the first case-insensitive filter match in the id and the title in <mark>', () => {
@@ -107,6 +107,32 @@ describe('IssueRow', () => {
       expect(time.compareDocumentPosition(screen.getByTestId('row-action-start'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^4d 3h$/);
       expect(row).toHaveAccessibleDescription('2h 5m 4d 3h');
+    });
+
+    it('shows the time of its words when they have a moment of their own (PAN-7647)', () => {
+      const now = Date.parse('2026-12-27T12:00:00Z');
+      vi.useFakeTimers({ now });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: 0 }] } } }, issuesRaw: [],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const status = { tone: 'wait', headline: 'Waiting', rest: ': Fix login' } as const;
+      renderRow({ status: { ...status, since: now - 5 * 60_000 } });
+      expect(screen.getByTestId('issue-state-time')).toHaveTextContent(/^5m$/);
+      cleanup();
+      renderRow({ status: { ...status, since: null } });
+      expect(screen.queryByTestId('issue-state-time')).toBeNull();
+    });
+
+    it('takes the open time from its list, and leaves out a time in the state that nobody knows (PAN-7647)', () => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-27T12:00:00Z') });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: null }] } } }, issuesRaw: [],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const { row } = renderRow({ opened: { createdAt: '2026-04-07T07:00:00Z' } });
+      expect(screen.queryByTestId('issue-state-time')).toBeNull();
+      expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^264d 5h$/);
+      expect(row).toHaveAccessibleDescription(/^\s*264d 5h$/);
+      expect(row).not.toHaveTextContent('not known');
     });
   });
 

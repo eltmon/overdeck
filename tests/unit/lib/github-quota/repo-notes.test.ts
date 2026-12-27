@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../helpers/eventually.js';
 import {
   APP_NOT_INSTALLED_TTL_MS,
+  clearAppNotes,
   clearAppNotInstalled,
   isAppMarkedNotInstalled,
   markAppNotInstalled,
@@ -50,6 +52,27 @@ describe('repo notes follow the file on disk (PAN-5153)', () => {
     writeNotesFromAnotherProcess({}, Math.floor(Date.now() / 1000) + 60);
 
     expect(isAppMarkedNotInstalled('acme', 'web')).toBe(false);
+  });
+
+  it('keeps every note of many at once, here and on disk (PAN-7657)', async () => {
+    const names = Array.from({ length: 30 }, (_, index) => `r${index}`);
+    for (const [index, name] of names.entries()) {
+      markAppNotInstalled('acme', name);
+      if (index % 7 === 0) await new Promise((resolve) => setImmediate(resolve));
+    }
+    await eventually(() => expect(readAppMissingRepos()).toHaveLength(30));
+    expect(names.filter((name) => !isAppMarkedNotInstalled('acme', name))).toEqual([]);
+    clearAppNotes();
+    expect(isAppMarkedNotInstalled('acme', 'r1')).toBe(false);
+    await eventually(() => expect(readAppMissingRepos()).toEqual([]));
+  });
+
+  it('ends its writing when the notes are reset meanwhile (PAN-7657)', async () => {
+    markAppNotInstalled('acme', 'web');
+    markAppNotInstalled('acme', 'api');
+    resetRepoNotesForTests();
+    // Without an end it would run in microtasks alone, and this turn would never come.
+    await new Promise((resolve) => setImmediate(resolve));
   });
 
   it('picks up a note another process wrote', () => {

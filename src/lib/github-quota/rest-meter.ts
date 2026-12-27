@@ -229,14 +229,14 @@ async function sendAppCall(
  * spend the App's JWT limit, not an installation's hourly budget, so they are
  * recorded at cost 0 and are never gated. Never throws.
  */
-export function recordAppAuthCall(path: string, response: MeteredResponse, method?: string): void {
+export function recordAppAuthCall(path: string, response: MeteredResponse, method?: string, cost = 0): void {
   try {
     queueLedgerEntry({
       kind: 'call',
       caller: currentGitHubCaller() ?? 'app-rest',
       pool: 'app',
       bucket: 'rest',
-      cost: 0,
+      cost,
       estimated: false,
       outcome: response.ok ? 'ok' : 'error',
       family: 'core',
@@ -248,22 +248,23 @@ export function recordAppAuthCall(path: string, response: MeteredResponse, metho
   }
 }
 
-/** PAN-6698: `fetch` one App JWT request and record it with `recordAppAuthCall`. */
+/** PAN-6698: `fetch` one App JWT request and record it with `recordAppAuthCall`. `cost`: 1 for a list that needs the token of an installation. */
 export async function appAuthFetch(
   path: string,
   init: RequestInit = {},
   fetchImpl: typeof fetch = fetch,
+  cost = 0,
 ): Promise<Response> {
   // Every App JWT request reads: also the POST that mints an installation token changes nothing.
   const caller = currentGitHubCaller() ?? 'app-rest';
   const ledger: LedgerEntryInput = {
-    kind: 'call', caller, pool: 'app', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok', family: 'core', op: opForRestPath(init.method, path),
+    kind: 'call', caller, pool: 'app', bucket: 'rest', cost, estimated: false, outcome: 'ok', family: 'core', op: opForRestPath(init.method, path),
   };
   const response = await gitHubNetworkCall(
     { caller, write: false, signal: init.signal, ledger },
     () => sendAppRequest(path, init, fetchImpl),
   );
-  recordAppAuthCall(path, response, init.method);
+  recordAppAuthCall(path, response, init.method, cost);
   return response;
 }
 

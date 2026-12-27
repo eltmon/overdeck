@@ -15,6 +15,7 @@ import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.
 import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
 import { keepLookedUpIssues } from './issue-title-fallback.js';
 import { setKeptStarts } from './kept-starts.js';
+import { keepLastProjectCi } from './github-wait/project-ci-view.js';
 import { keepWatchedCi } from './red-main-watch.js';
 
 let ci: KeptAnswers<unknown> | null = null;
@@ -31,6 +32,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   if (options.isPeerDashboard) return;
   ci = new KeptAnswers('ci');
   keepWatchedCi(ci);
+  keepLastProjectCi(ci);
   keepMissingWorkflows(ci);
   keepMembershipAnswers(new KeptAnswers('membership'), membershipRepositories);
   keepLookedUpIssues(new KeptAnswers('issues'));

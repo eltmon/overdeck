@@ -27,7 +27,9 @@ vi.mock('../page-status-announced.js', () => ({
   announcedSources: { systemHealth: { everyMs: 15_000, large: true, read: () => answers.health } },
 }));
 
-import { type PageStatusChange, readPageStatus, subscribePageStatus } from '../page-status.js';
+import type { GitHubLooks } from '@overdeck/contracts';
+
+import { networkChangeKey, type PageStatusChange, readPageStatus, subscribePageStatus } from '../page-status.js';
 import { wakePageStatus } from '../page-status-wake.js';
 
 // The module keeps the times of its reads from one test to the next, so the clock must not go back.
@@ -175,4 +177,14 @@ describe('speech (PAN-7355)', () => {
     release();
     expect(await readsIn(60_000)).toBe(0);
   });
+});
+
+it('tells a page of the hour of looks when it is over, and when one was missing for more than a minute (PAN-7648)', () => {
+  const hour: GitHubLooks = { startedAt: 1, endedAt: null, wanted: 3, made: 3, refused: 0, longestGapMs: 0, longestGapCaller: null, callers: [] };
+  const keyOf = (over: Partial<GitHubLooks>) => networkChangeKey({
+    dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null, gitHubStart: null, gitHubHour: { ...hour, ...over },
+  });
+  expect(keyOf({ wanted: 40, refused: 1, longestGapMs: 60_000 })).toEqual(keyOf({}));
+  expect(keyOf({ endedAt: 2 })).not.toEqual(keyOf({}));
+  expect(keyOf({ longestGapMs: 60_001 })).not.toEqual(keyOf({}));
 });

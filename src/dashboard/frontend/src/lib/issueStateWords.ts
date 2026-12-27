@@ -15,6 +15,8 @@ export interface IssueStateWords {
   title?: string;
   /** A person has to do something, and the words name it. */
   needsYou?: boolean;
+  /** Since when the words hold, in epoch ms, and `null` when nobody knows (PAN-7647). Without it the present step says it. */
+  since?: number | null;
 }
 
 const OPERATOR_PUSH_WORDS: Record<DerivedOperatorPush['status'], string> = {
@@ -28,7 +30,7 @@ export interface IssueStateWordsInput {
   /** The tracker's own row. */
   issue?: Issue;
   /** Who builds the issue, or since when nobody does (`issueStanding`). */
-  standing?: { text: string; title: string } | null;
+  standing?: { text: string; title: string; kind: 'planning' | 'building' | 'waiting' | 'stalled'; sinceMs?: number | null } | null;
   now: number;
 }
 
@@ -50,6 +52,12 @@ function reviewWords(derived: DerivedIssueState): IssueStateWords {
   return { text: pr?.checks === 'red' ? 'In review, a test failed' : 'In review' };
 }
 
+/** The moment of a standing's words. The present step has it only when it is the step that the words name. */
+export function standingSince(derived: DerivedIssueState | undefined, standing: NonNullable<IssueStateWordsInput['standing']>): number | null | undefined {
+  if (standing.kind === 'waiting' || standing.kind === 'stalled') return standing.sinceMs ?? null;
+  return presentSpan(derived?.times)?.step === (standing.kind === 'planning' ? 'plan' : 'build') ? undefined : null;
+}
+
 export function issueStateWords({ derived, issue, standing, now }: IssueStateWordsInput): IssueStateWords {
   if (derived?.state === 'closed' || (issue && isClosedIssue(issue))) return { text: 'Closed' };
   // The tracker's membership can know of the merge before the derived state does.
@@ -58,7 +66,7 @@ export function issueStateWords({ derived, issue, standing, now }: IssueStateWor
   if (derived?.operatorPush) return { text: OPERATOR_PUSH_WORDS[derived.operatorPush.status], title: derived.operatorPush.fix };
   if (derived?.state === 'ready') return { text: 'Approved, waits for the merge', ...(derived.mergeRefusal ? { title: derived.mergeRefusal.text } : {}) };
   if (derived?.state === 'in-review' || derived?.state === 'changes-requested') return reviewWords(derived);
-  if (standing) return { text: standing.text, title: standing.title };
+  if (standing) return { text: standing.text, title: standing.title, since: standingSince(derived, standing) };
   if (derived?.state === 'working' || derived?.state === 'planned') {
     // A live planner makes the state `working`.
     if (derived.plan === 'planning') return { text: 'Planning' };

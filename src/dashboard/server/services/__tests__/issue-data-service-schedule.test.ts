@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   paginate: vi.fn(),
+  counts: vi.fn(),
   config: vi.fn(),
   linearKey: vi.fn((): string | null => null),
   rally: vi.fn((): { apiKey: string } | null => null),
@@ -32,6 +33,7 @@ vi.mock('../tracker-config.js', async (importOriginal) => ({
   getLinearApiKey: mocks.linearKey,
   getRallyConfig: mocks.rally,
 }));
+vi.mock('../github-issue-counts.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../github-issue-counts.js')>()), askIssueCounts: mocks.counts }));
 vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: mocks.jiraPoll }));
 vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/tracker/tracker-projects.js')>()),
@@ -45,7 +47,7 @@ import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/gith
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
-import { currentNetworkLane, networkCall as throughTheDoor, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { currentNetworkLane, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { KeptIssueRows } from '../kept-issue-rows.js';
@@ -85,15 +87,31 @@ class FakeGitHub {
   error: (() => Error) | null = null;
   broken = new Set<string>();
 
-  paginate = async (_method: unknown, params: any, map: (response: unknown) => unknown[]) => {
+  paginate = async (_method: unknown, params: any, map: (response: unknown, done?: () => void) => unknown[]) => {
     this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane() });
     if (this.error) throw this.error();
     if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
-    const data = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || issue.updated_at >= params.since))
+    const data = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || Date.parse(issue.updated_at) >= Date.parse(params.since)))
+      .sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.number - b.number).slice(((params.page ?? 1) - 1) * 100, (params.page ?? 1) * 100)
       .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
     const etag = JSON.stringify([params.since ?? '', data]);
     if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
-    return map({ headers: { etag, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data });
+    return map({ headers: { etag, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data }, () => {});
+  };
+
+  /** Each call is one question for the numbers of these repositories. */
+  counted: string[][] = [];
+  counts = async (repositories: readonly string[], closedSince: string) => {
+    this.counted.push([...repositories]);
+    if (this.error) throw this.error();
+    return new Map(repositories.map((name) => {
+      const issues = this.issues.get(name.split('/')[1]!) ?? [];
+      return [name, {
+        open: issues.filter(({ state }) => state === 'open').length,
+        closed: issues.filter(({ state, updated_at: at }) => state === 'closed' && Date.parse(at) >= Date.parse(closedSince)).length,
+        newest: issues.map(({ updated_at: at }) => at).sort().at(-1) ?? null,
+      }];
+    }));
   };
 }
 
@@ -136,6 +154,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     github = new FakeGitHub();
     mocks.paginate.mockReset().mockImplementation(github.paginate);
+    mocks.counts.mockReset().mockImplementation(github.counts);
     mocks.linearKey.mockReturnValue(null);
     mocks.rally.mockReturnValue(null);
     mocks.rallyIssues.mockReset().mockReturnValue([]);
@@ -575,6 +594,332 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(2 * HOUR);
       expect(ids(second)).toEqual(['A-1']);
       expect(github.requests.filter(({ state }) => state !== 'all').map(({ state, conditional }) => [state, conditional])).toEqual([['open', false], ['closed', false]]);
+    });
+
+    describe('whether a list is complete (PAN-7656)', () => {
+      const DAY = 24 * HOUR;
+      const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const many = (count: number, at = START - 10 * DAY) => Array.from({ length: count }, (_, index) => ({ number: index + 1, state: 'open' as const, updated_at: iso(at + index * MINUTE) }));
+      const refused = (until: number) => new NetworkPausedError('api.github.com', 'budget', until);
+      let local: ReturnType<typeof localState>;
+      let service: IssueDataService;
+      beforeEach(() => {
+        useRepos(...names);
+        for (const [index, name] of names.entries()) github.issues.set(name, [
+          { number: 1, state: 'open', updated_at: iso(START - 3 * HOUR) },
+          { number: 2, state: 'closed', updated_at: iso(START - 2 * HOUR) },
+          { number: index + 10, state: 'open', updated_at: iso(START - HOUR) },
+        ]);
+        local = localState(new Map(names.map((name) => [`o/${name}`, iso(START - HOUR)])));
+      });
+      /** Everything is read, and nothing is asked until the day is over. */
+      const readOnce = async () => {
+        service = await start();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        github.requests = [];
+      };
+      const without = (repo: string, number: number) => github.issues.set(repo, github.issues.get(repo)!.filter((issue) => issue.number !== number));
+
+      it('asks one question a day for 8 repositories, and reads no list', async () => {
+        await readOnce();
+        await vi.advanceTimersByTimeAsync(DAY - 5 * MINUTE);
+        expect(github.counted).toEqual([]);
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(github.counted).toEqual([names.map((name) => `o/${name}`)]);
+        await vi.advanceTimersByTimeAsync(DAY);
+        expect(github.counted).toHaveLength(2);
+        expect(github.requests).toEqual([]);
+      });
+
+      it('asks together for those whose day ends within an hour', async () => {
+        useRepos(...names.slice(0, 7));
+        service = await start();
+        await vi.advanceTimersByTimeAsync(20 * MINUTE);
+        // A project that is added later.
+        useRepos(...names);
+        await service.invalidateTracker('github');
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(ids(service)).toContain('H-17');
+        await vi.advanceTimersByTimeAsync(DAY);
+        expect(github.counted.map((asked) => asked.length)).toEqual([8]);
+      });
+
+      it('finds a ticket that is gone without an event, reads its repository alone, slowly and in the background', async () => {
+        github.issues.set('c', many(250));
+        await readOnce();
+        without('c', 120);
+        await vi.advanceTimersByTimeAsync(DAY + 10 * MINUTE);
+        const ids = () => service.getIssues({ cycle: 'all', includeCompleted: true }).filter(({ sourceRepo }) => sourceRepo === 'o/c').length;
+        expect(ids()).toBe(249);
+        expect(github.requests.map(({ repo, state, lane }) => [repo, state, lane])).toEqual([['c', 'open', 'background'], ['c', 'open', 'background'], ['c', 'open', 'background'], ['c', 'closed', 'background']]);
+        // One question for all, and one more for the one that differed.
+        expect(github.counted.map((asked) => asked.length)).toEqual([8, 1]);
+        await vi.advanceTimersByTimeAsync(DAY / 2);
+        expect(github.requests).toHaveLength(4);
+      });
+
+      it('finds one that is gone while another is new, also when nobody told of the new one', async () => {
+        await readOnce();
+        without('a', 1);
+        github.issues.get('a')!.push({ number: 50, state: 'open', updated_at: iso(START + HOUR) });
+        await vi.advanceTimersByTimeAsync(DAY + 30 * MINUTE);
+        expect(ids(service).filter((id) => id.startsWith('A-'))).toEqual(['A-10', 'A-2', 'A-50']);
+      });
+
+      it('finds one that is gone when the event of a new one was lost and a later event came', async () => {
+        await readOnce();
+        without('a', 1);
+        const found = (id: string) => ids(service).includes(id);
+        // A read shortly before the day is over: what an event brings after it is read 15 minutes later only.
+        await vi.advanceTimersByTimeAsync(DAY - 10 * MINUTE);
+        github.issues.set('a', [...github.issues.get('a')!.filter(({ number }) => number !== 2), { number: 2, state: 'closed', updated_at: iso(Date.now()) }]);
+        local.tell('o/a', Date.now());
+        await vi.advanceTimersByTimeAsync(6 * MINUTE);
+        expect(github.requests).toHaveLength(1);
+        github.issues.get('a')!.push({ number: 50, state: 'open', updated_at: iso(Date.now()) });
+        const later = { number: 10, state: 'open' as const, updated_at: iso(Date.now() + 1_000), title: 'later', body: '', labels: [], html_url: '', created_at: iso(START - HOUR) };
+        without('a', 10);
+        github.issues.get('a')!.push(later);
+        reduceGitHubWebhook('issues', { action: 'edited', repository: { full_name: 'o/a' }, issue: later } as never, { ciBranch: () => null, issuesChanged: (_: string, at: string) => local.tell('o/a', Date.parse(at)) } as never);
+        expect(service.takeIssueEvent('o/a', later as never)).toBe(true);
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect([found('A-1'), found('A-50')]).toEqual([true, false]);
+        await vi.advanceTimersByTimeAsync(30 * MINUTE);
+        expect([found('A-1'), found('A-50')]).toEqual([false, true]);
+      });
+
+      it('does not read for a number that fits five minutes later', async () => {
+        await readOnce();
+        mocks.counts.mockImplementationOnce(async (...args: Parameters<FakeGitHub['counts']>) => {
+          const counts = await github.counts(...args);
+          counts.get('o/b')!.open -= 1;
+          return counts;
+        });
+        await vi.advanceTimersByTimeAsync(DAY + 30 * MINUTE);
+        expect(github.counted.map((asked) => asked.length)).toEqual([8, 1]);
+        expect(github.requests).toEqual([]);
+      });
+
+      it('costs a repository that changes every minute few questions, and no full read', async () => {
+        useRepos('a');
+        await readOnce();
+        await vi.advanceTimersByTimeAsync(DAY - 30 * MINUTE);
+        github.requests = [];
+        for (let minute = 0; minute < 60; minute += 1) {
+          const at = Date.now();
+          github.issues.set('a', [...github.issues.get('a')!.filter(({ number }) => number !== 1), { number: 1, state: 'open', updated_at: iso(at) }]);
+          local.tell('o/a', at);
+          await vi.advanceTimersByTimeAsync(MINUTE);
+        }
+        expect(github.counted.length).toBeGreaterThan(0);
+        expect(github.counted.length).toBeLessThanOrEqual(4);
+        expect(github.requests.every(({ state }) => state === 'all')).toBe(true);
+      });
+
+      it('asks nothing of it in the first 10 minutes of a start, or while data is saved', async () => {
+        await readOnce();
+        await vi.advanceTimersByTimeAsync(DAY - HOUR);
+        service.stop();
+        vi.setSystemTime(Date.now() + 5 * HOUR);
+        service = await start();
+        await vi.advanceTimersByTimeAsync(9 * MINUTE);
+        expect([github.counted, github.requests]).toEqual([[], []]);
+        setDataModeState({ setting: 'low', low: true, reason: 'test' });
+        await vi.advanceTimersByTimeAsync(2 * HOUR);
+        expect(github.counted).toEqual([]);
+        setDataModeState({ setting: 'normal', low: false, reason: null });
+        await vi.advanceTimersByTimeAsync(2 * HOUR);
+        expect(github.counted).toHaveLength(1);
+      });
+
+      it('a slow read goes on after a restart where it stopped, and the page has every change meanwhile', async () => {
+        github.issues.set('c', many(450));
+        await readOnce();
+        without('c', 440);
+        // Both questions for the numbers, and the first two pieces.
+        while (github.requests.filter(({ state }) => state === 'open').length < 2) await vi.advanceTimersByTimeAsync(5_000);
+        github.issues.set('c', [...github.issues.get('c')!.filter(({ number }) => number !== 7), { number: 7, state: 'closed', updated_at: iso(Date.now()) }]);
+        local.tell('o/c', Date.now());
+        await vi.advanceTimersByTimeAsync(4_000);
+        const row = (id: string) => service.getIssues({ cycle: 'all', includeCompleted: true }).find(({ identifier }) => identifier === id);
+        expect(row('C-7')).toMatchObject({ canonicalStatus: 'done' });
+        expect(row('C-440')).toBeDefined();
+        service.stop();
+        const last = github.requests.filter(({ state }) => state === 'open').at(-1)!.since!;
+
+        github.requests = [];
+        service = await start();
+        await vi.advanceTimersByTimeAsync(9 * MINUTE);
+        expect(github.requests.filter(({ state }) => state !== 'all')).toEqual([]);
+        expect(row('C-440')).toBeDefined();
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        const pieces = github.requests.filter(({ state }) => state !== 'all');
+        expect(pieces.map(({ state }) => state)).toEqual(['open', 'open', 'open', 'closed']);
+        expect(Date.parse(pieces[0]!.since!)).toBeGreaterThan(Date.parse(last));
+        expect(row('C-440')).toBeUndefined();
+        expect(row('C-7')).toMatchObject({ canonicalStatus: 'done' });
+        expect(ids(service).filter((id) => id.startsWith('C-'))).toHaveLength(449);
+      });
+
+      it('reads a new repository to its end although a limit stops it again and again', async () => {
+        useRepos('a');
+        github.issues.set('a', many(1_000));
+        let places = 5;
+        mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+          if (places === 0) {
+            setTimeout(() => { places = 4; }, 30_000);
+            throw refused(Date.now() + 30_000);
+          }
+          places -= 1;
+          return github.paginate(...args);
+        });
+        service = await start();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(github.requests).toHaveLength(5);
+        // What came is shown.
+        expect(ids(service).length).toBeGreaterThan(400);
+        await vi.advanceTimersByTimeAsync(3 * MINUTE);
+        expect(ids(service)).toHaveLength(1_000);
+        // Ten full pieces, the end of the open ones and the closed ones: none is asked twice. Then what changed meanwhile.
+        expect(github.requests).toHaveLength(13);
+        expect(new Set(github.requests.map(({ state, since }) => `${state} ${since}`)).size).toBe(13);
+      });
+
+      it('goes on with a new repository at once after a restart', async () => {
+        useRepos('a');
+        github.issues.set('a', many(350));
+        let places = 2;
+        mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+          if (places === 0) throw refused(Date.now() + HOUR);
+          places -= 1;
+          return github.paginate(...args);
+        });
+        service = await start();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        service.stop();
+        places = 100;
+        github.requests = [];
+        service = await start();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(ids(service)).toHaveLength(350);
+        expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'closed', 'all']);
+      });
+
+      describe('when a read is cut off (PAN-7659)', () => {
+        /** The next `count` requests go through, and those after them fail until `open()`. */
+        const failAfter = (count: number, error: () => Error = offline) => {
+          let left = count;
+          mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+            if (left <= 0) throw error();
+            left -= 1;
+            return github.paginate(...args);
+          });
+          return () => { left = Infinity; };
+        };
+
+        it('a refresh of everything goes on in a repository without changes, and the daily question comes again', async () => {
+          useRepos('a');
+          github.issues.set('a', many(250));
+          await readOnce();
+          const open = failAfter(1);
+          await service.clearCacheAndRefresh();
+          expect(github.requests).toHaveLength(1);
+          open();
+          await vi.advanceTimersByTimeAsync(30 * MINUTE);
+          expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'open', 'closed', 'all']);
+          github.requests = [];
+          await vi.advanceTimersByTimeAsync(DAY);
+          expect(github.counted).toHaveLength(1);
+          expect(github.requests).toEqual([]);
+        });
+
+        it('a first read has what was created and renamed before it went on, although no event told of it', async () => {
+          useRepos('a');
+          const open = failAfter(1);
+          service = await start();
+          await vi.advanceTimersByTimeAsync(5_000);
+          // The open ones are read. The local state says the new time before the read goes on, so its mark covers them.
+          github.issues.set('a', [...github.issues.get('a')!.filter(({ number }) => number !== 1), { number: 1, state: 'open', updated_at: iso(Date.now()), title: 'renamed' } as never, { number: 77, state: 'open', updated_at: iso(Date.now()) }]);
+          local.tell('o/a', Date.now());
+          open();
+          await vi.advanceTimersByTimeAsync(30 * MINUTE);
+          expect(ids(service)).toEqual(['A-1', 'A-10', 'A-2', 'A-77']);
+          expect(service.getIssues({ cycle: 'all', includeCompleted: true }).find(({ identifier }) => identifier === 'A-1')).toMatchObject({ title: 'renamed' });
+        });
+
+        it('a first read that nothing cuts off is followed by no question for changes', async () => {
+          await readOnce();
+          service.stop();
+          cache = memoryCache();
+          await readOnce();
+          github.requests = [];
+          cache = memoryCache();
+          service.stop();
+          service = await start();
+          await vi.advanceTimersByTimeAsync(5 * MINUTE);
+          expect(github.requests).toHaveLength(16);
+          expect(github.requests.every(({ state }) => state !== 'all')).toBe(true);
+        });
+
+        it('one that always fails is tried ever more rarely, and holds back nobody', async () => {
+          await readOnce();
+          without('a', 1);
+          mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+            const answer = await github.paginate(...args);
+            if (args[1].repo === 'a') throw Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } });
+            return answer;
+          });
+          await vi.advanceTimersByTimeAsync(5 * DAY + HOUR);
+          const tried = github.requests.filter(({ repo }) => repo === 'a').length;
+          expect(tried).toBeGreaterThan(2);
+          expect(tried).toBeLessThanOrEqual(12);
+          expect(github.counted.filter((asked) => asked.includes('o/b')).length).toBeGreaterThanOrEqual(5);
+          // When it answers again, the read ends.
+          mocks.paginate.mockImplementation(github.paginate);
+          await vi.advanceTimersByTimeAsync(2 * DAY);
+          expect(ids(service)).not.toContain('A-1');
+        });
+
+        it('a repository that GitHub leaves out of its answer is asked about ever more rarely', async () => {
+          await readOnce();
+          mocks.counts.mockImplementation(async (...args: Parameters<FakeGitHub['counts']>) => {
+            const counts = await github.counts(...args);
+            counts.delete('o/a');
+            return counts;
+          });
+          await vi.advanceTimersByTimeAsync(2 * DAY);
+          const asked = github.counted.filter((names) => names.includes('o/a')).length;
+          expect(asked).toBeGreaterThan(2);
+          expect(asked).toBeLessThanOrEqual(9);
+        });
+
+        it('a refusal by the limit is no failure of the repository: it goes on at the time that was named', async () => {
+          github.issues.set('c', many(250));
+          await readOnce();
+          without('c', 120);
+          while (github.requests.length === 0) await vi.advanceTimersByTimeAsync(5_000);
+          const refusal = vi.fn(() => refused(Date.now() + 40_000));
+          const open = failAfter(0, refusal);
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(refusal).toHaveBeenCalledTimes(1);
+          expect(github.requests).toHaveLength(1);
+          open();
+          await vi.advanceTimersByTimeAsync(3 * MINUTE);
+          expect(ids(service).filter((id) => id.startsWith('C-'))).toHaveLength(249);
+        });
+      });
+
+      it('takes a ticket out at once when an event says that it is gone, without a question', async () => {
+        await readOnce();
+        expect(service.dropGitHubIssue('O/a', 1)).toBe(true);
+        expect(service.dropGitHubIssue('o/a', 999)).toBe(true);
+        expect(service.dropGitHubIssue('o/other', 1)).toBe(false);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(ids(service).filter((id) => id.startsWith('A-'))).toEqual(['A-10', 'A-2']);
+        expect(github.requests).toEqual([]);
+        service.stop();
+        expect(ids(await start()).filter((id) => id.startsWith('A-'))).toEqual(['A-10', 'A-2']);
+      });
     });
 
     it('stops listening when it stops', async () => {

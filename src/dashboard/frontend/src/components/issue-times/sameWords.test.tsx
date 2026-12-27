@@ -23,8 +23,8 @@ const derivedOf = (issueId: string, minutes: number | null): DerivedIssueState =
 const DERIVED = Object.fromEntries(ISSUES.map(([id, minutes]) => [id, derivedOf(id, minutes)]));
 
 function Table({ sort }: { sort: IssueSort }) {
-  const entries = ISSUES.map(([issueId]) => ({
-    feature: { issueId, title: issueId, projectName: 'o', branch: 'b', status: 'in_review', stateLabel: 'In Review', agentStatus: null, hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature,
+  const entries = ISSUES.map(([issueId, , open]) => ({
+    feature: { issueId, title: issueId, projectName: 'o', branch: 'b', status: 'in_review', stateLabel: 'In Review', agentStatus: null, createdAt: new Date(NOW - open * MIN).toISOString(), hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature,
     derived: DERIVED[issueId], phase: 'review' as const,
   }));
   return <PipelineSection entries={entries} issueCosts={{}} agentsPending={false} filter="" sort={sort} nodeById={new Map()} onOpenIssue={() => undefined} />;
@@ -86,5 +86,13 @@ describe('the tables and the Work list (PAN-7616)', () => {
     act(() => { vi.advanceTimersByTime(10 * MIN); });
     expect(idsOf(HOME)).toEqual(order);
     expect(rows(HOME).find((row) => row.dataset.issueId === 'PAN-4')!.querySelector('[data-testid="issue-state-time"]')).toHaveTextContent(/^50m$/);
+  });
+
+  it('Home has the open times and their order from its own list while the store has no issues (PAN-7647)', () => {
+    useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    wrap(<Table sort={BACKLOG_ORDERS.find((entry) => entry.label === 'Open the longest')!.sort} />);
+    expect(idsOf(HOME)).toEqual(['PAN-4', 'PAN-3', 'PAN-1', 'PAN-2']);
+    expect(rows(HOME).map((row) => row.querySelector('[data-cell="age"]')!.textContent)).toEqual(['1d 4h', '15h 0m', '5h 0m', '1h 0m']);
+    expect(document.body).not.toHaveTextContent('not known');
   });
 });

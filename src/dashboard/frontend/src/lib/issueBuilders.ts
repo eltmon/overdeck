@@ -26,6 +26,8 @@ export interface IssueBuilder {
   hint: string;
   /** Only the issue link connects it to the issue: it may just have talked about it. */
   onlyLinked: boolean;
+  /** Since when it waits: its last turn. Only of a conversation that waits on this issue; when it left another one, nobody knows (PAN-7647). */
+  sinceMs?: number;
 }
 
 /** Ended, failed and offline conversations are nobody. */
@@ -57,8 +59,9 @@ function buildersOf(rows: readonly Conversation[]): Record<string, IssueBuilder>
       const hint = movedOn ? `${name} works on ${worked[0]!.issueId} now.`
         : building ? `${name} is building it.`
           : kind === 'needs-you' ? `${name} waits for an answer.` : `${name} has stopped for now.`;
+      const sinceMs = building || movedOn ? 0 : Date.parse(row.lastActivityAt ?? '') || 0;
       const candidate: Candidate = {
-        builder: { kind: building ? 'building' : 'waiting', name, href, hint, onlyLinked: by === 'issue' },
+        builder: { kind: building ? 'building' : 'waiting', name, href, hint, onlyLinked: by === 'issue', ...(sinceMs > 0 ? { sinceMs } : {}) },
         rank: building ? 0 : movedOn ? 2 : 1,
         atMs: Date.parse(at) || 0,
       };

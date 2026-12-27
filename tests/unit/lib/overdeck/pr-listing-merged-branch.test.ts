@@ -95,13 +95,30 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
       await rm(dir, { recursive: true, force: true });
     });
 
-    it.each([['a pull request', [{ number: 9, isCrossRepository: false }], { number: 9 }], ['none', [], null]])('%s is not asked for again', async (_what, rows, expected) => {
-      mocks.runGh.mockResolvedValue({ stdout: JSON.stringify(rows) });
+    it('a pull request is not asked for again', async () => {
+      mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([{ number: 9, isCrossRepository: false }]) });
       await read();
       await flushKeptAnswers();
       start();
-      if (expected) expect(await read()).toMatchObject(expected); else expect(await read()).toBeNull();
+      expect(await read()).toMatchObject({ number: 9 });
       expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    });
+
+    it('none is asked for again, because the branch can be merged later (PAN-7646)', async () => {
+      mocks.runGh.mockResolvedValueOnce({ stdout: '[]' }).mockResolvedValueOnce({ stdout: '[{"number":9,"isCrossRepository":false}]' });
+      expect(await read()).toBeNull();
+      await flushKeptAnswers();
+      start();
+      expect(await read()).toMatchObject({ number: 9 });
+    });
+
+    it('a none that an earlier version kept is not believed (PAN-7646)', async () => {
+      const store = new KeptAnswers<unknown>('pull-requests', { path: join(dir, 'kept.json'), now: () => now });
+      store.set('merged:/repos/overdeck\0feature/pan-5', 'merged', { row: null });
+      await store.flush();
+      start();
+      mocks.runGh.mockResolvedValue({ stdout: '[{"number":9,"isCrossRepository":false}]' });
+      expect(await read()).toMatchObject({ number: 9 });
     });
 
     it('a failed read is asked for again', async () => {
@@ -113,7 +130,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
     });
 
     it('an answer older than 7 days is asked for again', async () => {
-      mocks.runGh.mockResolvedValue({ stdout: '[]' });
+      mocks.runGh.mockResolvedValue({ stdout: '[{"number":9,"isCrossRepository":false}]' });
       await read();
       await flushKeptAnswers();
       now += KEPT_MAX_AGE_MS + 1;

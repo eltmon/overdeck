@@ -5,7 +5,7 @@
  * in minute 1.
  *
  * The world and the services are those of `github-start-budget.test.ts`. The first life learns everything, with the tabs
- * open. The next two are measured, first without messages and then with them. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
+ * open. The next ones are measured: without messages, after a day without the server, and with messages. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
  * has the name that the ledger gives it, and `github-start-causes.ts` holds the world to the real starts.
  */
 import { mkdtempSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APPROVED_PR, LABELLED_TICKET, MERGED_PR, NEW_HEAD, PUSHED_PR, sendMessages, TESTED_PR, type SentMessage } from './github-start-events.js';
 import { START_CAUSES } from './github-start-causes.js';
-import { closeWorld, FIRST, MINUTE, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
+import { closeWorld, FIRST, MINUTE, OLD_TICKETS, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const CLOSED_TICKETS = 210;
 const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
@@ -26,6 +26,12 @@ let start: MeasuredLife;
 /** The same start while GitHub has nothing to tell. */
 let withoutMessages: MeasuredLife;
 let startedAt: number;
+/** The computer was off for a day, so everything that counts by time is due. */
+let allDue: MeasuredLife;
+let allDueAt: number;
+/** The same with the messages and the merge in minute 1. */
+let allDueWithMerge: MeasuredLife;
+let mergeAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
 let addresses: Array<string | null>;
 let ticketsAt: string[];
@@ -62,6 +68,8 @@ async function openTabs(): Promise<() => void> {
   const { computeSubstrateStats } = await import('../../src/lib/flywheel/substrate-stats.js');
   const { getMergeTrainBoard } = await import('../../src/dashboard/server/services/merge-train-board.js');
   const { readMergedPullRequestForBranch } = await import('../../src/lib/overdeck/pr-listing.js');
+  const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
+  const { githubStateSource } = await import('../../src/dashboard/server/services/github-wait/sources.js');
   const project = join(world.repositories, 'r1');
   const rows = async () => { addresses.push(...await Promise.all(OPEN_PRS.map((number) => readIssueMrUrl(`STA-${number}`, join(project, 'workspaces', `feature-sta-${number}`))))); };
   const flywheel = async () => { ticketsAt.push((await computeSubstrateStats({ projectPath: project })).issuesAt ?? 'unknown'); };
@@ -69,9 +77,15 @@ async function openTabs(): Promise<() => void> {
   void flywheel();
   const board = async () => { boards.push(await getMergeTrainBoard()); };
   void board();
+  // The project tree shows who acts on each repository.
+  void (await import('../../src/lib/github-repo-identity.js')).collectGitHubIdentities();
+  // The page of an order book asks for the tickets that the list does not hold.
+  void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
   const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
-  timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, 'feature/sta-10'); }, 15_000));
+  timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
+  // The health strip of the Flywheel page shows the CI of main.
+  timers.push(setTimeout(() => { void githubStateSource().readCi(FIRST, 'main'); }, 5_000));
   const stopWatching = await watchPullRequest();
   return () => {
     for (const timer of timers) clearInterval(timer);
@@ -84,13 +98,16 @@ beforeAll(async () => {
   world.addClosedTickets(CLOSED_TICKETS);
   world.relayRuns = true;
   await runLife(world, openTabs);
-  world.changeOneTicket();
+  world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
-  world.changeOneTicket();
+  vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
+  world.changeWhileDown();
+  allDueAt = Date.now();
+  allDue = await runLife(world, openTabs);
+  world.changeWhileDown();
   world.ageKeptAnswers(1.5);
-  startedAt = Date.now();
-  start = await runLife(world, async () => {
+  const withMessages = () => runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
     const closeTabs = await openTabs();
@@ -107,22 +124,29 @@ beforeAll(async () => {
       after = { merged: pullRequest(MERGED_PR)?.state, pushed: pullRequest(PUSHED_PR)?.headSha, approved: pullRequest(APPROVED_PR)?.reviewDecision, labels: ticket(LABELLED_TICKET).labels, ticketOfMerge: ticket(MERGED_PR) };
     };
   });
+  const putBack = world.snapshot();
+  vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
+  mergeAt = Date.now();
+  allDueWithMerge = await withMessages();
+  putBack();
+  startedAt = Date.now();
+  start = await withMessages();
   failedDispatches = vi.mocked(console.error).mock.calls.map((args) => args.map(String).join(' ')).filter((text) => text.includes('[webhook]'));
 }, 120_000);
 
 afterAll(() => closeWorld(world));
 
 type Look = MeasuredLife['received'][number];
-const looks = (): Look[] => start.received.filter(({ call }) => call?.class === 'background' || call?.class === 'pulse');
+const looks = (life = start): Look[] => life.received.filter(({ call }) => call?.class === 'background' || call?.class === 'pulse');
 const isCause = ({ caller, by }: { caller: string; by: string }, look: Look): boolean => look.call!.caller === caller && look.by.split('<').includes(by);
 
 /** One line for each cause: how often, who, and in which seconds of the start. */
-function namedLooks(): string {
-  const causes = Map.groupBy(looks(), (look) => {
+function namedLooks(life = start, from = startedAt): string {
+  const causes = Map.groupBy(looks(life), (look) => {
     const cause = START_CAUSES.find((candidate) => isCause(candidate, look));
     return `${look.call!.caller} ${cause?.by ?? `(not in the list) ${look.by}`}`;
   });
-  return [...causes].map(([name, all]) => `${all.length} x ${name}, at second ${all.map(({ at }) => Math.round((at - startedAt) / 1_000)).join(', ')}`).join('\n');
+  return [...causes].map(([name, all]) => `${all.length} x ${name}, at second ${all.map(({ at }) => Math.round((at - from) / 1_000)).join(', ')}`).join('\n');
 }
 
 const sent = (pattern: RegExp): string[] => start.received.map(({ what }) => what).filter((what) => pattern.test(what));
@@ -152,8 +176,8 @@ describe('a start with open tabs', () => {
 
   it('has at most 20 looks with a merge in minute 1, each with a name', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
-    // Background looks may use 15 of the 20 places, so the last two would wait. How long they may is a question of PAN-7499.
-    expect(start.report.refused, namedLooks()).toBeLessThanOrEqual(2);
+    // One place is kept for the pulse for each minute to come, so a look may wait, but none is missing for long (PAN-7648).
+    expect(start.report.looks!.longestGapMs, `${JSON.stringify(start.report.looks)}\n${namedLooks()}`).toBeLessThanOrEqual(60_000);
     expect(looks()).toHaveLength(start.report.automatic);
     expect(looks().filter(({ by }) => by === '')).toEqual([]);
   });
@@ -181,7 +205,42 @@ describe('a start with open tabs', () => {
     const own = boards.at(-1)!.projects.find(({ projectKey }) => projectKey === 'r1');
     expect(own).toMatchObject({ repo: FIRST });
     expect(own).not.toHaveProperty('error');
+    expect(own?.cars.map(({ issueId }) => issueId)).toEqual([TESTED_PR, APPROVED_PR].map((number) => `STA-${number}`));
+    expect(own?.recent.flatMap(({ issueIds }) => issueIds)).toContain(`STA-${MERGED_PR}`);
     expect(told).toEqual([expect.stringContaining(`${FIRST}#${TESTED_PR}: checks passed`)]);
+  });
+
+  describe('after a day without the server (PAN-7657)', () => {
+    const asked = (pattern: RegExp) => allDue.received.filter(({ what }) => pattern.test(what)).map(({ what }) => what);
+
+    /** The start that a person has every morning. */
+    it('has at most 19 looks with everything due at once, and nothing is missing for more than 60 seconds', () => {
+      expect(allDue.report.automatic, namedLooks(allDue, allDueAt)).toBeLessThanOrEqual(19);
+      expect(allDue.report.looks!.longestGapMs, namedLooks(allDue, allDueAt)).toBeLessThanOrEqual(60_000);
+      // Not a quiet start by chance: what cannot wait did run.
+      const daily = ['listClosedByReferenceIssues', 'listVerifyingOnMainIssues', 'askMembership', 'readBranchRuns', 'fetchGitHubIssuePiece'];
+      expect(daily.filter((by) => !looks(allDue).some((look) => look.by.split('<').includes(by))), namedLooks(allDue, allDueAt)).toEqual([]);
+    });
+
+    it('asks nothing for the App and the name of the user: the last known answers count for 10 minutes', () => {
+      expect([allDue, allDueWithMerge].flatMap(({ received }) => received.map(({ what }) => what))
+        .filter((what) => /installations(?:\?|$)|\/installation(?:\/repositories)?(?:\?|$)|\/user(?:\?|$|\))/.test(what))).toEqual([]);
+    });
+
+    /**
+     * The one start that is known to have more: off for a day, and then a merge in minute 1. It was agreed to on 2026-12-27
+     * as an exception. Whoever makes these numbers grow has to ask again.
+     */
+    it('KNOWN EXCEPTION: with a merge in minute 1 it has up to 21 looks, and one is missing for up to 105 seconds', () => {
+      expect(allDueWithMerge.report.automatic, namedLooks(allDueWithMerge, mergeAt)).toBeLessThanOrEqual(21);
+      expect(allDueWithMerge.report.looks!.longestGapMs, JSON.stringify(allDueWithMerge.report.looks)).toBeLessThanOrEqual(105_000);
+      // The facts about one pull request wait. The state of CI does not.
+      expect(allDueWithMerge.report.looks!.callers.filter(({ longestGapMs }) => longestGapMs > 60_000).map(({ caller }) => caller)).toEqual(['pr-facts']);
+    });
+
+    it('reads no list of tickets from the beginning', () => {
+      expect(asked(/\/issues\?/).filter((what) => !what.includes('since='))).toEqual([]);
+    });
   });
 
   it('asks only the made-up GitHub, and nothing that it cannot answer', () => {

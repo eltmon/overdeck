@@ -42,6 +42,8 @@ const ASKED_BY = 'x-overdeck-simulated';
 export const FIRST = 'acme/r1';
 export const WEBHOOK_SECRET = 'simulated';
 const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+/** The App has selected repositories, and not these. */
+const WITHOUT_APP: ReadonlySet<string> = new Set(['acme/r9', 'acme/r10', 'acme/r11']);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
 const prefixOf = (index: number) => `ST${String.fromCharCode(65 + index)}`;
 const branchOf = (issue: number) => `feature/sta-${issue}`;
@@ -54,6 +56,8 @@ export const OPEN_PRS = [900, 901, 902, 903, 904];
 /** Overdeck is down this long between two lives. */
 const DOWN_FOR = 10 * MINUTE;
 const FIRST_CLOSED = 2_000;
+/** Closed before the ticket list begins. An order book still names them. */
+export const OLD_TICKETS = Array.from({ length: 10 }, (_, i) => 60 + i);
 /** More than the pulse (30) and the list of finished ones (100) ask for. */
 const FINISHED_PRS = 120;
 /** Linked to a conversation, and older than all of those. */
@@ -119,6 +123,7 @@ export class StartWorld {
   #atLocalDoor = 0;
   #idleSince = -Infinity;
   #answers = 0;
+  #pushes = 0;
   #server: Server | null = null;
   /** GitHub also tells of what Overdeck itself wrote. */
   onTicketWritten: ((action: string, ticket: Record<string, unknown>) => void) | null = null;
@@ -239,11 +244,36 @@ export class StartWorld {
     const numbers = Array.from({ length: count }, (_, i) => FIRST_CLOSED + i);
     const at = Date.now() - 2 * DAY; // wall-clock-ok: the faked clock
     this.issues.get(FIRST)!.push(...numbers.map((number): Issue => ({ number, state: 'closed', labels: ['substrate-improvement'], updatedAt: new Date(at - number * MINUTE).toISOString() })));
+    const long = new Date(at - 60 * DAY).toISOString();
+    this.issues.get(FIRST)!.push(...OLD_TICKETS.map((number): Issue => ({ number, state: 'closed', labels: [], updatedAt: long })));
+    this.github.repositories.get(FIRST)!.prs.push(...OLD_TICKETS.map((number): SimulatedPr => ({ number: 3_000 + number, state: 'merged', branch: branchOf(number), updatedAt: long })));
     execFileSync('git', ['update-ref', '--stdin'], { cwd: join(this.repositories, 'r1'), input: numbers.map((number) => `create refs/heads/${branchOf(number)} refs/heads/main\n`).join('') });
   }
 
-  /** One ticket gets a label while Overdeck is down. */
-  changeOneTicket(): void {
+  /** Keeps GitHub, the disk and the clock as they are between two lives. Returns what puts them back. */
+  snapshot(): () => void {
+    const [copy, now] = [join(this.root, 'snapshot'), Date.now()]; // wall-clock-ok: the faked clock
+    // In one copy: both hold the same lists of tickets.
+    const { repositories, issues } = structuredClone({ repositories: this.github.repositories, issues: this.issues });
+    const folders = ['home', 'projects'].map((name) => [join(this.root, name), join(copy, name)] as const);
+    for (const [from, to] of folders) cpSync(from, to, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+    return () => {
+      for (const [from, to] of folders) {
+        rmSync(from, { recursive: true, force: true });
+        cpSync(to, from, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+      }
+      this.github.repositories.clear();
+      for (const [name, repository] of repositories) this.github.repositories.set(name, repository);
+      for (const [name, tickets] of issues) this.issues.set(name, tickets);
+      this.#idleSince = -Infinity;
+      vi.setSystemTime(now);
+    };
+  }
+
+  /** While Overdeck is down one ticket gets a label, and somebody pushes to main. */
+  changeWhileDown(): void {
+    this.#pushes += 1;
+    Object.assign(this.github.repositories.get(FIRST)!, { head: { sha: `main-pushed-${this.#pushes}`, rollup: 'SUCCESS' } });
     Object.assign(this.issues.get(FIRST)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });
   }
 
@@ -313,7 +343,8 @@ export class StartWorld {
     const ok = (body: unknown) => ({ status: 200, body, next: null });
     const missing = { status: 404, body: { message: 'Not Found' }, next: null };
     if (url.pathname === '/app') return ok({ id: 1, slug: 'overdeck-simulated', name: 'Overdeck', permissions: {}, events: [] });
-    if (url.pathname === '/app/installations') return ok([{ id: 1, account: { login: 'acme' } }]);
+    if (url.pathname === '/app/installations') return ok([{ id: 1, account: { login: 'acme' }, repository_selection: 'selected' }]);
+    if (url.pathname === '/installation/repositories') return ok({ repositories: REPOSITORIES.filter((name) => !WITHOUT_APP.has(name)).map((name) => ({ full_name: name })) });
     if (url.pathname === '/user') return ok({ login: 'octo', id: 1 });
     if (url.pathname === '/rate_limit') {
       const limit = { limit: 5_000, remaining: 4_900, used: 100, reset: Math.floor(Date.now() / 1_000) + 3_600 };
@@ -357,7 +388,7 @@ export class StartWorld {
       const answer = this.github.answerRest(name, url.pathname + url.search);
       return answer === null ? missing : { status: 200, body: answer.body, next: answer.nextPath };
     }
-    if (rest === '/installation') return ok({ id: 1, account: { login: 'acme' }, permissions: {}, events: [] });
+    if (rest === '/installation') return WITHOUT_APP.has(name.toLowerCase()) ? missing : ok({ id: 1, account: { login: 'acme' }, permissions: {}, events: [] });
     // Neither the branch rules nor the workflow file are here.
     if (/^\/(?:branches\/[^/]+\/protection|contents\/|rules\/branches\/)/.test(rest)) return missing;
     this.#dontKnow(`GET ${path}`);

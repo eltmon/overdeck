@@ -39,6 +39,9 @@ function spans(...stays: ReadonlyArray<readonly [IssueStepSpan['step'], number]>
   }).reverse();
 }
 
+/** Nobody knows since when: the row and the badge leave the time out (PAN-7647). */
+const NO_TIME = '';
+
 interface Row { id: string; title: string; words: string; time: string; state: Omit<DerivedIssueState, 'issueId'> }
 const row = (n: number, title: string, words: string, time: string, state: Row['state']): Row =>
   ({ id: `PAN-997${String(n).padStart(2, '0')}`, title, words, time, state: { ...state, times: { usual: USUAL, ...state.times! } } });
@@ -54,7 +57,7 @@ const ROWS: Row[] = [
   row(8, 'Write the time zone beside the time', 'Live, closes by itself in 39 min', '12m', {
     state: 'merged', closeOut: { status: 'scheduled', closesAt: at(NOW + 39 * MIN) }, times: { spans: spans(['review', 21 * MIN], ['tests', 11 * MIN], ['restart', 65 * MIN], ['closing', 12 * MIN]) },
   }),
-  row(9, 'Remember the width of the list', 'Merged, not closed: a branch still has unmerged commits', 'not known', {
+  row(9, 'Remember the width of the list', 'Merged, not closed: a branch still has unmerged commits', NO_TIME, {
     state: 'merged', closeOut: { status: 'held', reason: 'a branch still has unmerged commits', details: 'The branch has commits that are not merged.', needsYou: true },
     times: { spans: [...spans(['review', 21 * MIN]).slice(0, 3), { step: 'closing', from: null }] },
   }),
@@ -131,7 +134,7 @@ test('the row, the hover card and the page say the same of every state', async (
   await open(page, `/command-deck/${PROJECT}`);
   for (const { id, words, time } of ROWS) {
     await expect(listRow(page, id).getByTestId('issue-state-words')).toHaveText(words, { timeout: 30_000 });
-    await expect(listRow(page, id).getByTestId('issue-state-time')).toHaveText(time);
+    await expect(listRow(page, id).getByTestId('issue-state-time')).toHaveText(time === NO_TIME ? [] : [time]);
     // The unfolded row says it once; the dots stay, and Merge where it applies.
     await expect(listRow(page, id).getByTestId('feature-state')).toHaveCount(0);
     await expect(listRow(page, id).getByTestId('feature-pipe')).toBeVisible();
@@ -142,7 +145,7 @@ test('the row, the hover card and the page say the same of every state', async (
     await listRow(page, id).getByTestId('issue-state-words').click();
     await expect(page).toHaveURL(new RegExp(id));
     await expect(page.getByTestId('status-narrative').first()).toHaveText(words);
-    await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(`${words} ${time}`);
+    await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(time === NO_TIME ? words : `${words} ${time}`);
   }
 });
 
@@ -163,7 +166,7 @@ function timeProblems(selector: string): string[] {
   for (const line of rows) {
     const name = line.closest('[data-issue-id]')?.getAttribute('data-issue-id');
     const times = line.querySelectorAll<HTMLElement>('[data-testid="issue-state-time"], [data-testid="issue-open-time"]');
-    if (times.length !== 2) found.push(`${name}: ${times.length} times`);
+    if (times.length !== (name === 'PAN-99709' ? 1 : 2)) found.push(`${name}: ${times.length} times`);
     for (const time of times) {
       const box = time.getBoundingClientRect();
       if (time.getClientRects().length !== 1 || box.height > 24 || box.width === 0) found.push(`${name}: "${time.textContent}" is not on one line`);

@@ -708,6 +708,7 @@ async function computeResourceAllocatedIssues(
           childCount: trackerIssues.get(issue.issueId)?.totalChildCount,
           completedCount: trackerIssues.get(issue.issueId)?.completedChildCount,
           inProgressCount: trackerIssues.get(issue.issueId)?.inProgressChildCount,
+          createdAt: trackerIssues.get(issue.issueId)?.createdAt,
           epic: epics.get(issue.issueId),
           state: issue.state,
           rawTrackerState: issue.rawTrackerState,

@@ -32,7 +32,7 @@ import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
-import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
+import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, ownRefusalUntil, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
@@ -42,8 +42,8 @@ export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningSta
 import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
-import { IssueCursors, mergeIssueChanges, rowsDiffer, withEventTicket, type KnownIssues } from './github-issue-changes.js';
-import { fetchGitHubIssuePages } from './github-issue-pages.js';
+import { rowsDiffer, withEventTicket } from './github-issue-changes.js';
+import { GitHubIssueLists, withIssuePrefix, type GitHubRepository } from './github-issue-lists.js';
 import { gitHubIssueRow, type GitHubRestIssue } from './github-issue-row.js';
 import { issueCheckDueAt, type EventIssue } from '../../../lib/github-state/issue-events.js';
 import { OLD_POLLS_KEY } from './kept-issue-rows.js';
@@ -129,15 +129,6 @@ const GITHUB_CURSORS_KEY = 'issue-cursors';
 
 const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
 
-/** Cached GitHub rows with their identifiers as the config writes them now. */
-function withIssuePrefix(rows: any[], prefix: string): any[] {
-  return rows.map((issue) => {
-    const number = issue.id?.match(/-(\d+)$/)?.[1] || issue.identifier?.match(/-(\d+)$/)?.[1];
-    const identifier = `${prefix}-${number}`;
-    return !number || issue.identifier === identifier ? issue : { ...issue, identifier };
-  });
-}
-
 export class IssueDataService {
   private cache: CacheService;
   private loadConfig: typeof loadConfigSync;
@@ -146,11 +137,8 @@ export class IssueDataService {
   private readonly keptPolls: KeptPolls;
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
   private eventPush: ReturnType<typeof setTimeout> | null = null;
-  private readonly issueCursors = new IssueCursors();
-  private readonly githubSchedule = new GitHubIssueSchedule(
-    (repository) => this.issueCursors.fullReadAt(repository),
-    issueCheckDueAt,
-  );
+  private readonly gitHubLists: GitHubIssueLists;
+  private readonly githubSchedule = new GitHubIssueSchedule(issueCheckDueAt);
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
   private unwatchOlderPullRequests: (() => void) | null = null;
@@ -200,6 +188,12 @@ export class IssueDataService {
     this.cache = cache;
     this.keptPolls = new KeptPolls(cache);
     this.loadConfig = options?.loadConfig ?? loadConfigSync;
+    this.gitHubLists = new GitHubIssueLists({
+      rows: { list: (...args) => cache.issueRows.list(...args), save: (...args) => cache.issueRows.save(...args) },
+      windowDays: () => this.loadConfig().config.issues.closedWindowDays,
+      saveCursors: (cursors) => cache.set('github', GITHUB_CURSORS_KEY, cursors),
+      onRateLimit: (limit) => cache.updateRateLimit('github', limit),
+    });
 
     for (const tracker of ['github', 'linear', 'rally', 'jira'] as const) {
       this.trackers[tracker] = {
@@ -233,6 +227,7 @@ export class IssueDataService {
   async start(options?: { skipPolling?: boolean }): Promise<void> {
     if (this.started) return;
     this.started = true;
+    this.gitHubLists.started(Date.now());
     // PAN-7425: what was "not known yet" can be said now.
     this.unwatchOlderPullRequests ??= onOlderPullRequests(() => this.pushUpdated());
 
@@ -672,7 +667,8 @@ export class IssueDataService {
     let backoffBaseMs = intervals.default;
     if (tracker === 'github') {
       this.watchGitHubState();
-      const dueInMs = this.githubSchedule.nextDueAt(this.gitHubRepositories(), gitHubIssuesChangedAt, isLowData()) - Date.now();
+      const repositories = this.gitHubRepositories();
+      const dueInMs = Math.min(this.githubSchedule.nextDueAt(repositories, gitHubIssuesChangedAt, isLowData()), this.gitHubLists.checkDueAt(repositories, isLowData())) - Date.now();
       backoffBaseMs = MIN_REPOSITORY_GAP_MS;
       intervals = { ...intervals, min: SOON_MS, default: Math.min(Math.max(dueInMs, SOON_MS), intervals.default) };
     }
@@ -819,7 +815,8 @@ export class IssueDataService {
     });
     this.githubSchedule.restore(readAt);
     this.githubSchedule.restore((this.cache.getStale('github', OLD_POLLS_KEY) ?? this.cache.getStale('github', GITHUB_POLLS_KEY))?.data);
-    this.issueCursors.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
+    this.gitHubLists.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
+    for (const { owner, repo } of repos) if (this.gitHubLists.isCutOff(`${owner}/${repo}`)) this.githubSchedule.noteChanged(`${owner}/${repo}`);
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
 
@@ -1026,7 +1023,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = addIssueTimes(await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues), key);
+        const states = await addIssueTimes(await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues), key);
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);
@@ -1175,6 +1172,21 @@ export class IssueDataService {
     return true;
   }
 
+  /** PAN-7656: an event said that a ticket was deleted or moved to another repository. False: this service cannot say so, and the repository is to be read. */
+  dropGitHubIssue(repository: string | undefined, number: number): boolean {
+    const config = getGitHubConfig()?.repos.find(({ owner, repo }) => `${owner}/${repo}`.toLowerCase() === repository?.toLowerCase());
+    if (!config) return false;
+    const { owner, repo } = config;
+    const target = { owner, repo, issuePrefix: issuePrefixOf(repo, config.prefix) };
+    // After the poll that runs, which may have the ticket in its answer.
+    this.githubPolls = this.githubPolls.then(() => {
+      if (this.gitHubLists.drop(target, number) && this.showGitHubRows(target)) this.pushUpdated();
+    }).catch((error: unknown) => {
+      console.warn(`[IssueDataService] ${owner}/${repo}: could not take out #${number}:`, error instanceof Error ? error.message : String(error));
+    });
+    return true;
+  }
+
   /** PAN-7396: reads only the repositories the schedule names; the others keep their rows. */
   private async pollGitHubRepos(options: PollOptions = {}): Promise<boolean | null> {
     const state = this.trackers.github;
@@ -1185,35 +1197,33 @@ export class IssueDataService {
     }
 
     const repos = new Map(config.repos.map((repo) => [`${repo.owner}/${repo.repo}`, repo]));
+    const named = new Map([...repos].map(([name, { owner, repo, prefix }]) => [name, { owner, repo, issuePrefix: issuePrefixOf(repo, prefix) }]));
     const due = this.githubSchedule.due([...repos.keys()], gitHubIssuesChangedAt, { now: Date.now(), lowData: isLowData(), force: options.force });
+    const isCheckDue = this.gitHubLists.checkDueAt([...repos.keys()], isLowData()) <= Date.now();
     const kept = state.lastFetchedIssues.filter((row) => repos.has(row.sourceRepo));
     let changed = kept.length !== state.lastFetchedIssues.length;
     if (changed) state.lastFetchedIssues = kept;
-    if (due.length === 0 && !changed) return false;
+    if (due.length === 0 && !changed && !isCheckDue) return false;
 
     const octokit = createMeteredOctokit({ auth: config.token }, null); // PAN-6698: no hooks; each page is metered below
     let failed = false;
     let read = 0;
     let postponed = 0;
     for (const repository of due) {
-      const { owner, repo, prefix } = repos.get(repository)!;
+      const asked = named.get(repository)!;
       const answer = gitHubIssuesChangedAt(repository);
       const attempt = this.githubSchedule.beginRead(repository, answer);
       // A known change is part of keeping the state current, so low-data mode lets it through.
       const lane = options.lane ?? (answer === null ? 'background' : 'pulse');
       try {
-        const rows = await withNetworkLane(lane, () => this.readGitHubRepoIssues(octokit, owner, repo, issuePrefixOf(repo, prefix), options.fresh));
+        await withNetworkLane(lane, () => this.gitHubLists.read(octokit, asked, options.fresh));
         attempt.done(Date.now());
         read += 1;
-        const others = state.lastFetchedIssues.filter((row) => row.sourceRepo !== repository);
-        const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === repository);
-        changed = rowsDiffer(rows, before) || changed;
-        state.lastFetchedIssues = [...others, ...rows];
       } catch (error: any) {
         // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).
-        const notWhileSavingData = lowDataRefusalUntil(error);
-        if (notWhileSavingData !== null) {
-          attempt.postponed(notWhileSavingData);
+        const refusedUntil = ownRefusalUntil(error);
+        if (refusedUntil !== null) {
+          attempt.postponed(refusedUntil);
           postponed += 1;
           continue;
         }
@@ -1227,12 +1237,20 @@ export class IssueDataService {
         }
         attempt.failed(Date.now());
         state.lastError = error.message;
+      } finally {
+        // The mark of the repository did not move, so nothing else would bring the rest of the read (PAN-7659).
+        if (this.gitHubLists.isCutOff(repository)) this.githubSchedule.noteChanged(repository);
+        // Also the pieces that came before a failure.
+        changed = this.showGitHubRows(asked) || changed;
       }
+    }
+    if (isCheckDue && !failed) {
+      for (const name of await this.gitHubLists.check(octokit, named, Date.now(), isLowData())) this.githubSchedule.noteChanged(name);
+      for (const repository of named.values()) changed = this.showGitHubRows(repository) || changed;
     }
     if (!failed && (read > 0 || postponed === 0)) this.notePollSuccess('github');
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
     this.cache.set('github', GITHUB_POLLS_KEY, this.githubSchedule.save());
-    this.cache.set('github', GITHUB_CURSORS_KEY, this.issueCursors.save());
 
     this.cache.issueRows.dropOldEntries([...repos.keys()]);
 
@@ -1245,51 +1263,25 @@ export class IssueDataService {
   }
 
   /** The open issues of a repository and the recently closed ones. */
-  private async readGitHubRepoIssues(
-    octokit: ReturnType<typeof createMeteredOctokit>,
-    owner: string,
-    repo: string,
-    issuePrefix: string,
-    fresh = false,
-  ): Promise<any[]> {
-    const repository = `${owner}/${repo}`;
-    const windowDays = this.loadConfig().config.issues.closedWindowDays;
-    const asked = { owner, repo, issuePrefix, onRateLimit: (limit: { remaining: number; total: number; resetAt: string }) => this.cache.updateRateLimit('github', limit) };
-    // Whole days: the ETag belongs to the URL, and a moment would make a new URL of each poll (PAN-7396).
-    const windowStart = new Date((Math.floor(Date.now() / DAY_MS) - windowDays) * DAY_MS).toISOString();
-    const save = (rows: KnownIssues<any>, etags: { open?: string | undefined; closed?: string | undefined }): any[] => {
-      this.cache.issueRows.save(repository, { open: { rows: [...rows.open], etag: etags.open }, closed: { rows: [...rows.closed], etag: etags.closed } });
-      return [...rows.open, ...rows.closed];
-    };
-    const saved = (state: 'open' | 'closed'): any[] | null => {
-      const data = this.cache.issueRows.list(repository, state)?.data;
-      return data ? withIssuePrefix(data, issuePrefix) : null;
-    };
+  private async readGitHubRepoIssues(octokit: ReturnType<typeof createMeteredOctokit>, owner: string, repo: string, issuePrefix: string, fresh = false): Promise<any[]> {
+    await this.gitHubLists.read(octokit, { owner, repo, issuePrefix }, fresh);
+    return this.keptGitHubRows({ owner, repo, issuePrefix });
+  }
 
-    const open = fresh ? null : saved('open');
-    const closed = fresh ? null : saved('closed');
-    const known = open && closed ? { open, closed } : null;
-    const query = this.issueCursors.plan(repository, known, { windowStart, now: Date.now(), lowData: isLowData() });
-    if (known && !query.full) {
-      const askedAt = Date.now();
-      const answer = await fetchGitHubIssuePages(octokit, { ...asked, listing: { state: 'all', since: query.since }, etag: query.etag });
-      this.issueCursors.readChanges(repository, query, answer, askedAt);
-      // The ETags of the lists end here: `IssueCursors` keeps the one of the changes.
-      return save(mergeIssueChanges(known, answer ?? { open: [], closed: [] }, windowStart), {});
-    }
+  private keptGitHubRows(repository: GitHubRepository): any[] {
+    const known = this.gitHubLists.known(repository);
+    return known ? [...known.open, ...known.closed] : [];
+  }
 
-    const conditional = !fresh && query.full === true && query.conditional;
-    const etag = (state: 'open' | 'closed') => (conditional ? this.cache.issueRows.list(repository, state)?.etag : undefined);
-    const startedAt = Date.now();
-    const openAnswer = await fetchGitHubIssuePages(octokit, { ...asked, listing: { state: 'open' }, etag: etag('open') });
-    // Kept at once: a failure of the second read must not cost the first one.
-    if (openAnswer) this.cache.issueRows.save(repository, { open: { rows: openAnswer.open, etag: openAnswer.etag } });
-    const closedAnswer = await fetchGitHubIssuePages(octokit, { ...asked, listing: { state: 'closed', since: windowStart }, etag: etag('closed') });
-    const rows = { open: openAnswer?.open ?? open ?? [], closed: closedAnswer?.closed ?? closed ?? [] };
-    // Unchanged lists were not read again, so their rows say how far they reach.
-    const reach = (answer: typeof openAnswer, list: any[]) => answer?.updated ?? list.map((row) => row.updatedAt);
-    this.issueCursors.readInFull(repository, [...reach(openAnswer, rows.open), ...reach(closedAnswer, rows.closed)], startedAt);
-    return save(rows, { open: openAnswer?.etag ?? etag('open'), closed: closedAnswer?.etag ?? etag('closed') });
+  /** Shows the rows of a repository as they are kept. True when that changed anything. */
+  private showGitHubRows(repository: GitHubRepository): boolean {
+    const state = this.trackers.github;
+    const name = `${repository.owner}/${repository.repo}`;
+    if (!this.gitHubLists.known(repository)) return false;
+    const rows = this.keptGitHubRows(repository);
+    const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === name);
+    state.lastFetchedIssues = [...state.lastFetchedIssues.filter((row) => row.sourceRepo !== name), ...rows];
+    return rowsDiffer(rows, before);
   }
 
   // ---------------------------------------------------------------

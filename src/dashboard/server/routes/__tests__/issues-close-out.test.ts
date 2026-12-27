@@ -361,7 +361,7 @@ describe('POST /api/issues/:id/close-out', () => {
     const childRow = { identifier: 'PAN-1190', source: 'github', completedAt: null, ...patch };
     const epicRow = { identifier: 'PAN-1', source: 'github', labels: ['epic'], description: '- #1190' };
 
-    expect(epicProgressByIssue([epicRow, childRow]).get('PAN-1')).toEqual({ childTotal: 1, childDone: 1 });
+    expect(epicProgressByIssue([epicRow, childRow]).get('PAN-1')).toEqual({ childTotal: 1, childDone: 1, lastChildClosedAt: patch.completedAt });
   });
 
   it('PAN-7501: a close-out and the end of a planning open the event of their issue', async () => {

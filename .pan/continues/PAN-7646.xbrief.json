@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7646",
+  "created": "2026-12-27T19:16:11Z",
+  "updated": "2026-12-27T19:21:56.073Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "None is not kept at all, in place of a mark that moves with the default branch: it costs one request after a start and cannot be wrong.",
+      "recordedAt": "2026-12-27T19:16:11Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The test goes over 20 with two more causes.",
+      "mitigation": "It had 17. If it does, the causes go to the Flywheel before a pull request."
+    }
+  ],
+  "items": {
+    "found": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "found.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "found.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "shown": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
+    }
+  }
+}

@@ -6,12 +6,15 @@
  * and dot. The selected issue's row is always listed, whatever the filter.
  */
 import type { ReactNode } from 'react';
+import { useIssueBuilders } from '../../../lib/issueBuilders';
 import { useIssueListFacts, type IssueListFacts } from '../../../lib/issueListFacts';
+import { issueStateWords } from '../../../lib/issueStateWords';
 import { compareIssueTimes, issueMoments } from '../../../lib/issueTimes';
 import { useLeftLists, type IssueListOrder, type ProjectLists } from '../../../lib/leftLists';
 import { derivedForIssue } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../../lib/store';
+import { listRowStanding } from '../pipeline-helpers';
 import { SCAN_WORDS } from '../projectScan';
 import { FeatureItem, sessionMatchesFilter, type TreeSessionFilter } from './FeatureItem';
 import { FoldedLine } from './FoldedLine';
@@ -68,9 +71,18 @@ interface ProjectNodeProps {
 interface Row { feature: ProjectFeature; facts: IssueListFacts }
 
 /** The issue IDs in the chosen order, as one string, so that the list renders only when a row moves. */
-function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder): string[] {
+function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder, agentsPending: boolean): string[] {
+  const { builders, loaded } = useIssueBuilders();
   const ids = useDashboardStore((state) => (sort === 'default' ? '' : features
-    .map(({ issueId }) => issueMoments(issueId, derivedForIssue(state.derivedIssueStateByIssueId, { identifier: issueId }), issueByIdentifier(state.issuesRaw, issueId)))
+    .map((feature) => {
+      const derived = derivedForIssue(state.derivedIssueStateByIssueId, { identifier: feature.issueId });
+      const issue = issueByIdentifier(state.issuesRaw, feature.issueId);
+      // The words of the row, for the time it shows (PAN-7647).
+      const since = sort === 'state' ? issueStateWords({
+        derived, issue, standing: listRowStanding(feature, derived, issue, builders[feature.issueId.toUpperCase()], agentsPending || !loaded), now: Date.now(),
+      }).since : undefined;
+      return issueMoments(feature.issueId, derived, issue ?? feature, since);
+    })
     .sort((a, b) => compareIssueTimes(sort, a, b))
     .map((moments) => moments.issueId)
     .join('\n')));
@@ -85,7 +97,7 @@ export function ProjectNode({
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
   const isSelected = ({ feature }: Row) => feature.issueId === selectedFeature;
-  const order = useIssueOrder(features, sort);
+  const order = useIssueOrder(features, sort, row.agentsPending === true);
   const rows: Row[] = features.map((feature, index) => ({ feature, facts: facts[index]! }));
   if (sort !== 'default') rows.sort((a, b) => order.indexOf(a.feature.issueId) - order.indexOf(b.feature.issueId));
   const byAgent = rows.filter((entry) => filter === 'all' || (entry.feature.sessions ?? []).some((session) => sessionMatchesFilter(session, filter)));

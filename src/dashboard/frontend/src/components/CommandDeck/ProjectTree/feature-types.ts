@@ -71,8 +71,10 @@ export interface ProjectFeature {
   childCount?: number;
   completedCount?: number;
   inProgressCount?: number;
-  /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. */
-  epic?: { childTotal: number; childDone: number };
+  /** PAN-7647: when the tracker got the issue, for the open time while the store has no such issue. */
+  createdAt?: string;
+  /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. `lastChildClosedAt`: only when all are done and each close date is known. */
+  epic?: { childTotal: number; childDone: number; lastChildClosedAt?: string };
   rawTrackerState?: string;
   pipelineBucket?: PipelineBucket;
   specOnlyPlanned?: boolean;

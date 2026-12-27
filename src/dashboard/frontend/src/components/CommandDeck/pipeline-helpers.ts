@@ -1,7 +1,7 @@
 import type { SessionNode } from '@overdeck/contracts';
-import type { CanonicalState, DerivedIssueState } from '../../types';
-import { issueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
-import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipeline-state';
+import type { CanonicalState, DerivedIssueState, Issue } from '../../types';
+import { issueStateWords, standingSince, type IssueStateWordsInput } from '../../lib/issueStateWords';
+import { getPipelineIssuePhase, PHASE_BY_DERIVED_STATE, shipRowStatus, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
 import type { ProjectFeature } from './ProjectTree/feature-types';
@@ -523,6 +523,14 @@ export function issueStanding(entry: BucketedFeature, options: LaneOptions = {})
   return builder ? builderStanding(builder) : null;
 }
 
+/** The standing in the words of a left-list row. The list sorts by it too, so that its order follows the times it shows (PAN-7647). */
+export function listRowStanding(
+  feature: ProjectFeature, derived: DerivedIssueState | undefined, issue: Issue | undefined, builder: IssueBuilder | undefined, agentsPending: boolean,
+): IssueStanding | null {
+  const finished = getPipelineIssuePhase(derived, issue) === 'ship' && shipRowStatus(derived, issue) !== 'ready-to-merge';
+  return finished ? null : issueStanding({ feature, derived, phase: bucketFeaturePhase(feature, derived), builder }, { agentsPending });
+}
+
 export interface HomeStageTag {
   key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'waiting' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;
@@ -639,6 +647,15 @@ function toneForTag(key: HomeStageTag['key']): RowTone {
 const WORDED_STATES: ReadonlySet<DerivedIssueState['state'] | undefined> = new Set(['in-review', 'changes-requested', 'ready', 'merged']);
 const WORDED_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['in-review', 'changes-requested', 'ready']);
 
+const STANDING_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['stalled', 'planning', 'building', 'waiting']);
+
+/** PAN-7647: since when the headline holds, when that is not the begin of the present step. */
+function headlineSince(key: HomeStageTag['key'], { feature, derived }: BucketedFeature, standing: IssueStanding | null): number | null | undefined {
+  if (key === 'parent') return null;
+  if (key === 'ready-to-close') return Date.parse(feature.epic?.lastChildClosedAt ?? '') || null;
+  return standing && STANDING_TAG_KEYS.has(key) ? standingSince(derived, standing) : undefined;
+}
+
 /**
  * PAN-6397 FR-3: a lane row's status in the shared table's words. The issue's
  * state words or the tag label (first letter upper-cased) become the headline,
@@ -653,12 +670,14 @@ export function pipelineRowStatus(
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
   const worded = WORDED_STATES.has(derived?.state) && (tag.key === 'blocked' ? derived?.pr !== undefined : WORDED_TAG_KEYS.has(tag.key));
   const headline = worded ? issueStateWords({ derived, issue, now }).text : tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
-  const link = issueStanding(entry, options)?.link;
+  const standing = issueStanding(entry, options);
+  const since = headlineSince(tag.key, entry, standing);
   return {
     tone: unattended ? 'wait' : toneForTag(tag.key),
     headline,
     rest: `: ${homeWhoFor(entry, options)}`,
-    ...(link ? { link } : {}),
+    ...(standing?.link ? { link: standing.link } : {}),
+    ...(since === undefined ? {} : { since }),
   };
 }
 

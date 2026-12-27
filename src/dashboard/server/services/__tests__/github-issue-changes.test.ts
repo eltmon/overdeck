@@ -1,81 +1,227 @@
 import { describe, expect, it } from 'vitest';
 
-import { FULL_READ_MS, IssueCursors, mergeIssueChanges } from '../github-issue-changes.js';
+import { COMPLETE_FOR_MS, IssueCursors, mergeIssueChanges, type EndedRead, type IssuePiece, type IssueQuestion, type IssueRow } from '../github-issue-changes.js';
 
 const windowStart = '2026-12-01T00:00:00.000Z';
-const at = (now: number, lowData = false) => ({ windowStart, now, lowData });
+const at = (now: number) => ({ windowStart, now });
 const row = (identifier: string, updatedAt: string) => ({ identifier, updatedAt });
 const OLD = '2026-12-10T00:00:00Z';
 const NEW = '2026-12-20T00:00:00Z';
 const LAST = '2026-12-21T00:00:00Z';
 const T = Date.parse('2026-12-22T00:00:00Z');
 const known = { open: [row('R-1', NEW)], closed: [row('R-2', OLD)] };
+const seconds = (moment: number) => new Date(moment).toISOString().replace('.000Z', 'Z');
+
+interface Item { number: number; state: 'open' | 'closed'; at: number; isPull?: boolean }
+
+/** GitHub's list: the oldest change first, `since` included, 100 at a time. */
+function answer(items: readonly Item[], { list, since, page }: IssueQuestion): IssuePiece {
+  const listed = items.filter((item) => (list === 'all' || item.state === list) && (since === undefined || item.at >= Date.parse(since)))
+    .sort((a, b) => a.at - b.at || a.number - b.number).slice((page - 1) * 100, page * 100);
+  const rowsOf = (state: string) => listed.filter((item) => !item.isPull && item.state === state).map((item) => row(`R-${item.number}`, seconds(item.at)));
+  return {
+    open: rowsOf('open'), closed: rowsOf('closed'), numbers: listed.filter((item) => !item.isPull).map(({ number }) => number),
+    updated: listed.map((item) => seconds(item.at)), isFull: listed.length === 100, etag: undefined,
+  };
+}
+
+/** A read of everything to its end. `between`: what happens at GitHub after each piece. */
+function readAll(cursors: IssueCursors, items: Item[], between: (piece: number) => void = () => {}) {
+  const pieces: IssuePiece[] = [];
+  let rows: { open: IssueRow[]; closed: IssueRow[] } = { open: [], closed: [] };
+  for (let question = cursors.piece('o/r'); question && pieces.length < 200; question = cursors.piece('o/r')) {
+    const piece = answer(items, question);
+    pieces.push(piece);
+    rows = mergeIssueChanges(rows, piece, windowStart);
+    const more = cursors.took('o/r', question, piece, T);
+    if (typeof more === 'object') return { pieces, rows, ended: more as EndedRead };
+    between(pieces.length);
+  }
+  throw new Error('the read did not end');
+}
+const named = (pieces: readonly IssuePiece[]) => new Set(pieces.flatMap(({ numbers }) => numbers));
 
 describe('IssueCursors', () => {
-  it('reads in full first, then from the newest change, and in full again after a day', () => {
+  it('reads in full first, then from the newest change, and is complete for a day', () => {
     const cursors = new IssueCursors();
-    expect(cursors.plan('o/r', null, at(0))).toEqual({ full: true, conditional: true });
+    expect(cursors.plan('o/r', null, at(T))).toEqual({ list: 'open', since: undefined, page: 1 });
+    expect([cursors.reading('o/r'), cursors.completeAt('o/r')]).toEqual(['fast', null]);
     // The newest item was a pull request: the cursor passes it although no row shows it.
-    cursors.readInFull('o/r', [OLD, NEW, LAST], T);
-    expect(cursors.plan('o/r', known, at(T + 1))).toEqual({ since: LAST, etag: undefined });
-    // A repair does not trust an unchanged first page: what is gone may have been on a later one.
-    expect(cursors.plan('o/r', known, at(T + FULL_READ_MS))).toEqual({ full: true, conditional: false });
-    expect(cursors.plan('o/r', known, at(T + FULL_READ_MS, true))).toEqual({ since: LAST, etag: undefined });
+    readAll(cursors, [{ number: 1, state: 'open', at: Date.parse(NEW) }, { number: 2, state: 'closed', at: Date.parse(LAST), isPull: true }]);
+    expect(cursors.plan('o/r', known, at(T + 1))).toEqual({ list: 'all', since: LAST, page: 1, etag: undefined });
+    expect([cursors.reading('o/r'), cursors.completeAt('o/r')]).toEqual([null, T]);
+    expect(cursors.plan('o/r', known, at(T + COMPLETE_FOR_MS))).toMatchObject({ list: 'all' });
   });
 
-  it('starts from the older of the saved lists after a restart: the second read may have failed', () => {
-    expect(new IssueCursors().plan('o/r', known, at(0))).toEqual({ since: OLD, etag: undefined });
-    expect(new IssueCursors().plan('o/r', { ...known, closed: [] }, at(0))).toEqual({ full: true, conditional: true });
+  it('starts from the older of the saved lists when no cursor was saved: the second read may have failed', () => {
+    expect(new IssueCursors().plan('o/r', known, at(T))).toEqual({ list: 'all', since: OLD, page: 1, etag: undefined });
+    expect(new IssueCursors().plan('o/r', { ...known, closed: [] }, at(T))).toMatchObject({ list: 'open' });
   });
 
   it('sends an ETag only with the moment it belongs to', () => {
     const cursors = new IssueCursors();
-    const first = cursors.plan('o/r', known, at(0))!;
-    cursors.readChanges('o/r', first, { updated: [OLD], etag: 'same' }, T);
-    const second = cursors.plan('o/r', known, at(1))!;
-    expect(second).toEqual({ since: OLD, etag: 'same' });
-    cursors.readChanges('o/r', second, { updated: [NEW, OLD], etag: 'moved' }, T);
-    expect(cursors.plan('o/r', known, at(2))).toEqual({ since: NEW, etag: undefined });
+    const took = (updated: string[], etag: string) => {
+      const question = cursors.plan('o/r', known, at(T));
+      expect(cursors.took('o/r', question, { open: [], closed: [], numbers: [], updated, isFull: false, etag }, T)).toBe(false);
+    };
+    took([OLD], 'same');
+    expect(cursors.plan('o/r', known, at(T))).toMatchObject({ since: OLD, etag: 'same' });
+    took([OLD, NEW], 'moved');
+    expect(cursors.plan('o/r', known, at(T))).toMatchObject({ since: NEW, etag: undefined });
   });
 
   it('reads in full after a pause longer than the window', () => {
     const cursors = new IssueCursors();
-    cursors.readInFull('o/r', [OLD], Date.parse('2026-11-20T00:00:00Z'));
-    expect(cursors.plan('o/r', known, at(T, true))).toEqual({ full: true, conditional: false });
+    cursors.beginFullRead('o/r', { windowStart, now: Date.parse('2026-11-20T00:00:00Z') }, false);
+    readAll(cursors, [{ number: 1, state: 'open', at: Date.parse('2026-11-01T00:00:00Z') }]);
+    expect(cursors.plan('o/r', known, at(T))).toMatchObject({ list: 'open', page: 1 });
   });
 
   it('a repository whose newest issue is older than the window was not away: it is asked for changes', () => {
     const quiet = '2026-10-01T00:00:00Z';
     const cursors = new IssueCursors();
-    cursors.readInFull('o/r', [quiet], T);
-    const query = cursors.plan('o/r', known, at(T + 1))!;
-    expect(query).toEqual({ since: quiet, etag: undefined });
+    cursors.beginFullRead('o/r', at(T), false);
+    readAll(cursors, [{ number: 1, state: 'open', at: Date.parse(quiet) }]);
+    const query = cursors.plan('o/r', known, at(T + 1));
+    expect(query).toMatchObject({ list: 'all', since: quiet });
     // Nor is one whose last full read is long ago, while questions for changes were answered, also with "nothing changed".
-    const later = T + 30 * FULL_READ_MS;
-    cursors.readChanges('o/r', query as { since: string }, null, later);
-    const context = { windowStart: new Date(later - 14 * FULL_READ_MS).toISOString(), now: later + 1, lowData: true };
-    expect(cursors.plan('o/r', known, context)).toEqual({ since: quiet, etag: undefined });
+    const later = T + 30 * COMPLETE_FOR_MS;
+    cursors.took('o/r', query, null, later);
+    const context = { windowStart: new Date(later - 14 * COMPLETE_FOR_MS).toISOString(), now: later + 1 };
+    expect(cursors.plan('o/r', known, context)).toMatchObject({ list: 'all', since: quiet });
     const restarted = new IssueCursors();
     restarted.restore(JSON.parse(JSON.stringify(cursors.save())));
-    expect(restarted.plan('o/r', known, context)).toEqual({ since: quiet, etag: undefined });
+    expect(restarted.plan('o/r', known, context)).toMatchObject({ list: 'all', since: quiet });
   });
 
   it('asks again from before a full read began for what changed during it', () => {
     const cursors = new IssueCursors();
-    cursors.readInFull('o/r', [OLD, new Date(T + 5_000).toISOString()], T);
-    expect(cursors.plan('o/r', known, at(T + 6_000))).toEqual({ since: new Date(T - 120_000).toISOString(), etag: undefined });
+    cursors.beginFullRead('o/r', at(T), false);
+    readAll(cursors, [{ number: 1, state: 'open', at: Date.parse(OLD) }, { number: 2, state: 'open', at: T + 5_000 }]);
+    expect(cursors.plan('o/r', known, at(T + 6_000))).toMatchObject({ list: 'all', since: new Date(T - 120_000).toISOString() });
   });
 
-  it('keeps the cursor and the time of the full read over a restart', () => {
-    const before = new IssueCursors();
-    before.readInFull('o/r', [LAST], T);
+  it('takes what an older version saved, and leaves out what is broken', () => {
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: LAST, fullAt: T }, 'o/broken': { since: 'x' }, 'o/half': { since: LAST, fullAt: T, reading: { list: 'open' } } });
+    expect(cursors.completeAt('o/r')).toBe(T);
+    expect(cursors.completeAt('o/broken')).toBeNull();
+    expect(cursors.reading('o/half')).toBeNull();
+    expect(cursors.plan('o/r', known, at(T + 1))).toMatchObject({ list: 'all', since: LAST });
+  });
+});
+
+describe('reading in pieces (PAN-7656)', () => {
+  const tickets = (count: number, state: Item['state'] = 'open', from = Date.parse('2026-12-02T00:00:00Z')): Item[] =>
+    Array.from({ length: count }, (_, index) => ({ number: index + 1, state, at: from + index * 60_000 }));
+  const begin = (isSlow = false) => {
+    const cursors = new IssueCursors();
+    cursors.beginFullRead('o/r', at(T), isSlow);
+    return cursors;
+  };
+
+  it('names every ticket of a long list, and pull requests move the position too', () => {
+    const items = [...tickets(250), ...tickets(120, 'open', Date.parse('2026-12-01T00:00:00Z')).map((item) => ({ ...item, number: item.number + 1_000, isPull: true }))];
+    const { pieces } = readAll(begin(), items);
+    expect(pieces.map(({ isFull }) => isFull)).toEqual([true, true, true, false, false]);
+    expect(named(pieces)).toEqual(new Set(items.filter((item) => !item.isPull).map(({ number }) => number)));
+  });
+
+  it('leaves none out when others change, close or go between the pieces', () => {
+    const items = [...tickets(250), ...tickets(150, 'closed').map((item) => ({ ...item, number: item.number + 500 }))];
+    const gone: number[] = [];
+    const { pieces, rows } = readAll(begin(), items, (piece) => {
+      const now = T + piece * 1_000;
+      // At the front, where a list by page number would shift.
+      for (const index of [0, 1, 2]) Object.assign(items[index]!, { at: now });
+      Object.assign(items[3 + piece]!, { state: 'closed', at: now });
+      gone.push(...items.splice(20, 2).map(({ number }) => number));
+    });
+    const left = items.map(({ number }) => number);
+    expect(left.filter((number) => !named(pieces).has(number))).toEqual([]);
+    expect(rows.open.length + rows.closed.length).toBeGreaterThanOrEqual(left.length);
+    expect(gone.length).toBeGreaterThan(4);
+  });
+
+  it('ends although more than a piece has the same moment, or the same second', () => {
+    const same = tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) + (item.number % 2) * 500 }));
+    const items = [...same, { number: 900, state: 'open' as const, at: Date.parse(NEW) }];
+    const { pieces } = readAll(begin(), items);
+    expect(named(pieces).size).toBe(151);
+    expect(pieces.length).toBeLessThan(7);
+  });
+
+  it('says of no ticket that it is gone when it needed pages of one moment: the border between them can move (PAN-7659)', () => {
+    const items = tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) }));
+    const { pieces, ended } = readAll(begin(true), items, (piece) => { if (piece === 2) items[0]!.at = T; });
+    const missed = items.find(({ number }) => !named(pieces).has(number))!;
+    expect(missed.number).toBe(101);
+    expect(ended.isGone(row('R-101', OLD))).toBe(false);
+  });
+
+  it('goes on after a restart where it stopped', () => {
+    const items = tickets(250);
+    const before = begin();
+    const question = before.piece('o/r')!;
+    before.took('o/r', question, answer(items, question), T);
     const after = new IssueCursors();
     after.restore(JSON.parse(JSON.stringify(before.save())));
-    after.restore({ 'o/broken': { since: 'x' } });
-    expect(after.fullReadAt('o/r')).toBe(T);
-    expect(after.fullReadAt('o/broken')).toBeNull();
-    expect(after.plan('o/r', known, at(T + 1))).toEqual({ since: LAST, etag: undefined });
-    expect(after.plan('o/r', known, at(T + FULL_READ_MS))).toEqual({ full: true, conditional: false });
+    expect(after.reading('o/r')).toBe('fast');
+    expect(after.plan('o/r', known, at(T + 60_000))).toEqual(before.piece('o/r'));
+    expect(after.piece('o/r')!.since).toBe(new Date(items[99]!.at - 1_000).toISOString());
+    const { pieces, ended } = readAll(after, items);
+    expect(pieces).toHaveLength(3);
+    // The first piece was named before the restart.
+    expect(ended.isGone(row('R-5', seconds(items[4]!.at)))).toBe(false);
+  });
+
+  it('says what is gone: not named, and not changed since it began', () => {
+    const { ended } = readAll(begin(true), tickets(3));
+    expect(ended.isGone(row('R-2', OLD))).toBe(false);
+    expect(ended.isGone(row('R-9', OLD))).toBe(true);
+    // It was closed and opened again meanwhile. The clocks may differ.
+    expect(ended.isGone(row('R-9', seconds(T - 60_000)))).toBe(false);
+  });
+
+  it('beside a slow read the questions for changes go on, and keep their own position', () => {
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: LAST, fullAt: T - COMPLETE_FOR_MS, coveredAt: T } });
+    cursors.beginFullRead('o/r', at(T), true);
+    expect(cursors.reading('o/r')).toBe('slow');
+    const changes = cursors.plan('o/r', known, at(T));
+    expect(changes).toMatchObject({ list: 'all', since: LAST });
+    cursors.took('o/r', changes, answer([{ number: 7, state: 'open', at: T + 5_000 }], changes), T + 6_000);
+    readAll(cursors, tickets(3));
+    expect(cursors.plan('o/r', known, at(T + 7_000))).toMatchObject({ list: 'all', since: seconds(T + 5_000) });
+    expect(cursors.completeAt('o/r')).toBe(T);
+  });
+
+  it('many changes go in pieces too, and one that was not answered is asked again alone', () => {
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: OLD, fullAt: T, coveredAt: T } });
+    const items = tickets(250, 'open', Date.parse(OLD));
+    const first = cursors.plan('o/r', known, at(T));
+    expect(cursors.took('o/r', first, answer(items, first), T)).toBe(true);
+    // The second one is refused, and the server starts again.
+    const after = new IssueCursors();
+    after.restore(JSON.parse(JSON.stringify(cursors.save())));
+    const second = after.plan('o/r', known, at(T));
+    expect(second.since).toBe(new Date(items[99]!.at - 1_000).toISOString());
+    const pieces = [answer(items, second)];
+    expect(after.took('o/r', second, pieces[0]!, T)).toBe(true);
+    const third = after.plan('o/r', known, at(T));
+    expect(after.took('o/r', third, answer(items, third), T)).toBe(false);
+    expect(after.plan('o/r', known, at(T))).toMatchObject({ since: seconds(items[249]!.at), page: 1 });
+  });
+
+  it('has read a moment only when a read met it', () => {
+    const cursors = new IssueCursors();
+    expect(cursors.hasRead('o/r', OLD)).toBe(false);
+    cursors.restore({ 'o/r': { since: NEW, fullAt: T, coveredAt: T } });
+    expect([cursors.hasRead('o/r', NEW), cursors.hasRead('o/r', LAST)]).toEqual([true, false]);
+    // In the middle of many changes of one moment nobody knows the rest.
+    cursors.restore({ 'o/r': { since: NEW, page: 2, fullAt: T, coveredAt: T } });
+    expect(cursors.hasRead('o/r', NEW)).toBe(false);
   });
 });
 

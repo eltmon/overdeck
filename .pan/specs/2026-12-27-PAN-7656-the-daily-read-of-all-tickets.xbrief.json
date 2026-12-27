@@ -1,0 +1,359 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T20:29:19Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7656: The daily read of all tickets is 37 requests, and would never end with the GitHub limit on"
+  },
+  "plan": {
+    "id": "pan-7656",
+    "title": "The daily read of all tickets is 37 requests, and would never end with the GitHub limit on",
+    "status": "running",
+    "uid": "25a92554-820d-4cce-bb3c-aaa11c85209b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T20:29:19Z",
+    "updated": "2026-12-27T20:29:19Z",
+    "references": [
+      {
+        "uri": "pan-76567656",
+        "label": "PAN-7656",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76567436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Once in 24 hours the issue poller reads the open tickets and the closed ones of the last 14 days of every repository, to find those that were deleted or moved. GitHub lists 100 at a time, so that is 37 requests in 45 seconds on the machine of the lead. When the limit of #7499 acts, each page needs a place of its own. The read is refused in the middle, starts again from page one, and never ends. It can fall into a start. When GitHub sends the event that a ticket was deleted, the poller only asks for changes, and a deletion is not among them.",
+      "Proposal": "Once a day one question asks for three things of all repositories: the number of open tickets, the number of closed ones that changed since a full day inside the window, and the time of the newest change. When a read, and not only an event, has covered the newest change, and both numbers match, the list is complete and nothing is read. When they differ twice, 5 minutes apart, the repository is read. Every read of tickets goes in pieces of 100, sorted by the time of the last change, the oldest first. The next piece starts at the time of the last ticket of the piece before. This position is saved, so a read goes on after a refusal, a failure or a restart. A read of a repository that is known goes slowly, one piece in 20 seconds, and not in the first 10 minutes. When it ends, a ticket that it did not name and that did not change since it began is gone. An event that says deleted or moved takes the ticket out at once.",
+      "NonGoals": "- The limit is not switched on.\n- Linear, Rally and Jira do not change.\n- The question for the GitHub App is #7657, and so is the start test with all daily jobs due at once.\n- The lists of the pipeline (open-issue-list.ts) stay as they are.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "pieces",
+        "title": "Tickets are read in pieces of 100, and the position is a moment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:29:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7656",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-pages.ts",
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/__tests__/github-issue-pages.test.ts",
+            "src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-pages.test.ts src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-pages.ts reads one page: sort updated, direction asc, since the position. github-issue-changes.ts: IssueCursors keeps for each repository the read that runs (list, since, page, when it began, the numbers it named) and gives the next piece. When a full page ends at the moment it began with, the next piece is the next page of the same moment. The question for changes goes the same way: each full piece moves the cursor."
+        },
+        "items": [
+          {
+            "id": "pieces.ac1",
+            "title": "Given a list of 250 tickets and 120 pull requests, when it is read in pieces, then four questions name each ticket once or more, and none is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pieces.ac2",
+            "title": "Given a ticket that changes, closes or is deleted between two pieces, when the read ends, then no other ticket was left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pieces.ac3",
+            "title": "Given 150 tickets with the same moment of change, when they are read, then the read ends and has them all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pieces.ac4",
+            "title": "Given 250 changes since the last read, when the second piece is refused, then the next question starts after the first 100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume",
+        "title": "A read goes on where it stopped",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:29:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7656",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "issue-data-service.ts: a repository that nobody knows is read piece after piece in one poll; a refusal keeps what came and the position, and the poll goes on at the time that the refusal named. A known one is read one piece in 20 seconds, not in the first 10 minutes of the process. Each piece of a known repository is a turn of its own in the row of polls, and starts from the saved rows, so events are taken in between. These pieces and the daily question go in the background lane, not in the one of the pulse. The position is saved with the cursors in cache.db. At the end, what was not named and did not change since the beginning leaves the rows."
+        },
+        "items": [
+          {
+            "id": "resume.ac1",
+            "title": "Given a new repository with 1,000 tickets and a limit that refuses after 5 requests, when the time it named is over, then the read goes on with the sixth piece and ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume.ac2",
+            "title": "Given a read that a restart stops, when the server runs again, then it goes on with the next piece, for a known repository after 10 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume.ac3",
+            "title": "Given a read of a known repository, when it runs, then its rows stay shown, and a change of a ticket meanwhile is shown as always",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume.ac4",
+            "title": "Given a ticket that is closed and opened again while its repository is read, when the read ends, then it is there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count",
+        "title": "Once a day one question says whether a ticket is gone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:29:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7656",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-counts.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/__tests__/github-issue-counts.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-counts.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New github-issue-counts.ts: one GraphQL question for all repositories that are due (issues OPEN totalCount; issues CLOSED filterBy since totalCount; the newest updatedAt). issue-data-service.ts asks it 24 hours after the list was last known to be complete, for all that are due within the next hour too, not in the first 10 minutes and not while data is saved. The closed ones count from the start of the UTC day that is one day inside the window, because events cut the window to the second."
+        },
+        "items": [
+          {
+            "id": "count.ac1",
+            "title": "Given 8 repositories whose numbers match, when a day is over, then GitHub gets one question for all and no list is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac2",
+            "title": "Given a ticket that was deleted, or moved to another repository, without an event, when the day is over, then its repository alone is read and the ticket is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac3",
+            "title": "Given a ticket that was deleted while another one was created, when the day is over, then the deleted one is gone and the new one is there, also when the new one was not known here yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac4",
+            "title": "Given a ticket that was deleted, one that was created and whose event was lost, and a third one whose later event arrived, when the day is over, then the deleted one is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac5",
+            "title": "Given a number that differs once and matches 5 minutes later, when it was asked twice, then no list is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gone",
+        "title": "An event that says deleted or moved takes the ticket out at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:29:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7656",
+          "files_scope": [
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/routes/__tests__/webhooks-issue-ticket.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "routes/webhooks.ts takeOverTicket and issue-data-service.ts: a new dropIssue(repository, number) takes its turn in the row of polls, removes the row, saves and shows it."
+        },
+        "items": [
+          {
+            "id": "gone.ac1",
+            "title": "Given an event issues deleted or transferred, when it arrives, then the ticket is gone from the list within a second and GitHub gets no question for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gone.ac2",
+            "title": "Given such an event for a repository that is not configured or a ticket that is not known, when it arrives, then nothing changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:29:19Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7656",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7656.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md where the issue poller is described; the headers of the changed modules; changelog.d/pan-7656.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the ticket lists, then the daily question, the pieces and the event are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7656.md, when npm run lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pieces",
+        "to": "resume",
+        "type": "blocks"
+      },
+      {
+        "from": "resume",
+        "to": "count",
+        "type": "blocks"
+      },
+      {
+        "from": "count",
+        "to": "gone",
+        "type": "blocks"
+      },
+      {
+        "from": "gone",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DerivedIssueState, IssueStep } from '@overdeck/contracts';
 import type { Issue } from '../types';
-import { issueStateWords } from './issueStateWords';
+import { issueStateWords, type IssueStateWordsInput } from './issueStateWords';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const PR = { url: 'https://example.test/pull/8', number: 8, reviewState: 'none', checks: 'pending', mergeable: true } as const;
 type Pr = NonNullable<DerivedIssueState['pr']>;
+type Standing = NonNullable<IssueStateWordsInput['standing']>;
 
 const at = (step: IssueStep): Partial<DerivedIssueState> => ({ times: { spans: [{ step, from: NOW - 60_000 }] } });
 const review = (pr: Partial<Pr>, over: Partial<DerivedIssueState> = {}): Partial<DerivedIssueState> => ({ state: 'in-review', pr: { ...PR, ...pr }, ...over });
@@ -62,11 +63,26 @@ describe('issueStateWords (PAN-7616)', () => {
   });
 
   it('says who builds it in place of the bare state, but not of an issue that is past the build', () => {
-    const standing = { text: 'Building: Fix login', title: 'Fix login is building it.' };
+    const standing = { kind: 'building', text: 'Building: Fix login', title: 'Fix login is building it.' } as const;
     const words = (state: DerivedIssueState['state']) => issueStateWords({ derived: { issueId: 'PAN-1', state }, standing, now: NOW }).text;
     for (const state of ['working', 'planned', 'parked', 'backlog'] as const) expect(words(state)).toBe('Building: Fix login');
     expect(words('in-review')).toBe('In review');
     expect(words('merged')).toBe('Merged');
+  });
+
+  it.each<[string, Pick<Standing, 'kind' | 'sinceMs'>, DerivedIssueState['state'], IssueStep, number | null | undefined]>([
+    ['a planner in the planning step', { kind: 'planning' }, 'planned', 'plan', undefined],
+    ['a planner in another step', { kind: 'planning' }, 'planned', 'start', null],
+    ['a builder in the building step', { kind: 'building' }, 'working', 'build', undefined],
+    ['a builder of a planned issue', { kind: 'building' }, 'planned', 'start', null],
+    ['a conversation that waits', { kind: 'waiting', sinceMs: 7 }, 'planned', 'start', 7],
+    ['a conversation that went on', { kind: 'waiting' }, 'working', 'build', null],
+    ['a stalled issue', { kind: 'stalled', sinceMs: 5 }, 'working', 'build', 5],
+    ['a stalled issue without a known activity', { kind: 'stalled', sinceMs: null }, 'working', 'build', null],
+    ['a review, whatever the standing says', { kind: 'waiting', sinceMs: 7 }, 'in-review', 'review', undefined],
+  ])('says since when its own words hold: %s (PAN-7647)', (_name, standing, state, step, since) => {
+    const derived = { issueId: 'PAN-1', state, ...at(step) };
+    expect(issueStateWords({ derived, standing: { text: 't', title: 'h', ...standing }, now: NOW }).since).toBe(since);
   });
 
   it('believes the tracker that it is closed, and its membership that it is merged', () => {

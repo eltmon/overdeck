@@ -1,0 +1,512 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T19:34:49Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7648: The GitHub limit measures how long a look was missing, and holds back less for the pulse"
+  },
+  "plan": {
+    "id": "pan-7648",
+    "title": "The GitHub limit measures how long a look was missing, and holds back less for the pulse",
+    "status": "running",
+    "uid": "0ab22394-ac27-4afa-b018-7f3f4dd4da7d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T19:34:49Z",
+    "updated": "2026-12-27T19:34:49Z",
+    "references": [
+      {
+        "uri": "pan-76487648",
+        "label": "PAN-7648",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76487436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Before the limit of #7499 is switched on, a busy start and a busy hour have to show that nothing is missing for more than 60 seconds. Nobody measures that. And the rule for the start breaks it: 5 of the 20 places are kept for the pulse until the end of the 5 minutes, so a background look that finds the others used is told to wait for that end. In the start of 2026-12-27 14:04:13 that would have been 61 seconds, in the start test about 2 minutes.",
+      "Proposal": "One place is kept for the pulse for each minute of the start that is still to come. What the start did not use is an advance on minute six. The budget works out what enforcing would do: a look that finds no place asks once more at the time it was told, and the time until it has a place is its gap. The start and each hour after it have four numbers: wanted, made, refused, longest gap. Settings and pan doctor show them. The limit still only counts. One of the 20 places is kept for the pulse of the last minute, so nothing waits longer than a minute with up to 19 wanted looks. The start test has 20, so one look goes: the question about the tickets of an open order book, which were closed long ago and are kept. It waits until it is known what changed.",
+      "NonGoals": "- The limit is not switched on, and no caller asks again: that is #7499.\n- The opened page that shares the look of an open tab, and the question for the first checks that counts as asked after a refusal, stay in #7499.\n- Only one look goes. The others that could go are on a list for the lead.\n- No banner, no message, no entry in Needs you.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "places",
+        "title": "The start keeps one place for the pulse for each minute to come",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/budget.ts: the reserve is 5 in the first minute and 1 in the last. The time that a refusal names is the next full minute when that frees a place, else the end of the start. freePlaces follows."
+        },
+        "items": [
+          {
+            "id": "places.ac1",
+            "title": "Given a start whose background looks used 15 places in the first minute, when another one comes, then it is told the end of that minute, and finds a place then",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places.ac2",
+            "title": "Given any order of looks, when the 5 minutes are over, then no more than 20 had a place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places.ac3",
+            "title": "Given a pulse in each minute, when background looks take all they may, then each pulse has its place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "advance",
+        "title": "What the start did not use is an advance on minute six",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "budget.ts: at the end of the start at most 12 unused places are there at once, and the first one that comes back does so 5 seconds later for each of them."
+        },
+        "items": [
+          {
+            "id": "advance.ac1",
+            "title": "Given a start that used 13 places, when it is over, then 7 are there at once and the next one after 40 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advance.ac2",
+            "title": "Given a start that used nothing, when minute six is over, then no more than 12 looks had a place in it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advance.ac3",
+            "title": "Given a start that used all 20, when it is over, then none is handed over",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gap",
+        "title": "The budget measures how long a look would be missing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "packages/contracts/src/network-status.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "budget.ts: a refused look is tried once more at the time it was told, and takes a place then. When that fails, it is missing until the same caller of the same process gets its next place. The start report gets wanted, made, longestGapMs and its caller; an hour report has the same and refused. packages/contracts/src/network-status.ts holds both types; the new fields are optional, because the file has older lines."
+        },
+        "items": [
+          {
+            "id": "gap.ac1",
+            "title": "Given a look that is refused and finds a place at the time it was told, when the report is read, then it counts as wanted once, made once and refused once, and its gap is that time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac2",
+            "title": "Given a look that is refused twice, when the same caller gets its next place, then the gap reaches until then, and the first look counts as not made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac3",
+            "title": "Given a look that is still missing, when the report is read, then the longest gap reaches until now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac4",
+            "title": "Given what a person or an agent asked for, a write and a piece of work, when they go out, then none of the four numbers changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hours",
+        "title": "Each hour after the start leaves its numbers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/lib/github-quota/start-record.ts",
+            "src/lib/github-quota/budget-link.ts",
+            "src/lib/github-quota/__tests__/start-record.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/start-record.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "start-record.ts: one line for each hour in github-quota/hours.jsonl, the newest 72, written at its end and at the shutdown. serverHourReport gives the last full hour, or the running one while there is none."
+        },
+        "items": [
+          {
+            "id": "hours.ac1",
+            "title": "Given a server that runs for two hours and 10 minutes, when it stops, then there are three lines, and the last one says that it covers 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hours.ac2",
+            "title": "Given a broken or an older line, when the file is read, then the others are read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shown",
+        "title": "Settings and pan doctor show the numbers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "src/dashboard/server/routes/network.ts",
+            "src/cli/commands/doctor-github-quota.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx",
+            "tests/unit/cli/doctor-github-quota.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx tests/unit/cli/doctor-github-quota.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "NetworkSection.tsx: one line for the last start and one for the last hour, amber only above 60 seconds, with what was missing in words. doctor-github-quota.ts: the same by caller."
+        },
+        "items": [
+          {
+            "id": "shown.ac1",
+            "title": "Given an hour in which nothing waited, when Settings, Network is open, then its line says how often Overdeck looked and that none had to wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown.ac2",
+            "title": "Given a look that was missing for more than 60 seconds, when the page is open, then the line is amber and names what was missing and for how long",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown.ac3",
+            "title": "Given one that waited 12 seconds, when the page is open, then the line says so and is not amber",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown.ac4",
+            "title": "Given pan doctor github-quota, when it runs, then it shows the four numbers of the last start and the last hour",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders",
+        "title": "An open order book asks for its kept tickets only when it is known what changed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/lib/issue-changes.ts",
+            "src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-title-fallback.ts: a background question about issues that were saved before the start waits until src/lib/issue-changes.ts knows what changed since, 10 seconds at most. The state stays unknown meanwhile, as today. A question of a person does not wait."
+        },
+        "items": [
+          {
+            "id": "orders.ac1",
+            "title": "Given 300 kept tickets and a start, when an order book asks before it is known what changed, then GitHub gets no question, and the kept states count as soon as it is known that nothing changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders.ac2",
+            "title": "Given a GitHub that says nothing about changes, when 10 seconds are over, then all are asked as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders.ac3",
+            "title": "Given a person who opens a ticket, when it is not known what changed, then the question goes out at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test",
+        "title": "The start test asks that nothing is missing for more than 60 seconds",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-start-open-tabs.test.ts: the longest gap in place of at most 3 refused."
+        },
+        "items": [
+          {
+            "id": "test.ac1",
+            "title": "Given the start with messages, when it is over, then its longest gap is at most 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test.ac2",
+            "title": "Given that start, when its wanted looks are counted, then there are at most 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:34:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7648",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7648.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at The budget explains the shrinking reserve, the advance on minute six, the four numbers and the file of hours. configuration/network.mdx explains the two lines and what amber means. changelog.d/pan-7648.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the budget, then the shrinking reserve, the advance, the four numbers and hours.jsonl are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given configuration/network.mdx, when an operator reads the amber line, then it says what it means and that nothing has to be done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "places",
+        "to": "advance",
+        "type": "blocks"
+      },
+      {
+        "from": "advance",
+        "to": "gap",
+        "type": "blocks"
+      },
+      {
+        "from": "gap",
+        "to": "hours",
+        "type": "blocks"
+      },
+      {
+        "from": "hours",
+        "to": "shown",
+        "type": "blocks"
+      },
+      {
+        "from": "shown",
+        "to": "orders",
+        "type": "blocks"
+      },
+      {
+        "from": "orders",
+        "to": "test",
+        "type": "blocks"
+      },
+      {
+        "from": "test",
+        "to": "words",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The lead asked for one ticket and one pull request for step 1. The numbers are worked out in one place, budget.ts; the other files only store them, show them or describe them. Without the display nobody could count the three busy starts and the busy hour that #7499 waits for."
+    }
+  }
+}

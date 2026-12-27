@@ -105,8 +105,8 @@ The door sorts each call; the first match wins:
 
 The last two are **looks**: nobody asked for them, and no piece of work needs them. Only they are limited, because Overdeck chooses how often it looks, and not how much work there is (PAN-7520).
 
-- **The start**, the first 5 minutes of the server's process: 20 places, 5 of them for the pulse alone.
-- **Afterwards**: places come back at 12 a minute, at most 12 are held, and none is there at 5:00. One of them is for the pulse alone.
+- **The start**, the first 5 minutes of the server's process: 20 places. One is kept for the pulse for each minute that is still to come, 5 in the first and 1 in the last (PAN-7648). A background look that finds only those is told the next full minute that frees one. With 20 wanted looks the last one finds only the place of the last pulse, and waits for the end of the start.
+- **Afterwards**: places come back at 12 a minute, and at most 12 are held. One of them is for the pulse alone. What the start did not use is there at 5:00, at most 12, as an advance on minute six: for each, the next place comes back 5 seconds later. So minute six has at most 12 looks. A later minute can have up to 24 after a quiet time: the 12 that are held, and the 12 that come back in it.
 
 A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
@@ -120,13 +120,26 @@ A live read (lane `foreground`) or a write that names no work is named once for 
 
 Work can join a read that a look started (`getPrFacts`). When the budget refuses the look, work asks once more itself.
 
+**How long a look was missing (PAN-7648, `look-periods.ts`).** The start, and each hour after it, has four numbers:
+
+| Number | Meaning |
+|---|---|
+| `wanted` | requests of looks that Overdeck wanted to make. Trying again is the same look |
+| `made` | those that had a place |
+| `refused` | looks that found no place at first. One that then sent nothing is in none of the numbers (PAN-7653) |
+| `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process |
+
+While the limit only counts, every look goes out and nobody asks again. So the budget works out what would come of it: it tries a refused look once more at the time that it was told, and gives it a place then. When that fails, the look is missing until its caller gets the next one. These numbers are an estimate, because a look that is held back can lead to fewer or more later ones. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
+
 In the report of a start, `automatic` are the looks, and `work` and `writes` stand beside them. A record without `work` is from before PAN-7520 and has all three in `automatic`, so nothing compares it with 20.
 
-Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): at minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger. In the ledger, `at` names the code that sent a request, and `about` what it is for: who waited for a pulse (`pulse for: …`), or the pull requests, issues or branches that it names, 20 at most (PAN-7576). Both stay on this machine.
+Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): 90 seconds after minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger. In the ledger, `at` names the code that sent a request, and `about` what it is for: who waited for a pulse (`pulse for: …`), or the pull requests, issues or branches that it names, 20 at most (PAN-7576). Both stay on this machine.
 
 **The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. No `gh` may start for a read. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`. `github-start-open-tabs.test.ts` starts the same world as a person has it: 210 closed tickets that still have a branch, kept answers from yesterday, and open tabs that ask before the first answer (PAN-7637). GitHub sends its messages there through the real receiver, with a merge in minute 1 (PAN-7464).
 
-That start has at most 20 looks. When it has more, the text of the failure names each cause, how often and in which seconds. `github-start-causes.ts` lists why the real starts of 2026-12-27 looked at GitHub. Each of these causes must be seen in the test or have a reason, and a look whose cause is not in the list fails the test too. When a live start shows a cause that is missing:
+**What counts by hours or days** is due all at once after a night off. So in the first 10 minutes of the server the last known answer counts, or the work waits: the daily count of the tickets, the labels of the pipeline, the tickets of the statistics, the check of the GitHub App, who has the App, and the name of the `gh` user (`start-wait.ts`, PAN-7657). A new job of that kind has to do the same. The test starts a server that was off for 25 hours: at most 19 looks, and nothing is missing for more than 60 seconds. One exception is known and named in the test: the same start with a merge in minute 1 has 21 looks, and the facts about one pull request are missing for up to 105 seconds.
+
+The start with messages has at most 20 looks. When it has more, the text of the failure names each cause, how often and in which seconds. `github-start-causes.ts` lists why the real starts of 2026-12-27 looked at GitHub. Each of these causes must be seen in the test or have a reason, and a look whose cause is not in the list fails the test too. When a live start shows a cause that is missing:
 
 1. Take its name from the ledger (`~/.overdeck/github-quota/ledger-<hour>.jsonl`): `caller`, and one function of `at`.
 2. Add it to the list with the fewest and the most lines that a start had.
@@ -274,12 +287,14 @@ What was known before the stop is still true until the pulse says that something
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch. When that moved, one question for all repositories brings the issues that changed since and the pull requests that merged since; each repository is searched as a whole about once a day, one at a look (PAN-7496) |
 | `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
 | `kept-membership` (dashboard) | Issue states and merged branches of the pipeline; which issues changed since when | Newest issue change. When that moved, the states of the changed issues are replaced and the others stay; a branch that was not merged: head of the default branch, or the newest merges since it was read |
-| `kept-issues` (dashboard) | Issues that no list holds, without their text | That GitHub named no change of the issue since (`src/lib/issue-changes.ts`). Before the changes are known it answers only with the title, which says nothing about the state (PAN-7531) |
+| `kept-issues` (dashboard) | Issues that no list holds, without their text | That GitHub named no change of the issue since (`src/lib/issue-changes.ts`). Before the changes are known it answers only with the title, which says nothing about the state (PAN-7531). While that is not known, right after a start, a background question waits for it, 10 seconds at most, and says nothing about the issue meanwhile (PAN-7648) |
 | `kept-ci` (dashboard), CI record | The finished CI of a default branch, as the CI refill read it. It is written into the empty record after a start | Its head and its checks; a finished red also the UTC day |
 | `kept-ci` (dashboard), missing workflow | "This repository has no `ci.yml`" | The folder `.github/workflows` of the default branch, by its git id; its head while the pulse does not say the folder |
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
 | `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
-| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
+| `kept-ci`, `last:` (dashboard) | The last finished CI of each project, with its commit | Nothing: it is only shown, in the chip, the project line and the Flywheel page, until GitHub was asked or tells something. It is marked `lastKnown`, and whoever decides something (`readProjectCi`) does not see it (PAN-7660) |
+| `app-installations.json`, `repo-notes.json` | Which installation of the GitHub App covers a repository, and which repositories have none | Two lists are read every 6 hours: the installations, and the repositories of each one that has selected ones. A repository in neither is asked about by itself once, because its account may have been renamed; that answer holds while the lists say the same. The events `installation` and `installation_repositories` make Overdeck ask again at once. When both an installation and "not installed" are kept, the newer one counts: a note goes when the App is found (PAN-7657) |
+| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository; the merged pull request of a branch that is older than those | The same and its checks; none, but only while the first pulse reaches back to them; none, a merge is final |
 | `kept-timeline-jobs` (dashboard, PAN-7573) | When the CI jobs of the finished runs of a merge waited and ran, until its delivery timeline is recorded | The `updated_at` of each run |
 | `kept-starts` (dashboard, PAN-7440) | When timed work last ran and what it found: agent program updates, operator memory, the vault | An owner, not a state: the hash of the vault's address, or a fixed mark |
 
@@ -326,6 +341,15 @@ What was known before the stop is still true until the pulse says that something
 - What is old is spread out. In the first pass after a start the close-out still believes a reason that only became too old, and a pass examines at most 3 issues at GitHub, the least recently examined first. An issue of which nothing is kept yet waits for the second pass, 5 minutes later.
 - An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
+
+The tickets that the pages show are kept in `cache.db` too, the open ones and those closed in the last days of each repository (`issue_rows`, `github-issue-lists.ts`):
+
+- A repository is asked only for what changed since the last read. All reads go in pieces of 100, the oldest change first. The next piece starts at the moment where the last one ended, and that position is kept. So a read goes on after a refusal, a failure or a restart, and leaves nothing out when a ticket changes between two pieces (PAN-7656). When it was cut off, one question for what changed meanwhile follows its end.
+- A ticket that was deleted or moved to another repository is in no list of changes. The event of it takes it out at once. For a lost event, one question a day compares the numbers of open and of recently closed tickets of all repositories, at the earliest 10 minutes after a start.
+- The numbers count only when a read has met the newest change at GitHub. An event does not count for that: one before it may have been lost, and a new ticket that is missing here would hide one that is gone.
+- Where the numbers differ twice, 5 minutes apart, that repository is read in full: one piece every 20 seconds, behind the pages, which go on showing what is known. At the end the tickets that no piece named are gone.
+- A repository whose pieces fail, or that GitHub leaves out of its answer, is tried after 15 minutes and then ever more rarely, at last once a day. The others do not wait for it (PAN-7659).
+- A repository of which nothing is known is read without pauses, because somebody waits for it.
 
 The issue lists of the pipeline are kept in `cache.db` (`open-issues`, one list per repository, `src/lib/open-issue-list.ts`), with the numbers known to be closed or no issue (`known-closed-issues`). Their mark is the newest issue change too (PAN-7442):
 

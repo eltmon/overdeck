@@ -11,7 +11,7 @@ import { checkGitHubEvents, checkGitHubStart, doctorGithubQuotaCommand } from '.
 import { eventRecordsPath, recordGitHubEvent } from '../../../src/lib/github-quota/event-record.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../../../src/lib/github-quota/ledger.js';
 import { recordGitHubRefusal } from '../../../src/lib/github-quota/pause-gate.js';
-import { writeStartRecord } from '../../../src/lib/github-quota/start-record.js';
+import { writeHourRecord, writeStartRecord } from '../../../src/lib/github-quota/start-record.js';
 
 function call(overrides: Partial<LedgerEntryInput>): LedgerEntryInput {
   return { kind: 'call', caller: 'pipeline-membership', pool: 'user', bucket: 'graphql', cost: 1, estimated: false, outcome: 'ok', ...overrides };
@@ -72,6 +72,31 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     expect(text).toMatch(/no answer/);
     expect(text).toMatch(/pr-cache\s+3\s+0\s+1\s+4\s+no/);
     expect(refreshLimits).toHaveBeenCalled();
+  });
+
+  it('shows the looks of the last start and the last hour, and by caller who had to wait (PAN-7648)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const startedAt = Date.parse('2026-12-27T19:00:00Z');
+    const quiet = { startedAt, endedAt: startedAt + 300_000, wanted: 16, made: 16, refused: 0, longestGapMs: 0, longestGapCaller: null, callers: [] };
+    const hour = {
+      startedAt: startedAt + 300_000, endedAt: startedAt + 3_900_000, wanted: 214, made: 213, refused: 3, longestGapMs: 75_000, longestGapCaller: 'pr-facts',
+      callers: [{ caller: 'pr-facts', from: 'server' as const, wanted: 60, refused: 3, longestGapMs: 75_000 }, { caller: 'pr-sync', from: 'server' as const, wanted: 9, refused: 0, longestGapMs: 0 }],
+    };
+    await writeStartRecord({
+      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 16, work: 0, writes: 0, deliberate: 0, connections: 10,
+      refused: 0, outsideDoor: 0, otherCommands: 0, estimated: false, callers: [], looks: quiet,
+    });
+    await writeHourRecord(hour);
+    await doctorGithubQuotaCommand();
+    const text = log.mock.calls.map(([line]) => String(line)).join('\n');
+    expect(text).toContain('looks: 16 wanted, 16 made, 0 refused, longest gap none');
+    expect(text).toContain('looks: 214 wanted, 213 made, 3 refused, longest gap 75 s (pr-facts)');
+    expect(text).toContain('the limit only counts');
+    expect(text).toMatch(/pr-facts\s+server\s+60 wanted\s+3 refused\s+75 s/);
+    expect(text).not.toMatch(/pr-sync\s+server\s+9 wanted/);
+    log.mockClear();
+    await doctorGithubQuotaCommand({ json: true });
+    expect(JSON.parse(String(log.mock.calls[0]![0])).lastHour).toEqual(hour);
   });
 
   it('shows the last start: a row in pan doctor, by caller here, and lastStart in the JSON (PAN-7438)', async () => {

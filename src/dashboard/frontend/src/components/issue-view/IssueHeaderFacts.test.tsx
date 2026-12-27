@@ -141,8 +141,8 @@ describe('IssueStateBadge', () => {
     ] as const)('keeps the badge of an issue with %s', (_name, state, extra, label) => {
       seedDerived(state, extra);
       renderBadge([], { features: [started], conversations: [conversation()] });
-      // From the review on, the badge has the time in the state too, which nobody knows here.
-      expect(badge().textContent).toBe(state === 'working' ? label : `${label} not known`);
+      // From the review on, the badge has the time in the state too. Nobody knows it here, so it is left out.
+      expect(badge().textContent).toBe(label);
       expect(screen.queryByRole('link')).toBeNull();
     });
 

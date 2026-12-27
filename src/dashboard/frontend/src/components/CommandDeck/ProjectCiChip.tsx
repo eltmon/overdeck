@@ -29,7 +29,7 @@ export function ProjectCiChip({ projectKey }: { projectKey: string }) {
       data-ci-state={state}
       className={styles.projectCiChip}
       style={{ color: STATE_COLOR[state] }}
-      title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+      title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)${record.lastKnown ? ', from before the restart' : ''}`}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event);
