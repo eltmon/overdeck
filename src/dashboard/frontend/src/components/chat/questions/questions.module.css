@@ -204,13 +204,15 @@
 .later:focus-visible,
 .waits:focus-visible,
 .more:focus-visible,
+.showThem:focus-visible,
+.dismiss:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
   border-radius: 2px;
 }
 
-.answerLine {
+.topLine {
   position: absolute;
   inset: 0 0 auto;
   display: flex;
@@ -231,6 +233,39 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.awayLine {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.awayText {
+  flex: 1 1 220px;
+}
+
+.awayActions {
+  display: flex;
+  gap: 10px;
+}
+
+.showThem,
+.dismiss {
+  padding: 2px 4px;
+}
+
+.showThem {
+  font-weight: 500;
+  color: var(--primary-ink);
+}
+
+.dismiss {
+  color: var(--muted-foreground);
+}
+
+.showThem:hover,
+.dismiss:hover {
+  text-decoration: underline;
 }
 
 .close {

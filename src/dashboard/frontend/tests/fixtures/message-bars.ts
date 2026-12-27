@@ -1,9 +1,10 @@
 /**
  * One routed conversation for the message bars specs (PAN-7204): its newest
- * window over a fake `/ws/rpc`, its older pages, its outline and its bookmarks.
+ * window over a fake `/ws/rpc`, its older pages, its outline, its bookmarks and
+ * its questions (PAN-7670).
  */
 import type { Page, WebSocketRoute } from '@playwright/test';
-import { WS_METHODS, type OutlineRow } from '@overdeck/contracts';
+import { WS_METHODS, type OutlineRow, type QuestionRow } from '@overdeck/contracts';
 
 export const CONVERSATION_ID = 7204;
 const NAME = 'pan-7204-bars';
@@ -31,27 +32,34 @@ export const ask = (i: number, kind: Kind, text: string, senderName?: string): M
 export const answer = (i: number, text: string): Message =>
   ({ id: `m${i}`, role: 'assistant', text, createdAt: at(i), completedAt: at(i), sequence: i });
 
-const conversation = {
-  id: CONVERSATION_ID, name: NAME, tmuxSession: NAME, status: 'active', cwd: '/tmp/pan-7204', issueId: null,
+const conversationNamed = (name: string) => ({
+  id: CONVERSATION_ID, name, tmuxSession: name, status: 'active', cwd: '/tmp/pan-7204', issueId: null,
   createdAt: at(0), endedAt: null, lastAttachedAt: at(0), sessionAlive: true, isFavorited: false,
   harness: 'claude-code', title: 'Message bars', startedBy: 'operator',
-};
+});
 
 const cursorOf = (message: Message) => JSON.stringify([message.createdAt, message.sequence, 0, message.id]);
 
 export interface RoutedConversation {
   outlineRequests: string[];
   pageRequests: string[];
+  /** How often the page asked for the questions. */
+  questionRequests: string[];
+  /** The ids of the answers in each report of what was seen. */
+  seenReports: string[][];
   /** Hold the next older pages until `release()`. */
   holdPages: () => () => void;
   /** The transcript gets one more message, and the live stream tells the page. */
   append: (message: Message) => void;
 }
 
-export async function routeConversation(page: Page, messages: Message[], compactions: Array<{ id: string; after: number }> = [], windowRows = WINDOW_ROWS): Promise<RoutedConversation> {
+export async function routeConversation(page: Page, messages: Message[], compactions: Array<{ id: string; after: number }> = [], windowRows = WINDOW_ROWS, { questions, name = NAME }: { questions?: readonly QuestionRow[]; name?: string } = {}): Promise<RoutedConversation> {
+  const conversation = conversationNamed(name);
   const boundaries = compactions.map(({ id, after }) => ({ id, timestamp: new Date(START + after * 60_000 + 30_000).toISOString(), at: after }));
   const outlineRequests: string[] = [];
   const pageRequests: string[] = [];
+  const questionRequests: string[] = [];
+  const seenReports: string[][] = [];
   const bookmarks: Array<Record<string, unknown>> = [];
   let held: Promise<void> | null = null;
   let live: ((values: unknown[]) => void) | null = null;
@@ -86,6 +94,15 @@ export async function routeConversation(page: Page, messages: Message[], compact
       const after = Number(url.searchParams.get('after') ?? -1);
       return route.fulfill({ json: { supported: true, transcript: TRANSCRIPT, complete: true, rows: outline().filter((row) => row.position > after) } });
     }
+    if (questions && url.pathname.endsWith('/questions')) {
+      questionRequests.push(url.pathname);
+      return route.fulfill({ json: { complete: true, tracksSeen: true, rows: questions } });
+    }
+    if (questions && url.pathname.endsWith('/read-state')) {
+      const { answers } = route.request().postDataJSON() as { answers?: string[] };
+      if (answers) seenReports.push(answers);
+      return route.fulfill({ json: { unread: false, markedUnread: false } });
+    }
     if (url.pathname.includes('/bookmarks')) {
       if (route.request().method() === 'PUT') {
         const { label, messageCreatedAt } = route.request().postDataJSON() as { label: string; messageCreatedAt: string | null };
@@ -104,7 +121,7 @@ export async function routeConversation(page: Page, messages: Message[], compact
       const rows = url.searchParams.get('jump') === '1' ? JUMP_ROWS : Number(url.searchParams.get('limit'));
       return route.fulfill({ json: slice(end, rows) }).catch(() => {});
     }
-    if (url.pathname === `/api/conversations/${CONVERSATION_ID}` || url.pathname === `/api/conversations/${NAME}`) return route.fulfill({ json: conversation });
+    if (url.pathname === `/api/conversations/${CONVERSATION_ID}` || url.pathname === `/api/conversations/${name}`) return route.fulfill({ json: conversation });
     return route.fulfill({ status: 404, json: { error: 'not found' } });
   });
 
@@ -132,6 +149,8 @@ export async function routeConversation(page: Page, messages: Message[], compact
   return {
     outlineRequests,
     pageRequests,
+    questionRequests,
+    seenReports,
     holdPages: () => {
       let release = () => {};
       held = new Promise((resolve) => { release = () => { held = null; resolve(); }; });

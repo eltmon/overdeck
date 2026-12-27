@@ -21,7 +21,7 @@ function targetIn(row: HTMLElement, heading: string | undefined): HTMLElement {
   return [...row.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, strong')].find((element) => nameOf(element.textContent ?? '') === name) ?? row;
 }
 
-/** Returns a function that stops it. */
+/** Returns a function that stops it. The operator's own scroll stops it too. */
 export function revealHeading(root: HTMLElement, rowId: string, heading: string | undefined): () => void {
   let frames = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,8 +41,13 @@ export function revealHeading(root: HTMLElement, rowId: string, heading: string 
     }, AGAIN_MS);
   };
   let frame = requestAnimationFrame(look);
-  return () => {
+  const stop = () => {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
+    root.removeEventListener('wheel', stop);
+    root.removeEventListener('touchmove', stop);
   };
+  root.addEventListener('wheel', stop, { passive: true });
+  root.addEventListener('touchmove', stop, { passive: true });
+  return stop;
 }

@@ -31,7 +31,7 @@ export function AnswerLine({ question, answerKey, visibleRange, onClose }: {
   }, [answerKey, visibleRange, onClose]);
 
   return (
-    <div className={styles.answerLine} role="status">
+    <div className={styles.topLine} role="status">
       <span className={styles.answerTo} title={question}><span className={styles.muted}>Answer to:</span> {question}</span>
       <button type="button" className={styles.close} aria-label="Hide this line" onClick={onClose}><X size={14} /></button>
     </div>

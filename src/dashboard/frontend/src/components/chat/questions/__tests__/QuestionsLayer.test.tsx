@@ -98,6 +98,17 @@ describe('a click on a row', () => {
     expect(new Set(scrolls)).toEqual(new Set(['a31']));
   });
 
+  it.each(['wheel', 'touchmove'])('does not move the timeline again after a %s of the operator', async (type) => {
+    await openList();
+    click(/Garage/);
+    await wait(50);
+    expect(scrolls).not.toEqual([]);
+    scrolls.length = 0;
+    root.dispatchEvent(new Event(type));
+    await wait(300);
+    expect(scrolls).toEqual([]);
+  });
+
   it('goes to the later answer, to the text that asks, and to a message without an answer', async () => {
     await openList();
     click(/^Probably answered/);

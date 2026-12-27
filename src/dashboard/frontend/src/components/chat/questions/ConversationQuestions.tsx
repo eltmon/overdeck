@@ -32,6 +32,10 @@ export interface ConversationQuestionsValue {
   /** Oldest first. */
   rows: readonly QuestionRow[];
   tracksSeen: boolean;
+  /** The rows are the server's newest: none is being read. */
+  isReady: boolean;
+  /** These answers were on screen and the server knows it. */
+  markSeen: (answerIds: readonly string[]) => void;
   counts: { fresh: number; waiting: number };
   isOpen: boolean;
   filter: QuestionsFilter;
@@ -92,6 +96,17 @@ function newestIds(messages: readonly ChatMessage[]): { user: string | null; fin
   return { user, finished };
 }
 
+/** A read that started before a report still has the older marks, so what was seen here stays seen. */
+function withSeen(rows: readonly QuestionRow[], seen: ReadonlySet<string>): readonly QuestionRow[] {
+  if (seen.size === 0) return rows;
+  return rows.map((row) => {
+    const isAnswerSeen = row.isNew && row.answer !== null && seen.has(row.answer.messageId);
+    const isLaterSeen = row.later?.isNew === true && seen.has(row.later.messageId);
+    if (!isAnswerSeen && !isLaterSeen) return row;
+    return { ...row, ...(isAnswerSeen ? { isNew: false } : {}), ...(isLaterSeen && row.later ? { later: { ...row.later, isNew: false } } : {}) };
+  });
+}
+
 function placeOf(row: QuestionRow, target: QuestionTarget): { messageId: string; position: number; at: string } {
   if (target === 'later' && row.later) return row.later;
   if (target === 'waits' && row.waits) return row.waits;
@@ -110,7 +125,7 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
 }) {
   const owner = agentId ?? conversationName;
   const { user, finished } = newestIds(messages);
-  const { data, refetch } = useQuery({
+  const { data, isFetching, refetch } = useQuery({
     queryKey: ['conversation-questions', agentId ? 'agent' : 'conversation', owner],
     queryFn: ({ signal }) => readQuestions(
       agentId ? `/api/agents/${encodeURIComponent(agentId)}/conversation/questions` : `/api/conversations/${encodeURIComponent(conversationName)}/questions`,
@@ -134,7 +149,8 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     if (asked?.owner === owner) void refetch();
   }, [owner, user, finished, isWorking, refetch]);
 
-  const rows = data?.rows ?? NO_ROWS;
+  const [seen, setSeen] = useState<ReadonlySet<string>>(NONE);
+  const rows = withSeen(data?.rows ?? NO_ROWS, seen);
   const counts = countQuestions(rows);
   const [view, setView] = useState<{ owner: string; isOpen: boolean; filter: QuestionsFilter; keptNew: ReadonlySet<string> }>(
     { owner, isOpen: false, filter: 'all', keptNew: NONE });
@@ -143,6 +159,7 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
   if (view.owner !== owner) {
     setView({ owner, isOpen: false, filter: 'all', keptNew: NONE });
     setJump(null);
+    setSeen(NONE);
   }
   const buttonRef = useRef<HTMLButtonElement>(null);
   const nonceRef = useRef(0);
@@ -161,6 +178,8 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     conversationName,
     rows,
     tracksSeen: data?.tracksSeen ?? false,
+    isReady: data !== undefined && !isFetching,
+    markSeen: (answerIds) => setSeen((previous) => new Set([...previous, ...answerIds])),
     counts,
     isOpen: view.isOpen,
     filter: view.filter,

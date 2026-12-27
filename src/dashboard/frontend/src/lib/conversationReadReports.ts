@@ -119,6 +119,8 @@ export async function sendReadAction(queryClient: QueryClient, name: string, act
   });
   const body = await res.json().catch(() => null) as (Partial<ReadFields> & { error?: string }) | null;
   if (!res.ok) throw new ReadReportError(res.status, body?.error || 'Failed to update the unread mark');
+  // An open "My questions" still shows them as new.
+  if (answers === 'all') void queryClient.invalidateQueries({ queryKey: ['conversation-questions', 'conversation', name] });
   const answer = { unread: body?.unread === true, markedUnread: body?.markedUnread === true };
   // A turn that ended after the report arrived. In view, the next poll tells it, so reports follow the pace of the polls.
   if (answer.unread && !answer.markedUnread && useViewedConversations.getState().viewed[name]) return;
@@ -133,12 +135,19 @@ export function _resetReadReportsForTests(): void {
   useViewedConversations.setState({ viewed: {} });
 }
 
-/** A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again. */
-function report(queryClient: QueryClient, name: string, action: ReadAction): void {
-  if (reportsRefused) return;
-  sendReadAction(queryClient, name, action).catch((error: unknown) => {
+/**
+ * A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again.
+ * Returns whether the server took it.
+ */
+export async function reportRead(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[]): Promise<boolean> {
+  if (reportsRefused) return false;
+  try {
+    await sendReadAction(queryClient, name, action, answers);
+    return true;
+  } catch (error) {
     if (error instanceof ReadReportError && (error.status === 401 || error.status === 403)) reportsRefused = true;
-  });
+    return false;
+  }
 }
 
 /**
@@ -158,7 +167,7 @@ export function useConversationReadReports(
 
   // Before the effect that brings the panel into view, so opening an unread conversation sends `read` alone.
   useEffect(() => {
-    if (news && useViewedConversations.getState().viewed[name]) report(queryClient, name, 'seen');
+    if (news && useViewedConversations.getState().viewed[name]) void reportRead(queryClient, name, 'seen');
   }, [news, name, queryClient]);
 
   useEffect(() => {
@@ -172,7 +181,7 @@ export function useConversationReadReports(
       if (next === viewed) return;
       viewed = next;
       if (next) enter(name);
-      report(queryClient, name, next ? 'read' : 'seen');
+      void reportRead(queryClient, name, next ? 'read' : 'seen');
       if (!next) leave(name);
     };
     const update = () => setViewed(shown && document.visibilityState === 'visible' && (isNativeShell() || document.hasFocus()));

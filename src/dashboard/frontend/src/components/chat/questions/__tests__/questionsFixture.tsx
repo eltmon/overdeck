@@ -45,12 +45,18 @@ interface PanelProps {
 
 /** Renders `children` inside the provider. `answer` can be changed: the next request gets it. */
 export async function renderQuestions(children: ReactNode, options: PanelProps & { rows?: readonly QuestionRow[]; tracksSeen?: boolean } = {}) {
-  const server: { answer: () => Response; onOpen: () => void } = {
+  const server: { answer: () => Response; report: () => Response; onOpen: () => void } = {
     answer: () => Response.json({ complete: true, tracksSeen: options.tracksSeen ?? true, rows: options.rows ?? ROWS } satisfies ConversationQuestions),
+    report: () => Response.json({ unread: false, markedUnread: false }),
     onOpen: vi.fn(),
   };
   const urls: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+  const reports: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (String(input).endsWith('/read-state')) {
+      reports.push(JSON.parse(String(init?.body)));
+      return server.report();
+    }
     if (!String(input).endsWith('/questions')) return new Response('{}', { status: 404 });
     urls.push(String(input));
     return server.answer();
@@ -73,7 +79,7 @@ export async function renderQuestions(children: ReactNode, options: PanelProps &
   const view = render(ui(options));
   await settle();
   return {
-    ...view, server, settle,
+    ...view, server, settle, reports,
     /** The requests since the last call. */
     asked: () => urls.splice(0),
     update: async (props: PanelProps) => { view.rerender(ui(props)); await settle(); },
