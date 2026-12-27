@@ -12,6 +12,7 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 
 function getIssueDataService(): IssueDataService {
   return getSharedIssueService();
@@ -151,10 +152,10 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
       try {
         const { closeOut } = await import('../lifecycle/index.js');
         // PAN-1249: closeOut returns Effect<WorkflowResult>; bridge to Promise.
-        const result = await Effect.runPromise(closeOut(ctx, {
+        const result = await withGitHubEvent('close-out', id.toUpperCase(), () => Effect.runPromise(closeOut(ctx, {
           dodAcceptedRows: opts.acceptedRows,
           dodAcceptedBy: opts.acceptedBy ?? 'dashboard-operator',
-        }));
+        })));
         return { ok: true as const, result };
       } catch (error) {
         return { ok: false as const, error };
@@ -342,7 +343,7 @@ export function bulkCloseOut(body: Record<string, unknown>) {
       .filter((t): t is { id: string; ctx: LifecycleContext } => !('skipped' in t))
       .map(({ id, ctx }) => Effect.promise(async () => {
         try {
-          const closeResult = await Effect.runPromise(closeOut(ctx));
+          const closeResult = await withGitHubEvent('close-out', id.toUpperCase(), () => Effect.runPromise(closeOut(ctx)));
           return { id, closeResult };
         } catch (error) {
           const closeResult: WorkflowResult = {

@@ -1,0 +1,143 @@
+{
+  "version": "1",
+  "issueId": "PAN-7501",
+  "created": "2026-12-27T04:16:20Z",
+  "updated": "2026-12-27T04:26:30.522Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Split at the size limit of a plan: 52 files. This part only adds; the change of the budget is in PAN-7520, so no report means something else for a while.",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A close-out that is not read in one question (several repositories, GitLab) goes above 7 and is named each time. That is wanted: it shows which close-outs are still dear.",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The outer event wins (D-8 of the issue).",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Events open at promise boundaries, never around an Effect (D-9).",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Ceilings only name, so a wrong one costs a log line (D-10).",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The real use is held against the same list, asked for by the lead.",
+      "recordedAt": "2026-12-27T04:16:20Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An event that never ends would make a poller work for ever.",
+      "mitigation": "It ends with its function, and a timer started inside has none afterwards. A test holds that."
+    },
+    {
+      "id": "H2",
+      "summary": "Two processes write events.jsonl at once.",
+      "mitigation": "Each line is one append. When the server cuts the file in that moment, one line can be lost; it is a measurement and decides nothing."
+    }
+  ],
+  "items": {
+    "event": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "event.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "event.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "event.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "event.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "ceilings": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "ceilings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "ceilings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "ceilings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "ceilings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "seven-kinds": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "seven-kinds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "seven-kinds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "seven-kinds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "doctor": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "doctor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "doctor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "doctor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
+    }
+  }
+}

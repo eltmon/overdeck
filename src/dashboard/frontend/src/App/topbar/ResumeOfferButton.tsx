@@ -1,6 +1,8 @@
 /**
- * The top bar's Resume control (PAN-6011): shown while the restart-recovery
- * offer stands or a run is in progress, the same rule as the Needs-you row.
+ * The top bar's Resume control (PAN-6011): shown while interrupted work is
+ * offered, or a run is in progress, also one of idle conversations only. Idle
+ * conversations alone show nothing and are never counted (PAN-7512); the
+ * command palette reaches them.
  * Click opens the restart-recovery dialog (offer, or the Running view during
  * a run). Aggregate chrome like NeedsYouIndicator: a leaf, never moved into
  * AppChrome.
@@ -22,7 +24,7 @@ export function ResumeOfferButton() {
     retry: false,
   });
   const summary = resumeOfferSummary(data);
-  if (!summary) return null;
+  if (!summary || (summary.offered === 0 && !summary.running)) return null;
 
   const cause = CAUSE_BADGE[summary.cause] ?? CAUSE_BADGE['backend-restart'];
   const running = summary.running;
@@ -32,13 +34,10 @@ export function ResumeOfferButton() {
   let title: string;
 
   if (!running) {
-    const { idle } = summary;
-    // Interrupted work is the count; idle conversations alone are counted when nothing else is offered.
-    const idleOnly = summary.offered === 0;
-    const offered = idleOnly ? idle : summary.offered;
+    const { idle, offered } = summary;
     const clock = formatClock(summary.lostAt);
     const at = clock ? ` at ${clock}` : '';
-    const sessions = `${idleOnly ? 'idle ' : ''}${offered === 1 ? 'session' : 'sessions'}`;
+    const sessions = offered === 1 ? 'session' : 'sessions';
     text = (
       <>
         <span className="max-sm:hidden">Resume </span>
@@ -46,7 +45,7 @@ export function ResumeOfferButton() {
       </>
     );
     label = `Resume ${offered} stopped ${sessions}…`;
-    title = `${cause}${at}: ${offered} ${sessions} stopped${idle > 0 && !idleOnly ? `, and ${idle} idle` : ''}. Open the resume dialog.`;
+    title = `${cause}${at}: ${offered} ${sessions} stopped${idle > 0 ? `, and ${idle} idle` : ''}. Open the resume dialog.`;
   } else if (running.total > 0) {
     const { finished, total, waitingForPressure } = running;
     text = (

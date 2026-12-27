@@ -1,0 +1,74 @@
+{
+  "version": "1",
+  "issueId": "PAN-7497",
+  "created": "2026-12-27T01:42:22Z",
+  "updated": "2026-12-27T02:55:39.502Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The guard against a merged pull request runs first and needs the read anyway, so the read costs nothing extra when the review is refused.",
+      "recordedAt": "2026-12-27T01:42:22Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A few seconds lie between the read and its last use. The reviewer works on the head of the workspace, not on that of the read, so an older answer cannot make it review the wrong commit.",
+      "recordedAt": "2026-12-27T01:42:22Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A shared answer could hide that the pull request merged in between.",
+      "mitigation": "The verdict and the merge read live again, as today."
+    }
+  ],
+  "items": {
+    "one-read": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "one-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "one-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "one-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "one-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "repository": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "repository.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "repository.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
+    }
+  }
+}

@@ -232,8 +232,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   use it for a read that can run while the page starts. `lib/modelCatalogRead.ts` does it for
   the model list, the OpenRouter list and the harness policy (PAN-7440). After a save,
   `invalidateAvailableModelsCache()` also makes the next readers send requests of their own,
-  because one that is under way can be older than the save. The version in the left column's
-  footer comes from the `['backend-health']` poll.
+  because one that is under way can be older than the save. The version in the left menu's
+  Help comes from the `['backend-health']` poll.
 - The snapshot's agent `status` is derived when it is served, not copied from the stored
   record (#4098). A row stored as `running`/`starting` with no non-exited pane in the
   backend inventory is served `stopped`. Every agent-to-pane join in the server, including
@@ -413,6 +413,47 @@ draft before leaving Home; a launch error shows in a `role="alert"` line and
 the text stays. Every send goes through `planHomeSend`
 (`components/home/homeSendPlan.ts`), one pure function for the message kind ×
 route × send mode table (PAN-6034).
+
+*One composer body (PAN-7493).* The conversation (`ComposerFooter`), the start page
+(`HomeComposer`), the project page box (`HomeMessageBox`) and the first message of the
+New conversation dialog all render `components/chat/ComposerBody.tsx`: attachment strip,
+upload notice, prompt editor, toolbar slot, file input and voice panel.
+`useComposerBody` holds their state (attachments, the wait for uploads, voice). Each
+caller keeps its own toolbar and send logic. The `@`, `$` and `/` menus render into
+`document.body`, because a size container would become the containing block of their
+fixed position and a form would be submitted by a click on a row.
+
+*A first message as a draft with files (PAN-7493).* The project page box and the dialog
+use `components/chat/useFirstMessageComposer.ts`. It sends through `planHomeSend` and
+returns a request (`message`, `attachments`, `draftId` or `command`); the host makes the
+conversation and then forgets the draft. The text is the editor's saved draft. The files
+are in `overdeck:draft-files:<draftKey>` (`lib/firstMessageDraft.ts`): the draft's id and
+its finished uploads. One composer-store subscription writes that entry, so an upload
+that ends after the box closed is kept, and it merges by file id, because Home in its own
+window shares the entry but not the store. When the box opens after a reload, each file
+is loaded back from `GET /api/conversations/draft-<draftId>/attachments/<file>`. A file
+that the server no longer has (24 hours, see below) comes back as a failed card. The
+start page and conversations keep their files in memory only (#1592).
+
+Every field in which a person writes to an agent, and what it takes besides text:
+
+| Field | Pictures, files, voice, `@`, `$`, `/` | Reason |
+| --- | --- | --- |
+| Conversation composer, start page | has it | |
+| Phone app, a conversation | has all but voice | It is `ComposerFooter`; the phone has no voice session. |
+| Edit from here | has it | Text and files go back to the composer. |
+| Project page box, No project, Home in its own window | has it | The files never go to an issue. |
+| New conversation dialog, first message | has it | Files only for this machine: the fleet route carries text. |
+| Subagent composer | text only | Codex's child input route takes a string. |
+| Shared conversation, guest | text only | A guest's file would be written to the host's machine. |
+| Message held until the limit resets | has it | The composer carries the files; editing a held one is text only. |
+| Recurring scheduled prompt | text only | It is sent again and again; a draft file would be gone. |
+| Changes to a plan (card and dialog) | text only | The answer is typed into the harness's own plan menu. |
+| Answer to an agent's question | text only | It is the result of a tool call. |
+| Note in design mode | pictures only | Up to 8, by paste. The note goes to a composer as a chip. |
+| Diff note, citation comment | text only | They become chips in a composer, which takes the files. |
+| Tell an agent, Launcher on an issue page | text only | Their routes and the one-line field take a string. |
+| Focus of a handoff or fork, bot task | text only | A steering line; the bot task has its own field for file paths. |
 
 *Composer parity (PAN-6034).* Attachments use the conversation composer's
 `useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
@@ -1661,6 +1702,23 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
+  - **Every entry names something a person can do (PAN-7478).** Work that a machine does, or waits for by itself, belongs in the feed and never here. `NEEDS_YOU_ACTION` in `packages/contracts/src/needs-you-input.ts` gives the action of each kind. A kind whose action is `null` never makes an item (`actionableKinds`), a new kind does not compile without a decision, and a decision item shows its action as its text. An Activity row with `needsYou: true` says in its own message what to do next:
+
+    | Entry | What a person does | In "Needs you" |
+    | --- | --- | --- |
+    | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
+    | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
+    | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
+    | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
+    | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
+    | Sessions that a restart or shutdown stopped | chooses what to resume | only interrupted work of open issues, and not during a run |
+    | A red `main` | starts a repair, or runs the failed jobs again | only when nothing checks it again and nobody repairs it ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)) |
+    | A review that Overdeck gave up on or was refused | requests the review again | yes |
+    | An agent start that a dirty workspace or a full disk refused | commits or discards the changes; frees disk space | yes |
+    | Feedback without a live agent; one that was delivered again and again | starts the work agent; tells the agent what to do | yes |
+
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
   - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
@@ -3138,7 +3196,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
+need the operator, and machine conditions and a red `main` that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -3154,6 +3212,18 @@ because groups depend on the time and the selected project:
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
   not its reviewer's (PAN-6848, PAN-6854).
+
+  **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
+  of its session says that its turn ended. A `claude` that the agent starts from its own shell
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
+  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
+  `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
+  no event, write no session and finish no plan. They still record its cost, and its tool calls
+  are still refused while `pan shutdown` drains. In any doubt (no `CLAUDE_PID`, another launch id, a
+  recorded process that is dead) the session is the agent's own and takes the file over. A turn
+  that ends while a subagent of its own still runs (`background_tasks` in the Stop input) counts as
+  working. A background shell does not count, because a dev server never ends.
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
@@ -4064,10 +4134,11 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    and the displaced reasons render in its **Ready to start** and **Having
    trouble** groups, outside the number (PAN-5413).
 5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
-   restart-recovery offer stands or a run is in progress (`lib/resumeOfferSummary.ts`,
-   the same rule as the Needs-you row). It shows `Resume N` with an amber dot, or
-   `Resuming k/N` with a blue dot during a run; the tooltip names the cause and the
-   loss time. Click opens `RestartRecoveryDialog` through
+   restart-recovery offer holds interrupted work or a run is in progress
+   (`lib/resumeOfferSummary.ts`). N counts interrupted work only; idle conversations
+   alone render nothing and are reached through the command palette (PAN-7512). It shows
+   `Resume N` with an amber dot, or `Resuming k/N` with a blue dot during a run, also a
+   run of idle conversations only; the tooltip names the cause and the loss time. Click opens `RestartRecoveryDialog` through
    `useRestartRecoveryDialogStore.openDialog()`. It shares the offer query
    (`BACKEND_RESTART_RECOVERY_QUERY_KEY`), so it adds no polling.
 6. **Exception chips**, each rendered only while its condition is true:
@@ -4647,11 +4718,13 @@ breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`
 and `tests/pan-7060-health-width.spec.ts`.
 
-## Left column (PAN-5293)
+## Left column (PAN-5293, PAN-7480)
 
-One left column, `components/frame/LeftColumn.tsx`, replaced the nav `Sidebar`
-and the Command Deck's own column. It shows the selected project's lists on
-every desktop route, not only on the Command Deck.
+One left column, `components/frame/LeftColumn.tsx`, stands beside every desktop
+route, not only the Command Deck. It is a flex row of two parts: the **menu**
+(`LeftMenu.tsx`) and the **list column** (`left-column-lists`), which holds the
+project line and two lists, Conversations and Issues. The approved mockup is in
+`docs/design/pan-7480/`.
 
 ### Layout
 
@@ -4664,62 +4737,108 @@ feed column. The app root, `#root` and the phone shells (`.app-viewport-shell`,
 PAN-5585), so the iOS keyboard does not push the header off-screen; the app
 root pads `env(safe-area-inset-top)`.
 
-- **Width.** 264 px by default. Dragging the right edge resizes it between 240
-  and 640 px. The width persists in `localStorage` key
-  `overdeck.ui.leftColumnWidth`. The column never takes the page below 480 px
-  (PAN-6977): its `max-width` is `calc(100vw - 480px)`, and as a drawer
-  `calc(100vw - 48px)`, so a strip of scrim stays to tap. Its width constants
-  and readers live in `components/frame/sidePanelFit.ts`.
-- **Navigation height.** Drag the top divider to resize the navigation menu
-  and New conversation button together. They scroll below the fixed project
-  switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
-  from 40 px up to the content's natural height. Reaching that height clears
-  the key. The lists keep at least 160 px when the window shrinks.
-- **Conversation list height.** Drag the divider between Conversations and
-  Issues to set `overdeck.ui.leftColumnListsSplit` to 15–85% of the lists area.
-  Issues and Workspaces share a separate scrolling pane. By default,
-  Conversations takes its natural height up to 60% of the area, plus any
-  space the lower pane leaves unused. A `ResizeObserver` measures the lower
-  pane's content so collapsing Issues frees space for Conversations.
-- **Controls.** Both horizontal dividers save their positions in
-  `localStorage`. Double-click either divider to clear its key and restore
-  its default. With the divider focused, the Up and Down arrow keys move it
-  by 16 px for navigation or 5 percentage points for Conversations.
-  Project and No project decks show both dividers. All projects shows only
-  the top divider and gives Conversations the full lists area. The collapsed
-  rail, drawer and initial view with no selection hide both dividers.
-  A hidden divider ignores its saved position.
-- **Collapsed.** `[` (shortcut `frame.collapse`) toggles a 48 px strip: the
-  project mark (opens the switcher menu), nav icons with titles, a `+` New
-  conversation icon and the footer icons, with no lists. The state persists in
-  `overdeck.ui.leftColumnCollapsed`.
+- **Widths.** The menu is 52 px of icons, or 204 px with names. The list column
+  is 350 px by default and drags between 200 and 480 px on its right edge. The
+  column never takes the page below 480 px (PAN-6977): its `max-width` is
+  `calc(100vw - 480px)`, and as a drawer `calc(100vw - 48px)`, so a strip of
+  scrim stays to tap; the list column gives way, the menu does not. The
+  constants and readers live in `components/frame/sidePanelFit.ts`;
+  `savedLeftColumnWidth()` returns both parts together, because the Activity
+  feed decides from it whether it fits.
+- **Folded lists.** `[` (shortcut `frame.collapse`) folds the list column away.
+  The menu stays, and then starts with the project mark (the switcher) and New
+  conversation, which `LeftColumn` hands to it as `head`.
 - **Drawer.** Below 900 px (`matchMedia('(max-width: 899px)')`) the column is a
   drawer and is hidden by default. The **Open navigation** button sits at the
   left of `AppChrome`'s app bar (shown only below 900 px) and dispatches
   `OPEN_LEFT_COLUMN_EVENT` (`overdeck:open-left-column`), which `LeftColumn`
   listens for. The column hides with a `hidden` class, not the `hidden`
-  attribute, because Tailwind's `flex` would override it. The overlay closes the drawer,
-  and so does any navigation: a change of route, project, selected conversation
-  or selected issue. The drawer always shows the full column, ignores the
-  collapsed preference and has no resize handle. It takes the focus and
-  closes on Escape through the shared hook — see "Focus and Escape
-  (PAN-7073)" under Work dock below.
+  attribute, because Tailwind's `flex` would override it. The overlay closes the
+  drawer, and so does any navigation: a change of route, project, selected
+  conversation or selected issue. The drawer ignores the folded preference and
+  has no resize handle. The menu's names lie over the list there, are not
+  remembered, and close on a choice or on Escape before the drawer does
+  (`useOverlayPanel` at level 2). See "Focus and Escape (PAN-7073)" under Work
+  dock below.
+- **Popups.** The menu clips and scrolls, and the project line and the tab bar
+  are size containers, so every popup that belongs to them is portaled or
+  `position: fixed`. `BesideMenu.tsx` places a card or a hint right of the menu:
+  the "New: Bots" hint, the usage notices and "Configure usage tracking".
 
-### Sections
+### What is saved
 
-Top to bottom:
+All keys are `localStorage`, per viewer, except the scroll positions.
 
-1. **Project switcher** (`ProjectSwitcher.tsx`). The button shows the project's
-   colored initials mark (`ProjectMark.tsx`), its name and its path with the
-   home directory as `~`. Its rows, owner groups, filter and status word come
+| Key | Holds | For |
+|---|---|---|
+| `overdeck.ui.leftColumnWidth` | The list column's width | everything |
+| `overdeck.ui.leftColumnCollapsed` | The lists are folded away | everything |
+| `overdeck.ui.leftMenuOpen` | The menu shows names | everything |
+| `overdeck.ui.leftColumnListsSplit` | Conversations' share while both lists show, 15 to 85 % | everything |
+| `overdeck.ui.leftLists` | Tabs or both at once, folded parts, the open Merged and Workspaces groups | everything |
+| the same key, `projects[<deck key>]` | The tab; Favorites, sections and Started by; the issue filter and the agents filter | one project |
+| `overdeck.ui.leftListScroll` (`sessionStorage`) | Scroll position of each list | one project |
+
+`lib/leftLists.ts` owns `overdeck.ui.leftLists`. A deck without an entry starts on
+Conversations and takes its filters from the keys used before it
+(`mc-conv-tab`, `overdeck.ui.leftColumnConversationScope`,
+`overdeck.ui.leftColumnConversationOrigin`), which nothing in the left column
+writes any more. A value that does not parse means defaults.
+
+### Tabs, both at once, and links
+
+`ListTabs.tsx` renders the tabs, or a heading per list while both are on screen,
+and the button that changes between the two. Both lists are always mounted and
+laid out. The one that is not chosen lies `visibility: hidden` and `inert` behind
+the other at the same size. `display: none` would measure its virtual rows as
+0 px, lose its place and mount the rows again on each switch.
+
+- **Counts and dots** (`useListTabFacts.ts`). Conversations counts the threads in
+  Needs you and Inbox under the Started-by filter; Issues counts all issue rows,
+  and shows `–` while the project is not read yet. Each tab has one dot: amber
+  when a person is needed, else blue when something works. The accessible name
+  says both. The hook reads the lists' own queries with
+  `useProjectScope(deck, undefined, { poll: false })`, so it adds no request.
+- **`lib/issueListFacts.ts`** is the one source of an issue's group (`open` or
+  `merged`), `needsYou` and `working`. The tab, the filters, the Merged line and
+  the row's dot (`IssueRowDot.tsx`) all read it. `working` means that
+  `sessionActivityWords` (PAN-7454) gives one of the issue's agents the tone
+  `live`, so the dot and the agent rows agree. A merged issue that a person has
+  to act on stays `open`.
+- **A link opens a tab; a selection does not.** `revealLeftList(deckKey, list)` is
+  called where the app follows a link: in `openInDeck` (a conversation opens
+  Conversations, an issue opens Issues, a project alone opens neither), on the
+  first load and in `restoreDeckRoute` when the address is `/conv/<id>` or
+  `/command-deck/<project>/<issue>` and there is no saved locator, and in
+  `CommandDeck`'s deep-link effects once they know the project. The history entry of
+  an issue link gets no locator, so `followIssueLink` marks it (`overdeckLinkFollowed`
+  with its path, in `lib/deckHistory.ts`): a reload or Back does not follow the link
+  again. `/conv/<id>` names no project, so it waits as `pendingReveal`, which `LeftColumn` applies to the
+  first project that is selected. A reveal also unfolds the part, opens the Merged
+  line that holds the issue and scrolls its row into view. Do not derive the tab
+  from `selectedConversation` or `selectedFeature`: a Stage tab, Back, a reload and
+  a project change alter those too.
+- **Scroll position** (`useListScroll.ts`). After a project change or a reload the
+  rows arrive later and the browser clamps the position to the short list. So for
+  5 seconds, or until the first wheel, key or pointer press in the list, nothing is
+  saved and each change of the content's height sets the saved place again.
+
+### Parts
+
+1. **Project switcher** (`ProjectSwitcher.tsx`), at the left of the project line.
+   The button shows the project's colored initials mark (`ProjectMark.tsx`) and
+   its name; the tooltip has the path with the home directory as `~`. Its rows, owner groups, filter and status word come
    from the shared `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
    PAN-6126): `useProjectStatus` is the one count source, shared with the Home
    composer's project chip — `<n> working`, else `<n> in review`, else `idle`.
    The filter matches a project's name or key, case-insensitive, and appears
    above 8 projects; Enter picks the first visible match. Then come **No
    project**, projects on other machines (`OtherMachineProjects`, which get no
-   mark), **Add a project** (opens the Add-project dialog) and `New workspace
-   in <project>…`. Picking a project calls `selectProject`, which opens its
+   mark) and **Add a project** (opens the Add-project dialog). Under the selected
+   project's name come its CI, deploy and GitHub identity (`ProjectFactsLine.tsx`),
+   `New workspace in <project>…`, `Review branches in <project>…`, **Rename
+   project** (`ProjectRename.tsx`, edited in the project line) and **Copy project
+   name**. Picking a project calls `selectProject`, which opens its
    deck on the Home pane.
    - **`ProjectMark.tsx` (PAN-5335 D-8).** `PROJECT_MARK_COLORS` is an
      8-entry hex palette (operator-sanctioned; `shared/branding` already holds
@@ -4742,80 +4861,80 @@ Top to bottom:
      query resolves (`isKnownProjectKey`, true for `NO_PROJECT_KEY` or a
      key/name match) — an unknown key is cleared and the selection drops to
      `null`.
-2. **Nav** (`LeftNav.tsx`). **Project home** (hidden with no project; current
+2. **New** (`NewConversationButton.tsx`), at the right of the project line, with its
+   key `N`. The main part quick-creates a conversation in the selected project, or
+   an unscoped one for No project or no project, and opens it in the deck. The
+   arrow's menu starts with the default model's short name, the harness when it is
+   not Claude Code, and the effort word (`newConversationSummary.ts`, PAN-5335 D-7)
+   — the same inputs quick create sends — then holds their pickers, the
+   Retrospective button and **New conversation with options…**.
+   `newConversationDefaults.ts` asks for the settings' default conversation model
+   once at load, so the line names the real default on routes without a model
+   picker; a stored manual pick still wins (PAN-5370). When New starts somewhere
+   else than the project shown (All projects, or no project), a line under the
+   project line says where (`NewConversationTarget`); the tooltip says it as well
+   (PAN-6825).
+   `NewConversationControl` (PAN-6736) has three variants. `compact` is this button,
+   and only it creates a conversation at once. `primary` (PAN-6898) is Project
+   home's filled button: a press opens Home's message box (PAN-6899), and the right
+   half names the default model. `options` (PAN-6899) is the model and effort button
+   inside that box, with no main button. All portal the menu to `document.body`. The
+   control registers no shortcut and uses no deck navigation, because Home also runs
+   in a detached window. The Retrospective button navigates with `openPath`, which a
+   detached window forwards to the dashboard.
+3. **Menu, top** (`LeftNav.tsx`). Every entry is a `MenuButton`: an icon, its name when
+   the menu is open, and a dot for a state, which the accessible name says in words
+   ("Work, 2 need you"). **Project home** (hidden with no project; current
    — `aria-current="page"` — only on a Command Deck tab whose active pane is
    the Home pane, PAN-5335), **Files** (PAN-5448; shown with Project home;
    off the deck it calls `openDock(deck, { tab: 'files' })` then
    `onOpenProjectDeck` → `openInDeck({ projectKey })`, on the deck it calls
    `toggleTab(deck, 'files')`; current only on the Command Deck while the
-   stored dock state is open on Files), **Flywheel** (with the word "running"
-   while a run is going), **Order books**, and **More ▾**, which holds the groups in
-   `navGroups.ts` (`MORE_GROUPS`) — no longer including Command Deck, since
-   Project home already opens the deck. More is current on its own tabs but
-   never on Settings. Experimental views appear there only when the setting
-   is on (`isExperimentalTab`). Home (`/`) is the top-bar brand.
-3. **New conversation** (`NewConversationButton.tsx`). A split button. The main
-   part quick-creates a conversation in the selected project, or an unscoped
-   one for No project or no project, and opens it in the deck. A second line
-   (`newConversationSummary.ts`, PAN-5335 D-7) names the default model's short
-   name, the harness when it is not Claude Code, and the effort word — the
-   same inputs quick create sends. The caret menu holds the model, harness and
-   effort pickers, the Retrospective button and **New conversation with
-   options…**. `newConversationDefaults.ts` asks for the settings' default
-   conversation model once at load, so the line names the real default on
-   routes without a model picker; a stored manual pick still wins (PAN-5370).
-   `NewConversationControl` (PAN-6736) has three variants. `column` is this
-   button, and only it creates a conversation at once. `primary` (PAN-6898)
-   is Project home's filled button: a press opens Home's message box
-   (PAN-6899), and the right half names the default model. `options`
-   (PAN-6899) is the model and effort button inside that box, with no main
-   button. The last two portal the menu to `document.body`. The
-   control registers no shortcut and uses no deck navigation, because Home
-   also runs in a detached window. The Retrospective button navigates with
-   `openPath`, which a detached window forwards to the dashboard.
-   `newConversationTitle(summary, unscoped)` (PAN-6825) takes `unscoped =
-   !projectKey`: with no project selected, or in the No project deck,
-   `projectKey` is `undefined` (`newConversationProjectKey` returns `undefined`
-   for anything that isn't a real registered key), so the second line starts
-   with **No project** and the title includes it — the one-argument call
-   stays byte-identical for a real project.
-4. **Conversations** (`ConversationsSection.tsx`). An **Active / All N** switch
-   over `ConversationList`, persisted in `overdeck.ui.leftColumnConversationScope`
-   (default Active). Active shows Needs you and Inbox; All adds Snoozed and
-   Settled. Below it, a **Started by** row (Mine / Agents / All, default Mine)
-   persisted in `overdeck.ui.leftColumnConversationOrigin` (PAN-6825). The
-   filter itself is `splitTreeByOrigin` in
-   `components/CommandDeck/conversation-origin.ts`: it runs on the tree
-   `buildConversationTree` already produced, so
-   a nested conversation is never promoted to a top-level row; a group is kept
-   when any conversation in it (root or descendant) matches the filter, needs
-   you, or is the conversation you have open. `countConversations` counts a
-   kept group's root and every descendant, which is what **All N** and the
-   hidden-count control both report. `ConversationList`'s `originFilter` prop
-   is optional and defaults to `all` when absent, so `WorkspaceView` — which
-   passes no filter — keeps showing every row, unfiltered.
-5. **Issues** (`IssuesSection.tsx`). `ProjectNode` in its `frame` variant inside
-   `ProjectMembershipBoundary`: the eyebrow "Issues", the issue count, the CI,
-   deploy and identity chips, and the filter menu (`IssuesFilterMenu.tsx`: All,
-   Alive or Failed sessions, plus a **Planned** checkbox). Its collapse state
-   persists in `overdeck.ui.leftColumnIssuesCollapsed`. The eyebrow, count and
-   filter never shrink; the CI, deploy and identity chips sit in a container
-   that gives way first — the identity chip ends in an ellipsis and anything
-   still too wide is clipped (PAN-5370).
-6. **Workspaces** (`WorkspacesSection.tsx`). The selected project's workspaces,
-   an **Archived (N)** expander and a `+` for a new workspace. The row helpers
-   live in `workspaceRows.ts`. The section renders nothing when the project has
-   no workspace rows. See `docs/WORKSPACES-AND-PROJECTS.md`.
-7. **Footer** (`LeftColumnFooter.tsx`). **Settings**, an icon-only **Machines**
-   button (`MachinesNavItem.tsx`'s `footer` variant — no text label, so it
-   never wraps or clips; its title and accessible name still carry the online
-   count, PAN-5335), the version button (opens the updater; its title says
-   whether this is a source checkout), **Rebuild** (source checkout only), the
-   freshness indicator, and `?` for the shortcuts sheet.
+   stored dock state is open on Files), **Work** (PAN-6510; an amber dot and the
+   Needs-you count), **Flywheel** (a blue dot, "running"), **Order books**, **Usage**
+   (the headline of the tightest provider; an orange dot from 90 %) and **More**,
+   which holds the groups in `navGroups.ts` (`MORE_GROUPS`): a popup from the icon,
+   unfolded in place when the names show. Experimental views appear there only when
+   the setting is on (`isExperimentalTab`). Home (`/`) is the top-bar brand.
+4. **Menu, bottom.** Plan usage (`PlanUsageWidget`: one ring per provider when narrow,
+   chips when open), then `LeftColumnFooter.tsx`: **Machines** with the online count
+   (`MachinesNavItem.tsx`), **Bots**, **Settings** and **Help** (`HelpMenu.tsx`:
+   keyboard shortcuts, the version, which opens the updater, **Rebuild** in a source
+   checkout only, and the age of the data). `HelpMenu` owns the rebuild outside its
+   popup: the entry has a blue dot while it builds and a red one when it failed. The
+   top part scrolls in a short window; the bottom part never leaves the view.
+5. **Conversations** (`ConversationsSection.tsx`). `ConversationList` fills the pane:
+   one control row (All, Favorites, sort, and `ConversationsFilterMenu.tsx`) stays in
+   place and the rows below it scroll in `left-column-conversations`. The filter menu
+   chooses **Needs you and Inbox** (default) or **Everything (N)**, which adds Snoozed
+   and Settled; **Started by** Mine (default), Agents or All (PAN-6825); and **This
+   project** or **All projects**. The Started-by filter itself is `splitTreeByOrigin`
+   in `components/CommandDeck/conversation-origin.ts`: it runs on the tree
+   `buildConversationTree` already produced, so a nested conversation is never
+   promoted to a top-level row; a group is kept when any conversation in it (root or
+   descendant) matches the filter, needs you, or is the conversation you have open.
+   `countConversations` counts a kept group's root and every descendant, which is
+   what **Everything (N)** and the hidden-count control both report.
+   `ConversationList`'s `favorites`, `controlsEnd`, `rowsRef` and `originFilter` props
+   are optional: `WorkspaceView` passes none, so it keeps its own controls, its
+   stored Favorites choice and every row.
+6. **Issues** (`IssuesSection.tsx`). One control row stays in place: the filters
+   **Open**, **Needs you** and **Working**, the `+` that starts or creates an issue
+   (PAN-6887), and `IssuesFilterMenu.tsx` (agents All, Alive or Failed, plus a
+   **Planned** checkbox). Under it `ProjectFactsLine` shows one quiet line only when
+   there is news: CI that runs or failed, a deploy, a project that is not signed in,
+   or the time of a list kept from before a restart. Below, in `left-column-lower`,
+   scroll the membership notices and `ProjectNode`'s rows inside
+   `ProjectMembershipBoundary`: the open issues, then one line **Merged, nothing to
+   do** (`FoldedLine.tsx`). The selected issue's row is always listed.
+7. **Workspaces** (`WorkspacesSection.tsx`), the last line of the Issues pane. It opens
+   to the tickets, epics, `+` and **Archived (N)**, and has an amber dot when a ticket
+   in it needs a person. It is always open with no single project, and while the page
+   of one of its workspaces or epics is on screen. With nothing to list there is no
+   line. The row helpers live in `workspaceRows.ts`. See
+   `docs/WORKSPACES-AND-PROJECTS.md`.
 
-Conversations scrolls separately from Issues and Workspaces. With no project
-selected, the lists area shows "Pick a project to see its conversations and
-issues" instead. The collapsed strip hides the lists.
+With no project selected, each list shows one sentence instead of rows.
 
 ### Deck controller modules
 
@@ -4841,7 +4960,7 @@ still sees it.
 | `useContainerStats.ts` | Reads `GET /api/resources?view=containers` every 30 s under its own key `['resources', 'containers']`, only while some issue reports containers and the tab is visible, and returns the stats by container name. |
 | `issueCostRows.ts` | `fetchCostsByIssue`, the one reader of `GET /api/costs/by-issue`, and `useAgentCost(issueId, agentId)`, which a session row uses and which never fetches. It is a leaf, so a row can import it. |
 | `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
-| `useProjectScope.ts` | `useProjectScope(deckKey, conversations?)`: the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
+| `useProjectScope.ts` | `useProjectScope(deckKey, conversations?, { poll? })` (`poll: false` reads beside another reader): the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
 | `useCreateConversation.ts` | `useCreateConversation(deckKey, onCreated?)` returns `{ create, createForAgent }`: POST `/api/conversations` with the stored defaults, select it, open its pane and call `openInDeck`. |
@@ -4900,10 +5019,16 @@ none of them.
 - `DeckDataHost`, mounted by `LeftColumn`, owns the session-tree subscription.
   It is always mounted, so the tree stays live on every desktop route.
 - `IssuesSection` owns the 30 s container-stats poll (`useContainerStats`). The
-  section mounts only when a project is selected and the column is not
-  collapsed, and the poll runs only while an issue reports containers.
-- `NewConversationButton` owns the `N` shortcut (`deck.new-conversation`). It
-  is mounted in both the full and the collapsed column.
+  section is mounted while the lists are not folded away, also behind the
+  Conversations tab, and the poll runs only while an issue reports containers.
+- `ConversationsSection` and `IssuesSection` own the fallback polls of the
+  conversation list, the project list and the session trees. The tab counts read
+  the same queries with `poll: false`.
+- `NewConversationButton` owns the `N` shortcut (`deck.new-conversation`). It is
+  mounted once: in the project line, or in the menu while the lists are folded
+  away.
+- `LeftColumn` owns `[` (`frame.collapse`), and `PlanUsageWidget` owns the one
+  usage refresh on load.
 
 `LeftColumn` also mounts `DeckDialogsHost` once, so the fork modal and the Plan
 dialog open from any route.
@@ -6515,13 +6640,13 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 **Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
-**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again.
+**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 
-- **Draft.** Every change is stored with `saveDraft('project-home:<deckKey>', text)`, one draft per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft**. `finish` deletes it when a conversation was created or the text was used for an issue. An error, or cancelling the Start an issue dialog, keeps it.
-- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
-- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
-- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finish`.
-- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, and the pane window forwards the issue page and the plan dialog to the dashboard.
+- **Draft.** Text and files are one draft under the key `project-home:<deckKey>`, one per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft** (`hasFirstMessageDraft`, which also reads the open editor, because the editor saves 300 ms late). A created conversation deletes it. `finishWithIssue` deletes only the text: an issue can't take files, so they stay, and a line under the rows says so. An error, or cancelling the Start an issue dialog, keeps it.
+- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows, but not while the picture viewer is open. The keys reach the list in the capture phase, before the editor; what the list leaves goes on to the editor. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
+- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). It gives way to an open `@`, `$` or `/` menu and to text that starts with `/`. Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
+- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finishWithIssue`.
+- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, with files and a `/pan` command in its `extras`, and the pane window forwards the issue page and the plan dialog to the dashboard.
 
 `tests/pan-6899-home-message-box.spec.ts` proves the keyboard flow and sweeps the open box and its list from 300 to 1300 px.
 

@@ -12,6 +12,7 @@ import {
   resetCiFailureFeedbackStateForTests,
 } from '../../../../src/lib/cloister/ci-failure-feedback.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { currentGitHubEvent } from '../../../../src/lib/github-quota/event.js';
 import {
   verificationArtifactPath,
   writeVerificationArtifact,
@@ -27,10 +28,10 @@ vi.mock('node:child_process', () => ({
 // from the same `execFile` stub (file `gh`, the argument vector, the door's
 // options), so each test's gh answers and call counts read as before.
 vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({
-  runGh: (args: string[], options: unknown) => new Promise<{ stdout: string }>((resolve, reject) => {
+  runGh: (args: string[], options: { pick?: (json: unknown) => string }) => new Promise<{ stdout: string }>((resolve, reject) => {
     (execFile as unknown as (...call: unknown[]) => void)('gh', args, options, (error: Error | null, stdout?: string) => {
       if (error) reject(error);
-      else resolve({ stdout: stdout ?? '' });
+      else resolve({ stdout: options.pick?.(JSON.parse(stdout!)) ?? stdout ?? '' });
     });
   }),
 }));
@@ -502,17 +503,21 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     };
   }
 
+  /** PAN-7501: the event around each read of the pull request. */
+  const events: string[] = [];
+  const noteEvent = () => { const event = currentGitHubEvent(); events.push(`${event?.kind} ${event?.subject}`); };
+
   /** A red test job on `headSha`: the PR reader and `gh run list` both report it. */
   async function redHead(headSha: string) {
     tick();
     makeGhMocksForHead(headSha);
-    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'red', testChecks: 'red' }));
+    const readPrFacts = vi.fn(async () => { noteEvent(); return facts({ headSha, checks: 'red', testChecks: 'red' }); });
     return relayCiFailureFeedback({ ...relayOpts, headSha }, { readPrFacts });
   }
 
   async function greenHead(headSha: string, deps: Parameters<typeof recordCiTestGatePass>[1] = {}, prOverrides: Partial<PrFacts> = {}) {
     tick();
-    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'green', testChecks: 'green', ...prOverrides }));
+    const readPrFacts = vi.fn(async () => { noteEvent(); return facts({ headSha, checks: 'green', testChecks: 'green', ...prOverrides }); });
     return recordCiTestGatePass({ issueId: 'PAN-1801', headSha, headRef: 'feature/pan-1801', source: 'check_run:test' }, { readPrFacts, ...deps });
   }
 
@@ -545,6 +550,13 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
   afterEach(() => {
     vi.useRealTimers();
     rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('belongs to its event: a red check, or a test result (PAN-7501)', async () => {
+    events.length = 0;
+    await redHead('abc123def456');
+    await greenHead('abc123def456');
+    expect(events).toEqual(['red-check PAN-1801', 'test-result PAN-1801']);
   });
 
   it('records the failure, journals verification.failed { failedCheck: test, cycleCount }, and delivers it as verification feedback', async () => {
@@ -1283,12 +1295,11 @@ describe('PAN-4534: failures come from the head\'s check runs, with the failing 
     (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation((file: string, args: string[], _opts: unknown, callback: (err: Error | null, stdout?: string, stderr?: string) => void) => {
       const joined = args.join(' ');
       if (file === 'gh' && joined.startsWith('run list')) return callback(null, '[]', '');
-      if (file === 'gh' && joined.startsWith('api --paginate repos/test-owner/test-repo/commits/main/check-runs')) {
-        return callback(null, mainFailing.join('\n'), '');
+      if (file === 'gh' && joined.startsWith('api --paginate --slurp repos/test-owner/test-repo/commits/main/check-runs')) {
+        return callback(null, JSON.stringify([{ check_runs: mainFailing.map((name) => ({ name, conclusion: 'failure' })) }]), '');
       }
-      if (file === 'gh' && joined.startsWith(`api --paginate repos/test-owner/test-repo/commits/${HEAD}/check-runs?per_page=100 --jq .check_runs[] | {id, name, conclusion,`)) {
-        // `--paginate --jq` prints one check run per line across every page.
-        return callback(null, checkRuns.map((run) => JSON.stringify(run)).join('\n'), '');
+      if (file === 'gh' && joined === `api --paginate --slurp repos/test-owner/test-repo/commits/${HEAD}/check-runs?per_page=100`) {
+        return callback(null, JSON.stringify([{ check_runs: checkRuns }]), '');
       }
       if (file === 'gh' && /^api repos\/test-owner\/test-repo\/actions\/jobs\/\d+\/logs$/.test(joined)) {
         const answer = jobLog(args);

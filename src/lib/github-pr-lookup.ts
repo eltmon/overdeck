@@ -14,6 +14,29 @@ export interface BranchPullRequest {
   mergedAt: string | null;
 }
 
+/** Every pull request of a branch of the repository itself, whatever its state. */
+export type ListBranchPullRequests = (owner: string, repo: string, branchName: string) => Promise<GitHubPullRequestForHead[]>;
+
+export const listBranchPullRequests: ListBranchPullRequests = async (owner, repo, branchName) => (
+  (await appCoversRepo(owner, repo)) ? listPullRequestsForHead(owner, repo, branchName, 'all') : listPullRequestsWithGh(owner, repo, branchName));
+
+/**
+ * PAN-7497: one live answer for the steps of one action that follow each other within seconds. Make a new one for each
+ * action. A failed read is not kept, so the next step asks for itself.
+ */
+export function branchPullRequestsOnce(list: ListBranchPullRequests = listBranchPullRequests): ListBranchPullRequests {
+  const answers = new Map<string, ReturnType<ListBranchPullRequests>>();
+  return (owner, repo, branchName) => {
+    const key = `${owner}/${repo}`.toLowerCase() + `:${branchName}`;
+    const known = answers.get(key);
+    if (known) return known;
+    const answer = list(owner, repo, branchName);
+    answers.set(key, answer);
+    answer.catch(() => { answers.delete(key); });
+    return answer;
+  };
+}
+
 /**
  * The PR the merge gate judges for a branch (PAN-4263): open (most recently
  * updated) above merged (most recent merge) above closed. Both the REST list
@@ -23,10 +46,9 @@ export async function lookupPullRequestForBranch(
   owner: string,
   repo: string,
   branchName: string,
+  list: ListBranchPullRequests = listBranchPullRequests,
 ): Promise<BranchPullRequest | null> {
-  const prs = (await appCoversRepo(owner, repo))
-    ? await listPullRequestsForHead(owner, repo, branchName, 'all')
-    : await listPullRequestsWithGh(owner, repo, branchName);
+  const prs = await list(owner, repo, branchName);
   const pr = selectPullRequestForHead(prs, { includeClosed: true });
   if (!pr) return null;
   return {
@@ -48,7 +70,7 @@ async function listPullRequestsWithGh(
       '--repo', `${owner}/${repo}`,
       '--head', branchName,
       '--state', 'all',
-      '--json', 'number,state,mergedAt,updatedAt,isCrossRepository',
+      '--json', 'number,state,mergedAt,updatedAt,headRefOid,isCrossRepository',
       '--limit', '100',
     ],
     { fallbackCaller: 'pr-facts', timeout: 15_000 },
@@ -61,6 +83,7 @@ async function listPullRequestsWithGh(
     state?: string;
     mergedAt?: string | null;
     updatedAt?: string | null;
+    headRefOid?: string;
     isCrossRepository?: boolean;
   }>;
   return ownRepositoryRows(rows)
@@ -74,6 +97,7 @@ async function listPullRequestsWithGh(
         mergedAt: typeof row.mergedAt === 'string' ? row.mergedAt : null,
         mergeCommit: null,
         updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : null,
+        ...(row.headRefOid ? { headSha: row.headRefOid } : {}),
       };
     });
 }
@@ -82,6 +106,7 @@ export async function lookupPullRequestNumberForBranch(
   owner: string,
   repo: string,
   branchName: string,
+  list?: ListBranchPullRequests,
 ): Promise<number | null> {
-  return (await lookupPullRequestForBranch(owner, repo, branchName))?.number ?? null;
+  return (await lookupPullRequestForBranch(owner, repo, branchName, list))?.number ?? null;
 }

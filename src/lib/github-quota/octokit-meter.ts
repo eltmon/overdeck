@@ -21,7 +21,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { withRequestLimit } from '../time-limit.js';
 import { currentGitHubCaller } from './caller-context.js';
 import { familyForRestPath, opForRestPath } from './family.js';
-import { gitHubNetworkCall, isWriteMethod } from './github-door.js';
+import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from './github-door.js';
 import { assertGitHubCallAllowed } from './pause-gate.js';
 import { recordRestResponse } from './rest-meter.js';
 
@@ -69,7 +69,11 @@ export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuot
       },
     }, () => withRequestLimit(`GitHub ${method} ${path}`, REQUEST_LIMIT_MS, async (limit) => request({
       ...requestOptions,
-      request: { ...requestOptions.request, signal: signal ? AbortSignal.any([limit, signal]) : limit },
+      request: {
+        ...requestOptions.request,
+        fetch: (url: string, init: RequestInit) => gitHubFetch((requestOptions.request?.fetch as typeof fetch | undefined) ?? fetch, url, init),
+        signal: signal ? AbortSignal.any([limit, signal]) : limit,
+      },
     })));
   });
   if (caller === null) return octokit;

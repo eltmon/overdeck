@@ -8,19 +8,11 @@
  * still red.
  */
 import { withoutAggregateChecks } from '../cloister/ci-check-run-failures.js';
-import { MAIN_CI_WORKFLOW_FILE, type ProjectCiGhApi } from './project-ci-github.js';
+import { newestPushRuns, type MainPushRun, type MainRunsOptions } from './main-runs.js';
+import type { ProjectCiGhApi } from './project-ci-github.js';
 
-export interface MainRun {
-  id: number;
-  head_sha: string;
-  status: string;
-  conclusion: string | null;
-  run_attempt?: number;
-  html_url: string;
-  /** When the commit was pushed: a re-run keeps it. */
-  created_at?: string;
-  updated_at: string;
-}
+/** `created_at` says when the commit was pushed: a re-run keeps it. */
+export type MainRun = MainPushRun;
 
 /** Without a push or a new pull request for this long, nobody works on the branch (PAN-7331). */
 export const QUIET_AFTER_MS = 7 * 24 * 60 * 60_000;
@@ -63,11 +55,9 @@ export interface MainCiState {
 const FAILED = new Set(['failure', 'timed_out']);
 
 /** The runs come newest first. */
-export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi, now = Date.now()): Promise<MainCiState> {
+export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi, now = Date.now(), options: MainRunsOptions = {}): Promise<MainCiState> {
   const base = `repos/${repo}/actions`;
-  const { workflow_runs: runs = [] } = await ghApi(
-    `${base}/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=30`,
-  ) as { workflow_runs?: MainRun[] };
+  const runs: MainRun[] = await newestPushRuns(repo, branch, ghApi, options);
 
   /** The attempt that failed before this unfinished or cancelled one, or null. */
   const failedBefore = async (run: MainRun, from = run.run_attempt ?? 1): Promise<number | null> => {
@@ -205,10 +195,24 @@ export async function readMergesSince(repo: string, red: RedMain, tests: readonl
   return read.sort((a, b) => b.nearness - a.nearness);
 }
 
-/** The branches of the open pull requests that say they repair this red run. */
-export async function readRepairBranches(repo: string, red: Pick<RedMain, 'runId'>, ghApi: ProjectCiGhApi): Promise<string[]> {
-  const open = await ghApi(`repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`) as Array<{ title: string; body: string | null; head: { ref: string; repo: { full_name: string } | null } }>;
-  return open.filter((pr) => pr.head.repo?.full_name.toLowerCase() === repo.toLowerCase() && repairsMain(`${pr.title}\n${pr.body ?? ''}`, red)).map((pr) => pr.head.ref);
+/** An open pull request that says it repairs a red run. */
+export interface MainRepair { branch: string; number: number; updatedAt: string }
+
+/** The open pull requests that say they repair this red run. */
+export async function readRepairs(repo: string, red: Pick<RedMain, 'runId'>, ghApi: ProjectCiGhApi): Promise<MainRepair[]> {
+  const open = await ghApi(`repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`) as Array<{ number: number; updated_at: string; title: string; body: string | null; head: { ref: string; repo: { full_name: string } | null } }>;
+  return open.filter((pr) => pr.head.repo?.full_name.toLowerCase() === repo.toLowerCase() && repairsMain(`${pr.title}\n${pr.body ?? ''}`, red))
+    .map((pr) => ({ branch: pr.head.ref, number: pr.number, updatedAt: pr.updated_at }));
+}
+
+/** A repair that nobody touched for this long is no repair on its way (PAN-7478). */
+export const LIVE_REPAIR_MS = 2 * 60 * 60_000;
+
+/** True while somebody works on this repair: it moved in the last two hours, and since the branch is red. */
+export function isLiveRepair(repair: Pick<MainRepair, 'updatedAt'>, red: Pick<RedMain, 'first'>, now: number): boolean {
+  const updated = Date.parse(repair.updatedAt);
+  const since = Date.parse(red.first.since ?? '');
+  return now - updated <= LIVE_REPAIR_MS && !(updated < since);
 }
 
 /** True when a pull request says that it repairs this red run. */

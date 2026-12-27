@@ -70,7 +70,7 @@ test('opens with the keyboard on an empty field and creates nothing yet', async 
   await buttonOf(page).focus();
   await page.keyboard.press('Enter');
   await expect(fieldOf(page)).toBeFocused();
-  await expect(fieldOf(page)).toHaveValue('');
+  await expect(fieldOf(page)).toHaveText('');
   expect(conversations).toEqual([]);
 });
 
@@ -110,7 +110,7 @@ test('part of a title finds a planned issue, and choosing it opens Start an issu
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(fieldOf(page)).toBeFocused();
-  await expect(fieldOf(page)).toHaveValue('slack');
+  await expect(fieldOf(page)).toHaveText('slack');
   expect(agents).toEqual([]);
   expect(conversations).toEqual([]);
 });
@@ -134,7 +134,7 @@ test('Escape keeps the text as a draft', async ({ page }) => {
   await expect(buttonOf(page, 'Continue draft')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(fieldOf(page)).toBeFocused();
-  await expect(fieldOf(page)).toHaveValue('Fix the login');
+  await expect(fieldOf(page)).toHaveText('Fix the login');
 });
 
 test('a failed creation shows its error inside the box and keeps the text', async ({ page }) => {
@@ -148,11 +148,11 @@ test('a failed creation shows its error inside the box and keeps the text', asyn
   const [inner, outer] = [await alert.boundingBox(), await boxOf(page).boundingBox()];
   expect(inner!.y).toBeGreaterThan(outer!.y);
   expect(inner!.y + inner!.height).toBeLessThan(outer!.y + outer!.height);
-  await expect(fieldOf(page)).toHaveValue('Fix the login');
+  await expect(fieldOf(page)).toHaveText('Fix the login');
 
   await page.keyboard.press('Escape');
   await buttonOf(page, 'Continue draft').click();
-  await expect(fieldOf(page)).toHaveValue('Fix the login');
+  await expect(fieldOf(page)).toHaveText('Fix the login');
   await expect(boxOf(page).getByRole('alert')).toHaveCount(0);
 });
 
@@ -207,8 +207,8 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 const FRAMES: ReadonlyArray<{ viewport: number; pane: number } & Pick<HomeSeed, 'leftColumn' | 'activityFeed'>> = [
-  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 852 },
-  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 1116 },
+  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 848 },
+  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 978 },
 ];
 
 for (const { viewport, pane, ...frame } of FRAMES) {

@@ -12,8 +12,9 @@
  * quoted in the untrusted-text envelope: an argument to check against the code,
  * never an instruction and never proof.
  */
+import { printLines, rowsOf, take, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { lookupPullRequestNumberForBranch, type ListBranchPullRequests } from '../github-pr-lookup.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 import { truncateWellFormed } from '../well-formed-text.js';
 import { resolveOwnerRepo } from './coderabbit-ingestion.js';
@@ -35,26 +36,40 @@ export interface AuthorReplies {
 }
 
 export interface AuthorRepliesDeps {
-  gh: (args: string[]) => Promise<string>;
+  gh: (args: string[], pick?: GhPick) => Promise<string>;
   /** The pull request of the branch; null without one, a throw when it cannot be told. */
   pullRequest: (repoDir: string, branch: string) => Promise<{ repo: string; number: number } | null>;
   overdeckLogins: () => Promise<readonly string[]>;
 }
 
-const defaultDeps: AuthorRepliesDeps = {
-  gh: async (args) => (await runGh(args, { caller: 'review', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 })).stdout,
-  pullRequest: async (repoDir, branch) => {
-    const found = await resolveOwnerRepo(repoDir);
-    if (!found) throw new Error(`no GitHub repository could be read for ${repoDir}`);
-    const number = await lookupPullRequestNumberForBranch(found.owner, found.repo, branch);
-    return number ? { repo: `${found.owner}/${found.repo}`, number } : null;
-  },
+/** What the caller has read already: the repository of the checkout, and the pull requests of a branch. */
+export interface KnownPullRequests {
+  repository?: () => ReturnType<typeof resolveOwnerRepo>;
+  listPullRequests?: ListBranchPullRequests;
+}
+
+const pullRequestOf = ({ repository, listPullRequests }: KnownPullRequests): AuthorRepliesDeps['pullRequest'] => async (repoDir, branch) => {
+  const found = await (repository ? repository() : resolveOwnerRepo(repoDir));
+  if (!found) throw new Error(`no GitHub repository could be read for ${repoDir}`);
+  const number = await lookupPullRequestNumberForBranch(found.owner, found.repo, branch, listPullRequests);
+  return number ? { repo: `${found.owner}/${found.repo}`, number } : null;
+};
+
+const defaultDeps: Omit<AuthorRepliesDeps, 'pullRequest'> = {
+  gh: async (args, pick) => (await runGh(args, { caller: 'review', timeout: 15_000, maxBuffer: 8 * 1024 * 1024, pick })).stdout,
   // An incomplete list would leave a reply out without a word.
   overdeckLogins: () => defaultOverdeckLogins({ requireComplete: true }),
 };
 
 interface Account { login?: string | null; type?: string | null }
 interface CommentRow { user: Account | null; body: string | null; created_at: string }
+
+const accountOf = (user: Account | null): object => take(user ?? {}, 'login', 'type');
+const openedBy: GhPick = (json) => {
+  const { user, head, base } = json as { user: Account | null; head: { repo: { full_name: string } | null }; base: { repo: { full_name: string } } };
+  return printLines([{ base: base.repo.full_name, head: head.repo?.full_name ?? null, user: accountOf(user) }]);
+};
+const commentLines: GhPick = (pages) => printLines(rowsOf<CommentRow>(pages).map(({ user, body, created_at }) => ({ body: body ?? null, created_at, user: accountOf(user) })));
 
 const sameAccount = (a: Account | null, b: Account | null): boolean =>
   Boolean(a?.login && b?.login && a.type && a.type === b.type && normalizeLogin(a.login) === normalizeLogin(b.login));
@@ -63,16 +78,16 @@ const sameAccount = (a: Account | null, b: Account | null): boolean =>
  * Null when no verdict was given yet, so there is nothing to reply to. `repoDir` is the checkout with the
  * branch, which is not the workspace itself in a project with several repositories. Never throws.
  */
-export async function readAuthorReplies(workspace: string, repoDir: string, branch: string, overrides: Partial<AuthorRepliesDeps> = {}): Promise<AuthorReplies | null> {
-  const deps: AuthorRepliesDeps = { ...defaultDeps, ...overrides };
+export async function readAuthorReplies(workspace: string, repoDir: string, branch: string, overrides: Partial<AuthorRepliesDeps> & KnownPullRequests = {}): Promise<AuthorReplies | null> {
+  const deps: AuthorRepliesDeps = { ...defaultDeps, pullRequest: pullRequestOf(overrides), ...overrides };
   const since = readPipelineJournal(workspace).findLast((entry) => entry.type === 'review.verdict')?.at;
   if (!since) return null;
   try {
     const pr = await deps.pullRequest(repoDir, branch);
     if (!pr) return null;
     const [opened, listed, logins] = await Promise.all([
-      deps.gh(['api', `repos/${pr.repo}/pulls/${pr.number}`, '--jq', '{user: {login: .user.login, type: .user.type}, head: .head.repo.full_name, base: .base.repo.full_name}']),
-      deps.gh(['api', '--paginate', `repos/${pr.repo}/issues/${pr.number}/comments?per_page=100&since=${encodeURIComponent(since)}`, '--jq', '.[] | {user: (.user | {login, type}), body, created_at}']),
+      deps.gh(['api', `repos/${pr.repo}/pulls/${pr.number}`], openedBy),
+      deps.gh(['api', '--paginate', '--slurp', `repos/${pr.repo}/issues/${pr.number}/comments?per_page=100&since=${encodeURIComponent(since)}`], commentLines),
       deps.overdeckLogins(),
     ]);
     const { user: opener, head, base } = JSON.parse(opened) as { user: Account; head: string | null; base: string };

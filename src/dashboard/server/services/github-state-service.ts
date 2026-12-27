@@ -13,6 +13,7 @@
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
+import { mainRunsMoved } from '../../../lib/ci/main-runs.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
@@ -179,7 +180,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
         if (answer.status === 304) throw new NotModified();
         if (answer.status === 404) throw new Error('HTTP 404');
         return answer.body;
-      });
+      }, true);
     } catch (error) {
       if (!(error instanceof NotModified)) throw error;
       recordCiCheck(repository, branch, { at });
@@ -217,12 +218,14 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     store,
     ciBranch,
     recordSuite: (repository, branch, sha, suite) => {
+      mainRunsMoved(repository, branch, sha, suite);
       publishingCi(repository, branch, () => recordCommitSuite(repository, branch, sha, suite));
       reader.ciChanged(repository);
       // The branch's rolled-up state moved, and no webhook says to what.
       if (suite.status === 'completed') reader.askSoon(repository);
     },
     recordPush: (repository, branch, sha) => {
+      mainRunsMoved(repository, branch, sha);
       publishingCi(repository, branch, () => void commitRecord(repository, branch, sha));
       reader.askSoon(repository);
     },

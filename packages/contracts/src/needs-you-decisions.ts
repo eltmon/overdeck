@@ -9,6 +9,7 @@ import type { DiskAlertSnapshot } from './disk-alert';
 import { gitHubAppMissingCount, type GitHubAppView } from './github-app';
 import type { HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from './harness-auto-update';
 import {
+  actionableKinds,
   type ConversationPendingInputRow,
   conversationPendingInputSubjects,
   formatIssueRef,
@@ -468,43 +469,31 @@ export function githubAppDecisions(view: GitHubAppGap | null): NeedsYouDecision[
 }
 
 /**
- * PAN-5091: the restart recovery offer as one Needs-you item, shown while there is something to resume or a run is in progress.
+ * PAN-5091: the restart recovery offer as one Needs-you item, shown while interrupted work waits for the operator.
  * PAN-5342: after `pan shutdown` it also counts the agents the drain stopped.
  * PAN-5803: an unclean restart of Overdeck (`reboot`) has its own label, and a
  * terminal-backend restart now offers work agents too, so it counts sessions.
  * PAN-6884: open conversations a shutdown stopped between turns are counted apart.
+ * PAN-7478: those alone, or a run that is going, ask nothing of a person. The top bar's Resume control shows only the run (PAN-7512).
  */
 export function backendRestartDecisions(snapshot: BackendRestartRecoverySnapshot | null): NeedsYouDecision[] {
-  if (!snapshot || !Array.isArray(snapshot.conversations)) return [];
-  const running = snapshot.run?.state === 'running';
+  if (!snapshot || !Array.isArray(snapshot.conversations) || snapshot.run?.state === 'running') return [];
   // An older server sends no `agents` or `cause`.
   const count = snapshot.conversations.length + (Array.isArray(snapshot.agents) ? snapshot.agents.length : 0);
+  if (count === 0) return [];
   const idle = Array.isArray(snapshot.idle) ? snapshot.idle.length : 0;
-  if (count === 0 && idle === 0 && !running) return [];
-  const idleSessions = `${idle} idle ${idle === 1 ? 'conversation' : 'conversations'}`;
   const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
-  let label: string;
-  if (!running && count === 0) {
-    label = `Shutdown stopped ${idleSessions}`;
-  } else if (running && count === 0) {
-    label = snapshot.cause === 'shutdown'
-      ? 'Resuming the sessions shutdown stopped'
-      : snapshot.cause === 'reboot'
-        ? 'Resuming the sessions an unclean restart stopped'
-        : 'Resuming sessions after a terminal-backend restart';
-  } else {
-    label = snapshot.cause === 'shutdown'
-      ? `Resume the ${sessions} shutdown ${idle > 0 ? 'interrupted' : 'stopped'}${idle > 0 ? ` (${idleSessions} also stopped)` : ''}`
-      : snapshot.cause === 'reboot'
-        ? `${sessions} stopped by an unclean restart`
-        : `${sessions} stopped when the terminal backend restarted`;
-  }
+  const label = snapshot.cause === 'shutdown'
+    ? `Resume the ${sessions} shutdown ${idle > 0 ? `interrupted (${idle} idle ${idle === 1 ? 'conversation' : 'conversations'} also stopped)` : 'stopped'}`
+    : snapshot.cause === 'reboot'
+      ? `${sessions} stopped by an unclean restart`
+      : `${sessions} stopped when the terminal backend restarted`;
   return [{
     id: 'backend-restart',
     source: 'agent',
     label,
     kinds: ['backendRestart'],
-    since: snapshot.lostAt ?? snapshot.run?.startedAt ?? '',
+    since: snapshot.lostAt ?? '',
     blocking: false,
     backendRestart: snapshot,
   }];
@@ -576,7 +565,7 @@ export function usageLimitHoldLabel(snapshot: UsageLimitHoldSnapshot): string {
  * menu, which the hold row already shows; only kinds with their own structured
  * payload stay.
  */
-const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'enterPlanMode', 'secretRequest', 'machineLink']);
+const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'secretRequest', 'machineLink']);
 
 export function heldSubjectKinds(kinds: ReadonlyArray<string>): string[] {
   return kinds.filter((kind) => HELD_SUBJECT_KINDS.has(kind));
@@ -605,15 +594,17 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): N
       out.push({ ...subjectDecision(subject), id: `@${machine.environmentId}/${subject.agentId}`, ...onMachine });
     }
     for (const agent of rowsOf(machine.agents)) {
-      if (agent.pendingInputKinds.length === 0) continue;
+      // An older machine still reports a plan that is being drafted (PAN-7478).
+      const kinds = actionableKinds(agent.pendingInputKinds);
+      if (kinds.length === 0) continue;
       out.push({
         id: `@${machine.environmentId}/${agent.id}`,
         source: 'agent',
         label: formatIssueRef(agent.issueId ?? undefined, undefined) ?? agent.id,
         issueId: agent.issueId ?? undefined,
-        kinds: agent.pendingInputKinds,
+        kinds,
         since: '',
-        blocking: isBlockingDecision(agent.pendingInputKinds),
+        blocking: isBlockingDecision(kinds),
         ...onMachine,
       });
     }

@@ -6,10 +6,13 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
 import { runGh } from '../github-quota/run-gh.js';
+import type { IssuePrEndpointResponse } from '../overdeck/pull-requests.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
 
 const execAsync = promisify(exec);
+
+const stateOf = (json: unknown): string => (json as { state: string }).state;
 
 /**
  * Bound on each network git call (`ls-remote`, `fetch`) so a hung remote fails
@@ -72,6 +75,8 @@ export interface VerifyBranchMergedOptions {
    * covered.
    */
   requireBranchCovered?: boolean;
+  /** The issue's pull request, when the caller has just read it (PAN-7465). */
+  readPullRequest?: (issueId: string) => Promise<IssuePrEndpointResponse>;
 }
 
 /** The ref the merged check compares against, and why when it is not origin/<target>. */
@@ -177,8 +182,8 @@ async function verifyBranchMergedChecks(
     // The forge owns "merged": ask it before falling back to git ancestry.
     if (!spanning) {
       try {
-        const { fetchIssuePullRequest } = await import('../overdeck/pull-requests.js');
-        const response = await fetchIssuePullRequest(ctx.issueId);
+        const readPullRequest = options.readPullRequest ?? (await import('../overdeck/pull-requests.js')).fetchIssuePullRequest;
+        const response = await readPullRequest(ctx.issueId);
         if (response.pr?.mergedAt) {
           if (!requireBranchCovered) {
             return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
@@ -452,8 +457,8 @@ async function verifyConventionBranchAgainst(
       if (ctx.github && root.forge === 'github') {
         try {
           const { stdout: issueState } = await runGh(
-            ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
-            { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
+            ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state'],
+            { caller: 'lifecycle', cwd: root.dir, timeout: 0, pick: stateOf },
           );
           if (issueState.trim().toUpperCase() === 'CLOSED') {
             return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on ${root.sourceBranch}`]);
@@ -634,8 +639,8 @@ async function verifyRemoteBranchIfPresent(
     if (ctx.github && root.forge === 'github') {
       try {
         const { stdout: issueState } = await runGh(
-          ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
-          { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
+          ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state'],
+          { caller: 'lifecycle', cwd: root.dir, timeout: 0, pick: stateOf },
         );
         if (issueState.trim().toUpperCase() === 'CLOSED') {
           return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on remote ${root.sourceBranch}`]);

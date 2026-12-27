@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
+import type { ListBranchPullRequests } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getMergeSet } from '../merge-set.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
@@ -151,7 +152,7 @@ export async function verifyMergedBeforeLifecycle(
   issueId: string,
   projectPath: string,
   sourceBranch?: string,
-  options?: Pick<PostMergeLifecycleOptions, 'allowVerifiedNoPrMerge' | 'verifiedMergedRef' | 'verifiedMergedRepos'>,
+  options?: Pick<PostMergeLifecycleOptions, 'allowVerifiedNoPrMerge' | 'verifiedMergedRef' | 'verifiedMergedRepos'> & { listPullRequests?: ListBranchPullRequests },
 ): Promise<MergeVerdict> {
   // PAN-6944: a spanning issue merges only when every member's own PR is proven
   // merged. Nothing below (batch evidence, a verified ref against the home's
@@ -216,8 +217,9 @@ export async function verifyMergedBeforeLifecycle(
 
   const { owner, repo } = ghResolved;
   try {
-    if (await appCoversRepo(owner, repo)) {
-      const prs = await listPullRequestsForHead(owner, repo, branchName, 'all');
+    const given = options?.listPullRequests;
+    if (given || await appCoversRepo(owner, repo)) {
+      const prs = await (given ? given(owner, repo, branchName) : listPullRequestsForHead(owner, repo, branchName, 'all'));
       const mergedPr = prs.find((pr) => pr.merged === true || pr.mergedAt != null);
       if (mergedPr) {
         const followUpPr = openFollowUpPr(
@@ -297,7 +299,10 @@ export interface SkipDispatchAsMergedDeps {
     issueId: string,
     projectPath: string,
     sourceBranch?: string,
+    options?: { listPullRequests?: ListBranchPullRequests },
   ) => Promise<MergeVerdict>;
+  /** PAN-7497: the pull requests of a branch, shared with the steps that follow. */
+  listPullRequests?: ListBranchPullRequests;
 }
 
 /**
@@ -324,7 +329,7 @@ export async function shouldSkipDispatchAsMerged(
     // PAN-7222: a dispatch works on the branch under review. After the first PR merged that can be a follow-up's.
     const branch = reviewBranchFor(issueId);
     const verifyMerged = deps.verifyMerged ?? verifyMergedBeforeLifecycle;
-    const result = await verifyMerged(issueId, project.projectPath, branch);
+    const result = await verifyMerged(issueId, project.projectPath, branch, ...(deps.listPullRequests ? [{ listPullRequests: deps.listPullRequests }] : []));
     if (result.merged && result.followUpPr !== undefined) {
       return {
         skip: false,

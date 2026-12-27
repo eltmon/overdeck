@@ -34,7 +34,7 @@ import { AGENTS_DIR } from './paths.js';
 import { listSessionNames } from './tmux.js';
 import { parseIssueId } from './issue-id.js';
 import { getAgentState } from './agents.js';
-import { pruneAgentStateDir } from './agents/state-dir-removal.js';
+import { hasPrunableFiles, pruneAgentStateDir } from './agents/state-dir-removal.js';
 
 export const CLOSED_ISSUE_AGENT_DIR_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -427,12 +427,14 @@ export async function cleanupClosedIssueAgentDirectories(options: {
   const agentsDir = options.agentsDir ?? AGENTS_DIR;
   const candidates = await findClosedIssueAgentDirs(options);
   const protectedDirs = candidates.filter((dir) => dir.hasRunningSession || dir.containsJsonl);
-  const removable = candidates.filter((dir) => !dir.hasRunningSession && !dir.containsJsonl);
+  // PAN-7517: the folder stays after a prune, with its state. Without anything left to remove there is nothing to ask or to say.
+  const removable: ClosedIssueAgentDir[] = [];
+  for (const dir of candidates) if (!dir.hasRunningSession && !dir.containsJsonl && await hasPrunableFiles(dir.path)) removable.push(dir);
   const result: ClosedIssueAgentCleanupResult = {
     removed: [],
     protected: protectedDirs.map((dir) => dir.name),
     wouldRemove: [],
-    totalCandidates: candidates.length,
+    totalCandidates: protectedDirs.length + removable.length,
   };
 
   if (options.dryRun) {

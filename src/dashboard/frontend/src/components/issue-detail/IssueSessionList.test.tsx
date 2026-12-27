@@ -19,7 +19,8 @@ describe('IssueSessionList', () => {
   it('lists the agents and the conversations, and opens one of another issue with one click', () => {
     const onSelect = vi.fn();
     render(<IssueSessionList issueId="PAN-1" agents={[reviewer]} conversations={[author]} selectedId={reviewer.id} onSelect={onSelect} />);
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    // Who wrote the work comes first (PAN-7489).
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringContaining('The merge queue'), expect.stringContaining('Review')]);
     expect(screen.getByTestId('issue-session-agent-pan-1-review')).toHaveAttribute('aria-current', 'true');
     const row = screen.getByTestId('issue-session-20261224-41cb');
     expect(row).toHaveTextContent('The merge queue');
@@ -32,7 +33,7 @@ describe('IssueSessionList', () => {
     const rowOf = (name: string, reasons: Array<'review' | 'commits'>): IssueConversation => ({ ...author, name, tmuxSession: name, title: null, issueWork: { reasons, pullRequests: [71], alsoWorkedOn: [] } });
     render(<IssueSessionList issueId="PAN-1" agents={[reviewer]} conversations={[rowOf('agent-pan-1', ['commits']), rowOf(reviewer.id, ['review'])]} selectedId={null} onSelect={vi.fn()} />);
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      expect.stringContaining('ReviewReviewed #71'), expect.stringContaining('Work agentWrote #71'),
+      expect.stringContaining('Work agentWrote #71'), expect.stringContaining('ReviewReviewed #71'),
     ]);
   });
 

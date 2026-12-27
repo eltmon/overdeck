@@ -11,15 +11,16 @@ install). This page lists every view, where it lives in the navigation, and what
 
 ## Find a view
 
-The left column holds these always-visible entries: **Project home** (shown only when a project is
-selected), **Work** (Board, List, Loop and Analytics, with the Needs-you count), **Flywheel** (shows
-"running" while a run is active), **Order books**, **Usage**, and **More**, a dropdown labeled "More
-views" with every other view in four groups:
+The menu at the far left holds these always-visible entries: **Project home** and **Files** (shown
+only when a project is selected), **Work** (Board, List, Loop and Analytics, with the Needs-you
+count), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage** and **More**,
+and at its bottom **Machines**, **Bots**, **Settings** and **Help**. It shows icons; **Show names** at
+its top opens the names. **More** has every other view in four groups:
 
 - **Operations**: Backlog, Awaiting Merge, Agents, AutoPreso
 - **Infrastructure**: Resources
 - **Observability**: Activity, Sessions, Health, Deacon
-- **System**: Knowledge, Skills, Context, Settings, God View
+- **System**: Knowledge, Skills, Context, God View
 
 The Overdeck brand in the top bar always opens Home. A few views also have a `G` keyboard shortcut
 (press `G`, let go, then the second key); see [Keyboard shortcuts](/features/keyboard-shortcuts) for
@@ -185,7 +186,7 @@ One dialog finds an issue, starts or plans it, and creates new ones. Open it in 
 
 - **Start an issue…** on a project's Home.
 - The message box that **New conversation** opens on a project's Home. Type part of a title or an issue ID and choose a planned issue, or choose the row that creates one.
-- The **+** in the **Issues** section of the left column.
+- The **+** above the issues in the **Issues** tab of the left column.
 - **New issue…** in the command palette. Here you can also change the project.
 
 Type part of a title or an issue ID. The list shows the project's open issues with one state each: `planned`, `not planned`, `in progress` or `in review`. Use the arrow keys and Enter, or the mouse.
@@ -840,7 +841,9 @@ Activity (`/activity`) has two halves.
 **Feed** shows what a person acts on. **Needs you** is pinned at the top: questions, plans,
 permissions, Flywheel requests, starts that gave up and critical machine conditions. Below it, each issue that moved in
 the last 24 hours has one row with its title, one stage (such as **Working**, **In review** or
-**Merged**) and one sentence. Click a row to read the issue's timeline. Issues that start planning
+**Merged**) and one sentence. **Needs you** holds only what a person has to do, and each entry says what
+that is. Work that a machine does shows in the feed and not in **Needs you**: a red `main` that is being
+checked again or repaired, for example, moves up only when nobody is on it. Click a row to read the issue's timeline. Issues that start planning
 together, restarts on one day and tool updates each share one row. The feed follows the selected
 project; system rows show under **All projects**.
 

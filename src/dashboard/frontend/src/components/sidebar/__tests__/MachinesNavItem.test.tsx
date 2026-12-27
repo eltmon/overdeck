@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { MachinesNavItem } from '../MachinesNavItem';
+import { TooltipProvider } from '../../shared/Tooltip';
 import { requestSettingsSection } from '../../../lib/settingsSection';
 
 vi.mock('../../../lib/settingsSection', () => ({ requestSettingsSection: vi.fn() }));
@@ -34,11 +35,11 @@ afterEach(() => {
   vi.mocked(requestSettingsSection).mockClear();
 });
 
-function renderItem(collapsed: boolean, onOpenSettings = vi.fn(), variant?: 'nav' | 'footer') {
+function renderItem(open: boolean, onOpenSettings = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MachinesNavItem collapsed={collapsed} onOpenSettings={onOpenSettings} variant={variant} />
+      <TooltipProvider><MachinesNavItem open={open} onOpenSettings={onOpenSettings} /></TooltipProvider>
     </QueryClientProvider>,
   );
   return { onOpenSettings };
@@ -47,20 +48,20 @@ function renderItem(collapsed: boolean, onOpenSettings = vi.fn(), variant?: 'nav
 describe('MachinesNavItem (PAN-4869)', () => {
   it('shows the online count', async () => {
     machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('online'), link('online'), link('offline')], inbound: [] };
-    renderItem(false);
-    expect(await screen.findByTestId('sidebar-machines-online')).toHaveTextContent('2');
+    renderItem(true);
+    expect(await screen.findByTestId('sidebar-machines-online')).toHaveTextContent('2 online');
   });
 
-  it('hides the badge with no online machine', async () => {
+  it('hides the count with no online machine', async () => {
     machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('offline'), link('offline')], inbound: [] };
-    renderItem(false);
+    renderItem(true);
     await screen.findByTestId('sidebar-machines');
     expect(screen.queryByTestId('sidebar-machines-online')).toBeNull();
   });
 
-  it('hides the badge when the response is malformed', async () => {
+  it('hides the count when the response is malformed', async () => {
     machinesBody = {};
-    renderItem(false);
+    renderItem(true);
     await screen.findByTestId('sidebar-machines');
     expect(screen.queryByTestId('sidebar-machines-online')).toBeNull();
   });
@@ -68,33 +69,27 @@ describe('MachinesNavItem (PAN-4869)', () => {
   it('opens Settings → Anywhere', async () => {
     machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [], inbound: [] };
     const user = userEvent.setup();
-    const { onOpenSettings } = renderItem(false);
+    const { onOpenSettings } = renderItem(true);
     await user.click(screen.getByTestId('sidebar-machines'));
     expect(requestSettingsSection).toHaveBeenCalledTimes(1);
     expect(requestSettingsSection).toHaveBeenCalledWith('anywhere');
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('collapsed shows the count in the title only', async () => {
-    machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('online'), link('online')], inbound: [] };
-    renderItem(true);
+  it('narrow shows a neutral dot, and the count in the name only (PAN-7480)', async () => {
+    machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('online')], inbound: [] };
+    renderItem(false);
     const button = await screen.findByTestId('sidebar-machines');
-    await waitFor(() => expect(button.getAttribute('title')).toBe('Machines · 2 online'));
-    expect(screen.queryByText('Machines')).toBeNull();
+    await waitFor(() => expect(button).toHaveAccessibleName('Machines, 1 online'));
+    expect(button.textContent).toBe('');
+    expect(screen.getByTestId('sidebar-machines-dot')).toHaveClass('bg-muted-foreground');
     expect(screen.queryByTestId('sidebar-machines-online')).toBeNull();
   });
 
-  it('footer variant keeps the test id, names the online count in its title and opens Settings → Anywhere (PAN-5293 F-D19)', async () => {
-    machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('online')], inbound: [] };
-    const user = userEvent.setup();
-    const { onOpenSettings } = renderItem(false, vi.fn(), 'footer');
-    const button = await screen.findByTestId('sidebar-machines');
-    expect(button).toHaveAccessibleName('Machines');
-    expect(button.textContent).toBe('');
-    await waitFor(() => expect(button.getAttribute('title')).toBe('Machines · 1 online'));
-    expect(screen.queryByTestId('sidebar-machines-online')).toBeNull();
-    await user.click(button);
-    expect(requestSettingsSection).toHaveBeenCalledWith('anywhere');
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  it('narrow with no online machine has no dot and the plain name', async () => {
+    machinesBody = { self: { environmentId: 'env-self', label: 'studio', fingerprint: 'x', shareConversations: true }, links: [link('offline')], inbound: [] };
+    renderItem(false);
+    expect(await screen.findByTestId('sidebar-machines')).toHaveAccessibleName('Machines');
+    expect(screen.queryByTestId('sidebar-machines-dot')).toBeNull();
   });
 });

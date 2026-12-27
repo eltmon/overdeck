@@ -34,6 +34,7 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+import { thenRequestReview } from './review-dispatch-failure.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
 import { heldAtStart } from '../network/start-hold.js';
@@ -195,9 +196,9 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     if (attempts >= UNDISPATCHED_REVIEW_ATTEMPT_CAP) {
       if (!loggedAttemptCapReached.has(issueId)) {
         loggedAttemptCapReached.add(issueId);
-        const message = `${issueId}: ${attempts} deacon-lite review requests already sent for this verification.passed tail — giving up; the review needs the operator`;
+        const message = `${issueId}: ${attempts} deacon-lite review requests already sent for this verification.passed tail — giving up`;
         console.warn(`[deacon-lite] ${message}`);
-        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
+        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId), issueId });
       }
       continue;
     }
@@ -240,7 +241,8 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       if (!outcome.unreachable && announcedRefusalTail.get(issueId) !== last.at) {
         announcedRefusalTail.set(issueId, last.at);
         const message = `${issueId}: the review route refused deacon-lite's re-request of the undispatched review — ${outcome.reason}`;
-        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
+        // The details keep the whole reason: a long one, with the path of the workspace, is cut in the message.
+        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId, outcome.buttonOnly), details: outcome.reason, issueId });
         actions.push(`recoverUndispatchedReviews: ${message}`);
       }
     }

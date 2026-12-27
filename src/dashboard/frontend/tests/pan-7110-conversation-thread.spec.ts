@@ -84,7 +84,7 @@ async function openRowMenu(target: Locator) {
 }
 
 async function setColumn(page: Page, width: number) {
-  await page.getByTestId('left-column').evaluate((el, w) => {
+  await page.getByTestId('left-column-lists').evaluate((el, w) => {
     el.style.width = `${w}px`; el.style.minWidth = `${w}px`; el.style.maxWidth = `${w}px`;
   }, width);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

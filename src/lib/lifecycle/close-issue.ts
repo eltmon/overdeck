@@ -22,7 +22,10 @@ import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { githubIssueWrite } from '../tracker/github-issue-write.js';
 import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
+import type { CloseOutFacts } from './close-out-facts.js';
+import { writeCloseOut } from './close-out-write.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
 
@@ -55,6 +58,8 @@ export interface CloseIssueOptions {
   applyLabel?: boolean;
   /** Only apply label (skip state transition). Default: false */
   labelOnly?: boolean;
+  /** What the close-out read of the issue: comment, close and labels then go to GitHub in one request (PAN-7465). */
+  facts?: CloseOutFacts;
 }
 
 /**
@@ -78,6 +83,49 @@ async function leaveTicketToTracker(ctx: LifecycleContext): Promise<StepResult> 
   }
   await markWorkAgentStoppedForIssue(ctx.issueId);
   return stepSkipped('close-issue:transition', [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+}
+
+type Known<F> = Extract<F, { value: unknown }>;
+
+/** The id of the label `closed-out`, created now; undefined when GitHub refuses it. */
+async function createClosedOutLabel({ owner, repo }: NonNullable<LifecycleContext['github']>): Promise<string | undefined> {
+  try {
+    const { stdout } = await runGh(
+      ['api', '--method', 'POST', `repos/${owner}/${repo}/labels`, '-f', `name=${CLOSED_OUT_LABEL}`, '-f', `color=${CLOSED_OUT_COLOR}`, '-f', 'description=Verified and closed out', '--jq', '.node_id'],
+      { caller: 'lifecycle', timeout: 0 },
+    );
+    return stdout.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The same three steps as below, in one request. No pull request is open on `feature/<issue>`: the last look of the
+ * close-out stopped for one. An issue that is closed already gets no comment, as `gh issue close` gives none.
+ */
+async function closeInOneWrite(
+  ctx: LifecycleContext, github: NonNullable<LifecycleContext['github']>,
+  { value: issue }: Known<CloseOutFacts['issue']>, { value: label }: Known<CloseOutFacts['closedOutLabel']>, comment?: string,
+): Promise<StepResult[]> {
+  // A label that is there already is not written, so a refused close does not take it away.
+  const labelled = issue.labels.some(({ name }) => name.toLowerCase() === CLOSED_OUT_LABEL);
+  const addLabel = labelled ? undefined : label ?? await createClosedOutLabel(github);
+  const { closeError, labelError, commentError } = await writeCloseOut({
+    issueNodeId: issue.nodeId, ...(issue.closed ? { closed: true } : comment ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
+    removeLabels: issue.labels.filter(({ name }) => CLOSE_OUT_LABELS_TO_REMOVE.includes(name)).map(({ id }) => id),
+  });
+  if (closeError !== null) return [stepFailed('close-issue:transition', `GitHub issue close failed: ${closeError}`)];
+  await markWorkAgentStoppedForIssue(ctx.issueId);
+  const refused = labelError ?? (addLabel === undefined && !labelled ? `the label '${CLOSED_OUT_LABEL}' could not be created` : null);
+  return [
+    stepOk('close-issue:transition', [
+      `Closed GitHub issue #${github.number} on ${github.owner}/${github.repo}`,
+      ...(commentError === null ? [] : [`GitHub refused the comment with the Definition of Done: ${commentError}`]),
+    ]),
+    stepSkipped('close-issue:close-pr', ['No open PR found for branch']),
+    refused === null ? stepOk('close-issue:label', [`Applied '${CLOSED_OUT_LABEL}' label on GitHub`]) : stepSkipped('close-issue:label', [`Label management failed (non-fatal): ${refused}`]),
+  ];
 }
 
 export function closeIssue(
@@ -109,7 +157,10 @@ export function closeIssue(
     }
 
     const results: StepResult[] = [];
-    const { applyLabel = true, labelOnly = false, comment } = opts;
+    const { applyLabel = true, labelOnly = false, comment, facts } = opts;
+    if (ctx.github && !opts.tracker && applyLabel && !labelOnly && facts && 'value' in facts.issue && 'value' in facts.closedOutLabel) {
+      return yield* Effect.promise(() => closeInOneWrite(ctx, ctx.github!, facts.issue as Known<CloseOutFacts['issue']>, facts.closedOutLabel as Known<CloseOutFacts['closedOutLabel']>, comment));
+    }
 
     // Step 1: Transition to closed (unless labelOnly)
     if (!labelOnly) {
@@ -521,8 +572,8 @@ async function applyLabelGitHubImpl(ctx: LifecycleContext): Promise<StepResult> 
     // Only remove labels actually on the issue — `gh issue edit` fails the
     // whole edit if any --remove-label names a label missing from the repo.
     const { stdout: labelsJson } = await runGh(
-      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '[.labels[].name]'],
-      { caller: 'lifecycle', timeout: 0 },
+      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels'],
+      { caller: 'lifecycle', timeout: 0, pick: (json) => printLines([(json as { labels: Array<{ name: string }> }).labels.map((label) => label.name)]) },
     );
     const currentLabels: string[] = JSON.parse(labelsJson.trim() || '[]');
     const removeLabelArgs = CLOSE_OUT_LABELS_TO_REMOVE

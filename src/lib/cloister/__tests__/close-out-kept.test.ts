@@ -126,6 +126,35 @@ describe('the close-out after a restart', () => {
     expect(deps.noteOutlook).toHaveBeenCalledTimes(1);
   });
 
+  it('says in each pass how many due issues are left for the next one, and why (PAN-7465)', async () => {
+    const due = ['PAN-301', 'PAN-302', 'PAN-303', 'PAN-304'];
+    const closed = new Set<string>();
+    const deps = makeDeps();
+    deps.listCandidates = async () => due.filter((issueId) => !closed.has(issueId)).map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: 'u1' }));
+    deps.readMerge = vi.fn(async () => ({ mergedAt: LONG_AGO, closedBy: 1 }));
+    deps.notifyClosed = vi.fn(async (issueId?: string) => { closed.add(issueId!); }) as never;
+    for (const issueId of due) deps.kept.set(`merge:${issueId}`, 'merged', { merge: { mergedAt: LONG_AGO, closedBy: 1 } });
+
+    expect(await run(deps)).toEqual(['auto-close-out: 4 due, 0 taken, 4 left for the next pass (the first pass after a start takes only what was looked at before it): PAN-301, PAN-302, PAN-303, PAN-304']);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    expect(await run(deps)).toEqual([
+      ...due.slice(0, 3).map((issueId) => `auto-close-out: closed out ${issueId}`),
+      'auto-close-out: 4 due, 3 taken, 1 left for the next pass (a pass takes at most 3): PAN-304',
+    ]);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    expect(await run(deps)).toEqual(['auto-close-out: closed out PAN-304']);
+  });
+
+  it('says why it does not close a due issue that another pull request finished later (PAN-7465)', async () => {
+    const deps = makeDeps();
+    deps.listCandidates = async () => [{ issueId: 'PAN-301', labels: ['verifying-on-main'], updatedAt: 'u1' }];
+    deps.kept.set('merge:PAN-301', 'merged', { merge: { mergedAt: LONG_AGO, closedBy: 1 } });
+    await run(deps);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    expect(await run(deps)).toEqual([`auto-close-out: PAN-301 waits: another pull request finished it at ${new Date(START - MINUTE).toISOString()}, so its delay starts again`]);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+  });
+
   it('reads only the issue that changed', async () => {
     await firstLife();
     updatedAt.set('PAN-103', 'u2');

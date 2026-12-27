@@ -6,7 +6,7 @@
  *
  * - Offer phase: Resume N selected (Enter), Resume all N, Resume none (drops
  *   the offer) and Later. Later, X, Escape and a scrim click close the dialog
- *   and keep the Needs-you row.
+ *   and keep the offer.
  * - Running: Stop after current, and Hide, keep running.
  * - Done: Retry failed (when a failed item is still offered) and Close.
  *
@@ -15,15 +15,18 @@
  * checked ones resume without the resume message, after everything else.
  *
  * Nothing resumes by itself: the buttons are the only trigger (NFR-4).
- * Closing or acting marks the incident seen, so it opens by itself once per
- * incident (D-9); the top bar's Resume control (PAN-6011) and the Needs-you
- * card's Review… button reopen it.
+ *
+ * PAN-7512: it opens by itself only while interrupted work is offered that
+ * nobody answered for. Later and a started Resume answer on the server, for
+ * every browser. Interrupted work is found again in Needs you and the top bar's
+ * Resume control; idle conversations alone only through the command palette's
+ * Review restart recovery….
  *
  * `RestartRecoveryDialogHost` is mounted once in main.tsx. Its query shares
  * `useDecisions`' key, so the dialog adds no polling.
  */
 import { Component, useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../lib/needsYouPush';
 import { Bot, ChevronDown, MessageCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +48,7 @@ import {
 import { CAUSE_BADGE, formatClock, formatStamp } from '../lib/restartRecoveryCopy';
 import {
   deselectedFor,
+  forgetIncidentSeen,
   idleSelectedFor,
   incidentIdOf,
   isIncidentSeen,
@@ -233,6 +237,17 @@ function hasOfferedFailure(snapshot: BackendRestartRecoverySnapshot): boolean {
   return snapshot.run?.results.some((result) => result.outcome === 'failed' && offered.has(result.name)) ?? false;
 }
 
+/**
+ * Later, on the server (PAN-7512). It runs on after the dialog is gone. The
+ * local mark goes once the server says the offer is answered; after a refusal
+ * (a device that may only read) it stays.
+ */
+async function answerLater(queryClient: QueryClient, incident: string | null, selection: RestartRecoverySelection): Promise<void> {
+  if (await postBackendRestartRecovery('later', selection)) return;
+  await queryClient.invalidateQueries({ queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY });
+  if (queryClient.getQueryData<BackendRestartRecoverySnapshot>(BACKEND_RESTART_RECOVERY_QUERY_KEY)?.answered) forgetIncidentSeen(incident);
+}
+
 export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: BackendRestartRecoverySnapshot; onClose: () => void }) {
   const queryClient = useQueryClient();
   const headingId = useId();
@@ -329,30 +344,37 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   }
 
   async function resume(selection?: RestartRecoverySelection) {
-    markIncidentSeen(incident);
+    // Its own answer must not close the dialog that shows the run.
+    useRestartRecoveryDialogStore.getState().keepOpen();
     if (await post('resume-all', selection)) {
       useRestartRecoveryDialogStore.getState().clearSelection();
       setShowResults(true);
     }
   }
 
+  // Where a closed dialog is found again. Idle conversations alone have no top-bar control.
+  const reopen = total === 0 && idleTotal > 0 && !running
+    ? 'Reopen it with Review restart recovery… in the command palette.'
+    : 'Reopen it from Resume… in the top bar.';
+
   function later() {
-    markIncidentSeen(incident);
+    if (total > 0) {
+      markIncidentSeen(incident);
+      void answerLater(queryClient, incident, selectionOf(mainItems));
+    }
     onClose();
-    toast('Closed. Reopen it from Resume… in the top bar.');
+    toast(`Closed. ${reopen}`);
   }
 
   async function resumeNone() {
-    markIncidentSeen(incident);
     if (await post('dismiss')) {
       useRestartRecoveryDialogStore.getState().clearSelection();
       onClose();
-      toast('Offer dropped. Nothing was resumed and the Needs-you row is gone.');
+      toast('Offer dropped. Nothing was resumed.');
     }
   }
 
   function close() {
-    markIncidentSeen(incident);
     if (phase === 'offer') later();
     else onClose();
   }
@@ -369,7 +391,12 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const pressure = pressureLine(snapshot.pressure);
   const finished = runItems.filter((item) => results.has(item.id)).length;
   const count = (outcomes: readonly string[]) => runItems.filter((item) => outcomes.includes(results.get(item.id)?.outcome ?? '')).length;
-  const notSelectedLeft = offerItems.filter((item) => !inRun.has(item.key)).length;
+  const left = offerItems.filter((item) => !inRun.has(item.key));
+  const idleLeft = left.filter((item) => item.idle).length;
+  const notSelectedLeft = left.length - idleLeft;
+  const unchecked = idleTotal === 0
+    ? 'Unchecked items stay in Needs you.'
+    : total === 0 ? 'Unchecked conversations stay in the conversation list.' : 'Unchecked items stay in Needs you, idle ones only in the conversation list.';
   const notListed = snapshot.notListed ?? [];
 
   const footer = (
@@ -379,11 +406,11 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
         {phase === 'offer' && (
           <>
             <div className={styles.footerLeft}>
-              <button type="button" className={styles.textbtn} disabled={sending} onClick={() => void resumeNone()} title="Drop the offer. Nothing resumes and the Needs-you row goes away.">
+              <button type="button" className={styles.textbtn} disabled={sending} onClick={() => void resumeNone()} title="Drop the offer. Nothing resumes.">
                 Resume none
               </button>
             </div>
-            <button type="button" className={styles.btn} onClick={later} title="Close the dialog. Reopen it from Resume… in the top bar.">Later</button>
+            <button type="button" className={styles.btn} onClick={later} title={`Close the dialog. ${reopen}`}>Later</button>
             <button type="button" className={styles.btn} disabled={sending || total === 0} onClick={() => void resume()}>
               {idleTotal > 0 ? 'Resume all interrupted' : 'Resume all'} <span className={styles.tnum}>{total}</span>
             </button>
@@ -416,7 +443,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
         )}
       </div>
       {phase === 'offer' && (
-        <p className={styles.hint}>One at a time. Before each resume Overdeck waits until memory and CPU pressure allow it. Unchecked items stay in the Needs-you row.</p>
+        <p className={styles.hint}>One at a time. Before each resume Overdeck waits until memory and CPU pressure allow it. {unchecked}</p>
       )}
     </div>
   );
@@ -442,7 +469,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
           <h2 id={headingId} className={styles.title}>{copy.title}</h2>
           <p id={descriptionId} className={styles.description}>{copy.description}</p>
         </div>
-        <button type="button" className={styles.close} aria-label="Close, decide later" title="Close. Reopen it from Resume… in the top bar." onClick={close}>
+        <button type="button" className={styles.close} aria-label="Close, decide later" title={`Close. ${reopen}`} onClick={close}>
           <X size={16} />
         </button>
       </div>
@@ -496,7 +523,8 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
                 <span className={`${styles.dot} ${count(['failed']) ? '' : styles.dotOk}`} />
                 <span>
                   Finished: {count(['resumed'])} resumed, {count(['skipped', 'already-running'])} skipped, {count(['failed'])} failed.
-                  {notSelectedLeft > 0 && ` ${notSelectedLeft} not selected stay in the Needs-you row.`}
+                  {notSelectedLeft > 0 && ` ${notSelectedLeft} not selected stay in Needs you.`}
+                  {idleLeft > 0 && ` ${idleLeft} idle stay in the conversation list.`}
                 </span>
               </>
             )}
@@ -621,7 +649,7 @@ class RestartRecoveryErrorBoundary extends Component<{ children: ReactNode }, { 
   }
 }
 
-/** Mounted once in main.tsx. Opens the dialog once per unseen incident (D-9). */
+/** Mounted once in main.tsx. Opens the dialog for interrupted work nobody answered for (PAN-7512). */
 export function RestartRecoveryDialogHost() {
   return (
     <RestartRecoveryErrorBoundary>
@@ -632,7 +660,6 @@ export function RestartRecoveryDialogHost() {
 
 function RestartRecoveryDialogHostInner() {
   const open = useRestartRecoveryDialogStore((s) => s.open);
-  const openDialog = useRestartRecoveryDialogStore((s) => s.openDialog);
   const closeDialog = useRestartRecoveryDialogStore((s) => s.close);
   const polling = useNeedsYouPolling();
   const { data: raw } = useQuery({
@@ -644,14 +671,17 @@ function RestartRecoveryDialogHostInner() {
     retry: false,
   });
   const data = usableSnapshot(raw);
-  const itemCount = data
-    ? data.conversations.length + (Array.isArray(data.agents) ? data.agents.length : 0) + (Array.isArray(data.idle) ? data.idle.length : 0)
-    : 0;
+  const interrupted = data ? data.conversations.length + (Array.isArray(data.agents) ? data.agents.length : 0) : 0;
+  const itemCount = data ? interrupted + (Array.isArray(data.idle) ? data.idle.length : 0) : 0;
+  const asks = interrupted > 0 && data?.answered !== true;
   const incident = incidentIdOf(data);
 
   useEffect(() => {
-    if (itemCount > 0 && incident && !isIncidentSeen(incident)) openDialog();
-  }, [itemCount, incident, openDialog]);
+    const store = useRestartRecoveryDialogStore.getState();
+    if (!asks) {
+      if (store.byItself) store.close();
+    } else if (incident && !isIncidentSeen(incident)) store.openByItself();
+  }, [asks, incident]);
 
   if (!open || !data || (itemCount === 0 && !data.run)) return null;
   return <RestartRecoveryDialog snapshot={data} onClose={closeDialog} />;

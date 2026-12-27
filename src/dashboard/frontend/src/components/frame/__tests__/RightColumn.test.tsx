@@ -8,7 +8,7 @@ import {
 } from '../RightColumn';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
 import {
-  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, fitSidePanel, savedLeftColumnWidth,
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, LEFT_MENU_OPEN_KEY, fitSidePanel, savedLeftColumnWidth,
 } from '../sidePanelFit';
 
 vi.mock('../../sessionFeed/SessionFeedSidebar', () => ({
@@ -56,6 +56,7 @@ describe('readSessionFeedSidebarOpen (PAN-6648)', () => {
     ['yes', false, true],
   ] as const)('stored=%s narrow=%s -> %s', (stored, narrowValue, expected) => {
     setNarrow(narrowValue);
+    vi.stubGlobal('innerWidth', 1280);
     if (stored !== null) localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, stored);
     expect(readSessionFeedSidebarOpen()).toBe(expected);
   });
@@ -185,6 +186,7 @@ describe('RightColumn', () => {
   it('guards new storage reads and writes while the existing feed is mocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('unavailable'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('unavailable'); });
+    vi.stubGlobal('innerWidth', 1280);
     expect(readSessionFeedSidebarOpen()).toBe(true);
     render(<RightColumn selectedProjectKey={null} onClose={vi.fn()} />);
     expect(screen.getByTestId('right-column')).toHaveStyle({ width: '320px' });
@@ -211,17 +213,31 @@ describe('savedLeftColumnWidth (PAN-6977)', () => {
   afterEach(() => {
     localStorage.removeItem(LEFT_COLUMN_WIDTH_KEY);
     localStorage.removeItem(LEFT_COLUMN_COLLAPSED_KEY);
+    localStorage.removeItem(LEFT_MENU_OPEN_KEY);
   });
 
-  it('returns the collapsed width when the column is collapsed', () => {
-    localStorage.setItem(LEFT_COLUMN_COLLAPSED_KEY, 'true');
+  it('is the menu and the list column together (PAN-7480 D-2)', () => {
+    vi.stubGlobal('innerWidth', 1600);
+    expect(savedLeftColumnWidth()).toBe(52 + 350);
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '264');
+    expect(savedLeftColumnWidth()).toBe(52 + 264);
+    localStorage.setItem(LEFT_MENU_OPEN_KEY, 'true');
+    expect(savedLeftColumnWidth()).toBe(204 + 264);
     localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
-    expect(savedLeftColumnWidth()).toBe(48);
+    expect(savedLeftColumnWidth()).toBe(204 + 480);
+  });
+
+  it('is the menu alone while the lists are folded away', () => {
+    localStorage.setItem(LEFT_COLUMN_COLLAPSED_KEY, 'true');
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '480');
+    expect(savedLeftColumnWidth()).toBe(52);
+    localStorage.setItem(LEFT_MENU_OPEN_KEY, 'true');
+    expect(savedLeftColumnWidth()).toBe(204);
   });
 
   it('leaves the page 480 px of the window', () => {
     vi.stubGlobal('innerWidth', 900);
-    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '480');
     expect(savedLeftColumnWidth()).toBe(420);
   });
 });
@@ -264,9 +280,9 @@ describe('RightColumn page floor (PAN-6977)', () => {
   });
 
   it('starts closed with no saved value where the page would get less than 480 px', () => {
-    vi.stubGlobal('innerWidth', 960);
+    vi.stubGlobal('innerWidth', 1121);
     expect(readSessionFeedSidebarOpen()).toBe(false);
-    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerWidth', 1122);
     expect(readSessionFeedSidebarOpen()).toBe(true);
   });
 });

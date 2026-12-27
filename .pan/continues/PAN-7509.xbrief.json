@@ -1,0 +1,107 @@
+{
+  "version": "1",
+  "issueId": "PAN-7509",
+  "created": "2026-12-27T03:00:19Z",
+  "updated": "2026-12-27T03:21:16.429Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T03:21Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T03:21:16.429Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Numbers in the order of the events, not times: two events in the same millisecond must not share a read that began between them.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A cancelled check of the current head still starts a relay: it can be the last event of a run in which another check failed.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The event itself says both commits, so no read is needed to see that a check is old.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A failure of the new head could be missed.",
+      "mitigation": "The checks of the new head send their own events. Only events that name another commit are left out."
+    },
+    {
+      "id": "H2",
+      "summary": "A shared read could lack the newest failed check.",
+      "mitigation": "A read is shared only when it began after the event came in, and GitHub sends the event after the check ended, as the relay relies on today."
+    }
+  ],
+  "items": {
+    "other-commit": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "other-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "other-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "other-commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "other-commit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "shared-read": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "shared-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "shared-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "shared-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "shared-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T03:08:11.326Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T03:21:16Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7509\n\n# Review — PAN-7509\n## Verdict: CHANGES REQUESTED — a failed GitHub read is shared with every waiting relay, because the production readers do not reject (shared-read.ac4); a red test job can go uncounted\n## Context\n- Run ID: agent-pan-7509-review-2de4a6fa\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7509/.pan/review/agent-pan-7509-review-2de4a6fa/context.json\n- Branch / workspace: feature/pan-7509, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7509 (PR #7510)\n- HEAD reviewed: 2de4a6faf2c88c13a962b32c48316b3bd95fede3\n- Base / prior cycle SHA: 514e53a22d47e5a329da3f510332d46a94c0cd08 / none\n## Blocking Findings\n### [correctness, requirements] A failed read is shared, so one GitHub error answers every waiting relay — `src/lib/cloister/reads-after-events.ts`, `src/lib/cloister/ci-failure-feedback.ts`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (shared-read.ac4, and the non-goal \"the attempt count and the escalation do not change\")\n- Trigger and changed-code connection: `ReadsAfterEvents.read` drops an answer only when its promise **rejects**. Neither production reader rejects when GitHub fails:\n  - Facts: `fetchIssuePullRequest` catches the `gh` error and returns `{ pr: null, error }`. `readPrFacts` in `pr-facts.ts` turns that into `emptyPrFacts(issueId, error)`, a fulfilled promise with `testChecks: 'none'`. `readFreshPrFacts` passes it on.\n  - Failures: `collectCheckRunFailures` returns `null` on an error and `listFailingRuns` returns `[]`, so `collectFailures` fulfils with `[]`.\n  Both `factReads.read` calls (relay and green pass) and the `failureReads.read` call therefore keep the failed answer. Every relay of that head queued before the read began uses it.\n- Expected: \"Given a read that failed, when the next relay runs, then it reads for itself.\" The base did this: each relay read again, and `fetchIssuePullRequest` deliberately does not cache an errored answer (PAN-4821).\n- Observed (probe: three red test shards arrive together; real `readFreshPrFacts` and `getPrFacts`; `fetchIssuePullRequest` stubbed to its own documented error result):\n\n  | Case | Branch | Control without sharing (base behaviour) |\n  | --- | --- | --- |\n  | First PR read fails once | 1 PR read, **0** test-gate deliveries, no result has `testGateFailed` | 2 PR reads, 1 test-gate delivery, `cycleCount: 1` |\n  | First check-runs read fails once | 3 feedback files, none with check links from the read | second relay reads again and names the failures with links |\n\n- Impact: one transient `gh` failure makes all waiting relays log \"PR test checks are none\". The red test job is not journaled, does not use an attempt, cannot escalate, and does not go through the verification delivery door. With no live work agent, nothing is delivered. The same sharing in `recordCiTestGatePass` can drop a green pass, and with it the lifted stuck pause and the re-verification.\n- Evidence limits: a later event of the same head that arrives after the failed read began (for example an aggregate `test` job) reads again and can still count the failure. Nothing else repairs it: `webhook-handlers.ts` is the only caller of the relay. The frequency of such read errors was not measured.\n- Why the tests pass: \"do not share a read that failed\" injects a `readPrFacts` that rejects, which the production reader does not do.\n- Fix: let the caller say which answers may be shared. For facts, do not keep one with `error` set. For failures, let `collectFailures` report that it could not read (or reject inside the shared read and convert to `[]` outside it), and do not keep that. Add tests through the production readers: `fetchIssuePullRequest` answering `{ pr: null, error }`, and `runGh` failing for the check runs.\n## Non-blocking Findings\nNone.\n## Coverage\n| File | Result |\n| --- | --- |\n| `src/lib/cloister/ci-failure-feedback.ts` | Reviewed: queue, event numbering, all three shared reads, cleanup. Blocking finding |\n| `src/lib/cloister/reads-after-events.ts` | Reviewed: ordering and key/head checks are correct; failure handling covers rejection only |\n| `src/lib/webhook-handlers.ts` | Reviewed: both handlers, cache renewal before the skip, `handleStatus` unchanged. No finding |\n| `src/lib/cloister/__tests__/ci-failure-shared-read.test.ts` | Reviewed: runs in the normal suite; the failed-read test does not model production |\n| `tests/unit/lib/webhook-handlers.test.ts` | Reviewed: covers cancelled, failure and success of an older commit |\n| `docs/PIPELINE-GATES.md` | Reviewed: both rules present |\n| `changelog.d/pan-7509.md` | Reviewed: valid entry |\n| `.pan/specs/…PAN-7509….xbrief.json`, `.pan/continues/PAN-7509.xbrief.json` | Reviewed as requirements and task state |\n\nDimensions:\n- Correctness: one blocker. Events are numbered before any wait, and the shared entry is forgotten when the issue's queue empties, so no stale answer survives.\n- Security: no new input reaches a sensitive operation, and webhook signature checks are untouched.\n- Performance: fewer reads as intended; at most one kept entry per issue with a running queue.\n- Requirements: matrix below. No new flag, setting, store or time-based cache.\n\n| Criterion | Status | Evidence |\n| --- | --- | --- |\n| other-commit.ac1 | met | webhook test, `cancelled`, cache renewal asserted |\n| other-commit.ac2 | met | `trigger` still built for the current head; existing webhook tests |\n| other-commit.ac3 | met | webhook test, `success` |\n| other-commit.ac4 | met | `ranOnAnotherCommit` is false without `head_sha`; suite test |\n| shared-read.ac1 | met | shared-read test: six checks, two PR reads, one message naming all |\n| shared-read.ac2 | met | shared-read test and `ReadsAfterEvents` unit test |\n| shared-read.ac3 | met | shared-read test across `head-1` and `head-2` |\n| shared-read.ac4 | **unmet** | probe above; true only for a rejecting reader |\n| docs.ac1 | met | `docs/PIPELINE-GATES.md` |\n| docs.ac2 | met | `npm run lint:docs` passed |\n\n## Verification\n- `npx vitest run` on the webhook-handlers, ci-failure-shared-read and ci-failure-feedback test files: 144 passed.\n- Isolated probe with a no-sharing control, kept outside the repository: 4 cases ran, results in the table above. The control replaces only `ReadsAfterEvents`; the base commit itself was not checked out.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- `npm run lint:docs`: passed.\n- CI on this HEAD when looked at: `lint`, `build (22)` and `dist` passed. All four `test-shard` jobs and some other jobs were pending, so they are unverified. No failed job was listed.\n- CodeRabbit: skipped, no findings. Semgrep: absent from the manifest.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7509/.pan/review/agent-pan-7509-review-2de4a6fa/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7509 -m \"Fixed review issues\"`"
+    }
+  ]
+}

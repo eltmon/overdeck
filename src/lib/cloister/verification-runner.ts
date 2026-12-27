@@ -72,6 +72,7 @@ import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
 import { ciTestGateVerdict, createDecidedStopCheck, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 
 const execAsync = promisify(exec);
 
@@ -960,7 +961,7 @@ export function runVerificationForIssue(
       ? { ...options, syncTargetBranch: false, skipPlanChecklist: true }
       : await withAdoptedPlanChecklistSkip(workspacePath, options);
     return process.env.OVERDECK_VERIFICATION_WORKER === '1'
-      ? runVerificationForIssueInProcess(issueId, workspacePath, workspaceInfo, logPrefix, resolved)
+      ? withGitHubEvent('verification', issueId.toUpperCase(), () => runVerificationForIssueInProcess(issueId, workspacePath, workspaceInfo, logPrefix, resolved))
       : runSupervisedVerification(issueId, workspacePath, workspaceInfo, logPrefix, resolved);
   });
 }

@@ -6,7 +6,7 @@
  *   pan skills set <skill> on|off|inherit [--project <key> | --issue <id>]
  *   pan skills set --pack <id> on|off|inherit [--project <key> | --issue <id>]   (PAN-4334; <skill> may be <pack>/<skill>)
  *   pan skills set --group <name> on|off|inherit [--project <key> | --issue <id>]   (PAN-5464; every pack of a pack group)
- *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>] [--launch-record <path>]   (hidden; launchers)
+ *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>] [--launch-record <path>] [--role <role>]   (hidden; launchers)
  *   pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]      (PAN-4334; known packs default url/ref, PAN-4728)
  *   pan skills pack add --group <name> [--yes]   (PAN-5464; adds each pack of a pack group in order)
  *   pan skills pack update <id> [--ref <ref>] [--yes]
@@ -22,7 +22,8 @@
  */
 import chalk from 'chalk';
 import type { Command } from 'commander';
-import type { DeftLaunchResult } from '../../lib/skill-overrides/launch.js';
+import type { DeftLaunchResult, LaunchSkillContext } from '../../lib/skill-overrides/launch.js';
+import type { RoleLaunchSettings } from '../../lib/skill-overrides/role-launch.js';
 import type { SkillsAddOptions } from './skills-add.js';
 import { registerSkillsDeftCommands } from './skills-deft.js';
 import { registerSkillsSageoxCommands } from './skills-sageox.js';
@@ -39,6 +40,8 @@ interface LaunchSettingsOptions {
   pluginLink?: string;
   /** PAN-6239: the per-launch record of the skills this launch applied. */
   launchRecord?: string;
+  /** PAN-7457: the pipeline role whose skills and MCP servers apply (claude-code). */
+  role?: string;
 }
 interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string }
 interface PackBrowserOptions { yes?: boolean }
@@ -232,6 +235,7 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
       ...sageox.settings,
       hooks: mergeClaudeHookMaps(sageox.settings?.hooks, semgrep.claudeHooks),
       deny: deft.deny,
+      ...(await resolveRoleSettingsFailOpen(ctx, options.role, hidden)),
     });
     let packs: Record<string, string[]> = {};
     if (link) {
@@ -272,6 +276,24 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
 
 function mergeSkillNames(disabled: readonly string[], hidden: readonly string[], extraHidden: readonly string[] = []): string[] {
   return [...new Set([...disabled, ...hidden, ...extraHidden])];
+}
+
+/** PAN-7457: no role settings for an unknown role, or when they cannot be resolved (one warning). */
+async function resolveRoleSettingsFailOpen(
+  ctx: LaunchSkillContext,
+  role: string | undefined,
+  hidden: readonly string[],
+): Promise<Partial<RoleLaunchSettings>> {
+  try {
+    const { launchPipelineRole } = await import('../../lib/skill-overrides/role-profile.js');
+    const pipelineRole = launchPipelineRole({ role });
+    if (!pipelineRole) return {};
+    const { resolveRoleLaunchSettings } = await import('../../lib/skill-overrides/role-launch.js');
+    return await resolveRoleLaunchSettings(ctx, pipelineRole, hidden);
+  } catch (error) {
+    console.error(`[launcher] WARNING: role launch settings not applied: ${error instanceof Error ? error.message : String(error)}`);
+    return {};
+  }
 }
 
 /** NFR-2: a Deft error removes the env file and leaves the launch as it would be without Deft. */
@@ -818,6 +840,7 @@ export function registerSkillsCommands(program: Command): void {
     .option('--conversation <tmuxSession>', 'Conversation whose skill overrides apply (used by conversation launchers)')
     .option('--plugin-link <path>', 'Per-launch skill pack plugin link to point at the mount (claude-code)')
     .option('--launch-record <path>', 'Per-launch record of the skills this launch applied')
+    .option('--role <role>', 'Pipeline role whose skill list and tracker servers apply (claude-code)')
     .action(skillsLaunchSettingsCommand);
 
   const pack = skills.command('pack').description('Register, update, and cache external skill packs pinned to a commit');

@@ -315,6 +315,20 @@ describe('computeAgentEnrichment cached-scan replay', () => {
     rmSync(agentDir, { recursive: true, force: true })
   })
 
+  it('does not count an agent that drafts its plan as waiting, only one whose plan is ready (PAN-7478)', async () => {
+    const agentId = 'agent-drafts-plan'
+    const agentDir = arrange('work', agentId)
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state: 'active', resolution: 'working', resolutionCount: 0 }))
+
+    const drafting = await computeAgentEnrichment(agentId, undefined, false, { askUserQuestions: [], enterPlanModeOpen: true, exitPlanModePending: false })
+    expect(drafting.pendingInputKinds ?? []).toEqual([])
+    expect(drafting.hasPendingQuestion).toBe(false)
+    const ready = await computeAgentEnrichment(agentId, undefined, false, { askUserQuestions: [], enterPlanModeOpen: true, exitPlanModePending: true })
+    expect(ready.pendingInputKinds).toEqual(['exitPlanMode'])
+
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+
   it('re-surfaces the question once specialist suppression clears, without a fresh scan', async () => {
     const agentId = 'agent-cached-scan-2'
     const agentDir = arrange('work', agentId)

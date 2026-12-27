@@ -1,0 +1,224 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T03:00:19Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7509: Every push makes the relay of failed checks ask GitHub dozens of times about checks of the old commit"
+  },
+  "plan": {
+    "id": "pan-7509",
+    "title": "Every push makes the relay of failed checks ask GitHub dozens of times about checks of the old commit",
+    "status": "running",
+    "uid": "aaeb59ce-147f-4c38-9ca5-5b00d63c49cd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T03:00:19Z",
+    "updated": "2026-12-27T03:00:19Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7509",
+        "label": "PAN-7509",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Each failed check of a pull request starts relayCiFailureFeedback, which reads the pull request live. A push cancels the checks of the commit before it, and GitHub sends an event for each, with the new head of the pull request in it. The relay then asks about the new commit, about 17 times per push, and finds no checks there. Checks that fail together each read the same again. Measured on 2026-12-26 from 20:31 to 22:01: 180 of 2,734 calls, 68 of them in the minute after one push.",
+      "Proposal": "An event whose check ran on another commit than the head of the pull request starts no relay. Events of one head share a read of the pull request and of its failures, but only one that began after the event came in, so no event is answered with something older than itself.",
+      "NonGoals": "- What the agent is told, the attempt count and the escalation do not change.\n- A cancelled check of the current head is relayed as before.\n- Nothing is kept by time, and there is no new store, setting, flag or environment variable.\n- The status events of Dagger Cloud do not change, because they name their own commit."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "other-commit",
+        "title": "A check of another commit starts no relay",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:00:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7509",
+          "files_scope": [
+            "src/lib/webhook-handlers.ts",
+            "tests/unit/lib/webhook-handlers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/webhook-handlers.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/webhook-handlers.ts: handleCheckRun and handleCheckSuite compare head_sha of the check with the head of the pull request in the event. When both are known and differ, neither relayCiFailureFeedback nor recordCiTestGatePass is called. The cache of the pull request tab is still renewed. An event without head_sha goes on as before."
+        },
+        "items": [
+          {
+            "id": "other-commit.ac1",
+            "title": "Given a cancelled check of the commit before a push, when its event names the new head, then no relay starts and the cache of the pull request is renewed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-commit.ac2",
+            "title": "Given a failed check of the current head, when its event arrives, then the relay starts with the check as its trigger, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-commit.ac3",
+            "title": "Given a green test check of an older commit, when its event arrives, then no pass is recorded for the new head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-commit.ac4",
+            "title": "Given an event without the commit of the check, when it arrives, then it is handled as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-read",
+        "title": "Checks that fail together share a read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:00:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7509",
+          "files_scope": [
+            "src/lib/cloister/ci-failure-feedback.ts",
+            "src/lib/cloister/__tests__/ci-failure-shared-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/ci-failure-shared-read.test.ts tests/unit/lib/cloister/ci-failure-feedback.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/ci-failure-feedback.ts: relayCiFailureFeedback and recordCiTestGatePass note a number when they are called, before they wait in the queue of the issue. A read of the facts or of the failures notes one when it begins. A relay uses the last read of its issue when that one is for the same head and began later than the relay was called. A failed read is not shared."
+        },
+        "items": [
+          {
+            "id": "shared-read.ac1",
+            "title": "Given 6 failed checks of one head whose events arrive while the first relay reads, when all are relayed, then the pull request is read twice and the agent gets the same feedback as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-read.ac2",
+            "title": "Given a check that fails after a read began, when its relay runs, then it reads again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-read.ac3",
+            "title": "Given a push between two failed checks, when the second one is relayed, then nothing of the older head is used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-read.ac4",
+            "title": "Given a read that failed, when the next relay runs, then it reads for itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say which checks start a relay",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:00:19Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7509",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7509.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/PIPELINE-GATES.md, the part about a red CI test job: a check of another commit starts no relay, and events of one head share a read that began after them. changelog.d/pan-7509.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, when a reader looks for the relay of a red check, then both rules are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7509.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "other-commit",
+        "to": "shared-read",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-read",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

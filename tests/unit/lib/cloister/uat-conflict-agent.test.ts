@@ -75,37 +75,43 @@ describe('buildConflictAgentHook — success', () => {
   });
 });
 
-describe('default runAgent (PAN-7479)', () => {
+describe('default runAgent (PAN-7479, PAN-7457)', () => {
   let dir: string;
   let prevPath: string | undefined;
   let prevAdvisor: string | undefined;
+  let prevMemory: string | undefined;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'uat-conflict-claude-'));
     prevPath = process.env['PATH'];
     prevAdvisor = process.env['CLAUDE_CODE_DISABLE_ADVISOR_TOOL'];
+    prevMemory = process.env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'];
     const fakeClaude = join(dir, 'claude');
     writeFileSync(fakeClaude, `#!/bin/sh\nenv > '${join(dir, 'env.txt')}'\n`);
     chmodSync(fakeClaude, 0o755);
     process.env['PATH'] = `${dir}${delimiter}${prevPath ?? ''}`;
     // An agent's own shell carries `1`; only the hook may set it here.
     process.env['CLAUDE_CODE_DISABLE_ADVISOR_TOOL'] = '0';
+    process.env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] = '0';
   });
 
   afterEach(() => {
     process.env['PATH'] = prevPath;
     if (prevAdvisor === undefined) delete process.env['CLAUDE_CODE_DISABLE_ADVISOR_TOOL'];
     else process.env['CLAUDE_CODE_DISABLE_ADVISOR_TOOL'] = prevAdvisor;
+    if (prevMemory === undefined) delete process.env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'];
+    else process.env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] = prevMemory;
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('creates the claude process without the advisor tool', async () => {
+  it('creates the claude process without the advisor tool or native memory', async () => {
     const { runAgent: _fake, ...deps } = makeDeps();
 
     await buildConflictAgentHook({ deps })({ ...CTX, worktreePath: dir });
 
-    expect(readFileSync(join(dir, 'env.txt'), 'utf-8').split('\n'))
-      .toContain('CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1');
+    const env = readFileSync(join(dir, 'env.txt'), 'utf-8').split('\n');
+    expect(env).toContain('CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1');
+    expect(env).toContain('CLAUDE_CODE_DISABLE_AUTO_MEMORY=1');
   });
 });
 

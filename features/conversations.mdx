@@ -22,7 +22,7 @@ matters.
 
 ### The conversation list
 
-The left column lists your conversations. A row has one status mark at the
+The **Conversations** tab of the left column lists your conversations. A row has one status mark at the
 left, then its text:
 
 - **Line 1** is the conversation's title. A small square dot before it means
@@ -65,7 +65,7 @@ rows), **Stop** (while the agent runs), **Favorite**, **Open beside** and the
 Open beside move into the menu only. On a touch screen only **⋯** shows; its menu
 has every action, Favorite and Stop agent included.
 
-A **Started by** row above the list filters it to **Mine**, **Agents** or **All**
+**Started by** in the list's filter menu narrows it to **Mine**, **Agents** or **All**
 conversations, defaulting to Mine so agent-started work doesn't crowd out your
 own. A conversation whose starter wasn't recorded counts as Mine. A group of
 nested conversations (a conversation's successors and lanes) shows under a
@@ -411,9 +411,11 @@ If the upload fails, nothing is sent and your text stays: retry the file, or
 choose **Send without it** to send the message alone. `/pan` commands never
 carry attachments, so they don't wait.
 
-The same rules hold in the phone app and on Home. On Home, leaving the page
-cancels a waiting send, because sending would open the new conversation; your
-text stays there.
+The same rules hold in the phone app, on Home, in the message box of a
+[project page](/features/mission-control#project-home) and in the
+[New conversation dialog](#new-conversation-with-options). In the last three,
+leaving the page or closing the box cancels a waiting send, because sending
+would open the new conversation; your text stays there.
 
 ### Sending to a busy agent
 
@@ -452,7 +454,7 @@ off to a new conversation (⋯ → **Hand off to new conversation**) to use
 another model. An agent's
 model is fixed when the agent starts.
 
-A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and in the **New conversation** caret menu (in the left column, on Project home and in its message box). The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
+A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and in the **New conversation** caret menu (beside **New** in the left column, on Project home and in its message box). The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
 
 ### Cancelling a message that is still sending
 
@@ -672,13 +674,13 @@ for the outcomes and which packs need a restart.
 
 **New conversation** is a split button in the left column and on Project home:
 
-- **The main part** is quick create. It starts a conversation at once in the
-  selected project, with the model, harness and effort from the caret menu. No
-  dialog opens. Press `N` anywhere outside a text field to do the same. A
-  second line under the button names what it will spawn with: the model, the
-  harness when it is not Claude Code, and the effort. With no project selected
-  (or in the No project deck), that line starts with **No project** and the
-  button's title includes it.
+- **The main part** is quick create, named **New** in the left column. It starts
+  a conversation at once in the selected project, with the model, harness and
+  effort from the caret menu. No dialog opens. Press `N` anywhere outside a text
+  field to do the same. The button's tooltip and the first line of the caret menu
+  name what it will spawn with: the model, the harness when it is not Claude Code,
+  and the effort. When it starts somewhere else than the project you see, a line
+  under the project says where, for example "New starts in No project".
   On Project home the main part opens a message box instead of creating at
   once: type a first message and press Enter, or press Enter on the empty box
   for an empty conversation. See
@@ -728,7 +730,14 @@ what the next quick create uses. Its fields are:
   resume, restart and fork. See [Skills](/features/skills).
 - **Linked issue.** Search the issues the dashboard knows by identifier or
   title.
-- **First message** (optional).
+- **First message** (optional). It takes what every message box takes: pasted
+  pictures, dropped or chosen files, voice, and the `@`, `$` and `/` menus.
+  Enter creates the conversation and Shift+Enter adds a line. Files go only to a
+  conversation on this machine. With another machine or **Auto** chosen, the
+  dialog says so and **Create** stays off until you remove the files.
+
+Text and files stay as a draft when you close the dialog or reload the page, one
+draft per project you open the dialog for. The files are kept for 24 hours.
 
 After **Create**, the dialog closes and the new conversation opens.
 
@@ -1016,6 +1025,9 @@ bookmarks but cannot add, rename or remove them.
 A column of small lines at the left edge of a conversation shows where its
 messages are. Each line stands for one message, and the lines of the part on
 screen are darker. The lines lie in the empty margin, so the text never moves.
+They need a conversation at least 848 px wide. With the default side panels that
+is a window of about 1570 px; in a smaller one, close the Activity feed (`]`) or
+make the lists at the left narrower.
 
 <ThemedImage
   light="/images/dashboard/conversation-message-bars-light.png"
@@ -1558,8 +1570,8 @@ drawer, a plain click opens a new tab too.
 
 ### On issue and workspace rows
 
-The issue's row in the left column's Issues section (when you expand it), and
-its row in the Workspaces section, show the same badge as a conversation's (the PR's number,
+The issue's row in the left column's Issues tab (when you expand it), and
+its row under Workspaces there, show the same badge as a conversation's (the PR's number,
 colored by state and review, with a `×` for failing checks), read from the
 issue's derived state rather than a conversation's link. It appears within
 seconds of `pan done` opening the PR. A PR that closed without merging is not

@@ -8,10 +8,10 @@
  * pepper in the source, not a secret: pseudonymity holds only against
  * parties without the Overdeck source.
  *
- * The id comes from `gh api user --jq .id`, once, through the metered `runGh`
- * door as caller `ui` (PAN-6698), so the read is skipped while GitHub is
- * paused. Only the hash is cached, at `~/.overdeck/telemetry-operator-hash`
- * (mode 0600); the raw id is never written or sent. Without gh (or when it is
+ * The id comes from `ghLogin` as caller `ui` (PAN-6698), so the read is skipped
+ * while GitHub is paused. Telemetry reads only the hash, cached at
+ * `~/.overdeck/telemetry-operator-hash` (mode 0600). The raw id is never sent; it stays in
+ * `github-quota/gh-login.json` on this computer (PAN-7439). Without gh (or when it is
  * unauthenticated or paused) no hash exists and the property is omitted.
  */
 import { createHmac } from 'node:crypto';
@@ -19,7 +19,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadConfigSync } from '../config-yaml.js';
-import { runGh } from '../github-quota/run-gh.js';
+import { ghLogin } from '../github-quota/gh-login.js';
 import { getOverdeckHome } from '../paths.js';
 
 export const OPERATOR_HASH_SALT = 'overdeck-operator-grouping-v1';
@@ -66,12 +66,11 @@ export function getOperatorHashIfEnabled(): string | undefined {
 
 /**
  * When grouping is on and no hash is cached yet, derive it from
- * `gh api user --jq .id` and write only the hash (mode 0600). Never throws.
+ * the `gh` user's id and write only the hash (mode 0600). Never throws.
  * Runs at dashboard boot and after a settings save that turns grouping on.
  */
 export async function ensureOperatorHash(
-  readUserId: () => Promise<string> = async () =>
-    (await runGh(['api', 'user', '--jq', '.id'], { caller: 'ui', timeout: 15_000 })).stdout,
+  readUserId: () => Promise<string> = async () => String((await ghLogin({ caller: 'ui' }))?.id ?? ''),
 ): Promise<void> {
   try {
     if (!operatorGroupingEnabled() || readOperatorHash()) return;

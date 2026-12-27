@@ -36,6 +36,9 @@ export interface NewConversationFormState {
   skillOverrides: Record<string, boolean>;
   issueId: string | null;
   message: string;
+  /** PAN-7493: the first message's uploaded files and the draft folder they are in. */
+  attachments?: string[];
+  draftId?: string;
 }
 
 /** The POST /api/conversations body for the dialog's choices (FR-4, D5). */
@@ -51,18 +54,30 @@ export function buildNewConversationPayload(state: NewConversationFormState): Re
   if (state.issueId) payload.issueId = state.issueId;
   const message = state.message.trim();
   if (message) payload.message = message;
+  if (state.attachments?.length) {
+    payload.attachments = state.attachments;
+    payload.draftId = state.draftId;
+  }
   return payload;
 }
 
-export async function createConversationWithOptions(payload: Record<string, unknown>): Promise<{ id: number; name: string; createdAt?: string }> {
+export interface CreatedConversation {
+  id: number;
+  name: string;
+  createdAt?: string;
+  /** The attachments' paths after the create moved them. */
+  attachments?: string[];
+}
+
+export async function createConversationWithOptions(payload: Record<string, unknown>): Promise<CreatedConversation> {
   const res = await fetch('/api/conversations', {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
     body: JSON.stringify(payload),
   });
-  const body = await res.json().catch(() => ({})) as { id?: number; name?: string; createdAt?: string; error?: string };
+  const body = await res.json().catch(() => ({})) as Partial<CreatedConversation> & { error?: string };
   if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-  return body as { id: number; name: string; createdAt?: string };
+  return body as CreatedConversation;
 }
 
 export interface FleetConversationResult {

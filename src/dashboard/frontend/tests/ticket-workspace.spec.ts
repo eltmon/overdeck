@@ -14,6 +14,7 @@
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { openOnIssues } from './fixtures/left-lists.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const HOME = '/w/api/workspaces/feature-abc-123';
@@ -101,8 +102,10 @@ async function openPage(browser: Browser, theme: 'light' | 'dark', width: number
   await page.addInitScript((t) => {
     localStorage.setItem('overdeck.ui.theme', t);
     localStorage.setItem('overdeck:bots-hint-seen', '1');
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '212'); // leaves the page the room of its design beside the feed
     sessionStorage.setItem('overdeck.logoSting.played', '1');
   }, theme);
+  await openOnIssues(page, ['', '__all-projects__', 'api', 'web', 'ledger'], { workspacesOpen: true });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
@@ -139,6 +142,17 @@ async function expectMemberStates(page: Page) {
   await expect(page.getByTestId('ticket-repo-merge-web')).toContainText('Mergeable');
   await expect(page.getByTestId('ticket-repo-merge-deploy')).toContainText('Merged');
 }
+
+test('the page keeps every state and fits beside the default left side and the Activity feed at 1440 px (PAN-7480)', async ({ browser }) => {
+  const page = await openPage(browser, 'light', 1440);
+  await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('ticket-workspace-page')).toBeVisible({ timeout: 30_000 });
+  await expectMemberStates(page);
+  await expect(page.getByTestId('activity-feed')).toBeVisible();
+  expect(await page.getByTestId('ticket-workspace-page').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.context().close();
+});
 
 for (const theme of ['light', 'dark'] as const) {
   test(`ticket workspace page and Workspaces list at 1440 px (${theme})`, async ({ browser }) => {

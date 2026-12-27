@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
 import { FeatureItem } from './FeatureItem';
 import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
+import type { SessionNode } from '@overdeck/contracts';
 import { useDashboardStore } from '../../../lib/store';
+import { useSessionActivityWords } from '../../../lib/useSessionActivityWords';
 import type { DerivedIssueState, Issue } from '../../../types';
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -218,5 +220,21 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     // Only what the server knows now can offer a merge.
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } });
     expect(show(makeFeature({ ...over, kept: true })).querySelector('[data-section="MergeButton"]')).not.toBeNull();
+  });
+
+  it('under an open issue each agent row says what PAN-7454 says, and the dot agrees (PAN-7480 FR-6)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', plan: { state: 'finalized' } } }, agentRuntimeById: {},
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const session = (extra: Partial<SessionNode>) => ({ model: 'claude-opus-5-5', startedAt: new Date().toISOString(), duration: 60, status: 'running', ...extra }) as SessionNode;
+    const work = session({ sessionId: 'agent-pan-1', type: 'work', presence: 'active' });
+    const planning = session({ sessionId: 'planning-pan-1', type: 'planning', role: 'plan', presence: 'ended', status: 'stopped' });
+    renderFeature(<FeatureItem feature={makeFeature({ stateLabel: 'In Progress', sessions: [work, planning] })} isSelected={false} onSelect={() => {}} />);
+    const wordsOf = (node: typeof work) => renderHook(() => useSessionActivityWords(node, 'PAN-1')).result.current;
+    expect(wordsOf(work)).toEqual({ text: 'working', tone: 'live' });
+    expect(wordsOf(planning).text).toMatch(/^ended/);
+    const rows = document.querySelector('[data-component="feature-item"]')!;
+    for (const node of [work, planning]) expect(within(rows as HTMLElement).getByText(wordsOf(node).text)).toBeInTheDocument();
+    expect(screen.getByTestId('issue-row-dot')).toHaveAttribute('data-dot', 'working');
   });
 });

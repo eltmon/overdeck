@@ -8,7 +8,7 @@ import { ThemedImage } from "/snippets/themed-image.mdx";
 
 Overdeck's skills system provides reusable workflows and best practices for AI agents.
 
-The dashboard's **Skills** page (left column, More, System, Skills) lists every skill with its description and a global on/off switch, grouped as Core (locked on), Overdeck (`~/.overdeck/skills`) and Personal (`~/.claude/skills`, `~/.agents/skills`). Filter by name or description, or narrow the list with **All**, **Off**, **Core** and **Overridden below**. Skill packs are listed below the skills.
+The dashboard's **Skills** page (the menu at the far left, More, System, Skills) lists every skill with its description and a global on/off switch, grouped as Core (locked on), Overdeck (`~/.overdeck/skills`) and Personal (`~/.claude/skills`, `~/.agents/skills`). Filter by name or description, or narrow the list with **All**, **Off**, **Core** and **Overridden below**. Skill packs are listed below the skills.
 
 ## What Are Skills
 
@@ -246,6 +246,35 @@ The pipeline depends on these 11 skills, so they are always on and cannot be ove
 
 `pan`, `pan-done`, `pan-flywheel`, `pan-foreman`, `pan-plan`, `pan-start`, `pan-task`, `pan-tell`, `pan-worker`, `work-complete`, `write-xbrief`
 
+### Pipeline agents see a shorter list
+
+A Claude Code session starts with the description of every skill you have, and each one costs tokens. A
+pipeline agent needs few of them, so it starts with the descriptions of the core skills and of its role's
+own list:
+
+| Role | Skills with a description, besides the core skills |
+|------|-----------------------------------------------------|
+| Work | `pan-browser`, `pan-commit`, `pan-dev`, `pan-review`, `pan-style-guide`, `pan-sync-main`, `semgrep` |
+| Plan | `pan-browser`, `pan-map`, `pan-style-guide` |
+| Review | `pan-style-guide`, `semgrep` |
+| Test | `pan-browser`, `pan-dev` |
+| Worker | `pan-browser`, `pan-commit`, `pan-style-guide` |
+| Sequencer | none |
+
+Every other skill is **name-only**: the agent sees the name without the description, and can still load
+the skill by name, for example when an issue asks for it. A skill that you turned off stays off.
+
+To keep a skill's description for the agents of one project or one issue, turn it on at that level:
+
+```bash
+pan skills set <skill> on --project <key>
+pan skills set <skill> on --issue <id>
+```
+
+A skill that you set under `skillOverrides` in your own Claude Code settings keeps your value. A project's
+own skills in `.pan/skills/` always keep their descriptions. Conversations and other harnesses see the
+full list.
+
 ### Where each level is stored
 
 | Level | Stored in |
@@ -273,7 +302,7 @@ At the global level, `pan skills set <skill> on` clears the override, because on
 
 ### From the dashboard
 
-- **Skills page** (left column → More → System → Skills): every skill with a global on/off switch. Each row notes when projects or issues override it, and the **Overridden below** filter lists those skills.
+- **Skills page** (menu at the far left → More → System → Skills): every skill with a global on/off switch. Each row notes when projects or issues override it, and the **Overridden below** filter lists those skills.
 - **Project settings → Skills**: one switch per skill, showing whether it launches in this project, with the source beside it (`on · global`, `off · this project`). Turning a switch back to the inherited value clears the override. The pin button stores the current value so a later global change does not change it here (`on · pinned here`); the reset button returns the skill to what it inherits. Skills you changed are listed first, with **Reset all**.
 - **Skills button**: the conversation header and every issue agent's session header (issue view, Stage agent pane, cockpit) show a **Skills** button with a number, for example **Skills 42**: the number of skills that are on for that session, core skills included. The agent row's right-click menu and the conversation **⋯** menu open the same panel with **Skills…**. The panel lists every native and pack skill with where it comes from (Overdeck skill, your skill, project skill, or its pack), why it is on (machine, project or issue setting, this conversation, a pack switched on, always on, on by default) and its live state. A search box filters by name and description. Rows are listed by skill id and never move when a switch changes. An off skill's name and description are shown in muted text. A skill only a person can run reads "You run this: type `/pstack:unslop` in the conversation", with a **Copy** button; any other skill reads "The agent can use this skill". Switches add or remove one skill or a whole pack in one click. For a conversation, a change goes through the same apply path as `pan skills add` and the panel says what happened (for example "Added code-review to lead. It is available now."; a pack switch counts the skills it changed); **Apply now** reloads skills that wait on a reload, and **Restart and load** appears when a change needs a restart. For an issue agent, a change is saved at the issue level, so every agent on that issue loads it at its next launch.
 - **Issue view → Skills for this issue**: the same controls for one issue, in the issue view's **Skills** tab (the issue drawer and the Stage issue tab). It opens on every skill, with the skills this issue changed listed first; **Changed here** and **Off** narrow the list. The tab is hidden for an issue that no registered project owns.

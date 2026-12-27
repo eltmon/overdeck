@@ -138,9 +138,9 @@ describe('extractSemgrepFindingsExcerpt (PAN-4592)', () => {
 describe('collectCheckRunFailures with a Semgrep check (PAN-4592)', () => {
   it('excerpts a failing semgrep Actions job with the Semgrep extractor', async () => {
     const run = { id: 77, name: 'semgrep', conclusion: 'failure', details_url: 'https://github.com/o/r/actions/runs/1/job/77', html_url: null, app: { slug: 'github-actions' } };
-    runGh.mockImplementation(async (args: string[]) => {
-      const path = args[args[1] === '--paginate' ? 2 : 1]!;
-      if (path.startsWith('repos/o/r/commits/abc123/check-runs')) return { stdout: `${JSON.stringify(run)}\n` };
+    runGh.mockImplementation(async (args: string[], options: { pick?: (json: unknown) => string }) => {
+      const path = args.find((arg) => arg.startsWith('repos/'))!;
+      if (path.startsWith('repos/o/r/commits/abc123/check-runs')) return { stdout: options.pick!([{ check_runs: [run] }]) };
       if (path === 'repos/o/r/actions/jobs/77/logs') return { stdout: SEMGREP_LOG };
       throw new Error(`unexpected gh call: ${args.join(' ')}`);
     });
@@ -153,15 +153,14 @@ describe('collectCheckRunFailures with a Semgrep check (PAN-4592)', () => {
       url: 'https://github.com/o/r/actions/runs/1/job/77',
       excerpt: extractSemgrepFindingsExcerpt(SEMGREP_LOG),
     }]);
-    // The check-run list keeps the 1 MiB default buffer; the job log asks for 16 MiB.
     expect(runGh.mock.calls).toEqual([
       [
-        ['api', '--paginate', 'repos/o/r/commits/abc123/check-runs?per_page=100', '--jq', '.check_runs[] | {id, name, conclusion, details_url, html_url, app: {slug: .app.slug}}'],
-        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 1024 * 1024 },
+        ['api', '--paginate', '--slurp', 'repos/o/r/commits/abc123/check-runs?per_page=100'],
+        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 32 * 1024 * 1024, pick: expect.any(Function) },
       ],
       [
         ['api', 'repos/o/r/actions/jobs/77/logs'],
-        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 },
       ],
     ]);
   });

@@ -102,7 +102,7 @@ describe('emitDirtyWorkspaceRefusalActivity', () => {
     const call = mockEmitActivityEntrySync.mock.calls[0][0];
     expect(call.source).toBe('dashboard');
     expect(call.level).toBe('warn');
-    expect(call.message).toBe('Workspace dirty — agent start refused for MIN-857');
+    expect(call.message).toBe('Workspace dirty — agent start refused for MIN-857. Commit or discard its changes, then start the agent again.');
     expect(call.issueId).toBe('MIN-857');
     expect(call).toMatchObject({ id: 'agent-start-dirty-workspace:MIN-857', audience: 'feed', needsYou: true });
 

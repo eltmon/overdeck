@@ -1,7 +1,6 @@
 import { useMemo, useRef } from 'react'
 import type { WikiRef } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
-import type { CreateConversationResult } from '../frame/deck/useCreateConversation'
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
@@ -23,7 +22,7 @@ import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
 import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
 import { HomeMessageBox } from './HomePane/HomeMessageBox'
-import { useHomeMessageBox } from './HomePane/useHomeMessageBox'
+import { useHomeMessageBox, type CreateFromHome } from './HomePane/useHomeMessageBox'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
@@ -63,7 +62,7 @@ export interface ProjectHomeProps {
   /** Open a Pipeline issue; absent = its drawer over this page. A pane window has no drawer, so it forwards to the dashboard. */
   onOpenPipelineIssue?: (issueId: string) => void
   /** Start a conversation in this deck's project, empty without a message (PAN-6404: a prop, so Home needs no deck navigation). */
-  onNewConversation?: (projectKey: string | undefined, message?: string) => Promise<CreateConversationResult>
+  onNewConversation?: CreateFromHome
   /** Open a needs-you item; absent = the item opens itself. A pane window forwards it to the dashboard. */
   onOpenNeedsYou?: (item: NeedsYouItem) => void
   /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */
@@ -209,8 +208,10 @@ export function ProjectHome({
           )}
           composer={box.open ? (
             <HomeMessageBox
+              key={box.draftKey}
               draftKey={box.draftKey}
               creationProjectKey={deckProjectKey}
+              projectLabel={title}
               projectKey={registered?.key}
               prefixes={registered?.issuePrefixes ?? []}
               features={features ?? []}
@@ -218,7 +219,7 @@ export function ProjectHome({
               error={box.error}
               onSend={box.send}
               onCollapse={box.collapse}
-              onFinish={box.finish}
+              onFinish={box.finishWithIssue}
             />
           ) : undefined}
           meta={projectKey ? (

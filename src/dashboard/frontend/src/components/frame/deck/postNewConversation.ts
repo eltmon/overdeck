@@ -22,6 +22,7 @@ import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
 import { formatClock } from '../../plan-usage/usageFormat';
 import type { SettingsConfig } from '../../Settings/types';
 import { rememberFirstMessage } from '../../../lib/firstMessage';
+import { handOverComposerCommand } from '../../../lib/pendingComposerCommand';
 
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -30,7 +31,13 @@ export interface NewConversationRequest {
   harnessOverride?: Harness;
   message?: string;
   /** PAN-6041: first-message attachments from a draft folder, and the issue to link. */
-  extras?: { attachments?: readonly string[]; draftId?: string; issueId?: string | null };
+  extras?: {
+    attachments?: readonly string[];
+    draftId?: string;
+    issueId?: string | null;
+    /** PAN-7493: a `/pan` command that waits in the new conversation's composer and runs once its session is alive. */
+    command?: string;
+  };
 }
 
 export interface NewConversationPlan {
@@ -89,5 +96,6 @@ export async function postNewConversation(queryClient: QueryClient, request: New
   const conv = await res.json() as Conversation & { attachments?: string[] };
   // PAN-7143: keep the first message in the browser until the transcript has it.
   rememberFirstMessage(conv, { text: request.message, attachments: request.extras?.attachments });
+  if (request.extras?.command !== undefined) handOverComposerCommand(conv.name, request.extras.command);
   return conv;
 }

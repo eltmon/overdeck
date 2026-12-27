@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONVERSATION_ORIGIN_STORAGE_KEY, CONVERSATION_SCOPE_STORAGE_KEY, ConversationsSection } from '../ConversationsSection';
+import { ConversationsSection } from '../ConversationsSection';
+import { chooseLeftList, projectListsOf, reloadLeftLists, useLeftLists } from '../../../lib/leftLists';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../../../lib/deckLayoutStore';
@@ -81,8 +82,16 @@ function renderSection(
   );
 }
 
+/** Opens the filter menu and picks an entry, or reads one. */
+const filterEntry = (testId: string) => {
+  if (!screen.queryByTestId('conversations-filter-menu')) fireEvent.click(screen.getByTestId('conversations-filter'));
+  return screen.getByTestId(testId);
+};
+const pickFilter = (testId: string) => fireEvent.click(filterEntry(testId));
+
 beforeEach(() => {
   localStorage.clear();
+  reloadLeftLists();
   openConversation.mockClear();
   openConversationBeside.mockClear();
   calls = [];
@@ -100,30 +109,31 @@ afterEach(() => {
 describe('ConversationsSection (PAN-5293 F-D13)', () => {
   it('Active hides Snoozed and Settled; All shows them', () => {
     renderSection();
-    expect(screen.getByTestId('conversation-scope-active')).toHaveAttribute('aria-pressed', 'true');
+    expect(filterEntry('conversation-scope-active')).toHaveAttribute('aria-checked', 'true');
     expect(rowByName('needs-you')).toBeInTheDocument();
     expect(rowByName('inbox-a')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Settled · 1/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Snoozed · 1/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('conversation-scope-all'));
+    pickFilter('conversation-scope-all');
     expect(screen.getByRole('button', { name: /Settled · 1/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Snoozed · 1/ })).toBeInTheDocument();
   });
 
   it('remembers All across remounts', () => {
     const first = renderSection();
-    fireEvent.click(screen.getByTestId('conversation-scope-all'));
-    expect(localStorage.getItem(CONVERSATION_SCOPE_STORAGE_KEY)).toBe('all');
+    pickFilter('conversation-scope-all');
     first.unmount();
+    reloadLeftLists();
 
     renderSection();
-    expect(screen.getByTestId('conversation-scope-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(filterEntry('conversation-scope-all')).toHaveAttribute('aria-checked', 'true');
   });
 
   it('counts only the project conversations and opens a clicked row', () => {
     renderSection();
-    expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 4');
+    expect(filterEntry('conversation-scope-all')).toHaveTextContent('Everything (4)');
+    pickFilter('conversation-scope-active');
     expect(queryRowByName('elsewhere')).not.toBeInTheDocument();
 
     fireEvent.click(rowByName('inbox-a'));
@@ -131,30 +141,84 @@ describe('ConversationsSection (PAN-5293 F-D13)', () => {
   });
 });
 
+describe('ConversationsSection control row (PAN-7480 WI-3)', () => {
+  it('has one row with All, Favorites, sort and the filter, outside the element that scrolls the rows', () => {
+    renderSection();
+    const scroller = screen.getByTestId('left-column-conversations');
+    expect(scroller).toContainElement(rowByName('inbox-a'));
+    const controls = [
+      screen.getByRole('button', { name: 'All' }), screen.getByRole('button', { name: 'Favorites' }),
+      screen.getByRole('combobox', { name: 'Sort conversations' }), screen.getByTestId('conversations-filter'),
+    ];
+    for (const control of controls) expect(scroller).not.toContainElement(control);
+    // Its one child is the content that useListScroll watches.
+    expect(scroller.children).toHaveLength(1);
+  });
+
+  it('marks the filter with a dot and names the choice only when it is not the default', () => {
+    renderSection();
+    const filter = screen.getByTestId('conversations-filter');
+    expect(filter).toHaveAccessibleName('Filter conversations');
+    expect(screen.queryByTestId('conversations-filter-dot')).not.toBeInTheDocument();
+    pickFilter('conversation-scope-all');
+    expect(screen.queryByTestId('conversations-filter-menu')).not.toBeInTheDocument();
+    pickFilter('conversation-origin-agents');
+    expect(filter).toHaveAttribute('title', 'Filter conversations, now Everything · Started by: Agents');
+    expect(screen.getByTestId('conversations-filter-dot')).toBeInTheDocument();
+  });
+
+  it('keeps Favorites per project, apart from the workspace page\'s own choice', () => {
+    renderSection('alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Favorites' }));
+    expect(queryRowByName('inbox-a')).not.toBeInTheDocument();
+    expect(localStorage.getItem('mc-conv-tab')).toBeNull();
+    cleanup();
+    renderSection('beta');
+    expect(rowByName('elsewhere')).toBeInTheDocument();
+    cleanup();
+    reloadLeftLists();
+    renderSection('alpha');
+    expect(queryRowByName('inbox-a')).not.toBeInTheDocument();
+  });
+
+  it('closes its menu when the other tab comes to the front', () => {
+    renderSection();
+    filterEntry('conversation-scope-all');
+    act(() => chooseLeftList('alpha', 'issues'));
+    expect(screen.queryByTestId('conversations-filter-menu')).not.toBeInTheDocument();
+  });
+
+  it('asks for a project when none is selected', () => {
+    renderSection(null as unknown as string);
+    expect(screen.getByText('Pick a project to see its conversations and issues')).toBeInTheDocument();
+    expect(screen.queryByTestId('conversations-filter')).not.toBeInTheDocument();
+  });
+});
+
 describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
   it('All projects selects the All projects deck', () => {
     renderSection();
-    expect(screen.getByTestId('conversation-deck-scope-project')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('conversation-deck-scope-all'));
+    expect(filterEntry('conversation-deck-scope-project')).toHaveAttribute('aria-checked', 'true');
+    pickFilter('conversation-deck-scope-all');
     expect(calls).toEqual([{ method: 'selectProject', projectName: '__all-projects__', opts: undefined }]);
   });
 
   it('This project restores the last project', () => {
     localStorage.setItem('overdeck.ui.lastProjectKey', 'dfai');
     renderSection('__all-projects__');
-    expect(screen.getByTestId('conversation-deck-scope-all')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('conversation-deck-scope-project'));
+    expect(filterEntry('conversation-deck-scope-all')).toHaveAttribute('aria-checked', 'true');
+    pickFilter('conversation-deck-scope-project');
     expect(calls).toEqual([{ method: 'selectProject', projectName: 'dfai', opts: undefined }]);
   });
 
   it('This project falls back to the first listed project, then No project', () => {
     const first = renderSection('__all-projects__', [{ name: 'beta' }, { name: 'alpha' }]);
-    fireEvent.click(screen.getByTestId('conversation-deck-scope-project'));
+    pickFilter('conversation-deck-scope-project');
     expect(calls.at(-1)).toEqual({ method: 'selectProject', projectName: 'beta', opts: undefined });
     first.unmount();
 
     renderSection('__all-projects__');
-    fireEvent.click(screen.getByTestId('conversation-deck-scope-project'));
+    pickFilter('conversation-deck-scope-project');
     expect(calls.at(-1)).toEqual({ method: 'selectProject', projectName: '__no-project__', opts: undefined });
   });
 
@@ -169,7 +233,7 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
     renderSection('__all-projects__');
     expect(rowByName('elsewhere')).toBeInTheDocument();
     expect(rowByName('inbox-a')).toBeInTheDocument();
-    expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 5');
+    expect(filterEntry('conversation-scope-all')).toHaveTextContent('Everything (5)');
   });
 
   it('keeps an agent-started cross-project successor shown under Mine, and the All N count matches (PAN-6990)', () => {
@@ -180,7 +244,7 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
       ],
     });
     expect(rowByName('succ-agent')).toBeInTheDocument();
-    expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 7');
+    expect(filterEntry('conversation-scope-all')).toHaveTextContent('Everything (7)');
   });
 
   it('a project header opens the project by its deck key, not its registry key (PAN-5883)', () => {
@@ -221,22 +285,23 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(1, 'op-1', 'operator'),
       originConv(2, 'ag-1', 'agent'),
     ]);
-    expect(screen.getByTestId('conversation-origin-mine')).toHaveAttribute('aria-pressed', 'true');
+    expect(filterEntry('conversation-origin-mine')).toHaveAttribute('aria-checked', 'true');
     expect(rowByName('op-1')).toBeInTheDocument();
     expect(queryRowByName('ag-1')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('conversation-origin-agents'));
+    pickFilter('conversation-origin-agents');
     expect(rowByName('ag-1')).toBeInTheDocument();
     expect(queryRowByName('op-1')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    pickFilter('conversation-origin-all');
     expect(rowByName('op-1')).toBeInTheDocument();
     expect(rowByName('ag-1')).toBeInTheDocument();
-    expect(localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY)).toBe('all');
+    expect(projectListsOf(useLeftLists.getState(), 'alpha').conversations.origin).toBe('all');
 
     first.unmount();
+    reloadLeftLists();
     renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
-    expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(filterEntry('conversation-origin-all')).toHaveAttribute('aria-checked', 'true');
   });
 
   it('under Mine, an agent conversation with a pending input renders under Needs you', () => {
@@ -265,7 +330,7 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
     expect(notice).toHaveTextContent('1 hidden by Mine');
     fireEvent.click(notice);
     expect(rowByName('ag-only')).toBeInTheDocument();
-    expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(filterEntry('conversation-origin-all')).toHaveAttribute('aria-checked', 'true');
   });
 
   it('with scope All and Favorites off, the N under Mine plus the hidden number equals the N under All', () => {
@@ -274,12 +339,12 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(2, 'ag-1', 'agent'),
       originConv(3, 'ag-2', 'agent'),
     ]);
-    fireEvent.click(screen.getByTestId('conversation-scope-all'));
-    const mineN = Number(screen.getByTestId('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
+    pickFilter('conversation-scope-all');
+    const mineN = Number(filterEntry('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
     const hiddenN = Number(screen.getByTestId('conversation-origin-hidden').textContent?.match(/\d+/)?.[0]);
 
-    fireEvent.click(screen.getByTestId('conversation-origin-all'));
-    const allN = Number(screen.getByTestId('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
+    pickFilter('conversation-origin-all');
+    const allN = Number(filterEntry('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
 
     expect(mineN + hiddenN).toBe(allN);
   });
@@ -292,7 +357,7 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
     expect(rowByName('op-1')).toBeInTheDocument();
     expect(queryRowByName('ag-1')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    pickFilter('conversation-origin-all');
     expect(rowByName('ag-1')).toBeInTheDocument();
   });
 
@@ -304,14 +369,14 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
     expect(rowByName('op-unscoped')).toBeInTheDocument();
     expect(queryRowByName('ag-unscoped')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    pickFilter('conversation-origin-all');
     expect(rowByName('ag-unscoped')).toBeInTheDocument();
   });
 
   it('never touches the palette filter\'s own storage key', () => {
     renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
-    fireEvent.click(screen.getByTestId('conversation-origin-agents'));
-    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    pickFilter('conversation-origin-agents');
+    pickFilter('conversation-origin-all');
     expect(localStorage.getItem('overdeck.ui.paletteConversationsOrigin')).toBeNull();
   });
 });
@@ -334,7 +399,7 @@ describe('ConversationsSection pane badges (PAN-5343 H-D18)', () => {
     renderSection();
     expect(badgeIn('inbox-a')).toHaveTextContent('2');
     expect(badgeIn('needs-you')).toHaveTextContent('1');
-    fireEvent.click(screen.getByTestId('conversation-scope-all'));
+    pickFilter('conversation-scope-all');
     expect(screen.getAllByTestId('conversation-pane-slot')).toHaveLength(2);
   });
 
@@ -350,5 +415,19 @@ describe('ConversationsSection pane badges (PAN-5343 H-D18)', () => {
     expect(badgeIn('inbox-a')).toHaveTextContent('2');
     act(() => { useDeckLayoutStore.getState().setLayout('alpha', null); });
     expect(screen.queryByTestId('conversation-pane-slot')).not.toBeInTheDocument();
+  });
+});
+
+describe('Escape in the filter menu (PAN-7480)', () => {
+  it('closes the menu and keeps the selected conversations; the next one clears them', () => {
+    renderSection();
+    fireEvent.click(rowByName('inbox-a'), { shiftKey: true });
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('conversations-filter'));
+    fireEvent.keyDown(screen.getByTestId('conversation-scope-active'), { key: 'Escape' });
+    expect(screen.queryByTestId('conversations-filter-menu')).not.toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.keyDown(rowByName('inbox-a'), { key: 'Escape' });
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
   });
 });

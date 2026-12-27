@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { withGitHubEvent } from './github-quota/event.js';
+
 const reviewLifecycleTails = new Map<string, Promise<void>>();
 const heldReviewLifecycles = new AsyncLocalStorage<ReadonlySet<string>>();
 
@@ -37,7 +39,8 @@ export async function withReviewLifecycleGuard<T>(
   try {
     const nextHeld = new Set(held);
     nextHeld.add(key);
-    return await heldReviewLifecycles.run(nextHeld, operation);
+    // PAN-7501: every start, stop and resume of a review passes here.
+    return await heldReviewLifecycles.run(nextHeld, () => withGitHubEvent('review', key, operation));
   } finally {
     release();
     if (reviewLifecycleTails.get(key) === tail) reviewLifecycleTails.delete(key);

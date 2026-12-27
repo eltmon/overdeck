@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { failedTestsInLog, nearnessOf, readFailedTests, readMainCiState, readMergesSince, readRepairBranches, repairsMain, type MainRun, type RedMain } from '../red-main.js';
+import { failedTestsInLog, isLiveRepair, nearnessOf, readFailedTests, readMainCiState, readMergesSince, readRepairs, repairsMain, type MainRun, type RedMain } from '../red-main.js';
 
 const run = (id: number, conclusion: string | null, extra: Partial<MainRun> = {}): MainRun =>
   ({ id, head_sha: `sha${id}`, status: conclusion === null ? 'in_progress' : 'completed', conclusion, run_attempt: 1, html_url: `u/${id}`, updated_at: '2026-12-24T05:00:00Z', ...extra });
@@ -23,12 +23,23 @@ describe('readMainCiState (PAN-7272)', () => {
     expect((await read([run(2, 'failure', { run_attempt: 3 }), run(1, 'success')], { '2/1': 'failure', '2/2': 'cancelled' })).verdict).toMatchObject({ attempt: 3, again: true });
   });
 
-  it('names the branches of open pull requests that repair the run, and none of a fork', async () => {
-    const pr = (ref: string, title: string, body: string | null, repo = 'O/r') => ({ title, body, head: { ref, repo: { full_name: repo } } });
-    expect(await readRepairBranches('o/r', { runId: 77 }, async () => [
+  it('names the open pull requests that repair the run, and none of a fork', async () => {
+    const pr = (ref: string, title: string, body: string | null, repo = 'O/r') => ({ number: Number(ref.split('-').pop()), updated_at: '2026-12-24T05:00:00Z', title, body, head: { ref, repo: { full_name: repo } } });
+    expect(await readRepairs('o/r', { runId: 77 }, async () => [
       pr('feature/pan-1', 'PAN-1: x', 'Repairs main'), pr('feature/pan-2', 'PAN-2: fixes run 77', null), pr('feature/pan-3', 'PAN-3: x', 'run 778'),
-      pr('feature/pan-4', 'PAN-4: x', 'Repairs main', 'someone/r'), { title: 'x', body: 'Repairs main', head: { ref: 'feature/pan-5', repo: null } },
-    ])).toEqual(['feature/pan-1', 'feature/pan-2']);
+      pr('feature/pan-4', 'PAN-4: x', 'Repairs main', 'someone/r'), { ...pr('feature/pan-5', 'x', 'Repairs main'), head: { ref: 'feature/pan-5', repo: null } },
+    ])).toEqual([1, 2].map((number) => ({ branch: `feature/pan-${number}`, number, updatedAt: '2026-12-24T05:00:00Z' })));
+  });
+
+  it.each([
+    ['moved a moment ago', '2026-12-24T05:59:00Z', '2026-12-24T04:00:00Z', true],
+    ['moved two hours ago', '2026-12-24T04:00:00Z', '2026-12-24T04:00:00Z', true],
+    ['was left more than two hours ago', '2026-12-24T03:59:59Z', '2026-12-24T03:00:00Z', false],
+    ['did not move since main is red', '2026-12-24T05:00:00Z', '2026-12-24T05:30:00Z', false],
+    ['moved lately, and nobody knows since when main is red', '2026-12-24T05:00:00Z', null, true],
+    ['has no date', '', null, false],
+  ])('a repair that %s (PAN-7478)', (_, updatedAt, since, live) => {
+    expect(isLiveRepair({ updatedAt }, { first: { sha: 'x', url: 'u', since } }, Date.parse('2026-12-24T06:00:00Z'))).toBe(live);
   });
 
   it('never takes a cancelled run for red', async () => {

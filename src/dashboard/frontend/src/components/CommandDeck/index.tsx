@@ -28,6 +28,7 @@ import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
+import { followIssueLink, revealLeftList } from '../../lib/leftLists';
 import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
 import { useReconnectQueryRefresh } from './useReconnectQueryRefresh';
 
@@ -183,11 +184,14 @@ export function CommandDeck({
       // PAN-5343 H-D12: the All projects deck keeps the conversation in its own
       // deck instead of switching to the conversation's project.
       showConversationInAllDeck(conv.name, label, target, viewMode);
+      revealLeftList(ALL_PROJECTS_KEY, 'conversations');
     } else {
       // Opening a conversation: the /conv/<id> route owns the URL, so switch the
       // deck's project without writing /command-deck/<project> over it.
       onSelectProject?.(projectName, { updateUrl: false });
       openConversationTabIn(projectName, conv.name, label, target, viewMode);
+      // PAN-7480 D-6: only here is the project of a /conv/<id> link known.
+      revealLeftList(projectName, 'conversations');
     }
     if (target) onPendingConversationTargetConsumed?.();
     appliedConvId.current = deepLinkKey;
@@ -239,6 +243,7 @@ export function CommandDeck({
     if (deckKey !== seg) {
       writeDeckDestination(`/command-deck/${encodeURIComponent(deckKey)}/${encodeURIComponent(cockpitIssue.issue)}`, undefined, 'replace');
     }
+    followIssueLink(deckKey, cockpitIssue.issue); // for an alias, only here is the deck known
   }, [cockpitIssue, onSelectProject, registeredProjects]);
 
   // PAN-5293 F-D1: clear the store on unmount or the next mount's URL sync sees a leftover;
@@ -340,7 +345,7 @@ export function CommandDeck({
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
-                  onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
+                  onNewConversation={(projectKey, message, extras) => createInDeck(projectKey, undefined, message, undefined, extras)}
                   agentDataPending={!sessionTreesLoaded}
                   scan={selectedProjectData?.scan}
                   keptAt={selectedProjectData?.keptAt}

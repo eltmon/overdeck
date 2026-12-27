@@ -11,9 +11,11 @@
  */
 
 import { hostGitEnv } from '../git/folder-git.js';
-import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { lookupPullRequestNumberForBranch, type ListBranchPullRequests } from '../github-pr-lookup.js';
+import { printLines, rowsOf, take, type GhPick } from '../github-quota/gh-pick.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import type { PullRequestSettlementFacts, SettlementCommit } from './advisory-followup-settlement.js';
 
 const CODERABBIT_BOT_LOGIN = 'coderabbitai[bot]';
@@ -25,9 +27,11 @@ export interface CodeRabbitFinding {
   url?: string;
 }
 
-/** The GitHub repository of a workspace, or null. */
+/** The GitHub repository of a checkout, or null. `gh` is asked only when neither the project nor `origin` names it. */
 export async function resolveOwnerRepo(workspace: string): Promise<{ owner: string; repo: string } | null> {
   try {
+    const [known, name] = (await gitHubRepoForListing(workspace).catch(() => null))?.split('/') ?? [];
+    if (known && name) return { owner: known, repo: name };
     const { stdout } = await runGh(['repo', 'view', '--json', 'owner,name'], {
       caller: 'review',
       cwd: workspace,
@@ -96,13 +100,16 @@ async function fetchFindingsFromComments(
 export async function fetchCodeRabbitFindings(opts: {
   workspace: string;
   branch: string;
+  /** The repository of the checkout, when the caller knows it. */
+  repository?: () => ReturnType<typeof resolveOwnerRepo>;
+  listPullRequests?: ListBranchPullRequests;
 }): Promise<CodeRabbitFinding[]> {
   try {
-    const ownerRepo = await resolveOwnerRepo(opts.workspace);
+    const ownerRepo = await (opts.repository ? opts.repository() : resolveOwnerRepo(opts.workspace));
     if (!ownerRepo) return [];
     const { owner, repo } = ownerRepo;
 
-    const prNumber = await lookupPullRequestNumberForBranch(owner, repo, opts.branch);
+    const prNumber = await lookupPullRequestNumberForBranch(owner, repo, opts.branch, ...(opts.listPullRequests ? [opts.listPullRequests] : []));
     if (!prNumber) return [];
 
     const [reviewFindings, commentFindings] = await Promise.all([
@@ -153,8 +160,10 @@ export function parseCodeRabbitComment(body: string): { severity?: string; title
   return { ...(severity ? { severity } : {}), title: title.length > 160 ? `${title.slice(0, 157)}...` : title };
 }
 
-/** Runs `gh` with argv; resolves stdout. */
-export type GhRunner = (args: string[]) => Promise<string>;
+/** The whole comments of a pull request, before `pick` takes what is needed. */
+export const COMMENTS_MAX_BUFFER = 32 * 1024 * 1024;
+
+export type GhRunner = (args: string[], pick?: GhPick) => Promise<string>;
 
 function jsonLines<T>(stdout: string): T[] {
   return stdout.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as T);
@@ -198,9 +207,9 @@ export async function fetchCodeRabbitReviewThreads(
   gh: GhRunner,
 ): Promise<CodeRabbitThread[]> {
   const stdout = await gh([
-    'api', '--paginate', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
-    '--jq', `.[] | select(.pull_request_review_id == ${reviewId}) | {id, in_reply_to_id, body, path, line, original_line, html_url}`,
-  ]);
+    'api', '--paginate', '--slurp', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+  ], (pages) => printLines(rowsOf<{ pull_request_review_id?: number }>(pages).filter((row) => row.pull_request_review_id === reviewId)
+    .map((row) => take(row, 'id', 'in_reply_to_id', 'body', 'path', 'line', 'original_line', 'html_url'))));
   const rows = jsonLines<CodeRabbitCommentRow>(stdout);
   return rows
     .filter((row) => typeof row.id === 'number' && row.in_reply_to_id == null)
@@ -218,8 +227,8 @@ export type CodeRabbitHeadStatus = 'absent' | 'pending' | 'completed' | 'not-rev
 export async function fetchCodeRabbitHeadStatus(repo: string, headSha: string, gh: GhRunner): Promise<CodeRabbitHeadStatus> {
   const stdout = await gh([
     'api', `repos/${repo}/commits/${headSha}/status?per_page=100`,
-    '--jq', '[.statuses[] | select(.context == "CodeRabbit")][0] // empty | {state, description}',
-  ]);
+  ], (json) => printLines((json as { statuses: Array<{ context?: string }> }).statuses.filter((status) => status.context === 'CodeRabbit').slice(0, 1)
+    .map((status) => take(status, 'state', 'description'))));
   if (!stdout.trim()) return 'absent';
   const row = JSON.parse(stdout) as { state?: string; description?: string | null };
   if (row.state === 'pending') return 'pending';
@@ -239,9 +248,10 @@ export async function fetchCodeRabbitHeadThreads(
   gh: GhRunner,
 ): Promise<CodeRabbitThread[]> {
   const stdout = await gh([
-    'api', '--paginate', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
-    '--jq', `.[] | select(.user.login == "${CODERABBIT_BOT_LOGIN}" and .in_reply_to_id == null and .original_commit_id == "${headSha}") | {id, body, path, line, original_line, html_url}`,
-  ]);
+    'api', '--paginate', '--slurp', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+  ], (pages) => printLines(rowsOf<{ user: { login?: string } | null; in_reply_to_id?: number | null; original_commit_id?: string }>(pages)
+    .filter((row) => row.user?.login === CODERABBIT_BOT_LOGIN && row.in_reply_to_id == null && row.original_commit_id === headSha)
+    .map((row) => take(row, 'id', 'body', 'path', 'line', 'original_line', 'html_url'))));
   return jsonLines<CodeRabbitCommentRow>(stdout).map(toThread);
 }
 
@@ -254,17 +264,21 @@ function noEvidence(error: unknown): null {
 async function fetchLaterCommits(repo: string, prNumber: number, since: string, gh: GhRunner): Promise<SettlementCommit[]> {
   const cutoff = Date.parse(since);
   const rows = jsonLines<{ sha?: string; date?: string; parents?: number }>(await gh([
-    'api', '--paginate', `repos/${repo}/pulls/${prNumber}/commits?per_page=100`,
+    'api', '--paginate', '--slurp', `repos/${repo}/pulls/${prNumber}/commits?per_page=100`,
+  ],
     // Author date, not committer date: a rebase rewrites every commit's committer date to the rebase
     // time, which would make every replayed commit look written after the delivery.
-    '--jq', '.[] | {sha, date: .commit.author.date, parents: (.parents | length)}',
-  ]));
+    (pages) => printLines(rowsOf<{ sha: string; commit: { author: { date: string } | null }; parents: unknown[] }>(pages)
+      .map(({ sha, commit, parents }) => ({ date: commit.author?.date ?? null, parents: parents.length, sha })))));
   const kept = rows.filter((row): row is { sha: string; date: string; parents: number } =>
     typeof row.sha === 'string' && typeof row.date === 'string' && row.parents === 1 && Date.parse(row.date) > cutoff);
   return Promise.all(kept.map(async (row) => {
     let files: string[] | null;
     try {
-      const parsed = JSON.parse(await gh(['api', `repos/${repo}/commits/${row.sha}`, '--jq', '[.files[].filename]'])) as unknown;
+      const parsed = JSON.parse(await gh(
+        ['api', `repos/${repo}/commits/${row.sha}`],
+        (json) => printLines([(json as { files: Array<{ filename: string }> }).files.map((file) => file.filename)]),
+      )) as unknown;
       files = Array.isArray(parsed) ? parsed.filter((file): file is string => typeof file === 'string') : null;
     } catch (error) {
       files = noEvidence(error);
@@ -275,9 +289,9 @@ async function fetchLaterCommits(repo: string, prNumber: number, since: string, 
 
 async function fetchRepliedThreadIds(repo: string, prNumber: number, gh: GhRunner): Promise<number[]> {
   const rows = jsonLines<{ in_reply_to_id?: number; login?: string }>(await gh([
-    'api', '--paginate', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
-    '--jq', '.[] | select(.in_reply_to_id != null) | {in_reply_to_id, login: .user.login}',
-  ]));
+    'api', '--paginate', '--slurp', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+  ], (pages) => printLines(rowsOf<{ in_reply_to_id?: number | null; user: { login: string } | null }>(pages).filter((row) => row.in_reply_to_id != null)
+    .map((row) => ({ in_reply_to_id: row.in_reply_to_id, login: row.user?.login ?? null })))));
   const ids = new Set<number>();
   for (const row of rows) {
     if (typeof row.in_reply_to_id === 'number' && row.login !== CODERABBIT_BOT_LOGIN) ids.add(row.in_reply_to_id);

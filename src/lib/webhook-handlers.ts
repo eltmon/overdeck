@@ -22,12 +22,14 @@ import { getPrFacts } from './cloister/pr-facts.js';
 import { bumpIssuePrTabCacheGeneration } from '../dashboard/server/services/pr-tab-cache.js';
 import { ADVISORY_CHECK_NAMES, isAdvisoryCheckName } from './advisory-checks.js';
 import { appendDomainEventAsync } from './activity-logger.js';
+import { mainRunsMoved } from './ci/main-runs.js';
 import {
   observationFromCheckSuite,
   resolveProjectForRepo,
 } from './ci/project-ci-observation.js';
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
+import { withGitHubEvent } from './github-quota/event.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
@@ -218,6 +220,7 @@ async function recordDefaultBranchSuite(
 ): Promise<void> {
   const project = resolveProjectForRepo(repository);
   if (!project || !suite?.head_sha || suite.id == null || suite.head_branch !== project.branch) return;
+  mainRunsMoved(project.repo, project.branch, suite.head_sha, { id: String(suite.id), status: state.status, conclusion: state.conclusion });
   try {
     const { recordCommitSuite } = await import('../dashboard/server/services/github-wait/commit-ring.js');
     recordCommitSuite(project.repo, project.branch, suite.head_sha, {
@@ -310,6 +313,7 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
 
     bumpIssuePrTabCacheGeneration(issueId);
 
+    if (ranOnAnotherCommit(suite.head_sha, pr)) continue;
     if (suite.conclusion && FAILING_CHECK_CONCLUSIONS.has(suite.conclusion.toUpperCase())) {
       if (pr.head.sha && pr.number != null) {
         await relayCiFailureFeedback({
@@ -324,6 +328,14 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * PAN-7509: a push cancels the checks of the commit before it, and each of their events names the pull request with its
+ * new head. Such a check says nothing about that head, whose own checks send their own events.
+ */
+function ranOnAnotherCommit(headSha: string | undefined, pr: { head: { sha?: string } }): boolean {
+  return Boolean(headSha && pr.head.sha && headSha !== pr.head.sha);
 }
 
 /** Handle a `check_run` GitHub webhook payload. */
@@ -382,7 +394,7 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
     if (!issueId) continue;
 
     bumpIssuePrTabCacheGeneration(issueId);
-    if (isAdvisory) continue;
+    if (isAdvisory || ranOnAnotherCommit(run.head_sha, pr)) continue;
 
     if (run.conclusion && FAILING_CHECK_CONCLUSIONS.has(run.conclusion.toUpperCase())) {
       if (pr.head.sha && pr.number != null) {
@@ -394,9 +406,7 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
           headRef: pr.head.ref,
           prUrl: prUrlFor(repo, pr.number),
           source: sourceKey,
-          // PAN-4534: only a check that ran on this head names it; a cancelled
-          // run of a superseded commit can arrive with the PR's new head.
-          ...(run.name && (!run.head_sha || run.head_sha === pr.head.sha) ? {
+          ...(run.name ? {
             trigger: {
               name: run.name,
               conclusion: run.conclusion,
@@ -451,7 +461,7 @@ async function continueWithNextPr(pr: WebhookPr, repo: string, settled: Promise<
     if (!startReview) return;
     await startNextFollowUp(repo, issueId, pr.head.ref, {
       startReview,
-      startOwnPr: (own) => startOwnPrReview(issueId, { number: own.number, headRef: own.branch, headSha: own.headSha }, repo, `follow-up on ${pr.head.ref} ended`),
+      startOwnPr: (own) => withGitHubEvent('review', issueId.toUpperCase(), () => startOwnPrReview(issueId, { number: own.number, headRef: own.branch, headSha: own.headSha }, repo, `follow-up on ${pr.head.ref} ended`)),
     });
   } catch (err: any) {
     console.warn(`[webhook] Could not continue after PR ${repo}#${pr.number}: ${err?.message ?? err}`);
@@ -553,7 +563,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       // PAN-7222: reviews of the issue read a follow-up's worktree now, so this one waits its turn.
       const waits = startReview && pr.number != null
         && await (await import('./cloister/follow-up-pr.js')).ownPrWaits(outsidePrOf(pr, repo), issueId, { startReview });
-      if (!waits) await startOwnPrReview(issueId, { number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha }, repo, payload.action);
+      if (!waits) await withGitHubEvent('review', issueId.toUpperCase(), () => startOwnPrReview(issueId, { number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha }, repo, payload.action!));
     } catch (err: any) {
       console.warn(`[webhook] Failed to start the review pipeline for ${issueId}: ${err?.message ?? err}`);
     }

@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 
 import { decisionRead } from '../github-state/decision-read.js';
 import { createLookAgain } from '../github-state/look-again.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { approvalAtHead, deliverCodeRabbitThreads, runActive, type CodeRabbitFeedbackDeps } from './coderabbit-feedback.js';
@@ -25,10 +26,14 @@ export function heldCodeRabbitReviews(entries: readonly PipelineJournalEntry[]):
 }
 
 /** Release each review independently. An exception leaves its hold for the next pass. */
-export async function releaseHeldCodeRabbitReviews(
+export const releaseHeldCodeRabbitReviews = (
+  issueId: string, workspacePath: string, options: { stage?: 'rework'; now?: number }, deps: CodeRabbitFeedbackDeps = {},
+): Promise<number> => withGitHubEvent('review-remarks', issueId.toUpperCase(), () => releaseHeld(issueId, workspacePath, options, deps));
+
+async function releaseHeld(
   issueId: string, workspacePath: string,
   { stage, now }: { stage?: 'rework'; now?: number },
-  deps: CodeRabbitFeedbackDeps = {},
+  deps: CodeRabbitFeedbackDeps,
 ): Promise<number> {
   const read = deps.readJournal ?? tryReadPipelineJournal;
   const entries = read(workspacePath);

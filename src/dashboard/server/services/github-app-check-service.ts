@@ -1,23 +1,26 @@
 /**
  * Keeps the last comparison of the user's GitHub App with the one list (PAN-6896 WI-11).
  *
- * The first pass runs 2 minutes after the primary dashboard starts, so also after every update.
- * The next one runs 6 hours after a pass ends, also while a row is missing (PAN-7396). A
- * request (Settings, `pan github connect`) runs one at once. The result lives in memory, because GitHub
- * holds the truth (D-11).
+ * A pass runs 6 hours after the last one ended, also while a row is missing (PAN-7396) and over a restart
+ * (PAN-7439): the last result without an error is kept in `kept-starts.ts`. Without one, for another App, or after an
+ * update that changed the one list, the first pass runs 2 minutes after the primary dashboard starts. A
+ * request (Settings, `pan github connect`) runs one at once and never reads what is kept: GitHub holds the truth (D-11).
  *
  * A pass that fails keeps the rows of the last good one and adds the error, so a network fault
  * neither raises nor clears the Needs-you item. Without an App nothing is asked of GitHub (FR-16).
  */
 
+import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { gitHubAppMissingCount, type GitHubAppCheck, type GitHubAppSetupState } from '@overdeck/contracts';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
-import { APP_DIR } from '../../../lib/github-app-auth.js';
+import { APP_DIR, loadGitHubAppConfig } from '../../../lib/github-app-auth.js';
 import { checkGitHubApp, findHomeInstallationId } from '../../../lib/github-app-check.js';
 import { readSetupState, writeInstallationId } from '../../../lib/github-app-credential-store.js';
+import { GITHUB_APP_EVENTS, GITHUB_APP_PERMISSIONS } from '../../../lib/github-app-requirements.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { activateGitHubApp } from './github-app-activation.js';
+import { firstDelayMs, keepStart, keptStart } from './kept-starts.js';
 
 export const GITHUB_APP_CHECK_BOOT_DELAY_MS = 2 * 60_000;
 export const GITHUB_APP_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
@@ -30,7 +33,17 @@ export interface GitHubAppCheckServiceDeps {
   activate: () => Promise<void>;
   /** D-13: a peer dashboard, or one with another home, never writes the real App folder. */
   mayWrite: () => boolean;
+  /** Which App, installation and list a result is about; null while the App is not connected. */
+  keptMark: () => string | null;
   now: () => number;
+}
+
+const KEPT_KEY = 'github-app-check';
+
+function appAndList(): string | null {
+  const app = loadGitHubAppConfig();
+  const list = createHash('sha256').update(JSON.stringify([GITHUB_APP_PERMISSIONS, GITHUB_APP_EVENTS])).digest('hex').slice(0, 8);
+  return app && `${app.appId}:${app.installationId}:${list}`;
 }
 
 const DEFAULT_DEPS: GitHubAppCheckServiceDeps = {
@@ -40,6 +53,7 @@ const DEFAULT_DEPS: GitHubAppCheckServiceDeps = {
   writeInstallationId: (id) => writeInstallationId(id),
   activate: () => activateGitHubApp(),
   mayWrite: () => !isPeerDashboardProcess() && resolve(getOverdeckHome()) === dirname(APP_DIR),
+  keptMark: appAndList,
   now: () => Date.now(),
 };
 
@@ -86,6 +100,16 @@ async function pass(): Promise<void> {
     ? snapshot.missingSince ?? new Date(deps.now()).toISOString()
     : null;
   snapshot = { check, missingSince };
+  const mark = check.error === null ? deps.keptMark() : null;
+  if (mark !== null) keepStart(KEPT_KEY, mark, snapshot);
+}
+
+/** The last result, when it is about this App and this list. */
+function keptResult(): { value: GitHubAppCheckSnapshot; at: number } | null {
+  const mark = deps.keptMark();
+  const kept = mark === null ? null : keptStart<GitHubAppCheckSnapshot>(KEPT_KEY, mark);
+  const check = kept?.value?.check;
+  return check?.error === null && [check.missing, check.optionalMissing, check.installations].every(Array.isArray) ? kept : null;
 }
 
 function schedule(delayMs: number): void {
@@ -116,7 +140,11 @@ export function startGitHubAppCheckService(overrides: Partial<GitHubAppCheckServ
   if (started) return;
   started = true;
   deps = { ...DEFAULT_DEPS, ...overrides };
-  schedule(GITHUB_APP_CHECK_BOOT_DELAY_MS);
+  const kept = keptResult();
+  if (kept) snapshot = kept.value;
+  schedule(firstDelayMs({
+    lastEndAt: kept?.at ?? null, intervalMs: GITHUB_APP_CHECK_INTERVAL_MS, bootDelayMs: GITHUB_APP_CHECK_BOOT_DELAY_MS, now: deps.now(),
+  }));
 }
 
 export function stopGitHubAppCheckService(): void {

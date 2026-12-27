@@ -27,6 +27,7 @@ import { promisify } from 'node:util';
 import { parseArtifactRef } from '../forge.js';
 import { gitLabCall, waitForGitLab } from '../gitlab-quota/gate.js';
 import { isGitHubAppConfigured } from '../github-app.js';
+import { forgetRefusedInstallationToken } from '../github-app-auth.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
 import { runGh as runMeteredGh } from '../github-quota/run-gh.js';
 import {
@@ -202,6 +203,7 @@ export async function postReviewVerdict(
         : ['pr', 'review', String(ref.number), '--repo', repo, flag, '--body', input.body], options);
     } catch (cause) {
       const message = errorText(cause);
+      if (env?.GH_TOKEN) forgetRefusedInstallationToken(env.GH_TOKEN, /HTTP 401|Bad credentials/.test(message) ? 401 : 403, message);
       const marker = markerFor(input.verdict);
       // GitHub: "Can not request changes on your own pull request". On a
       // single-account install that is every verdict, so the verdict becomes a

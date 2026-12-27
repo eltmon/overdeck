@@ -17,9 +17,9 @@ test.setTimeout(120_000);
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 const FRAMES: ReadonlyArray<{ viewport: number; pane: number } & Pick<HomeSeed, 'leftColumn' | 'activityFeed'>> = [
-  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 852 },
-  { viewport: 1280, leftColumn: 'open', activityFeed: 'open', pane: 696 },
-  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 1116 },
+  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 848 },
+  { viewport: 1280, leftColumn: 'open', activityFeed: 'open', pane: 558 },
+  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 978 },
 ];
 
 let dashboard: IsolatedDashboard;

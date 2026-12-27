@@ -1,7 +1,7 @@
 # PAN-800 — shared library sourced by all Overdeck hook scripts.
 #
 # Provides:
-#   pan_resolve_agent_id     — sets AGENT_ID, returns 1 if cannot attribute
+#   pan_resolve_agent_id     — sets AGENT_ID, returns 1 if cannot attribute, or for a child session (PAN_CHILD_SESSION=1)
 #   pan_emit_event           — POST a heartbeat body; on failure buffer in pending-events.jsonl
 #   pan_record_cost_event    — run record-cost-event.js under the per-session cost lock (PAN-6221)
 #   pan_schedule_cost_event  — the same, shortly after the hook returns, once for a burst of tool calls
@@ -313,7 +313,32 @@ pan_resolve_agent_id() {
   local LC_ALL=C
   AGENT_ID="${AGENT_ID//[^A-Za-z0-9._-]/}"
   [ -z "$AGENT_ID" ] && return 1
+  PAN_CHILD_SESSION=""
+  if pan__is_child_session; then
+    PAN_CHILD_SESSION=1
+    return 1
+  fi
   return 0
+}
+
+# PAN-7478: a `claude` that an agent starts from its own shell inherits the agent's
+# id, and its hooks would report for the agent: its Stop made a planner look as if it
+# waited for an answer. Hooks of both see the same environment but for CLAUDE_PID, so
+# the first session of a launch leaves its launch and process id in
+# agents/<id>/harness-owner, and another live process of that launch is a child.
+# In doubt it is the agent's own session: an agent must never lose its events.
+# Runs on every tool call, so shell builtins only (mkdir on the first).
+pan__is_child_session() {
+  case "${CLAUDE_PID:-}" in ''|*[!0-9]*) return 1 ;; esac
+  local dir="${OVERDECK_HOME:-$HOME/.overdeck}/agents/$AGENT_ID" launch="" pid=""
+  { read -r launch pid < "$dir/harness-owner"; } 2>/dev/null || true
+  if [ "$launch" = "${OVERDECK_LAUNCH_ID:--}" ]; then
+    [ "$pid" = "$CLAUDE_PID" ] && return 1
+    case "$pid" in ''|0*|*[!0-9]*) ;; *) kill -0 "$pid" 2>/dev/null && return 0 ;; esac
+  fi
+  [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null
+  { printf '%s %s\n' "${OVERDECK_LAUNCH_ID:--}" "$CLAUDE_PID" > "$dir/harness-owner"; } 2>/dev/null || true
+  return 1
 }
 
 # Set PAN_TS to the local time like `date -Iseconds` (2026-12-23T21:53:18-05:00)

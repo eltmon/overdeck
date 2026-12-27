@@ -74,9 +74,14 @@ function displayRootName(name: string): string {
  * display root only, so a child counts as settled with its root, as the
  * conversation list shows it. Every read of the offer calls this, so it looks
  * up the offered rows and their parents, never the whole list.
+ * `exceptIdle` leaves out what only the idle sweep settled (PAN-7512): it
+ * settles what nobody touched, which says nothing about interrupted work.
  */
-export function settledConversationNames(names: readonly string[]): ReadonlySet<string> {
+export function settledConversationNames(names: readonly string[], options: { exceptIdle?: boolean } = {}): ReadonlySet<string> {
   const rootOf = new Map(names.map((name) => [name, displayRootName(name)]));
   const triage = listConversationTriage([...new Set(rootOf.values())]);
-  return new Set(names.filter((name) => Boolean(triage.get(rootOf.get(name)!)?.settledAt)));
+  return new Set(names.filter((name) => {
+    const found = triage.get(rootOf.get(name)!);
+    return Boolean(found?.settledAt) && !(options.exceptIdle && found?.settleReason === 'idle');
+  }));
 }

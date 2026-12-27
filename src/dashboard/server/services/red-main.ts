@@ -10,6 +10,9 @@
  *   gets no new run while nothing merges. A test that failed first and then
  *   passed gets an issue with a count.
  *
+ * One activity entry per red run says what happens about it ({@link redState}). It
+ * asks for a person only when nothing checks the run again and nobody repairs it (PAN-7478).
+ *
  * Overdeck also runs for other people, on repositories of their companies. So
  * {@link redMainRole} decides per project, for the hold and the patrol alike:
  *
@@ -35,14 +38,14 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 
-import { deriveProjectCi, type ProjectCiSnapshot } from '@overdeck/contracts';
+import { deriveProjectCi, RED_MAIN_ENTRY_NAMES, redMainEntryId, type ProjectCiSnapshot, type RedMainEntryName } from '@overdeck/contracts';
 
 import { emitActivityEntryOnce, emitActivityEntryOncePortable, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
 import {
-  readFailedTests, readMainCiState, readMergesSince, readRepairBranches, repairsMain,
-  type FailedTest, type MainCiState, type MainMerge, type MainRun, type RedMain,
+  isLiveRepair, readFailedTests, readMainCiState, readMergesSince, readRepairs, repairsMain,
+  type FailedTest, type MainCiState, type MainMerge, type MainRepair, type MainRun, type RedMain,
 } from '../../../lib/ci/red-main.js';
 import { redMainRepairsKnown, setRedMainRepairs } from '../../../lib/ci/red-main-repairs.js';
 import { projectHoldsForUat } from '../../../lib/cloister/auto-merge-policy.js';
@@ -58,10 +61,11 @@ import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
-import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches, type CiAnswer } from './red-main-watch.js';
+import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
 
 /** How old a verdict may be when a merge asks for it. */
 const STATE_TTL_MS = 30_000;
@@ -76,6 +80,10 @@ const DAY_MS = 24 * 60 * 60_000;
 const MAX_RERUN_REQUESTS = 3;
 /** How long a flaky-test issue that could not be written waits for the next try. */
 const FLAKY_RETRY_MS = 60 * 60_000;
+/** How long an author who got the message has, before a person is asked. */
+const AUTHOR_TIME_MS = 30 * 60_000;
+/** How long the patrol waits to hear whether an author got it. */
+const TELL_WAIT_MS = 20_000;
 
 const execFileAsync = promisify(execFile);
 
@@ -102,15 +110,15 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-const states = new Map<string, { at: number; answer: Promise<CiAnswer> }>();
+const states = new Map<string, { at: number; live: boolean; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
-/** One read per project and 30 s, shared by everyone who asks. A failed read is `unknown`. */
-function askMainCi(project: WatchedProject): Promise<CiAnswer> {
+/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only one that was read live. A failed read is `unknown`. */
+function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.answer;
-  const answer = readMainCiState(project.repo, project.branch, projectCiGhApi).then((state): CiAnswer => {
+  if (cached && Date.now() - cached.at < STATE_TTL_MS && (cached.live || !live)) return cached.answer;
+  const answer = readMainCiState(project.repo, project.branch, projectCiGhApi, Date.now(), { live }).then((state): CiAnswer => {
     readFailures.delete(project.key);
     return { state };
   }, (error: unknown): CiAnswer => {
@@ -120,7 +128,7 @@ function askMainCi(project: WatchedProject): Promise<CiAnswer> {
     readFailures.set(project.key, why);
     return { state: { verdict: { kind: 'unknown' }, recovered: [], settled: [] }, error };
   });
-  states.set(project.key, { at: Date.now(), answer });
+  states.set(project.key, { at: Date.now(), live, answer });
   return answer;
 }
 
@@ -141,7 +149,7 @@ async function verdictForMerge(project: WatchedProject): Promise<MainCiState['ve
     const shared = states.get(project.key);
     // A read that a patrol was refused is no answer for a merge.
     if (shared && (await shared.answer).error !== undefined && states.get(project.key) === shared) states.delete(project.key);
-    const { state, error } = await askMainCi(project);
+    const { state, error } = await askMainCi(project, true);
     return error !== undefined && isNoAnswer(error) ? null : state.verdict;
   });
 }
@@ -239,16 +247,16 @@ export interface RedMainTickDeps {
   state?: (project: WatchedProject) => Promise<MainCiState>;
   failedTests?: (repo: string, runId: number, attempt: number) => Promise<FailedTest[]>;
   merges?: (repo: string, red: RedMain, tests: readonly FailedTest[]) => Promise<MainMerge[]>;
-  /** The branches of the open pull requests that repair the red run. */
-  repairBranches?: (repo: string, red: RedMain) => Promise<string[]>;
+  /** The open pull requests that repair the red run. */
+  repairs?: (repo: string, red: RedMain) => Promise<MainRepair[]>;
   /** `new` when this id was not said before, `known` when it was, `failed` when nothing was written. */
   announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<'new' | 'known' | 'failed'>;
-  /** Puts an entry that was taken out of Needs you back into it. False when nothing was written. */
-  repeat?: (id: string, message: string, link: string) => Promise<boolean>;
-  /** Takes an entry out of Needs you, also when it was never there. */
+  /** Writes an entry again whose id was said before. False when nothing was written. */
+  repeat?: (id: string, message: string, options: { needsYou: boolean; link: string }) => Promise<boolean>;
+  /** Takes an entry out of the feed and Needs you, also when it was never there. */
   clear?: (id: string, message: string) => Promise<boolean>;
-  /** Messages the live author of a merge, or who started it. */
-  tell?: (project: WatchedProject, merge: MainMerge, message: string) => Promise<void>;
+  /** Messages the live author of a merge, or who started it. True when a live conversation got it. */
+  tell?: (project: WatchedProject, merge: MainMerge, message: string) => Promise<boolean>;
   rerunFailedJobs?: (repo: string, runId: number) => Promise<void>;
   /** `limit`: no new issue, because this repository got its number for today. */
   recordFlaky?: (repo: string, run: MainRun, test: FailedTest) => Promise<'written' | 'limit'>;
@@ -263,11 +271,15 @@ async function readLog(path: string): Promise<string> {
   return (await runGh(['api', path], { caller: 'ci-repair', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
 }
 
+/** One row of the feed. An entry about a red branch that something or somebody works on is plain news. */
+const feedEntry = (id: string, message: string, { needsYou, link }: { needsYou: boolean; link?: string }): EmitActivityOptions & { id: string } => ({
+  id, message, source: 'cloister', audience: id.startsWith('red-main-asked:') ? 'diagnostic' : 'feed',
+  level: needsYou || id.startsWith('red-main-seen:') ? 'warn' : id.startsWith('red-main:') ? 'info' : 'success',
+  ...(needsYou ? { needsYou } : {}), ...(link ? { link } : {}),
+});
+
 async function defaultAnnounce(id: string, message: string, options: { needsYou: boolean; link?: string }): Promise<'new' | 'known' | 'failed'> {
-  const outcome = await emitActivityEntryOncePortable({
-    id, message, source: 'cloister', level: options.needsYou || id.startsWith('red-main-seen:') ? 'warn' : 'success', audience: 'feed',
-    ...(options.needsYou ? { needsYou: true } : {}), ...(options.link ? { details: JSON.stringify({ url: options.link }) } : {}),
-  });
+  const outcome = await emitActivityEntryOncePortable(feedEntry(id, message, options));
   return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
 
@@ -278,8 +290,8 @@ async function defaultAnnounce(id: string, message: string, options: { needsYou:
 const writeAgain = async (entry: EmitActivityOptions & { id: string }): Promise<boolean> =>
   await emitActivityEntryOnce(entry, randomUUID()) === 'appended';
 
-const defaultRepeat = (id: string, message: string, link: string): Promise<boolean> =>
-  writeAgain({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
+const defaultRepeat = (id: string, message: string, options: { needsYou: boolean; link: string }): Promise<boolean> =>
+  writeAgain(feedEntry(id, message, options));
 
 const defaultClear = (id: string, message: string): Promise<boolean> =>
   writeAgain({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
@@ -287,12 +299,12 @@ const defaultClear = (id: string, message: string): Promise<boolean> =>
 /** Loaded on the first message: it pulls in the agent runtime. */
 let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;
 
-async function defaultTell(project: WatchedProject, merge: MainMerge, message: string): Promise<void> {
+async function defaultTell(project: WatchedProject, merge: MainMerge, message: string): Promise<boolean> {
   const issueId = /^[A-Z][A-Z0-9]*-\d+/.exec(merge.title)?.[0] ?? `${project.key}-0`;
   const session = await findCommitAuthorConversation(issueId, { readTrailers: async () => merge.conversations, projectKey: project.key });
-  if (!session) return;
+  if (!session) return false;
   messaging ??= import('../../../lib/agents/messaging.js');
-  await (await messaging).messageAgent(session, message, 'red-main');
+  return (await (await messaging).messageAgent(session, message, 'red-main')).delivered;
 }
 
 async function defaultRerunFailedJobs(repo: string, runId: number): Promise<void> {
@@ -346,11 +358,38 @@ export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, te
   return 'written';
 }
 
-function redMessage(project: WatchedProject, red: RedMain, tests: readonly FailedTest[], merges: readonly MainMerge[], first: boolean): string {
-  const failed = tests.length > 0 ? tests.slice(0, 5).map(testLabel).join('; ') : 'unknown';
-  const list = merges.map((merge) => `#${merge.number} ${merge.title}${merge.nearness === 2 ? ' (changed the failed test)' : merge.nearness === 1 ? ' (changed files near it)' : ''}`).join('; ');
-  return `${project.key}: ${project.branch} is red since ${red.sha.slice(0, 9)}${!first ? ' and failed again, so it is no flaky test' : red.newerRun ? ', and a newer run is checking it' : ', being checked again'}. Failed: ${failed}. `
-    + `Merges since the last green run: ${list || 'none found'}. Automatic merges wait for a pull request that names the run or says "Repairs main". ${red.url}`;
+const failedList = (tests: readonly FailedTest[]): string => (tests.length > 0 ? tests.slice(0, 5).map(testLabel).join('; ') : 'unknown');
+const mergeList = (merges: readonly MainMerge[]): string =>
+  merges.map((merge) => `#${merge.number} ${merge.title}${merge.nearness === 2 ? ' (changed the failed test)' : merge.nearness === 1 ? ' (changed files near it)' : ''}`).join('; ');
+
+/** What the first entry says, and what the authors read: after the second failure, that it is no flaky test. */
+function redMessage(project: WatchedProject, red: RedMain, { tests, merges }: RedFacts, now: 'checking' | 'failed-again'): string {
+  return `${project.key}: ${project.branch} is red since ${red.sha.slice(0, 9)}${now === 'failed-again' ? ' and failed again, so it is no flaky test' : red.newerRun ? ', and a newer run is checking it' : ', being checked again'}. Failed: ${failedList(tests)}. `
+    + `Merges since the last green run: ${mergeList(merges) || 'none found'}. Automatic merges wait for a pull request that names the run or says "Repairs main". ${red.url}`;
+}
+
+/** What GitHub says about a red run beyond its verdict: the logs are large, so it is read only for an entry that is written. */
+interface RedFacts { tests: FailedTest[]; merges: MainMerge[] }
+
+/** What happens about a red branch now, and so which entry stands. `repair` names the pull request; without one its authors were asked. */
+interface RedState { entry: RedMainEntryName; repair?: MainRepair }
+
+/** The text of each entry. Its first sentence is the title of the row. */
+async function entryMessage(project: WatchedProject, red: RedMain, { entry, repair }: RedState, facts: () => Promise<RedFacts>): Promise<string> {
+  const { key, branch } = project;
+  const sha = red.sha.slice(0, 9);
+  if (entry === 'unfinished') {
+    return `${key}: ${branch} is broken and is not checked again, because ${noSecondVerdict(project, red)}. No pull request merges by itself until it is green. Run the failed jobs again on GitHub, or merge a pull request that says "Repairs main".`;
+  }
+  const known = await facts();
+  if (entry === 'first') return redMessage(project, red, known, 'checking');
+  const failed = failedList(known.tests);
+  if (entry === 'repair') {
+    return `${key}: ${branch} is red since ${sha}, and ${repair ? `#${repair.number} repairs it` : 'its authors were asked to repair it'}. Failed: ${failed}. Automatic merges wait until it is green.`;
+  }
+  const merges = mergeList(known.merges);
+  return `${key}: ${branch} is broken and nobody repairs it. Failed twice at ${sha}: ${failed}. No pull request merges by itself until it is green. `
+    + `Start an agent on the repair${merges ? `, or ask the author of one of these changes: ${merges}` : ''}. The repair must say "Repairs main" in its pull request.`;
 }
 
 /** Recovered runs already written down by this process. */
@@ -365,9 +404,13 @@ const rerunRequests = new Map<string, number>();
 const rerunRefused = new Map<string, string>();
 /** When a flaky-test issue that could not be written is tried again, by run. */
 const flakyRetryAt = new Map<string, number>();
-/** The entry that this process left in Needs you, by project; '' when it left none. Unset after a restart. */
-const standing = new Map<string, string>();
-/** What this process wrote into Needs you, or could not take out of it, by project. */
+/** The entry that this process left standing, by project, and the pull request it names; '' when it left none. Unset after a restart. */
+const standing = new Map<string, { id: string; pr?: number }>();
+/** The repairs of a red run as last read, by project. Missing until one read worked. */
+const knownRepairs = new Map<string, { runId: number; repairs: MainRepair[] }>();
+/** When an author got the message about the second failure, by run; null when nobody did. Unset after a restart. */
+const authorsReached = new Map<string, number | null>();
+/** What this process wrote into the feed, or could not take out of it, by project. */
 const uncleared = new Map<string, Set<string>>();
 /** Projects whose `main` is red while nobody works there. */
 const quietRed = new Map<string, QuietRedMain>();
@@ -381,6 +424,7 @@ export const quietRedMain = (projectKey: string): QuietRedMain | null => quietRe
 /** Test seam. */
 export function _resetRedMainForTests(): void {
   resetRedMainWatchForTests();
+  resetMainRunsForTests();
   states.clear();
   recorded.clear();
   seenRed.clear();
@@ -393,6 +437,8 @@ export function _resetRedMainForTests(): void {
   firstLookAsked.clear();
   flakyRetryAt.clear();
   standing.clear();
+  knownRepairs.clear();
+  authorsReached.clear();
   uncleared.clear();
   quietRed.clear();
 }
@@ -427,9 +473,6 @@ async function showProject(project: WatchedProject, deps: RedMainTickDeps): Prom
   if (said !== 'failed') recorded.add(id);
 }
 
-const RED_ENTRIES = ['first', 'again', 'unfinished'] as const;
-const redEntryId = (project: WatchedProject, runId: number, entry: (typeof RED_ENTRIES)[number]): string => `red-main:${project.repo}:${runId}:${entry}`;
-
 /** A run runs again after its first failure only, and only when that cancels no newer run. */
 const mayRunAgain = (verdict: MainCiState['verdict']): verdict is RedMain =>
   verdict.kind === 'red' && !verdict.again && verdict.runAttempt === verdict.attempt && !verdict.rechecking && !verdict.newerRun;
@@ -437,7 +480,49 @@ const mayRunAgain = (verdict: MainCiState['verdict']): verdict is RedMain =>
 /** Why a red run gets no second verdict by itself, or null. */
 function noSecondVerdict(project: WatchedProject, red: RedMain): string | null {
   if (red.runAttempt > red.attempt && !red.rechecking && !red.newerRun) return 'the second check was cancelled before it finished';
-  return mayRunAgain(red) ? rerunRefused.get(`${project.repo}:${red.runId}`) ?? null : null;
+  return mayRunAgain(red) ? rerunRefused.get(runKey(project, red)) ?? null : null;
+}
+
+const runKey = (project: WatchedProject, red: RedMain): string => `${project.repo}:${red.runId}`;
+
+/**
+ * The state of a red branch, first match wins (PAN-7478). Only `again` and `unfinished` need a person: nothing more
+ * happens by itself then. Null while nobody could read which pull requests repair it: then no person is asked yet.
+ */
+function redState(project: WatchedProject, red: RedMain, now: number): RedState | null {
+  const unfinished = noSecondVerdict(project, red) !== null;
+  if (red.rechecking || red.newerRun || (mayRunAgain(red) && !unfinished)) return { entry: 'first' };
+  const reached = authorsReached.get(runKey(project, red));
+  const asked = red.again && reached != null && now - reached < AUTHOR_TIME_MS;
+  const known = knownRepairs.get(project.key);
+  if (known?.runId !== red.runId) return asked ? { entry: 'repair' } : null;
+  // The oldest one: an entry must not change each time one of two repairs moves.
+  const [repair] = known.repairs.filter((candidate) => isLiveRepair(candidate, red, now)).sort((a, b) => a.number - b.number);
+  if (repair) return { entry: 'repair', repair };
+  if (asked) return { entry: 'repair' };
+  return { entry: unfinished ? 'unfinished' : 'again' };
+}
+
+/** Sends the message to the authors of these merges. True as soon as a live conversation got it. */
+function tellAuthors(project: WatchedProject, merges: readonly MainMerge[], message: string, deps: RedMainTickDeps): Promise<boolean> {
+  return Promise.any(merges.map(async (merge) => {
+    const got = await (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
+      .catch((err: unknown) => {
+        console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+      });
+    if (!got) throw new Error('not reached');
+  })).then(() => true, () => false);
+}
+
+/** {@link tellAuthors} for a while: a conversation that does not answer in time counts as reached. */
+async function authorsGotIt(told: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([told, new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), TELL_WAIT_MS); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const unclearedOf = (project: WatchedProject): Set<string> => {
@@ -446,7 +531,7 @@ const unclearedOf = (project: WatchedProject): Set<string> => {
   return known;
 };
 
-/** Takes these entries, and those left from earlier looks, out of Needs you, but for one. What cannot be written waits for the next look. */
+/** Takes these entries, and those left from earlier looks, out of the feed, but for one. What cannot be written waits for the next look. */
 async function clearRedEntries(project: WatchedProject, ids: readonly string[], keep: string, message: string, deps: RedMainTickDeps): Promise<boolean> {
   const left = unclearedOf(project);
   let all = true;
@@ -465,11 +550,12 @@ async function clearRedEntries(project: WatchedProject, ids: readonly string[], 
 async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTickDeps): Promise<string | null> {
   const why = noSecondVerdict(project, red);
   if (why || !mayRunAgain(red)) return why;
-  const key = `${project.repo}:${red.runId}`;
+  const key = runKey(project, red);
   const asked = rerunRequests.get(key) ?? 0;
   if (asked >= MAX_RERUN_REQUESTS) return null;
   // The verdict is up to 30 s old, and a merge starts a run at once.
   states.delete(project.key);
+  mainRunsChanged(project.repo, project.branch);
   const { verdict: now } = await (deps.state ?? mainCiState)(project);
   if (!mayRunAgain(now) || now.runId !== red.runId) return null;
   try {
@@ -484,6 +570,7 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
     return why;
   } finally {
     states.delete(project.key);
+  mainRunsChanged(project.repo, project.branch);
     forgetWatchedCi(project.key);
   }
 }
@@ -491,13 +578,17 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
 async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
   if (project.role === 'show') {
     quietRed.delete(project.key);
+    seenRed.delete(project.key);
+    // Until a moment ago Overdeck merged here by itself: nobody follows what it said about the red branch any more.
+    if (uncleared.get(project.key)?.size) await clearRedEntries(project, [], '', `${project.key}: Overdeck only shows ${project.branch} now.`, deps);
+    standing.delete(project.key);
     return showProject(project, deps);
   }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
   const announce = deps.announce ?? defaultAnnounce;
   const { verdict, recovered, settled } = await (deps.state ?? watchedCiState)(project);
   /** Every entry that can stand: after a restart nobody knows which one does. */
-  const allEntries = [...(verdict.kind === 'red' ? [verdict.runId] : []), ...settled].flatMap((runId) => RED_ENTRIES.map((entry) => redEntryId(project, runId, entry)));
+  const allEntries = [...(verdict.kind === 'red' ? [verdict.runId] : []), ...settled].flatMap((runId) => RED_MAIN_ENTRY_NAMES.map((entry) => redMainEntryId(project.repo, runId, entry)));
 
   if (verdict.kind === 'red' && verdict.quiet) {
     quietRed.set(project.key, verdict.first);
@@ -505,57 +596,86 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     seenRed.delete(project.key);
     clearedEntries.delete(project.key);
     await clearRedEntries(project, standing.has(project.key) ? [] : allEntries, '', `${project.key}: nobody works on ${project.branch} now.`, deps);
-    standing.set(project.key, '');
+    standing.set(project.key, { id: '' });
     // Somebody may run an old run again: that is no news here either.
     return;
   } else if (verdict.kind === 'red') {
     quietRed.delete(project.key);
     seenRed.set(project.key, verdict.sha);
     clearedEntries.delete(project.key);
-    const first = !verdict.again;
     // Before the rest: the route of a repair must not wait for the logs. A failed read keeps the last answer.
-    await (deps.repairBranches ?? ((repo, red) => watchRepairBranches(repo, red.runId, () => readRepairBranches(repo, red, projectCiGhApi))))(project.repo, verdict)
-      .then((branches) => setRedMainRepairs(project.key, branches.flatMap((branch) => issueIdFromBranch(branch) ?? [])))
+    await (deps.repairs ?? ((repo, red) => watchRepairs(repo, red.runId, () => readRepairs(repo, red, projectCiGhApi))))(project.repo, verdict)
+      .then((repairs) => {
+        knownRepairs.set(project.key, { runId: verdict.runId, repairs });
+        setRedMainRepairs(project.key, repairs.flatMap(({ branch }) => issueIdFromBranch(branch) ?? []));
+      })
       .catch((err: unknown) => console.warn(`[red-main] ${project.key}: could not read which pull requests repair ${project.branch}: ${err instanceof Error ? err.message : String(err)}`));
 
+    const now = deps.now ?? Date.now;
     const before = standing.get(project.key);
     let current = before;
+    let read: Promise<RedFacts> | undefined;
+    const facts = (): Promise<RedFacts> => (read ??= (async () => {
+      const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
+      return { tests, merges: await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests) };
+    })());
     /**
      * Writes the entry that stands from now on. `known` says only that it was written once: it may have been
      * cleared since, also before a restart, so it is written again.
      */
-    const stand = async (id: string, message: string, repeat = true): Promise<'new' | 'known' | 'failed'> => {
-      const said = await announce(id, message, { needsYou: true, link: verdict.url });
-      if (said === 'failed' || (said === 'known' && !repeat)) return said;
-      if (said === 'known' && !await (deps.repeat ?? defaultRepeat)(id, message, verdict.url)) return 'failed';
+    const stand = async (next: RedState): Promise<'new' | 'known' | 'failed'> => {
+      const id = redMainEntryId(project.repo, verdict.runId, next.entry);
+      const message = await entryMessage(project, verdict, next, facts);
+      const options = { needsYou: next.entry === 'again' || next.entry === 'unfinished', link: verdict.url };
+      const said = await announce(id, message, options);
+      if (said === 'failed') return said;
+      if (said === 'known' && !await (deps.repeat ?? defaultRepeat)(id, message, options)) return 'failed';
       unclearedOf(project).add(id);
-      current = id;
+      current = { id, pr: next.repair?.number };
       return said;
     };
-    const id = redEntryId(project, verdict.runId, first ? 'first' : 'again');
-    const unfinishedId = redEntryId(project, verdict.runId, 'unfinished');
-    if (before !== id && !(before === unfinishedId && noSecondVerdict(project, verdict))) {
-      const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
-      const merges = await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests);
-      const message = redMessage(project, verdict, tests, merges, first);
-      // Not written: the next look says it again. The re-run below does not wait for that.
-      // When "nobody checks it again" follows below, a known first entry need not come back for a moment.
-      if (await stand(id, message, !noSecondVerdict(project, verdict)) === 'new') {
-        // Not awaited: a conversation that does not answer must not hold up the re-run, or the next look.
-        void Promise.all(merges.map((merge) => (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
-          .catch((err: unknown) => console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`))));
+    /** The second failure without a repair asks the authors once more, and a person only when none of them got it. False: the next look tries again. */
+    const askAuthors = async (): Promise<boolean> => {
+      const known = await facts();
+      let reached = false;
+      if (known.merges.some((merge) => merge.conversations.length > 0)) {
+        // Its own id: the entry `repair` can also stand for a pull request. Known after a restart: they were
+        // asked, and nobody knows when.
+        const asked = await announce(`red-main-asked:${project.repo}:${verdict.runId}`, `${project.key}: the authors were asked to repair ${project.branch}.`, { needsYou: false, link: verdict.url });
+        if (asked === 'failed') return false;
+        if (asked === 'new') {
+          await stand({ entry: 'repair' });
+          const told = tellAuthors(project, known.merges, redMessage(project, verdict, known, 'failed-again'), deps);
+          reached = await authorsGotIt(told);
+          // An answer after the wait still counts: when nobody got it, the next look asks a person.
+          if (reached) void told.then((got) => { if (!got) authorsReached.set(runKey(project, verdict), null); });
+        }
       }
-    }
+      authorsReached.set(runKey(project, verdict), reached ? now() : null);
+      return true;
+    };
+    /** One entry says the state. What could not be written is said at the next look. */
+    const say = async (): Promise<void> => {
+      let next = redState(project, verdict, now());
+      if (verdict.again && (next?.entry === 'again' || next?.entry === 'unfinished') && !authorsReached.has(runKey(project, verdict))) {
+        if (!await askAuthors()) return;
+        next = redState(project, verdict, now());
+      }
+      if (!next || (current?.id === redMainEntryId(project.repo, verdict.runId, next.entry) && current.pr === next.repair?.number)) return;
+      if (await stand(next) !== 'new' || next.entry !== 'first') return;
+      const known = await facts();
+      // Not awaited: a conversation that does not answer must not hold up the re-run, or the next look.
+      void tellAuthors(project, known.merges, redMessage(project, verdict, known, 'checking'), deps);
+    };
     try {
-      const unfinished = await checkAgain(project, verdict, deps);
-      if (unfinished && current !== unfinishedId) {
-        await stand(unfinishedId, `${project.key}: ${project.branch} is still red since ${verdict.sha.slice(0, 9)}, because ${unfinished}. Overdeck does not start another one. Automatic merges wait until you run the failed jobs again on GitHub, or a pull request that says "Repairs main" merges. ${verdict.url}`);
-      }
+      await say();
+      // Refused just now: that changes the state.
+      if (await checkAgain(project, verdict, deps)) await say();
     } finally {
       // One entry per red branch: what stood before leaves once the new one is written.
       if (current !== undefined) {
         standing.set(project.key, current);
-        await clearRedEntries(project, before === undefined ? allEntries : [], current, `${project.key}: a newer entry says how ${project.branch} is.`, deps);
+        await clearRedEntries(project, before === undefined ? allEntries : [], current.id, `${project.key}: a newer entry says how ${project.branch} is.`, deps);
       }
     }
   } else if (verdict.kind === 'green') {
@@ -568,7 +688,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     if (!clearedEntries.has(project.key)) {
       if (await clearRedEntries(project, allEntries, '', `${project.key}: ${project.branch} is green again.`, deps)) {
         clearedEntries.add(project.key);
-        standing.set(project.key, '');
+        standing.set(project.key, { id: '' });
       }
     }
   }
@@ -592,7 +712,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
         const why = project.filesIssues ? `, because ${project.repo} got ${MAX_NEW_ISSUES_PER_DAY} such issues today` : '';
         said = await announce(`red-main-flaky:${project.repo}:${run.id}`, `${project.key}: failed on ${project.branch} and passed when it ran again: ${unwritten.map(testLabel).join('; ')}. No issue was opened${why}. ${run.html_url}`, { needsYou: false, link: run.html_url });
       }
-    } else said = await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: true, link: run.html_url });
+    } else said = await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: false, link: run.html_url });
     if (said !== 'failed') {
       recorded.add(key);
       noteRecoveredWritten(key);

@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { eventually } from '../../helpers/eventually.js';
+import { currentGitHubEvent } from '../../../src/lib/github-quota/event.js';
 import {
   getRequestReviewStarter,
   registerRequestReviewStarter,
@@ -126,8 +127,9 @@ vi.mock('../../../src/lib/activity-logger.js', () => ({
     mockAppendDomainEventAsync(...args),
 }));
 
-vi.mock('../../../src/lib/ci/project-ci-github.js', () => ({
+vi.mock('../../../src/lib/ci/main-runs.js', () => ({
   resolveCiHead: (...args: unknown[]) => mockResolveCiHead(...args),
+  mainRunsMoved: () => {},
 }));
 
 vi.mock('node:child_process', () => ({ execFile: (...args: unknown[]) => mockExecFile(...args) }));
@@ -303,20 +305,32 @@ describe('handleCheckRun', () => {
     }));
   });
 
-  it('gives the relay no trigger for a check run of a superseded commit (PAN-4534)', async () => {
+  it.each([['cancelled'], ['failure'], ['success']])('starts nothing for a check of a superseded commit that ended as %s (PAN-7509)', async (conclusion) => {
     await handleCheckRun(makePayload({
       check_run: {
         id: 457,
         name: 'test-shard (1/4)',
-        conclusion: 'cancelled',
+        conclusion,
         head_sha: 'old0',
         app: { slug: 'github-actions' },
         pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
-    expect(mockRelayCiFailureFeedback).toHaveBeenCalledTimes(1);
-    expect(mockRelayCiFailureFeedback.mock.calls[0]![0]).not.toHaveProperty('trigger');
+    expect(mockRelayCiFailureFeedback).not.toHaveBeenCalled();
+    expect(mockRecordCiTestGatePass).not.toHaveBeenCalled();
+    expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
+  });
+
+  it('starts nothing for a suite of a superseded commit, and a relay for one of the head (PAN-7509)', async () => {
+    const suite = (head_sha: string | undefined) => handleCheckSuite(makePayload({
+      check_suite: { conclusion: 'cancelled', ...(head_sha ? { head_sha } : {}), pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }] },
+    }));
+    await suite('old0');
+    expect(mockRelayCiFailureFeedback).not.toHaveBeenCalled();
+    await suite('cafe');
+    await suite(undefined);
+    expect(mockRelayCiFailureFeedback).toHaveBeenCalledTimes(2);
   });
 
   it('bumps the cache but never relays for an advisory check run', async () => {
@@ -511,7 +525,13 @@ describe('handlePullRequest', () => {
 });
 
 describe('a pull request from a fork (PAN-6285)', () => {
-  const startReview = vi.fn(async () => ({ started: true as const }));
+  /** PAN-7501: the event around each started review. */
+  const reviewEvents: string[] = [];
+  const startReview = vi.fn(async () => {
+    const event = currentGitHubEvent();
+    reviewEvents.push(`${event?.kind} ${event?.subject}`);
+    return { started: true as const };
+  });
   const FORKS = [
     ['another repository', { id: 2, full_name: 'stranger/test-repo' }],
     ['a deleted fork', null],
@@ -521,6 +541,7 @@ describe('a pull request from a fork (PAN-6285)', () => {
 
   beforeEach(() => {
     startReview.mockClear();
+    reviewEvents.length = 0;
     registerRequestReviewStarter(startReview);
   });
   afterEach(() => {
@@ -579,6 +600,7 @@ describe('a pull request from a fork (PAN-6285)', () => {
     });
     expect(startReview).toHaveBeenCalledTimes(1);
     expect(startReview.mock.calls[0]).toEqual(['PAN-123', expect.objectContaining({ source: 'webhook' })]);
+    expect(reviewEvents).toEqual(['review PAN-123']);
   });
 
   it('relays CI for an own PR that a check event names by repository id only', async () => {

@@ -25,13 +25,50 @@ A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `
 
 At most 4 requests run at once per host and process, 2 of them for work nobody waits for. In low-data mode it is 2 and 1. Foreground calls go first. A call that finds no slot within 30 seconds (foreground) or 60 seconds is given up as `busy`.
 
+In the primary dashboard the slots of `api.github.com` are its two connections (below), in low-data mode too. A `gh` process takes one of the four slots above instead, because it opens a connection of its own.
+
+### One connection to GitHub
+
+The primary dashboard server sends its own requests, those of its Deacon and verification workers, and the reads of agents over one connection (PAN-7439, `src/lib/github-quota/connection.ts`). A second one opens only while a live read or a write would otherwise wait. So at most two are open at once.
+
+- **It is kept alive for 25 seconds,** because GitHub closes a quiet connection after 30. A start of 5 minutes therefore opens more than two, one after the other; the start report counts all of them.
+- **Reads of `gh` run in the process.** After `answerGhApiReadsInProcess()`, `runGh` answers `gh api` reads and `gh pr|issue|run|repo view|list --json` itself (`gh-api-fetch.ts`, `gh-json-read.ts`) and starts no `gh`. Give it `pick` instead of `--jq`: a `--jq` filter always starts `gh`. A write still runs `gh`, over a connection of its own.
+- **Waiting:** a live read waits up to 60 seconds for its turn, a write as long as it takes. Work nobody waits for never uses the second connection.
+- **Nothing is sent again.** A connection that is lost after sending is an error of the call.
+
+### The local door
+
+The server listens on `~/.overdeck/sockets/github.sock`, mode 0600 (`src/dashboard/server/github-socket.ts`). A peer dashboard binds nothing, and neither does a home whose path makes the socket's longer than 100 bytes. Every asker then asks GitHub itself.
+
+**The Deacon and the verification workers** send all their requests there (`local-door-client.ts`). They bring their own token, ask their own budget and write their own ledger line; the server only gives the request its turn. A write that gets no turn in time was not sent, and its caller hears so. Its answer says how many requests and connections that cost.
+
+| What happened | What the asker sees |
+|---|---|
+| GitHub answered | that answer, errors included |
+| The server did not send it: no turn within half of the asker's time limit (20 seconds at most), an outage, low data | `NetworkPausedError`, so its breaker stays closed |
+| It was sent and no answer came | a lost connection, as from `fetch` |
+| Nobody listens there | it asks GitHub itself, a write too |
+| The server ended meanwhile, or is an older build | a read goes to GitHub directly; a write fails, because it may have arrived |
+
+The Deacon also takes the server's looks at pull requests from there (`askServerForLooks`), so one that changed is read once for both. `decisionRead` and `fresh: true` never use a shared look.
+
+**Agents' reads.** The `gh` shim lets the real `gh` ask the server (`launcher-gh-local-door.ts`, `github-socket-agents.ts`), so output, `--jq` and exit codes are those of `gh`. [Agent isolation](AGENT-ISOLATION.md#agents-reads-go-through-the-server-pan-7439) lists which calls. The server asks with the login of the `gh` user. The rule for **kept answers**:
+
+- Equal reads that are under way become one request. Equal means the same method, path, body and `Accept`.
+- An answer with status 200 is kept for 30 seconds, at most 200 answers of 1 MB each. The agent sees its age on stderr: `Overdeck: GitHub answered this 12 s ago.`
+- It is never given after the GitHub state heard of a change of its repository. A read that names no repository ends with a change of any. In a repository that Overdeck does not track, only the 30 seconds count.
+- An agent that wrote or pushed in the last 15 minutes always gets an answer of its own.
+- What `gh` asks to learn which fields GitHub has is kept for a day.
+
+The server refuses everything but GET, HEAD and a GraphQL read, so an agent's write never passes it. When it refuses or fails, the shim runs `gh` once more without it, and nothing of the first try is shown.
+
 ### The breaker
 
 One breaker per host and process (`breaker.ts`). After 3 connection failures in a row the host counts as not reachable. Then one call at a time goes out as a probe, after 15 seconds, then twice as long after each failure, at most 90 seconds, each ±20 %. Any answer closes the breaker, an HTTP error too. A quota refusal is an answer.
 
 ## The budget
 
-The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It only reports today**: it counts, decides, logs what it would refuse, and the door sends the call anyway. `GITHUB_BUDGET_ENFORCED` is a constant in the code, with no config key and no environment variable; PAN-7439 switches it on.
+The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It only reports today**: it counts, decides, logs what it would refuse, and the door sends the call anyway. `GITHUB_BUDGET_ENFORCED` is a constant in the code, with no config key and no environment variable; PAN-7499 switches it on.
 
 A **request** is one HTTP attempt: each page, retry, redirect and token request counts. A **connection** is one connection opened to GitHub. `wire-count.ts` counts Node's `fetch` at the two undici channels, and `runGh` reads the requests of a `gh` process from its own trace (`GH_DEBUG=1`), which it removes from stderr before anything else reads that. A `gh` without a trace counts as one request, marked as estimated.
 
@@ -50,13 +87,41 @@ The door sorts each call; the first match wins:
 
 A call takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, it waits up to 5 seconds, then refuses a read and lets a write or a deliberate call go. A peer dashboard, a `pan` command, a verification worker and an agent's `gh` have no budget.
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, it waits up to 5 seconds, then refuses a read and lets a write or a deliberate call go. An agent's read that the server sends counts as `deliberate`. A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
 
 The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83 (80 reads, 3 decisions)`.
 
 Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): at minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger.
 
-**The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`.
+**The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. No `gh` may start for a read. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`. `tests/integration/github-one-connection.test.ts` runs server, Deacon and three agents over real sockets and counts the connections.
+
+## Work and its ceilings
+
+`withGitHubEvent(kind, subject, run)` in `src/lib/github-quota/event.ts` says which piece of work a request belongs to,
+for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to it, in every process.
+
+- The outer event wins: a review that a merge starts is part of the merge.
+- An event ends with its function. What a timer started inside does later has no event.
+- Open it around a promise, never around an Effect. The context goes through `Effect.runPromise`, but not through a
+  fiber of the HTTP server.
+
+| Kind | Opens in |
+| --- | --- |
+| `close-out` | `issue-close-out.ts`, `pan close`, and the patrol from the holds of one issue on. What the patrol does before is a look |
+| `review` | `withReviewLifecycleGuard`, and the webhook that starts a review |
+| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews` |
+| `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
+| `verification` | the verification worker |
+| `planning` | the route `complete-planning` |
+
+The other kinds are named in `event.ts` and open nowhere yet (PAN-7520).
+
+Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
+The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.
+It only goes down: `lint-ratchet-audit.sh` refuses a raise. A test over a made-up GitHub can lack something, so the same
+numbers are held against real use: each ended event leaves a line in `~/.overdeck/github-quota/events.jsonl` (the newest
+500), and `pan doctor` warns about those of the last 24 hours above their ceiling. `pan doctor github-quota` lists every
+kind with its count, its highest and its ceiling.
 
 ## Low-data mode
 
@@ -156,9 +221,10 @@ What was known before the stop is still true until the pulse says that something
 |---|---|---|
 | `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, those of every member project included, for at most 6 hours, a missed Definition of Done for 30 minutes |
 | `kept-close-out-listings` (deacon) | The open issues labelled `verifying-on-main` | Newest issue change, `none` without issues |
-| `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch, `none` for a repository without one |
+| `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch. When that moved, one question for all repositories brings the issues that changed since and the pull requests that merged since; each repository is searched as a whole about once a day, one at a look (PAN-7496) |
 | `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
-| `kept-membership` (dashboard) | Issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch, or the newest merges since it was read |
+| `kept-membership` (dashboard) | Issue states and merged branches of the pipeline; which issues changed since when | Newest issue change. When that moved, the states of the changed issues are replaced and the others stay; a branch that was not merged: head of the default branch, or the newest merges since it was read |
+| `kept-issues` (dashboard) | Issues that no list holds, without their text | That GitHub named no change of the issue since (`src/lib/issue-changes.ts`) |
 | `kept-ci` (dashboard), CI record | The finished CI of a default branch, as the CI refill read it. It is written into the empty record after a start | Its head and its checks; a finished red also the UTC day |
 | `kept-ci` (dashboard), missing workflow | "This repository has no `ci.yml`" | The folder `.github/workflows` of the default branch, by its git id; its head while the pulse does not say the folder |
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
@@ -180,6 +246,8 @@ What was known before the stop is still true until the pulse says that something
 - A finished red of the CI record is kept until the UTC day ends. The pulse does not show a rerun that passes while another check keeps the commit red, so the red is read again once a day. A red that holds merges is read by the patrol after every start.
 - An empty CI record after a start is no change for the patrol, and neither is the first record that says what the kept verdict says. The refill takes the CI head from a read of the patrol that is at most 5 minutes old, so a project that got a push costs 2 reads.
 - "No `ci.yml`" is remembered only after a real `HTTP 404`, until the folder `.github/workflows` changes (PAN-7477). The pulse asks for the id of that folder in its one question. It does not decide by it, because a workflow can exist without a file on the default branch. A project whose CI branch is not the default branch keeps the answer for one commit. A refusal, a pause or a lost connection says nothing.
+- The newest push runs of `ci.yml` on a default branch have one reader, `newestPushRuns` in `src/lib/ci/main-runs.ts` (PAN-7513). The CI record, the red-main watch, a webhook and the refill share its answer when the read began less than 30 seconds ago and after the last event of the branch (`mainRunsMoved`), and when it holds a run of the commit that the event named. A merge asks `live`: only a read that began after its question answers it. When Overdeck runs failed jobs again, the shared answer is dropped (`mainRunsChanged`). A failed read answers nobody else. Another list of the runs of main goes through it, not beside it.
+- Which issues changed comes from the question of the pipeline membership, which asks for the changes since its last one. Answers that follow each other make one stretch of time. A gap, a moment before the stretch, and an answer older than the newest change are "not known", and then everything is read (PAN-7496).
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
 - Those 15 minutes are for a single repository that the pulse left out. While no pulse is answered at all, the close-out does not start, see [Before the first answer](#before-the-first-answer).
@@ -225,6 +293,8 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Door, lanes, slots | `src/lib/network/network-call.ts` |
 | Count of requests and connections | `src/lib/network/wire-count.ts` |
 | Budget, its link to the Deacon, the line of a start | `src/lib/github-quota/budget.ts`, `budget-link.ts`, `start-record.ts` |
+| The connections, and `gh` reads in the process | `src/lib/github-quota/connection.ts`, `gh-api-fetch.ts`, `gh-json-read.ts`, `gh-pick.ts` |
+| The local door: server, Deacon and workers, agents | `src/dashboard/server/github-socket.ts`, `github-socket-agents.ts`, `src/lib/github-quota/local-door-client.ts`, `local-door-protocol.ts`, `src/lib/launcher-gh-local-door.ts` |
 | Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
 | Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
 | What a low-data start held | `src/lib/network/start-hold.ts` |

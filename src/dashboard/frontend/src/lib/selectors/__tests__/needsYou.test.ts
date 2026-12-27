@@ -301,6 +301,20 @@ describe('buildNeedsYouItems MCP sign-ins (PAN-6236 FR-7)', () => {
   })
 })
 
+describe('buildNeedsYouItems system rows (PAN-7478)', () => {
+  it('opens a page on GitHub in a new tab and leaves the dashboard where it is', () => {
+    const link = 'https://github.com/o/r/actions/runs/77'
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const row = { kind: 'entry', key: 'entry:red-main:o/r:77:again', family: 'other', source: 'cloister', level: 'warn', message: 'r: main is broken and nobody repairs it. Start an agent.', details: null, at: '2026-12-24T06:00:00Z', since: '2026-12-24T06:00:00Z', needsYou: true, link } as const
+    buildNeedsYouItems(sources({ feedRows: [row] }))[0]!.open()
+    expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener,noreferrer')
+    expect(pushState).not.toHaveBeenCalled()
+    pushState.mockRestore()
+    open.mockRestore()
+  })
+})
+
 describe('buildNeedsYouItems agent requests (PAN-5541)', () => {
   it('opens the dialog store with the request id, never navigating or pushing history (AC1)', () => {
     const pushState = vi.spyOn(window.history, 'pushState')
@@ -383,7 +397,7 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     window.removeEventListener('overdeck:open-plan-usage', listener)
     expect(events).toEqual([{ provider: 'claude' }])
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
-    expect(item!.ask).toBe('Plan near its usage limit')
+    expect(item!.ask).toBe('Switch the account, or pause work')
   })
 })
 

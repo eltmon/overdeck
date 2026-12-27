@@ -93,7 +93,7 @@ Overdeck finds the installation that covers each repository by itself (`GET /rep
 
 **If the organization enforces SAML single sign-on**, authorize your `gh` token for it: run `gh auth refresh -h github.com` and authorize the organization in the browser.
 
-**Where to see the identity:** the project switcher in the left column groups projects by owner when they span more than one; the left column's **Issues** header shows `<owner> · <identity>`; **Settings → GitHub** lists every project; and `pan doctor` prints one `GitHub identity: <owner>` row per owner, with a fix when the identity cannot push.
+**Where to see the identity:** the project switcher in the left column groups projects by owner when they span more than one; the switcher's menu shows `<owner> · <identity>` under the selected project's name, and the **Issues** tab shows it above the rows when the project is not signed in; **Settings → GitHub** lists every project; and `pan doctor` prints one `GitHub identity: <owner>` row per owner, with a fix when the identity cannot push.
 
 **Protect each default branch on GitHub.** Agents cannot force-push, push to the default branch, delete a remote branch, merge a pull request, or publish a release: Overdeck's `git` and `gh` wrappers on the agent's PATH refuse them, and merging stays with the Merge button. Those wrappers do not stop every client, so add a branch protection rule or ruleset to each repository's default branch that requires a pull request and blocks force pushes and deletion. `pan doctor` prints a `Branch protection` row that warns about each repository whose default branch has neither. It only reads; it never changes a repository's settings.
 

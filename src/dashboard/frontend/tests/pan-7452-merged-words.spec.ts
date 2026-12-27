@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { openOnIssues } from './fixtures/left-lists.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-7452');
@@ -54,6 +55,7 @@ async function open(page: Page, theme: 'light' | 'dark', route: string): Promise
     localStorage.setItem('overdeck:bots-hint-seen', '1'); // Its hint covers the rows.
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
   }, { cache: { data: snapshot, timestamp: NOW, issuesStripped: false }, theme });
+  await openOnIssues(page, [PROJECT], { mergedOpen: true });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/registered-projects', (r) => r.fulfill({ json: [{
     key: PROJECT, name: PROJECT, path: '/home/dev/Projects/overdeck', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'],

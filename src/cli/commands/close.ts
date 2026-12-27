@@ -20,6 +20,7 @@ import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
+import { withGitHubEvent } from '../../lib/github-quota/event.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
   const outcome = await sendCloseOutMembershipRefresh(issueId);
@@ -360,7 +361,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     }
   }
 
-  const result = await Effect.runPromise(closeOut(ctx, {
+  const result = await withGitHubEvent('close-out', issueUpper, () => Effect.runPromise(closeOut(ctx, {
     dodAcceptedRows,
     dodAcceptedBy: process.env.OVERDECK_AGENT_ID || userInfo().username,
     ...(abandonReason
@@ -369,7 +370,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     ...(residueReason
       ? { residueDisposition: { reason: residueReason, by: process.env.OVERDECK_AGENT_ID || userInfo().username } }
       : {}),
-  }));
+  })));
 
   if (result.success) {
     await notifyCloseOutMembershipRefresh(issueUpper);

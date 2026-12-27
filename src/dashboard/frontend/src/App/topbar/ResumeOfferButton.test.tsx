@@ -58,14 +58,30 @@ describe('ResumeOfferButton', () => {
     expect(button.getAttribute('title')).toMatch(/^Unclean restart at/);
   });
 
-  it('counts interrupted work, and idle conversations only when nothing else is offered (PAN-6884)', () => {
-    const idle = [{ name: 'i1', title: null }, { name: 'i2', title: null }];
-    const { unmount } = renderButton(offer({ cause: 'shutdown', idle }));
-    expect(screen.getByTestId('topbar-resume-offer')).toHaveTextContent('5');
-    expect(screen.getByTestId('topbar-resume-offer').getAttribute('title')).toContain('5 sessions stopped, and 2 idle.');
+  it('counts interrupted work only, and renders nothing for idle conversations alone (PAN-7512)', () => {
+    const idle = [{ name: 'i1', title: null }, { name: 'i2', title: null }, { name: 'i3', title: null }];
+    const two = [{ name: 'c1', title: null }, { name: 'c2', title: null }];
+    const { unmount } = renderButton(offer({ cause: 'shutdown', conversations: two, agents: [], idle }));
+    expect(screen.getByTestId('topbar-resume-offer')).toHaveAttribute('aria-label', 'Resume 2 stopped sessions…');
+    expect(screen.getByTestId('topbar-resume-offer').getAttribute('title')).toContain('2 sessions stopped, and 3 idle.');
     unmount();
     renderButton(offer({ cause: 'shutdown', conversations: [], agents: [], idle }));
-    expect(screen.getByTestId('topbar-resume-offer')).toHaveAttribute('aria-label', 'Resume 2 stopped idle sessions…');
+    expect(screen.queryByTestId('topbar-resume-offer')).toBeNull();
+  });
+
+  it('shows the progress of a run of idle conversations alone (PAN-7512)', () => {
+    const idle = [{ name: 'i1', title: null }, { name: 'i2', title: null }];
+    renderButton(offer({
+      cause: 'shutdown',
+      conversations: [],
+      agents: [],
+      idle,
+      run: {
+        state: 'running', startedAt: '2026-12-01T19:04:00.000Z', finishedAt: null, current: 'i1', waitingForPressure: false,
+        results: [], conversations: [], agents: [], idle,
+      },
+    }));
+    expect(screen.getByTestId('topbar-resume-offer')).toHaveTextContent('0/2');
   });
 
   it('renders nothing for an empty offer', () => {

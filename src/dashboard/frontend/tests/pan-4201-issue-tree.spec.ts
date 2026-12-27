@@ -198,6 +198,7 @@ async function gotoIssueTree(page: Page, theme: 'light' | 'dark', expandIds: str
   }, { t: theme, ids: expandIds });
   await page.reload();
   await selectSidebarProject(page, 'overdeck');
+  await page.getByTestId('left-list-tab-issues').click();
   await expect(page.locator('[data-component="feature-item"][data-issue-id="PAN-99001"]')).toBeVisible({ timeout: 20_000 });
 }
 
