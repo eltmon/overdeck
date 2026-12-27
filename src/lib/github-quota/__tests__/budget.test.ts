@@ -249,6 +249,17 @@ describe('how long a look is missing (PAN-7648)', () => {
     expect(askTimes(budget, 'pulse', 3)).toBe(1);
   });
 
+  it('a place of the start does not come back after it (PAN-7653)', async () => {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(290_000);
+    const call: BudgetCall = { id: '1-909', caller: 'pr-facts', class: 'pulse', from: 'server' };
+    budget.enter(call);
+    askTimes(budget, 'pulse', 19);
+    await vi.advanceTimersByTimeAsync(11_000);
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(ask(budget, 'pulse')).toBe(false);
+  });
+
   it('a look that needs several requests is wanted and made as often', () => {
     const budget = budgetFor(false);
     const call = callOf('background');
