@@ -1,0 +1,107 @@
+{
+  "version": "1",
+  "issueId": "PAN-7541",
+  "created": "2026-12-27T14:03:10Z",
+  "updated": "2026-12-27T14:03:10Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The reopen stays: #7428 was closed by GitHub two seconds after its merge and had to be reopened. It is only no longer sent for an open ticket.",
+      "recordedAt": "2026-12-27T14:03:10Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The rule for failures is that of the second step: only a missing verifying-on-main fails.",
+      "recordedAt": "2026-12-27T14:03:10Z"
+    },
+    {
+      "id": "D3",
+      "summary": "An issue that spans projects keeps both steps: its second step is skipped when it ran before, and merged would then be missing.",
+      "recordedAt": "2026-12-27T14:03:10Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Expected for each merge, from the four busy starts: 11 to 15 writes, 1 read and 5 or 6 connections fewer. The looks do not change.",
+      "recordedAt": "2026-12-27T14:03:10Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub closes the ticket after it was read.",
+      "mitigation": "The same window exists today: the reopen of an open ticket does nothing. The close-out patrol finds such a ticket by its label."
+    },
+    {
+      "id": "H2",
+      "summary": "The write arrived but the answer was lost.",
+      "mitigation": "GitHub is asked before anything is sent again."
+    },
+    {
+      "id": "H3",
+      "summary": "The step fails in a new way and a merge has no label.",
+      "mitigation": "The old steps stay as the fallback when the ticket cannot be read, and nothing was written then."
+    }
+  ],
+  "items": {
+    "write": {
+      "status": "pending"
+    },
+    "write.ac1": {
+      "status": "pending"
+    },
+    "write.ac2": {
+      "status": "pending"
+    },
+    "write.ac3": {
+      "status": "pending"
+    },
+    "write.ac4": {
+      "status": "pending"
+    },
+    "write.ac5": {
+      "status": "pending"
+    },
+    "reopen": {
+      "status": "pending"
+    },
+    "reopen.ac1": {
+      "status": "pending"
+    },
+    "reopen.ac2": {
+      "status": "pending"
+    },
+    "reopen.ac3": {
+      "status": "pending"
+    },
+    "merge": {
+      "status": "pending"
+    },
+    "merge.ac1": {
+      "status": "pending"
+    },
+    "merge.ac2": {
+      "status": "pending"
+    },
+    "merge.ac3": {
+      "status": "pending"
+    },
+    "merge.ac4": {
+      "status": "pending"
+    },
+    "merge.ac5": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
