@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isTransientForgeError, retryTransientForgeOp } from '../../../src/lib/forge-transient.js';
+import { GitHubQuotaPausedError } from '../../../src/lib/github-quota/pause-gate.js';
 
 describe('isTransientForgeError (PAN-4263)', () => {
   it.each([
@@ -90,6 +91,14 @@ describe('retryTransientForgeOp (PAN-4263)', () => {
 
     expect(await settled).toEqual(new Error('rate limit 3'));
     expect(op).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves a burst pause of GitHub to the call itself, which has waited for it already (PAN-7625)', async () => {
+    const at = new Date().toISOString();
+    const paused = new GitHubQuotaPausedError({ pool: 'user', bucket: 'graphql', kind: 'secondary', caller: 'merge', since: at, until: at });
+    const op = vi.fn().mockRejectedValue(paused);
+    await expect(retryTransientForgeOp(op)).rejects.toBe(paused);
+    expect(op).toHaveBeenCalledTimes(1);
   });
 
   it('rethrows a non-transient failure without retrying', async () => {

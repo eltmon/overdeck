@@ -676,8 +676,8 @@ function OpenMergeRequestRow({
     onError: (err: Error) => {
       captureException(err, { action: 'force_merge' }); toast.error(`Force merge failed for ${identifier}`, { description: err.message });
     },
-  });  const forceMergeLabel = useBusyText(mergeMutation.isPending, 'Force Merge');
-
+  });
+  const forceMergeLabel = useBusyText(mergeMutation.isPending, 'Force Merge');
 
   const handleApprove = async () => {
     const confirmed = await confirm({

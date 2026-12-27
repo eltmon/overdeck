@@ -28,7 +28,9 @@ let pull: Record<string, unknown>;
 /** The answers to the merge requests, one after the other; the last one stays. */
 let merges: Array<() => Response>;
 
-const refused = (seconds: number) => () => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit' }), { status: 403, headers: { 'retry-after': String(seconds) } });
+/** Without `seconds`, GitHub names no time, and Overdeck guesses. */
+const refused = (seconds?: number) => () => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit' }), { status: 403, headers: seconds === undefined ? {} : { 'retry-after': String(seconds) } });
+const guess = () => recordGitHubRefusal({ pool: 'app', bucket: 'rest', caller: 'other', refusal: { kind: 'secondary', family: 'core' } });
 const merged = () => Response.json({ merged: true });
 const merge = () => withGitHubCaller('merge', () => getForgeAdapter('github').mergeReviewArtifact({ forge: 'github', url: 'https://github.com/o/r/pull/7', cwd: '/tmp' })).then(() => 'merged', (error: Error) => error.message);
 const pass = passTime;
@@ -90,6 +92,26 @@ describe('a merge in a burst pause (PAN-7625)', () => {
     await pass(30_000);
     expect(passingReason(await result)).toBe('rate-limit');
     expect(names().filter((name) => name === 'merge')).toHaveLength(2);
+  });
+
+  it.each<[string, number, Array<() => Response>, number]>([
+    ['that began before it: of 4 minutes', 3, [merged], 1],
+    ['that its own refusal makes longer: to 2 minutes', 1, [refused(), merged], 2],
+    ['that its own refusal begins: of 1 minute', 0, [refused(), merged], 2],
+  ])('goes on one minute after the last refusal in a guessed pause %s', async (_, refusals, answers, tries) => {
+    for (let count = 0; count < refusals; count += 1) await guess();
+    // The first guess is over for a call that waits; the next refusal doubles it.
+    const before = answers.length > 1 && refusals > 0 ? 60_000 : 0;
+    await pass(before);
+    merges = answers;
+    const result = merge();
+    await pass(65_000);
+    expect(await result).toBe('merged');
+    expect(names().filter((name) => name === 'merge')).toHaveLength(tries);
+    const at = (name: string) => asked.filter(([asking]) => asking === name).at(-1)![1] - before;
+    expect(at('read')).toBeGreaterThanOrEqual(60_000);
+    expect(at('merge')).toBeGreaterThanOrEqual(at('read'));
+    expect(at('merge')).toBeLessThan(62_000);
   });
 
   it('is not sent in a pause of 90 seconds, and says until when', async () => {

@@ -136,8 +136,8 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
       if (!copy.dropCard) setPromoteError(copy.message);
       invalidate();
     },
-  });  const mergeLabel = useBusyText(promote.isPending, promote.isPending ? 'Merging…' : mergeBatchLabel(gen.members.length));
-
+  });
+  const mergeLabel = useBusyText(promote.isPending, promote.isPending ? 'Merging…' : mergeBatchLabel(gen.members.length));
 
   const stack = useMutation({
     mutationFn: () => postJson<{ frontendUrl: string; evicted: string[] }>(`/api/merge-train/generations/${generationParam(gen.name)}/stack`),

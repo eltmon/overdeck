@@ -180,9 +180,9 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
   let rateLimitRemaining = 5000;
   let rateLimitResetAt = 0; // Unix timestamp in seconds
 
-  /** PAN-7625: one that GitHub refused for a burst is sent once more after the pause. */
+  /** PAN-7625: one that GitHub refused for a burst is sent once more after the pause. The event is around both: with it, a read is no look. */
   function ghFetch(url: string, init?: RequestInit): Promise<Response> {
-    return withOnceMore({ caller: 'tracker-client', write: isWriteMethod(init?.method) }, (patience) => ghFetchOnce(url, init, patience))
+    return inTicketEvent(url, () => withOnceMore({ caller: 'tracker-client', write: isWriteMethod(init?.method) }, (patience) => ghFetchOnce(url, init, patience)))
       .catch((error: unknown) => {
         if (!(error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError)) throw error;
         throw new RateLimited({ retryAfter: Math.max(1, Math.ceil((Date.parse(error.until) - Date.now()) / 1000)) });
@@ -196,7 +196,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
       if (waitSec > 0) throw new RateLimited({ retryAfter: waitSec });
     }
 
-    const res = await inTicketEvent(url, () => gitHubNetworkCall({
+    const res = await gitHubNetworkCall({
       caller: 'tracker-client', write: isWriteMethod(init?.method), waitLimitMs: REQUEST_LIMIT_MS,
       limit: { pool: 'pat', bucket: 'rest', family: familyForRestPath(url) }, patience,
       ledger: {
@@ -204,7 +204,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
         family: familyForRestPath(url), op: opForRestPath(init?.method, url),
       },
     }, () => withRequestLimit('GitHub request', REQUEST_LIMIT_MS, (signal) =>
-      gitHubFetch(fetch, url, { ...init, headers: { ...headers, ...init?.headers }, signal }))));
+      gitHubFetch(fetch, url, { ...init, headers: { ...headers, ...init?.headers }, signal })));
 
     // Track rate limit headers from every response (headers may be absent in tests/mocks)
     if (res.headers && typeof res.headers.get === 'function') {

@@ -51,15 +51,23 @@ export async function sleepUntil(at: number, signal?: AbortSignal | null): Promi
   }
 }
 
-/** The pause that stops a call now. One that waits may go on earlier than a look, see `waitingCallsGoOnAt`. */
-export function stoppedBy(limit: CallLimit, waits: boolean, refused?: PauseRecord): PauseRecord | undefined {
-  const holds = (pause: PauseRecord | undefined) => pause !== undefined && (!waits || waitingCallsGoOnAt(pause) > Date.now());
+/** How a burst pause treats a call. */
+export interface PauseManners {
+  /** Not a look: a guessed pause holds it for one minute only, see `waitingCallsGoOnAt`. */
+  important: boolean;
+  /** It waits for the end of what holds it. An important call can also want to know of the pause, and not wait. */
+  waits: boolean;
+}
+
+/** The pause that holds a call now. */
+export function stoppedBy(limit: CallLimit, important: boolean, refused?: PauseRecord): PauseRecord | undefined {
+  const holds = (pause: PauseRecord | undefined) => pause !== undefined && (!important || waitingCallsGoOnAt(pause) > Date.now());
   return [activeBurstPause(limit.pool, limit.bucket, limit.family), refused].find(holds);
 }
 
-/** Returns when the call may be sent. Throws `GitHubQuotaPausedError` for a look, and for a call that would have to wait too long. */
-export async function passBurstPause(limit: CallLimit, waits: boolean, patience: Patience, signal?: AbortSignal | null): Promise<void> {
-  const stopping = () => stoppedBy(limit, waits, patience.refused);
+/** Returns when the call may be sent. Throws `GitHubQuotaPausedError` for a call that does not wait, or would have to wait too long. */
+export async function passBurstPause(limit: CallLimit, { important, waits }: PauseManners, patience: Patience, signal?: AbortSignal | null): Promise<void> {
+  const stopping = () => stoppedBy(limit, important, patience.refused);
   for (let pause = stopping(); pause; pause = stopping()) {
     const goOnAt = waitingCallsGoOnAt(pause);
     // The pause can grow while the call waits; its patience does not.

@@ -51,16 +51,32 @@ export async function refreshGitHubQuotaSnapshot(nowMs: number = Date.now()): Pr
 
 /** Start the 30-second publisher (first run immediately). Returns the stop function. */
 export function startGitHubQuotaPublisher(intervalMs: number = GITHUB_QUOTA_PUBLISH_INTERVAL_MS): () => void {
-  const tick = () => {
+  const tick = (): Promise<unknown> => (
     refreshGitHubQuotaSnapshot().catch((err: unknown) => {
       console.warn('[github-quota] snapshot publish failed:', err instanceof Error ? err.message : String(err));
-    });
-  };
-  tick();
-  const timer = setInterval(tick, intervalMs);
+    })
+  );
+  void tick();
+  const timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   // PAN-7625: a button that waits says so at once. The pause can come from another process, so the wait counts as well.
-  const stops = [onGitHubRefusal(tick), onBurstWait(tick)];
+  // Many calls can be refused together: one rebuild runs, and one more after it for all that came meanwhile.
+  let rebuilding = false;
+  let again = false;
+  const atOnce = (): void => {
+    if (rebuilding) {
+      again = true;
+      return;
+    }
+    rebuilding = true;
+    void tick().finally(() => {
+      rebuilding = false;
+      if (!again) return;
+      again = false;
+      atOnce();
+    });
+  };
+  const stops = [onGitHubRefusal(atOnce), onBurstWait(atOnce)];
   return () => {
     clearInterval(timer);
     for (const stop of stops) stop();

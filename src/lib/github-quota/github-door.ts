@@ -81,7 +81,7 @@ export interface GitHubNetworkCallOptions {
   program?: boolean;
   /** Which of GitHub's limits the call counts against. Without it, no burst pause holds it. */
   limit?: CallLimit;
-  /** `stop`: a burst pause ends the call, whoever asked for it. For a caller that has to look again after a pause. */
+  /** `stop`: a burst pause that holds the call ends it, in place of a wait. For a caller that has to look again after a pause. */
   inPause?: 'stop';
   /** Shared by the tries of one call, when its caller tells a refusal only after the call (`withOnceMore`). */
   patience?: Patience;
@@ -171,14 +171,15 @@ function nameWithoutEvent(write: boolean, caller: GitHubQuotaCaller | undefined)
 export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, run: () => Promise<T>): Promise<T> {
   const { caller = currentGitHubCaller(), write, signal, limit, patience = {} } = options;
   if (isInsideCall()) return sendInTurn(options, run);
-  const waits = options.inPause !== 'stop' && waitsInPause(caller, write);
+  const important = waitsInPause(caller, write);
+  const waits = important && options.inPause !== 'stop';
   for (;;) {
-    if (limit) await passBurstPause(limit, waits, patience, signal);
+    if (limit) await passBurstPause(limit, { important, waits }, patience, signal);
     const endWriteTurn = write ? await takeWriteTurn(isDeliberate(), signal) : null;
     const place = { live: true };
     try {
       return await sendInTurn(options, () => {
-        if (limit && stoppedBy(limit, waits)) throw new PauseBegan();
+        if (limit && stoppedBy(limit, important)) throw new PauseBegan();
         endWriteTurn?.(true);
         return underWay.run(place, run);
       });
