@@ -4,17 +4,17 @@
     "created": "2026-12-27T00:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7460: The backlog sequencer starts a new session every 30 minutes, changed or not",
-    "updated": "2026-12-27T00:26:10.870Z"
+    "updated": "2026-12-27T00:26:36.807Z"
   },
   "plan": {
     "id": "pan-7460",
     "title": "The backlog sequencer starts a new session every 30 minutes, changed or not",
-    "status": "proposed",
+    "status": "running",
     "uid": "f2ea0b45-fe5a-4f66-91cc-ba186b7dfe89",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T00:20:00Z",
-    "updated": "2026-12-27T00:26:10.870Z",
+    "updated": "2026-12-27T00:26:36.807Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7460",
@@ -329,5 +329,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
