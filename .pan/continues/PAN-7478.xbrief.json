@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7478",
   "created": "2026-12-27T00:45:52.003Z",
-  "updated": "2026-12-27T01:00:17.346Z",
+  "updated": "2026-12-27T01:00:18.527Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "resume-offer.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T01:00:17.346Z"
+    },
+    "entry-audit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T01:00:18.527Z"
     }
   }
 }
