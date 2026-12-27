@@ -16,6 +16,7 @@ import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirector
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
+const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
 
 vi.mock('../../../../lib/environment-identity.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/environment-identity.js')>()),
@@ -25,6 +26,7 @@ vi.mock('../../../../lib/environment-identity.js', async (importOriginal) => ({
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { clearConfigCache, getGlobalConfigPath } = await import('../../../../lib/config-yaml/load.js');
 const { setDirectoryClient } = await import('../../services/directory-client.js');
+const { setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
@@ -62,7 +64,7 @@ class FakeDirectory {
   }
 
   status() {
-    return { signedIn: true, state: this.online ? 'online' : 'connecting', url: 'https://overdeck.ai', plan: 'free', refusal: null, machines: [{ environmentId: THIS_ENV, label: 'desk' }], approvals: [], joins: [], relay: null };
+    return { signedIn: true, state: this.online ? 'online' : 'connecting', url: 'https://overdeck.ai', plan: 'free', refusal: null, machines: [{ environmentId: THIS_ENV, label: 'desk' }, { environmentId: OTHER_ENV, label: 'laptop' }], approvals: [], joins: [], relay: null };
   }
 }
 
@@ -100,6 +102,32 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: raw.status, headers: raw.headers, text, json: text ? JSON.parse(text) : null };
 }
 
+// Built at run time: push protection reads a literal token as a leak.
+const TOKEN_VALUE = ['xoxb', 'test', 'slack'].join('-');
+/** Records the workspaces a token was asked for; `answers` are Slack's, in order. */
+function stubSlack(...answers: unknown[]) {
+  const asked: string[] = [];
+  const requests: Array<{ url: string; form: Record<string, string> }> = [];
+  setIntegrationTokens({
+    withToken: async (_provider: string, teamId: string, run: (token: unknown) => Promise<unknown>) => {
+      asked.push(teamId);
+      return run({ accessToken: TOKEN_VALUE, expiresAt: Number.MAX_SAFE_INTEGER, appUserId: 'U0BOT' });
+    },
+  } as unknown as Parameters<typeof setIntegrationTokens>[0]);
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    requests.push({ url: String(url), form: Object.fromEntries(new URLSearchParams(String(init?.body))) });
+    return Response.json(answers.shift());
+  }));
+  return { asked, requests };
+}
+
+function spyConsole(): () => string {
+  const spies = [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error')].map((spy) => spy.mockImplementation(() => undefined));
+  return () => spies.flatMap((spy) => spy.mock.calls.flat().map(String)).join('\n');
+}
+
+const seed = (...list: IntegrationInstallView[]) => directory.emit({ type: 'integration-installs', requestId: 'seed', installs: list });
+
 let directory: FakeDirectory;
 let installs: InstanceType<typeof IntegrationInstalls>;
 
@@ -122,6 +150,7 @@ afterEach(async () => {
   installs.stop();
   await resetJiraSignInAvailabilityForTests();
   setIntegrationInstalls(null);
+  setIntegrationTokens(null);
   setDirectoryClient(null);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -145,7 +174,7 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
 
   it('answers the URL and turns Slack requests on, keeping comments and other keys; the next list says so', async () => {
     await writeFile(CONFIG, '# mine\nintegrations:\n  linear:\n    delegation: true # on\n  slack:\n    delegation: false\n');
-    directory.emit({ type: 'integration-installs', requestId: 'seed', installs: [slackInstall()] });
+    seed(slackInstall());
     expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: true, slack: false });
 
     const response = await install('slack', 'url');
@@ -157,7 +186,7 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
   });
 
   it('turns it on without a config file, and a Linear install writes no config', async () => {
-    directory.emit({ type: 'integration-installs', requestId: 'seed', installs: [slackInstall()] });
+    seed(slackInstall());
     await install('linear', 'url');
     expect(existsSync(CONFIG)).toBe(false);
 
@@ -188,7 +217,7 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
     ['a YAML error', 'integrations:\n  slack: {\n'],
     ['a block the loader refuses', 'integrations:\n  slack:\n    delegation: maybe\n'],
   ])('answers 422 without the URL for %s, and logs none', async (_name, before) => {
-    const logs = [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error')].map((spy) => spy.mockImplementation(() => undefined));
+    const logged = spyConsole();
     await writeFile(CONFIG, before);
 
     const response = await install('slack', 'url');
@@ -197,6 +226,50 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.text).not.toContain('state=');
     expect(await readFile(CONFIG, 'utf8')).toBe(before);
-    expect(logs.flatMap((spy) => spy.mock.calls.flat().map(String)).join('\n')).not.toContain('state=');
+    expect(logged()).not.toContain('state=');
+  });
+});
+
+describe('GET /api/anywhere/integrations/slack/:workspaceId/members (PAN-6603 WI-2)', () => {
+  const PATH = '/api/anywhere/integrations/slack/T0123ABCD/members';
+  const PAGE = { ok: true, members: [{ id: 'U2', name: 'zoe', real_name: 'Zoe Secretname' }, { id: 'U1', name: 'ann', real_name: 'Ann Lee', profile: { display_name: 'Annie' } }] };
+
+  it('lists the people on the target machine and logs no name and no token', async () => {
+    const logged = spyConsole();
+    seed(slackInstall());
+    const { asked, requests } = stubSlack(PAGE);
+
+    const response = await call('GET', PATH);
+
+    expect(response).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+    expect(response.json).toEqual({ members: [{ id: 'U1', name: 'Annie', displayName: 'Ann Lee' }, { id: 'U2', name: 'Zoe Secretname', displayName: 'Zoe Secretname' }], truncated: false });
+    expect(asked).toEqual(['T0123ABCD']);
+    expect(requests).toEqual([{ url: 'https://slack.com/api/users.list', form: { limit: '200' } }]);
+    expect(logged()).not.toMatch(new RegExp(`${TOKEN_VALUE}|Secretname|Annie`));
+  });
+
+  it('names the target machine elsewhere and asks for no token', async () => {
+    seed(slackInstall({ environmentId: OTHER_ENV }));
+    const { asked } = stubSlack();
+    expect(await call('GET', PATH)).toMatchObject({ status: 409, json: { error: 'Only laptop can read the Slack member list', code: 'not_target_machine', targetLabel: 'laptop' } });
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ['missing_scope', 'slack_refused'],
+    ['internal_error', 'slack_unavailable'],
+    ['ratelimited', 'slack_rate_limited'],
+  ])('answers 502 when Slack says %s', async (error, code) => {
+    const logged = spyConsole();
+    seed(slackInstall());
+    stubSlack({ ok: false, error });
+    expect(await call('GET', PATH)).toMatchObject({ status: 502, json: { code } });
+    expect(logged()).not.toContain(TOKEN_VALUE);
+  });
+
+  it('answers 404 for an unknown workspace', async () => {
+    seed(slackInstall({ workspaceId: 'T9' }));
+    stubSlack();
+    expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
   });
 });

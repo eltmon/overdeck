@@ -14,7 +14,7 @@
  * single-use install URL (install and reconnect). For Slack it first turns on
  * `integrations.slack.delegation` in this machine's config (`slack-settings.ts`); if that write fails,
  * the answer is its error, without the URL. `GET …/:provider/:workspaceId/members` lists the
- * Linear workspace's members, only on the install's target machine (D-6). `POST …/allowlist`
+ * people of the Linear or Slack workspace, only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
  * uninstalls (FR-5).
@@ -58,6 +58,7 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
 import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
+import { listSlackMembers, SlackApiError } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
@@ -164,7 +165,7 @@ const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 
 const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
 
 /**
- * D-5: an `IntegrationRequestError` or `LinearApiError` answers its own fixed message; a
+ * D-5: an `IntegrationRequestError`, `LinearApiError` or `SlackApiError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
@@ -176,6 +177,7 @@ function errorAnswer(error: unknown, route: string, provider: IntegrationProvide
   if (error instanceof IntegrationsConfigError) return json({ error: error.message, code: 'config_invalid' }, 422);
   if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
+  if (error instanceof SlackApiError) return json({ error: error.message, code: `slack_${error.code}` }, 502);
   if (error instanceof ProviderUnauthorizedError) {
     return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
   }
@@ -357,10 +359,14 @@ function refuseJiraPeople(provider: IntegrationProvider): HttpServerResponse.Htt
 
 const UNKNOWN_INSTALL = 'This account has no install in that workspace';
 
-function notTargetAnswer(label: string | null): HttpServerResponse.HttpServerResponse {
+/** `what` is what only the target machine can do, such as "read the Slack member list". */
+function notTargetAnswer(label: string | null, what: string): HttpServerResponse.HttpServerResponse {
   const where = label ?? 'the machine this installation sends events to';
-  return json({ error: `Only ${where} can read the Linear member list`, code: 'not_target_machine', targetLabel: label }, 409);
+  return json({ error: `Only ${where} can ${what}`, code: 'not_target_machine', targetLabel: label }, 409);
 }
+
+/** The workspace apps whose people can be listed; another provider has no install to list for. */
+const MEMBER_LISTERS: Partial<Record<IntegrationProvider, typeof listLinearMembers>> = { linear: listLinearMembers, slack: listSlackMembers };
 
 /** FR-3, D-6: checked locally (install known, this machine is its target) before any token request. */
 async function membersAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
@@ -368,15 +374,17 @@ async function membersAnswer(provider: IntegrationProvider, workspaceId: string)
   const tokens = currentIntegrationTokens();
   if (!cache || !tokens) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
   const install = await cache.get(provider, workspaceId);
-  if (!install) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  const listMembers = MEMBER_LISTERS[provider];
+  if (!install || !listMembers) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
   const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
-  if (install.environmentId !== (await ensureEnvironmentIdentity()).environmentId) return notTargetAnswer(label);
+  const what = `read the ${PROVIDER_NAMES[provider]} member list`;
+  if (install.environmentId !== (await ensureEnvironmentIdentity()).environmentId) return notTargetAnswer(label, what);
   try {
-    const { members, truncated } = await listLinearMembers({ tokens }, workspaceId);
+    const { members, truncated } = await listMembers({ tokens }, workspaceId);
     return json({ members, truncated } satisfies IntegrationMembersResponse);
   } catch (error) {
     // The Worker moved the target meanwhile: the same answer as the local check.
-    if (error instanceof IntegrationRequestError && error.code === 'not_target_machine') return notTargetAnswer(null);
+    if (error instanceof IntegrationRequestError && error.code === 'not_target_machine') return notTargetAnswer(null, what);
     throw error;
   }
 }

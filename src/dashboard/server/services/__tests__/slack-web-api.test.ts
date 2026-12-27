@@ -10,7 +10,7 @@ import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.
 import { IntegrationRequestError } from '../integration-requests.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, listSlackMembers, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -29,15 +29,17 @@ let sent: Sent[];
 let answers: Array<() => Promise<Response>>;
 let get: ReturnType<typeof vi.fn>;
 
-function client() {
+function deps() {
   const tokens = new IntegrationTokens({ directory: {} as never, keyPair: async () => ({}) as never, now: Date.now });
   vi.spyOn(tokens, 'get').mockImplementation(get as never);
   const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
     sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body) });
     return answers.shift()!();
   };
-  return createSlackWebApi({ tokens, fetch: fetchFn as typeof fetch });
+  return { tokens, fetch: fetchFn as typeof fetch };
 }
+const client = () => createSlackWebApi(deps());
+const form = (index = 0): Record<string, string> => Object.fromEntries(new URLSearchParams(sent[index]!.body));
 const answer = (body: unknown, status = 200): void => {
   answers.push(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
 };
@@ -193,5 +195,55 @@ describe('failures', () => {
     expect(gaveNoAnswer(error)).toBe(true);
     expect(isSlackTransient(new IntegrationRequestError('offline', 'offline'))).toBe(true);
     expect(isSlackTransient(new Error('a bug'))).toBe(false);
+  });
+});
+
+describe('listSlackMembers (PAN-6603 WI-2)', () => {
+  const person = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id.toLowerCase(), real_name: `Real ${id}`, profile: { display_name: `Shown ${id}` }, deleted: false, is_bot: false, ...extra });
+  const members = (list: unknown[], next = '') => ({ ok: true, members: list, response_metadata: { next_cursor: next } });
+
+  it('returns only people, by name, with clean names', async () => {
+    answer(members([
+      person('U9', { is_app_user: true, profile: { display_name: ` Zo\u0000e ${'z'.repeat(200)}` } }),
+      person('U1', { real_name: 'Ann Lee', profile: { display_name: ' ' } }),
+      person('U2', { deleted: true }),
+      person('U3', { is_bot: true }),
+      person('USLACKBOT'),
+      person('U 4'),
+      person('U5', { name: '', real_name: '', profile: {} }),
+      'not a member',
+    ]));
+    expect(await listSlackMembers(deps(), 'T1')).toEqual({
+      members: [
+        { id: 'U1', name: 'Ann Lee', displayName: 'Ann Lee' },
+        { id: 'U9', name: `Zoe ${'z'.repeat(124)}`, displayName: 'Real U9' },
+      ],
+      truncated: false,
+    });
+  });
+
+  it('sends a form with the page size and the cursor of the page before', async () => {
+    answer(members([person('U1')], 'next=='));
+    answer(members([person('U2')]));
+    expect((await listSlackMembers(deps(), 'T1')).members.map((member) => member.id)).toEqual(['U1', 'U2']);
+    expect(sent.map((request) => request.url)).toEqual(Array(2).fill('https://slack.com/api/users.list'));
+    expect([form(0), form(1)]).toEqual([{ limit: '200' }, { limit: '200', cursor: 'next==' }]);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a cursor is left', 'more', true],
+    ['the tenth page is the last', '', false],
+  ])('stops after 10 pages: %s', async (_name, last, truncated) => {
+    for (let page = 1; page <= 10; page += 1) answer(members([person(`U${page}`)], page === 10 ? last : `c${page}`));
+    const listed = await listSlackMembers(deps(), 'T1');
+    expect(listed.truncated).toBe(truncated);
+    expect(listed.members).toHaveLength(10);
+    expect(sent).toHaveLength(10);
+  });
+
+  it('reports a list without members as an outage', async () => {
+    answer({ ok: true });
+    expect(await failure(listSlackMembers(deps(), 'T1'))).toMatchObject({ code: 'unavailable' });
   });
 });
