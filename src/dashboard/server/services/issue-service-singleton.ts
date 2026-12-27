@@ -29,7 +29,7 @@ export function startSharedIssueService(options?: { skipPolling?: boolean }): Pr
   registerCachedIssueTitleResolver(issueTitleFromService(getSharedIssueService()));
   setIssueStatesReader((issueIds) => getSharedIssueService().issueStates(issueIds));
   setPipelineMembershipReader(async (issueId) => (await import('./known-pipeline-membership.js'))
-    .knownPipelineMembership(issueId, getSharedIssueService().issueStates([issueId]).get(issueId)));
+    .knownPipelineMembership(issueId, getSharedIssueService().issueStates([issueId], { heldOnly: true }).get(issueId)));
   _startPromise = getSharedIssueService().start(options).catch((err: unknown) => {
     console.error('[issue-service-singleton] start failed:', err);
   });

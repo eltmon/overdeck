@@ -32,6 +32,11 @@
       "id": "D4",
       "summary": "With telemetry off, the state file is not read either, as the issue asks.",
       "recordedAt": "2026-12-26T23:49:16Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The question for the membership reads only the rows that are held (`heldOnly`). The plain question about issue states still has an issue that no poll holds read in the background, because its callers rely on that. Found by the review of 16950054.",
+      "recordedAt": "2026-12-27T00:14:00Z"
     }
   ],
   "hazards": [],

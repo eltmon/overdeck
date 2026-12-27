@@ -51,7 +51,7 @@ const getIssueRoute = HttpRouter.add(
 
 /**
  * PAN-7396: `ids` is a comma-separated list. Answers from the rows held now and never waits for a tracker.
- * PAN-7462: with `pipeline`, also whether each is in the pipeline; one that is not known is left out.
+ * PAN-7462: with `pipeline`, also whether each is in the pipeline; one that is not known is left out, and no tracker is asked for the next time either.
  */
 export function readIssueStatesQuery(ids: string | null, pipeline = false): { status: 200; states: Record<string, string>; inPipeline?: Record<string, boolean> } | { status: 400; error: string } {
   const wanted = (ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
@@ -59,7 +59,7 @@ export function readIssueStatesQuery(ids: string | null, pipeline = false): { st
   if (wanted.length > ISSUE_STATES_PER_REQUEST) return { status: 400, error: `At most ${ISSUE_STATES_PER_REQUEST} ids` };
   // One odd ID must not cost the caller the answers about the others.
   const valid = wanted.filter((id) => parseIssueId(id)).map((id) => id.toUpperCase());
-  const states = Object.fromEntries(getSharedIssueService().issueStates(valid));
+  const states = Object.fromEntries(getSharedIssueService().issueStates(valid, { heldOnly: pipeline }));
   if (!pipeline) return { status: 200, states };
   const known = valid.flatMap((id) => {
     const is = knownPipelineMembership(id, states[id]);
