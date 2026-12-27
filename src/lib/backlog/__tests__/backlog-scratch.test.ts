@@ -51,10 +51,12 @@ describe('writeIssueBodies', () => {
 });
 
 describe('ensureBacklogGitignore', () => {
-  it('lists the four scratch entries', async () => {
+  it('lists the scratch entries', async () => {
     await ensureBacklogGitignore(dir);
     const text = await readFile(join(dir, '.gitignore'), 'utf-8');
-    expect(text.trim().split('\n')).toEqual(['manifest.json', 'examined-manifest.json', 'sequence-result.json', 'bodies/']);
+    expect(text.trim().split('\n')).toEqual([
+      'manifest.json', 'examined-manifest.json', 'order-key.txt', 'examined-order-key.txt', 'sequence-result.json', 'bodies/',
+    ]);
   });
 
   it('preserves an identical file\'s mtime', async () => {

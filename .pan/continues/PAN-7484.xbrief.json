@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-7484",
+  "created": "2026-12-27T01:37:06Z",
+  "updated": "2026-12-27T01:45:33.738Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T01:45Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T01:45:33.738Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Not known is no reason to poke: the question \"are you stuck?\" costs the agent tokens, and the next check comes a minute later.",
+      "recordedAt": "2026-12-27T01:37:06Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A pull request that was closed so long ago that the local state no longer lists it counts as none. Today the agent would never be poked then, although nothing moves its issue.",
+      "recordedAt": "2026-12-27T01:37:06Z"
+    },
+    {
+      "id": "D3",
+      "summary": "An issue on GitHub with its code on GitLab is read as before: no pull request on GitHub says nothing about its merge request. Found by the review of ceda77b2.",
+      "recordedAt": "2026-12-27T01:50:00Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An agent that is really stuck could stay unpoked when GitHub is never reached.",
+      "mitigation": "Without a first pulse nothing in the pipeline moves either. The state of the last run is only used for display."
+    }
+  ],
+  "items": {
+    "local": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T01:45:33Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7484\n\n# Review — PAN-7484\n## Verdict: CHANGES REQUESTED — an agent waiting on a GitLab merge request is now poked when its issue is tracked on GitHub\n## Context\n- Run ID: agent-pan-7484-review-ceda77b2\n- Manifest: .pan/review/agent-pan-7484-review-ceda77b2/context.json\n- Branch / workspace: feature/pan-7484, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7484 (PR #7498)\n- HEAD reviewed: ceda77b2c79d4a264b59322a7dc85cf49666a057\n- Base / prior cycle SHA: e8c2ffac219 / none\n\n## Blocking Findings\n### [correctness, requirements] GitLab merge requests are no longer looked up for a project that also has `github_repo` — `src/lib/cloister/preemption.ts:164`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. The plan's must-not constraint: \"A project whose code is on GitLab, and a process without a local state, **read as before**.\"\n- Trigger and changed-code connection: `performHealthCheck` (`service-health.ts:142`) calls `shouldSkipIdlePokeForAgent`. The project has `github_repo` set and a workspace repo with `forge: gitlab`. `locateIssuePr` returns undefined only without a local state or without a GitHub repository, so here it returns `not-listed`: GitHub has no PR. The new line `if (located) return located.closed !== undefined;` then answers false and never reaches `readFacts`.\n- Expected / observed / impact: before, `getPrFacts` found no GitHub PR, then read the GitLab MR (`readPrFacts`, `pr-facts.ts:692`), and the agent was left alone. Now the open MR is not seen. The waiting agent gets \"are you stuck?\" pokes at each cooldown (30 minutes by default), and with `kill_on_stuck` on (default off) it would be killed.\n- Evidence: scratch probe with a real `projects.yaml` (`github_repo: acme/r1`, one repo `forge: gitlab`), the simulated GitHub and an open MR. Only the GitLab CLI answers and the empty GitHub PR answer were injected. Result: `before: true, now: false, liveReads: 0`; `previewPrFacts` for the same issue returned the open GitLab MR.\n  `previewPrFacts` (`pr-facts-preview.ts`) handles this topology explicitly (\"The issue is on GitHub, its code on GitLab: only GitLab is asked\"), with a test in `pull-request-looks.test.ts:307`.\n- Limit: no project in this machine's `projects.yaml` has this combination now (`mind-your-now` and `auricle` have no `github_repo`, so they still read as before). It affects other supported configurations.\n- Fix: when `located.kind` is `not-listed` without `closed`, and the issue has GitLab code, read GitLab as `previewPrFacts` does (export `hasGitLabCode`, or share that branch) before answering false. Add a test with an open GitLab MR. The current test covers only an issue with no GitHub repository.\n\n## Non-blocking Findings\n### [correctness] A repository GitHub never shows Overdeck means its idle agents are never poked — `src/lib/cloister/preemption.ts:162`\n- Severity: ~ ; in_pr_scope.\n- `unknown` always skips the poke. For a repository the reader cannot read (wrong slug, no access), it stays unknown. Probe: still `unknown` and skipped after one simulated hour. Before, a failed read gave false and the agent could be poked.\n- The plan asks for \"not known yet: not poked\", so the code follows it; the plan's \"the next check decides\" does not hold in this case. Consider reading as before when the state stays unknown for long.\n\n### [correctness] A pull request closed without a merge may leave the list — `src/lib/cloister/preemption.ts:164`\n- Severity: ? ; hypothesis.\n- Finished PRs are kept 7 days (`FINISHED_PR_TTL_MS`), and a first pulse reads 30. Once a closed PR is not listed, the answer would change from \"not poked\" to \"can be poked\". My probe did not reproduce it: after a sweep the PR was still reported as closed. An idle agent on such an old PR is rare.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| `src/lib/cloister/preemption.ts` | Reviewed with its caller, `locateIssuePr`, `getPrFacts`, the store, the reader and the Deacon's remote copy; 1 blocker, 2 notes |\n| `src/lib/cloister/__tests__/idle-poke-pull-request.test.ts` | Reviewed; runs in the normal suite; no GitLab-code case |\n| `docs/GITHUB-STATE.md` | Reviewed; accurate for GitHub, does not mention the GitLab case |\n| `changelog.d/pan-7484.md` | Reviewed; lint passes |\n| `.pan/specs/…PAN-7484….xbrief.json`, `.pan/continues/PAN-7484.xbrief.json` | Spec read for requirements; continue file is a planning artifact, no runtime effect |\n\n| Acceptance criterion | Status and evidence |\n| --- | --- |\n| 1 open PR, one hour, no request | Met: test \"leaves an agent with an open pull request alone for an hour\" |\n| 2 merged or none can be poked | Met on GitHub (tests); \"none\" is wrong when an MR is open on GitLab (blocker) |\n| 3 closed without a merge is not poked | Met while listed: test and probe |\n| 4 before the first pulse | Met: test |\n| 5 no local state reads as before | Met: test |\n| 6 docs | Met |\n| 7 changelog and `lint:docs` | Met: ran it, passes |\n| Must-not: GitLab code reads as before | **Unmet** when `github_repo` is set; met when it is not |\n| Must-not: no setting, flag or env variable | Met |\n\n- Correctness: blocker above. The open, merged, adopted and closed branches match `resolveIssuePullRequestRef`'s ranking.\n- Security: no new input, command or credential path; no findings.\n- Performance: the common case is an in-memory lookup and removes the periodic GitHub reads. While unknown, it asks for a refresh that the reader combines and limits for failing repositories.\n- Requirements/UX: see the table. No UI change.\n\n## Verification\n- `npx vitest run src/lib/cloister/__tests__/idle-poke-pull-request.test.ts`: 7 passed.\n- `npx vitest run` on `preemption.test.ts` and `pull-request-looks.test.ts`: 32 passed.\n- `npm run lint:docs`: passed.\n- `npm run lint:circular`: passed, no new cycles.\n- Scratch probes (outside the repository): GitLab regression reproduced, unreadable repository reproduced, old closed PR not reproduced.\n- CI on this HEAD: `dist` and `integrations` passed; test, build and lint jobs were pending when looked at, so they are unverified. Typecheck was not run here.\n- `lint:effect-diagnostics`: not run; the change adds no Effect code or compiler configuration. CI's effect lint job was pending.\n- CodeRabbit: skipped, no findings.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7484/.pan/review/agent-pan-7484-review-ceda77b2/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7484 -m \"Fixed review issues\"`"
+    }
+  ]
+}

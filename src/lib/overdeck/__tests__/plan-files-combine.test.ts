@@ -51,11 +51,11 @@ describe('combinePlanFile', () => {
   it('names the entry or the field that both sides changed differently', async () => {
     const base = book([item('PAN-1')]);
     expect(await combine(base, book([item('PAN-1', { lane: 'B' })]), book([item('PAN-1', { reVerify: true })])))
-      .toEqual({ ok: false, reason: 'PAN-1 in order book intake was changed on both sides' });
+      .toEqual({ ok: false, reason: 'PAN-1 in order book intake was changed on both sides', plain: 'the entry PAN-1 in the order book intake was changed differently in two places' });
     expect(await combine(base, book([]), book([item('PAN-1', { lane: 'B' })])))
-      .toEqual({ ok: false, reason: 'PAN-1 in order book intake was changed on both sides' });
+      .toEqual({ ok: false, reason: 'PAN-1 in order book intake was changed on both sides', plain: 'the entry PAN-1 in the order book intake was changed differently in two places' });
     expect(await combine(base, book([item('PAN-1')], { name: 'A' }), book([item('PAN-1')], { name: 'B' })))
-      .toEqual({ ok: false, reason: '"name" of order book intake was changed on both sides' });
+      .toEqual({ ok: false, reason: '"name" of order book intake was changed on both sides', plain: 'the name of the order book intake was changed differently in two places' });
   });
 
   it('keeps a deleted book deleted when upstream only received it', async () => {
@@ -64,7 +64,7 @@ describe('combinePlanFile', () => {
   });
 
   it('refuses a book that cannot be read', async () => {
-    expect(await combine(book([]), '{', book([item('PAN-1')]))).toEqual({ ok: false, reason: `${PATH} is not valid JSON` });
+    expect(await combine(book([]), '{', book([item('PAN-1')]))).toEqual({ ok: false, reason: `${PATH} is not valid JSON`, plain: 'the order book intake cannot be read' });
   });
 });
 

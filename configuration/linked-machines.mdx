@@ -397,14 +397,19 @@ Tailscale address, an SSH forward, then public or relayed ones. Where they come 
   within a minute. Addresses the other machine stops advertising are dropped.
 - An **`ssh`** route is the forwarded loopback port (`tcp://127.0.0.1:<port>`) that this
   dashboard keeps open for an [SSH machine](#ssh-machines). When the host also advertises a
-  LAN or Tailscale address that answers from here, the link moves to it, and the forward
-  stays as the fallback.
+  LAN or Tailscale address that answers from here, the link moves to it. After the next
+  restart Overdeck then leaves the forward off (`forward off, not needed`) and starts it
+  when that address no longer answers.
 - **Add route** (in the expanded route list) adds an address you know works. For a
   machine you reach over SSH, use **Add an SSH machine** instead of forwarding a port by
   hand.
 
 Expand a link's **Routes** to see each address, its kind, where it came from and whether
 it answered last time.
+
+Overdeck remembers which address worked last, also over a restart, and tries that one first.
+The others are tried after one second, or at once when it refuses, so an address can show as
+`not tried`.
 
 **Through the overdeck.ai directory.** When both machines are signed in to the same
 overdeck.ai account, you can also link them without a pairing link: click **Link** in

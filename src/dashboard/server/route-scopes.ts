@@ -103,6 +103,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/disk-alert', scope: 'read:state' },
   // PAN-5108: the phone's Needs-you shows harness update failures.
   { method: 'GET', path: '/api/harness-auto-update', scope: 'read:state' },
+  // PAN-7324: the phone's Needs-you shows a plan home that drifts. Only a person repairs it; the route refuses every other credential.
+  { method: 'GET', path: '/api/plan-homes/drift', scope: 'read:state' },
+  { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },

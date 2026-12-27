@@ -183,6 +183,9 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
   }
 }
 
+/** PAN-7479: the pane roles that keep the user's `advisorModel` setting. */
+const ADVISOR_PANE_ROLES: ReadonlySet<AgentRole> = new Set(['plan', 'conversation']);
+
 /**
  * Env Overdeck adds to every Claude Code pane; empty for other harnesses.
  * PAN-6352: no "This session belongs to another account" menu in an unattended pane.
@@ -191,12 +194,16 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
  * `overdeck` server, and each launch costs one public MCP handshake. `ENABLE_CLAUDEAI_MCP_SERVERS=false`
  * drops only those connectors (verified on Claude Code 2.1.353); `--mcp-config`, user and project
  * servers still load. Operator conversations, handoffs and the Flywheel keep them.
+ * PAN-7479: only a planner or a `conversation` pane keeps the advisor tool; any other role, a new
+ * one too, starts without it, because each advisor call reads the whole session uncached. The two
+ * kept roles get no key at all: `0` would overwrite a value the user set.
  */
 export function claudeLaunchEnv(harness: string, role: AgentRole): Record<string, string> {
   if (getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind !== 'claude-code') return {};
-  return role === 'conversation'
-    ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' }
-    : { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  const env: Record<string, string> = { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' };
+  if (role !== 'conversation') env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  if (!ADVISOR_PANE_ROLES.has(role)) env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1';
+  return env;
 }
 
 /**

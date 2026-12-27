@@ -119,6 +119,23 @@ describe('SSH-backed machine row (PAN-4404 WI-11)', () => {
     await waitFor(() => expect(callsTo('/api/machines/link-1?keepServer=1')).toHaveLength(1));
   });
 
+  it('says that a forward nobody needs is off, without a Reconnect button (PAN-7440)', async () => {
+    const row = (ssh: object) => () => ({
+      status: 200,
+      body: { self: { environmentId: 'env-self', label: 'studio', fingerprint: '1111-2222-3333-4444-5555' }, links: [{ ...DESK, state: 'online', ssh: { ...SSH, forward: 'down', ...ssh } }], inbound: [] },
+    });
+    routes['GET /api/machines'] = row({ forwardIdle: true });
+    const { unmount } = renderWithProviders(<MachinesPanel />);
+    expect(await screen.findByTestId('machine-ssh-link-1')).toHaveTextContent('SSH me@desk · forward off, not needed · Started by Overdeck');
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
+    unmount();
+
+    routes['GET /api/machines'] = row({});
+    renderWithProviders(<MachinesPanel />);
+    expect(await screen.findByTestId('machine-ssh-link-1')).toHaveTextContent('forward down');
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+  });
+
   it('an external row says the server keeps running and has no checkbox', async () => {
     routes['GET /api/machines'] = () => ({
       status: 200,

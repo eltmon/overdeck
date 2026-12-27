@@ -16,6 +16,8 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { connectionSign } from './connection-sign.js';
 import { threadRows, THREAD_PROJECT } from './conversation-thread-rows.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './isolated-dashboard.js';
+import { pollNeedsYouRoutes } from './needs-you-feeds.js';
+import { pollStatusRoutes } from './page-status.js';
 import { openSeededHome, PROJECT_KEY } from './project-home.js';
 
 export type Mode = 'light' | 'dark';
@@ -481,6 +483,9 @@ export async function withLookPage(browser: Browser, baseUrl: string, themePage:
   try {
     const page = await context.newPage();
     await page.clock.setFixedTime(NOW);
+    // The combined answers of the real server would replace these.
+    await pollStatusRoutes(page);
+    await pollNeedsYouRoutes(page);
     for (const [path, json] of HOST_READS) await answer(page, path, json);
     await atFixedNow(() => themePage.open(page, baseUrl, mode));
     // Without this a color read just after `setLook` is one frame of a transition.

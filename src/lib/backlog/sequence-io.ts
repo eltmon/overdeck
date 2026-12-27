@@ -37,6 +37,16 @@ export function examinedManifestPathFor(projectRoot: string): string {
   return join(backlogDirFor(projectRoot), 'examined-manifest.json');
 }
 
+/** The order key of the pass being spawned, `backlogOrderKey` (PAN-7460, scratch). */
+export function orderKeyPathFor(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'order-key.txt');
+}
+
+/** The order key of the last submitted pass; an automatic pass runs only when the key differs. */
+export function examinedOrderKeyPathFor(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'examined-order-key.txt');
+}
+
 /** Per-issue body files the sequencer reads, `bodies/<ISSUE-ID>.md` (PAN-1999 D-6). */
 export function bodiesDirFor(projectRoot: string): string {
   return join(backlogDirFor(projectRoot), 'bodies');
@@ -146,6 +156,8 @@ export function renderSequenceMd(doc: SequenceDoc): string {
 function recordExaminedManifest(projectRoot: string): void {
   const manifestPath = manifestPathFor(projectRoot);
   if (existsSync(manifestPath)) copyFileSync(manifestPath, examinedManifestPathFor(projectRoot));
+  const keyPath = orderKeyPathFor(projectRoot);
+  if (existsSync(keyPath)) copyFileSync(keyPath, examinedOrderKeyPathFor(projectRoot));
 }
 
 export interface WriteSequenceMdResult {

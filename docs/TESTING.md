@@ -790,6 +790,11 @@ node scripts/measure-first-page.mjs --after-restart --runs 1
 
 Compare counts, not only times: the times change with the load of the machine.
 
+`tests/pan-7440-first-paint.spec.ts` holds the count in CI. It opens `/` on an isolated dashboard
+with an empty profile, prints every API route of the first 5 s, and fails when a route is asked whose
+answer one of the two bundles carries, when a model list is asked twice, or when there are more
+requests than its ceiling. Raise the ceiling only for a request that no bundle can carry.
+
 The server's side of the same start is in its log. 60 s after it listens, it prints one
 `[start-requests]` line with the number of requests (files, API, from a page, from others, still
 open), then one line for the files and one for each of the 15 API routes with the longest wait

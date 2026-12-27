@@ -3,7 +3,7 @@
  * git card states and degradations, kind-correct Pull, run command edit/run/
  * stop, the config-gated open-in menu, and the view-scoped poll cadence.
  */
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -134,6 +134,26 @@ describe('git card (ac1)', () => {
     expect(screen.queryByTestId('workspace-band-git-fetch-failed')).toBeNull();
   });
 
+  it('says when the remote was read, and that it was not when nobody knows (PAN-7440)', async () => {
+    renderBand({ git: gitState({ fetchedAt: Date.now() - 4 * 60_000 }) });
+    expect(await screen.findByTestId('workspace-band-git-remote-read')).toHaveTextContent('Remote read 4 min ago');
+
+    cleanup();
+    renderBand({ git: gitState({ fetchedAt: null }) });
+    expect(await screen.findByTestId('workspace-band-git-remote-read'))
+      .toHaveTextContent('Remote not read since Overdeck started. Refresh reads it.');
+  });
+
+  it.each([
+    ['a failed fetch, where only the warning shows', { fetchFailed: true, fetchedAt: null }],
+    ['no remote', { upstreamRef: null, hasUpstream: false, fetchedAt: null }],
+  ])('shows no read time with %s (PAN-7440)', async (_case, over) => {
+    renderBand({ git: gitState(over) });
+
+    await screen.findByTestId('workspace-band-git-dirty');
+    expect(screen.queryByTestId('workspace-band-git-remote-read')).toBeNull();
+  });
+
   it('says the sync state is unknown rather than up to date when the probe failed', async () => {
     renderBand({ git: gitState({ ahead: null, behind: null }) });
 
@@ -161,11 +181,11 @@ describe('git card (ac1)', () => {
     expect(screen.queryByTestId('workspace-band-git')).toBeNull();
   });
 
-  it('asks the server to fetch on the first read only', async () => {
+  it('never asks the server to fetch by itself (PAN-7440)', async () => {
     const { fetchMock, client } = renderBand();
 
     await screen.findByTestId('workspace-band-git-branch');
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/workspace-registry/ws-1/git?fetch=1');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/workspace-registry/ws-1/git?fetch=0');
 
     await act(async () => {
       await client.refetchQueries({ queryKey: ['workspace-registry', 'ws-1', 'git'] });

@@ -78,15 +78,20 @@ describe('operator memory sync service (PAN-4578)', () => {
     await expect(first).resolves.toEqual(SYNCED);
   });
 
-  it('stop clears both timers', async () => {
+  it('stop clears the first timer and the interval', async () => {
     const sync = vi.fn(async () => SYNCED);
     startOperatorMemorySyncService({ deps: { isSynced: () => true, sync } });
-    expect(vi.getTimerCount()).toBe(2);
-
+    expect(vi.getTimerCount()).toBe(1);
     stopOperatorMemorySyncService();
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS + OPERATOR_MEMORY_SYNC_INTERVAL_MS);
     expect(sync).not.toHaveBeenCalled();
+
+    startOperatorMemorySyncService({ deps: { isSynced: () => true, sync } });
+    await vi.advanceTimersByTimeAsync(OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS);
+    expect(sync).toHaveBeenCalledTimes(1);
+    stopOperatorMemorySyncService();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('warns for offline, failed, conflicts and held-back files, and survives a throw', async () => {
