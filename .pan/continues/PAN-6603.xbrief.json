@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6603",
   "created": "2026-12-27T23:40:52.100Z",
-  "updated": "2026-12-27T23:51:10.257Z",
+  "updated": "2026-12-27T23:51:11.119Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "integrations-cli.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:51:11.119Z"
     }
   }
 }
