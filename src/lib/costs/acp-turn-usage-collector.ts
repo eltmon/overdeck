@@ -16,6 +16,7 @@ import { join } from 'node:path';
 
 import type { EffortLevel } from '@overdeck/contracts';
 import { isAccountKey, type AccountKey } from './account-key.js';
+import { councilIdOfWorker } from '../agents/worker/ids.js';
 import type { AcpTurnUsage } from '../acp/transcript.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { acpTranscriptPath } from '../runtimes/storage/acp.js';
@@ -80,7 +81,7 @@ interface TurnCompletedEntry {
 
 function issueIdFromAgentName(name: string): IssueId | null {
   const match = name.match(/(?:agent|planning)-((?:[a-z]+-)?\d+)/i);
-  return match?.[1] ? match[1].toUpperCase() as IssueId : null;
+  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(name)) as IssueId | null;
 }
 
 export async function collectAcpTurnUsageCostEvents<SessionType extends string, Provider extends string>(

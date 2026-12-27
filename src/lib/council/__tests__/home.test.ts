@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { councilIdOfWorker } from '../../agents/worker/ids.js';
 import type { WorkerListing } from '../../agents/worker/list.js';
 import { parseIssueId } from '../../issue-id.js';
 import type { ProjectConfig } from '../../projects.js';
@@ -95,6 +96,16 @@ describe('council identity', () => {
     for (const projectKey of ['overdeck', 'my-app-42', '42']) {
       expect(parseIssueId(workerIssueId({ issueId: null, projectKey }))).toBeNull();
     }
+  });
+});
+
+describe('councilIdOfWorker', () => {
+  it('reads the ledger id back from a worker of a council without an issue, and from no other worker', () => {
+    for (const projectKey of ['overdeck', 'my-app-42']) {
+      const issueId = workerIssueId({ issueId: null, projectKey });
+      expect(councilIdOfWorker(`agent-${issueId.toLowerCase()}-worker-3`)).toBe(issueId);
+    }
+    expect(councilIdOfWorker('agent-pan-9-worker-1')).toBeNull();
   });
 });
 

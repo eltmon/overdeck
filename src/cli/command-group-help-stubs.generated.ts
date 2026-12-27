@@ -110,6 +110,9 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   worker: [
     { name: "worker", aliases: [], args: "", hasOptions: false, description: "Registered workers: spawn an issue-linked agent and get its report back; register external agents" },
   ],
+  council: [
+    { name: "council", aliases: [], args: "", hasOptions: false, description: "Ask several models the same question and collect their answers" },
+  ],
   pr: [
     { name: "pr", aliases: [], args: "", hasOptions: false, description: "Pull requests: wait for checks, review, mergeability or merge without polling GitHub" },
   ],
