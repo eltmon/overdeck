@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import type { PullRequestSnapshot } from '@overdeck/contracts';
 import type { CheckRow } from '../../../../lib/ci/checks-rule.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { isDeliberate } from '../../../../lib/network/network-call.js';
 import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
 
 // PAN-3822: the pull-request sync sweep links PRs to conversations by branch
@@ -996,6 +997,20 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('asks for the last check before the message as somebody who waits, and not once everybody was told (PAN-7561)', async () => {
+    conversation('feature/unrelated');
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [pr(99, 'some-other-branch')];
+    const seen: boolean[] = [];
+    const readPullRequest = vi.fn(async () => null);
+    const deps = { ...watchDeps(), listKeys: listWatchedPullRequestKeys, confirmChecks: async (_key: unknown, _row: unknown, snapshot: never) => { seen.push(isDeliberate()); return { ...snapshot as object, checks: 'green' } as never; } };
+    await runPullRequestSyncOnce(T0, readPullRequest, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+    await runPullRequestSyncOnce(T0 + 60_000, readPullRequest, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([true, false]);
   });
 
   it('a slow confirmation of one watched PR does not hold back another PR\'s notice (PAN-6867)', async () => {

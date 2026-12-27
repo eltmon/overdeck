@@ -33,12 +33,12 @@ function resolveProjectConfig(issueId: string): ResolvedProjectRefresh | undefin
  * The derived refresh reads the issue's routed path, so an `issue_routing` project needs both invalidated.
  * PAN-6816: a polyrepo project's listings are its GitHub member repos', never its root's.
  */
-function invalidateListing({ project, routedPath }: ResolvedProjectRefresh): void {
+function invalidateListing({ project, routedPath }: ResolvedProjectRefresh, mergedBranch?: string): void {
   const paths = new Set([project.path, routedPath].flatMap((root) => gitHubListingPaths(root, project)));
   for (const path of paths) {
     invalidateRepoPullRequests(path);
     // PAN-7396: with local GitHub state, the pulse asked for here brings the change, and its event refreshes the issue.
-    void refreshLocalListing(path);
+    void refreshLocalListing(path, mergedBranch);
   }
 }
 
@@ -86,7 +86,7 @@ export function invalidatePullRequestListingOnApproval(entry: { type: string; is
   try {
     const resolved = resolveProjectConfig(entry.issueId);
     if (!resolved) return;
-    invalidateListing(resolved);
+    invalidateListing(resolved, typeof entry.data?.sourceBranch === 'string' ? entry.data.sourceBranch : undefined);
     invalidateMembershipSnapshot(resolved.project);
     getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: entry.issueId.toUpperCase() }]);
     enqueueProjectResourceRefresh(resolved.project, 'merge.completed');

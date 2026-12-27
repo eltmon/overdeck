@@ -20,6 +20,8 @@ export interface GitHubStateReaderDeps {
   ciBranch: (repository: string) => string | null;
   /** The newest CI run has not ended, or a suite is not tied to its workflow yet. */
   ciUnsettled: (repository: string) => { running: boolean; unidentified: boolean };
+  /** Webhooks already said about this commit of the CI branch what the pulse says. */
+  ciEventsAgree: (repository: string, sha: string, rollup: Rollup | undefined) => boolean;
   listRepositories: () => Promise<readonly string[]>;
   /** The PRs whose checks are kept current. */
   interest: (repository: string) => Promise<ReadonlySet<number>>;
