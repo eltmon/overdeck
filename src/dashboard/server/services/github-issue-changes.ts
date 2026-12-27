@@ -123,12 +123,18 @@ export class IssueCursors {
   }
 }
 
-/** The known rows with the changed ones in place of their old versions, each in the list it belongs to now. */
+/**
+ * The known rows with the changed ones in place of their old versions, each in the list it belongs to now.
+ * An answer can be older than what an event brought: then the known row stays (PAN-7574).
+ */
 export function mergeIssueChanges<T extends IssueRow>(known: KnownIssues<T>, changed: KnownIssues<T>, windowStart: string): { open: T[]; closed: T[] } {
-  const replaced = new Set([...changed.open, ...changed.closed].map((row) => row.identifier));
+  const knownAt = new Map([...known.open, ...known.closed].map((row) => [row.identifier, row.updatedAt ?? '']));
+  const fresh = (rows: readonly T[]) => rows.filter((row) => row.updatedAt === undefined || row.updatedAt >= (knownAt.get(row.identifier) ?? ''));
+  const [open, closed] = [fresh(changed.open), fresh(changed.closed)];
+  const replaced = new Set([...open, ...closed].map((row) => row.identifier));
   const kept = (rows: readonly T[]) => rows.filter((row) => !replaced.has(row.identifier));
   return {
-    open: [...changed.open, ...kept(known.open)],
-    closed: [...changed.closed, ...kept(known.closed)].filter((row) => row.updatedAt === undefined || row.updatedAt >= windowStart),
+    open: [...open, ...kept(known.open)],
+    closed: [...closed, ...kept(known.closed)].filter((row) => row.updatedAt === undefined || row.updatedAt >= windowStart),
   };
 }

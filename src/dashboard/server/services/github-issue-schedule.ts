@@ -5,7 +5,8 @@
  * repository is read when that moment moved since its last good read. When the
  * local state does not know the repository, it is read every 15 minutes, with
  * ETags. Once a day it is due without a change, because GitHub announces no
- * deleted issue. Pure bookkeeping: no requests and no timers.
+ * deleted issue. A change that an event brought is in the rows at once, and the
+ * read behind it can wait 15 minutes (`issue-events.ts`). Pure bookkeeping: no requests and no timers.
  */
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
 import { noAnswerBackoffMs } from '../../../lib/tracker/missing-answer.js';
@@ -43,7 +44,11 @@ export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();
 
   /** `fullReadAt`: when a repository was last read in full, null when that is not known. */
-  constructor(private readonly fullReadAt: (repository: string) => number | null = () => null) {}
+  /** `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574). */
+  constructor(
+    private readonly fullReadAt: (repository: string) => number | null = () => null,
+    private readonly checkDueAt: (repository: string, mark: string, since: number) => number | null = () => null,
+  ) {}
 
   private entry(repository: string): RepositoryPoll {
     const key = keyOf(repository);
@@ -82,7 +87,11 @@ export class GitHubIssueSchedule {
   /** When the repository is to be read next (ms). Infinity: not until its issues change. */
   private dueAt(repository: string, entry: RepositoryPoll, answer: LocalAnswer<string> | null, lowData: boolean): number {
     if (entry.polledAt === null) return entry.notBefore;
-    if (this.changed(entry, answer)) return Math.max(entry.notBefore, entry.polledAt + (lowData ? UNANNOUNCED_POLL_MS : MIN_REPOSITORY_GAP_MS));
+    if (this.changed(entry, answer)) {
+      // The rows are right already, but an event may have got lost before the newest one: so only later, not never.
+      const checkAt = entry.noted || answer === null ? null : this.checkDueAt(repository, answer.value, entry.polledAt);
+      return Math.max(entry.notBefore, entry.polledAt + (lowData ? UNANNOUNCED_POLL_MS : MIN_REPOSITORY_GAP_MS), checkAt ?? 0);
+    }
     if (answer === null) return Math.max(entry.notBefore, entry.polledAt + UNANNOUNCED_POLL_MS);
     return lowData ? Infinity : Math.max(entry.notBefore, (this.fullReadAt(repository) ?? entry.polledAt) + FULL_READ_MS);
   }

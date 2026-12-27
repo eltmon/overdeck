@@ -42,7 +42,8 @@ import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-row
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
-import { gitHubIssueRow } from './github-issue-row.js';
+import { gitHubIssueRow, type GitHubRestIssue } from './github-issue-row.js';
+import { issueCheckDueAt, type EventIssue } from '../../../lib/github-state/issue-events.js';
 import { OLD_POLLS_KEY } from './kept-issue-rows.js';
 import { onOlderPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
@@ -142,7 +143,10 @@ export class IssueDataService {
   private readonly keptPolls: KeptPolls;
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
   private readonly issueCursors = new IssueCursors();
-  private readonly githubSchedule = new GitHubIssueSchedule((repository) => this.issueCursors.fullReadAt(repository));
+  private readonly githubSchedule = new GitHubIssueSchedule(
+    (repository) => this.issueCursors.fullReadAt(repository),
+    issueCheckDueAt,
+  );
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
   private unwatchOlderPullRequests: (() => void) | null = null;
@@ -1128,6 +1132,40 @@ export class IssueDataService {
     });
     this.githubPolls = poll.catch(() => {});
     return poll;
+  }
+
+  /**
+   * PAN-7574: the ticket of an `issues` or `issue_comment` event goes into the rows at once, after the poll that runs.
+   * False: this service cannot take it, so the repository is to be read.
+   */
+  takeIssueEvent(repository: string | undefined, issue: EventIssue): boolean {
+    const config = getGitHubConfig()?.repos.find(({ owner, repo }) => `${owner}/${repo}`.toLowerCase() === repository?.toLowerCase());
+    if (!config || !gitHubLocalState()) return false;
+    const name = `${config.owner}/${config.repo}`;
+    const taking = this.githubPolls.then(() => {
+      const open = this.cache.issueRows.list(name, 'open')?.data;
+      const closed = this.cache.issueRows.list(name, 'closed')?.data;
+      if (!open || !closed) return this.githubSchedule.noteChanged(name);
+      const prefix = issuePrefixOf(config.repo, config.prefix);
+      const known: KnownIssues<any> = { open: withIssuePrefix(open, prefix), closed: withIssuePrefix(closed, prefix) };
+      const row = gitHubIssueRow(issue as unknown as GitHubRestIssue, config.owner, config.repo, prefix);
+      const before = [...known.open, ...known.closed].find(({ identifier }) => identifier === row.identifier);
+      // Late, or twice.
+      if (before && before.updatedAt >= row.updatedAt) return;
+      if (issue['sub_issues_summary'] === undefined && before?.subIssues) Object.assign(row, { subIssues: before.subIssues });
+      const windowStart = new Date(Date.now() - this.loadConfig().config.issues.closedWindowDays * DAY_MS).toISOString();
+      const rows = mergeIssueChanges(known, issue.state === 'closed' ? { open: [], closed: [row] } : { open: [row], closed: [] }, windowStart);
+      this.cache.issueRows.save(name, { open: { rows: rows.open }, closed: { rows: rows.closed } });
+      const state = this.trackers.github;
+      state.lastFetchedIssues = [...state.lastFetchedIssues.filter((other) => other.sourceRepo !== name), ...rows.open, ...rows.closed];
+      this.pushUpdated();
+      if (this.started && state.timer) this.scheduleNext('github');
+    });
+    this.githubPolls = taking.catch((error: unknown) => {
+      console.warn(`[IssueDataService] ${name}: could not take over an event:`, error instanceof Error ? error.message : String(error));
+      this.githubSchedule.noteChanged(name);
+    });
+    return true;
   }
 
   /** PAN-7396: reads only the repositories the schedule names; the others keep their rows. */
