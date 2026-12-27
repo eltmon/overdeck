@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7678: With more than about 150 projects some never get their regular refresh",
-    "updated": "2026-12-27T23:06:54.672Z"
+    "updated": "2026-12-27T23:07:19.811Z"
   },
   "plan": {
     "id": "pan-7678",
     "title": "With more than about 150 projects some never get their regular refresh",
-    "status": "proposed",
+    "status": "running",
     "uid": "2651ce2e-34f8-4655-8167-82da67761208",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:20:00Z",
-    "updated": "2026-12-27T23:06:54.672Z",
+    "updated": "2026-12-27T23:07:19.811Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7678",
@@ -150,5 +150,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
