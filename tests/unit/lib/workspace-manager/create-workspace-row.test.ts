@@ -69,7 +69,7 @@ beforeEach(() => {
   mockReserveDiskFloor.mockResolvedValue({ ok: true, reservation: { release: vi.fn(async () => {}) } });
   mockEstimateWorkspaceDiskCost.mockReset();
   mockEstimateWorkspaceDiskCost.mockResolvedValue({ hostBytes: 1, stackBytes: 1, hostSource: 'measured', stackSource: 'measured' });
-});
+}, 20_000); // The first setup builds a database on disk, which is slow on a busy machine.
 
 afterEach(() => {
   teardownOverdeckTestDb(odb);

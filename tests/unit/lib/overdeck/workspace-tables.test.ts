@@ -14,7 +14,7 @@ let odb: OverdeckTestDb;
 
 beforeEach(() => {
   odb = setupOverdeckTestDb();
-});
+}, 20_000); // The first setup builds a database on disk, which is slow on a busy machine.
 
 afterEach(() => {
   teardownOverdeckTestDb(odb);
