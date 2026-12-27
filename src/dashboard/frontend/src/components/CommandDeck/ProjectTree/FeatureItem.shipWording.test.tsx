@@ -115,7 +115,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('an approved, green, mergeable PR reads "Ready to merge"', () => {
+  it('an approved, green, mergeable PR waits for the merge', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': {
@@ -134,15 +134,15 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
 
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
-    expect(screen.getByText('Ready to merge')).toBeInTheDocument();
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Approved, waits for the merge$/);
   });
 
   it.each<[string, DerivedIssueState['closeOut'], string, boolean]>([
     ['Merged', undefined, 'Merged. It is not known yet when the issue closes.', false],
-    ['Merged · live after the next restart', { status: 'not-live' }, 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
-    ['Merged · closes by itself at 17:44', { status: 'scheduled', closesAt: new Date(2026, 11, 26, 17, 44).toISOString() }, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
-    ['Merged · not closed: no merged pull request finishes it', { status: 'held', reason: 'no merged pull request finishes it', details: 'Full.', needsYou: true }, 'Full. Overdeck looks again by itself.', true],
-    ['Merged · close it yourself', { status: 'manual', details: 'Off.' }, 'Off. Use Close out in the Actions menu.', false],
+    ['Merged, waits for a restart', { status: 'not-live' }, 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
+    ['Merged, closes by itself in 44 min', { status: 'scheduled', closesAt: new Date(2026, 11, 26, 17, 44).toISOString() }, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
+    ['Merged, not closed: no merged pull request finishes it', { status: 'held', reason: 'no merged pull request finishes it', details: 'Full.', needsYou: true }, 'Full. Overdeck looks again by itself.', true],
+    ['Merged, close it yourself', { status: 'manual', details: 'Off.' }, 'Off. Use Close out in the Actions menu.', false],
   ])('a merged issue reads "%s", with the rest as its hover text (PAN-7452)', (text, closeOut, title, needsYou) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 26, 17, 0));
@@ -155,7 +155,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
     // An expanded row also has the badge of its state.
-    const words = within(screen.getByTestId('feature-meta-words')).getByText(text);
+    const words = within(screen.getByTestId('issue-state-words')).getByText(text);
     expect(words).toHaveAttribute('title', title);
     expect(words.classList.contains('text-state-needs-you')).toBe(needsYou);
     expect(screen.queryByText('Ready to merge')).toBeNull();
@@ -163,7 +163,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     // An open page does not keep a time that is long over.
     vi.setSystemTime(new Date(2026, 11, 26, 18, 0));
     act(() => { vi.advanceTimersByTime(5_000); });
-    expect(screen.getByTestId('feature-meta-words')).toHaveTextContent(closeOut?.status === 'scheduled' ? /^Merged$/ : text);
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent(closeOut?.status === 'scheduled' ? /^Merged$/ : text);
   });
 
   it('post_merge_limbo membership with a derived working state reads "Merged"', () => {

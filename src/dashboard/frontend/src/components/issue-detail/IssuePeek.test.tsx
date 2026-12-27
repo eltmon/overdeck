@@ -1,9 +1,12 @@
 /**
  * PAN-2908 · C-CONVO — IssuePeek tests (hover intent → glance card).
  */
-import { fireEvent, render, screen, act } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render as renderBare, screen, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { IssueStateLine } from '../issue-times/IssueStateLine';
 import { IssuePeek } from './IssuePeek';
 import { useDashboardStore } from '../../lib/store';
 import { useConvoDock } from '../../lib/convoDock';
@@ -19,6 +22,16 @@ const issue = {
   labels: [],
   url: '',
 } as Issue;
+
+const NOW = Date.parse('2026-12-27T12:00:00Z');
+
+/** The page's own data: no project list and no conversations. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['command-deck-projects'], []);
+  client.setQueryData(['conversations'], []);
+  return renderBare(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 function seed() {
   useDashboardStore.setState({
@@ -71,6 +84,37 @@ describe('IssuePeek (C-CONVO)', () => {
     expect(peek).not.toBeNull();
     expect(screen.getByText('finished task 4 of 13 — provider behind env flag')).toBeInTheDocument();
     expect(document.querySelector('[data-component="phase-dots"]')).not.toBeNull();
+  });
+
+  it('says of a merged issue what its row says, how long it is open and what took longest (PAN-7616)', () => {
+    vi.setSystemTime(NOW);
+    const ago = (minutes: number) => NOW - minutes * 60_000;
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue, createdAt: new Date(ago(28 * 60)).toISOString() }],
+      agentsById: {},
+      derivedIssueStateByIssueId: { 'PAN-1': {
+        issueId: 'PAN-1', state: 'merged', closeOut: { status: 'held', reason: 'it is parked', details: 'It has the label "parked".', needsYou: true },
+        times: { spans: [{ step: 'build', from: ago(90), to: ago(60) }, { step: 'tests', from: ago(60), to: ago(15) }, { step: 'closing', from: ago(15) }] },
+      } },
+    } as never);
+    render(<><IssueStateLine issueId="PAN-1" /><IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek></>);
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(400); });
+    const card = document.querySelector('[data-component="issue-peek"]')!;
+    expect(screen.getByTestId('issue-peek-state')).toHaveTextContent(/^Merged, not closed: it is parked$/);
+    expect(screen.getByTestId('issue-peek-state').textContent).toBe(screen.getByTestId('issue-state-words').textContent);
+    expect(card.textContent).not.toMatch(/complete/i);
+    expect(card).toContainElement(screen.getByRole('img', { name: /^Time in each step: Built 30m, Waited for tests 45m/ }));
+    expect(card).toHaveTextContent('Open 1d 4h. Worked on for 1h 30m, 67% of it waiting. Longest: waited for tests, 45m.');
+  });
+
+  it('adds that an agent is stuck, which the words of the state do not say', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', attention: 'stuck' } } } as never);
+    render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(screen.getByTestId('issue-peek-state')).toHaveTextContent('Building');
+    expect(screen.getByText('The agent got stuck and is not making progress.')).toBeInTheDocument();
   });
 
   it('does not open on a drive-by hover', () => {

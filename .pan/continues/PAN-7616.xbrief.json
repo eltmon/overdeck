@@ -1,0 +1,220 @@
+{
+  "version": "1",
+  "issueId": "PAN-7616",
+  "created": "2026-12-27T16:41:41.302Z",
+  "updated": "2026-12-27T17:58:41.882Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T17:38Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T17:38:42.516Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T17:58Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-27T17:58:41.881Z"
+    }
+  ],
+  "items": {
+    "pr-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T16:41:41.302Z",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "pr-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "pr-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "pr-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "pr-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "pr-facts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:44:30.175Z"
+    },
+    "step-times": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T16:44:30.700Z",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "step-times.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "step-times.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "step-times.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "step-times.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "step-times.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:48:58.613Z"
+    },
+    "words-left-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T16:48:59.263Z",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "words-left-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "words-left-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "words-left-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "words-left-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "words-left-list.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:55:12.794Z"
+    },
+    "hover-and-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T16:55:13.575Z",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "hover-and-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "hover-and-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "hover-and-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "hover-and-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "hover-and-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:59:31.339Z"
+    },
+    "tables": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T16:59:32.243Z",
+      "doneAt": "2026-12-27T17:08:30.567Z"
+    },
+    "phone": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T17:08:19.284Z",
+      "doneAt": "2026-12-27T17:10:41.486Z"
+    },
+    "tables.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:08:30.567Z"
+    },
+    "tables.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:08:30.567Z"
+    },
+    "tables.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:08:30.567Z"
+    },
+    "tables.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:08:30.567Z"
+    },
+    "phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:10:41.486Z"
+    },
+    "phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:10:41.486Z"
+    },
+    "browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T17:10:42.260Z",
+      "doneAt": "2026-12-27T17:21:52.051Z"
+    },
+    "browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:21:52.051Z"
+    },
+    "browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:21:52.051Z"
+    },
+    "browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:21:52.051Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T17:21:52.609Z",
+      "doneAt": "2026-12-27T17:22:11.766Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:22:11.766Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:22:11.766Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:22:11.766Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:22:11.766Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T17:38:42Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7616\n\n# Review — PAN-7616\n## Verdict: CHANGES REQUESTED — an issue without a `handoff.started` entry shows its whole build as \"Waited for a start\", and Built as \"none\"\n## Context\n- Run ID: agent-pan-7616-review-1d550366\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7616/.pan/review/agent-pan-7616-review-1d550366/context.json\n- Branch / workspace: feature/pan-7616, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7616 (PR #7635)\n- HEAD reviewed: 1d5503669e3ee3513387705b80d9bd48710b551d\n- Base / prior cycle SHA: e2cb85b03df6839333ca1030809d1af88df3aa55 / none\n\n## Blocking Findings\n### [correctness] Build time is reported as waiting for a start when nothing journaled the start — `src/lib/cloister/issue-steps.ts:133`\n- Severity: !\n- Classification / requirement scope: specification defect with a user-visible wrong result; in_pr_scope. The code follows the PRD table (\"`review.requested` | `review` | not merged\", and only `handoff.started` opens the first `build`). That table contradicts FR-3, FR-8 (\"A time that is not known reads \"not known\"\"), and the non-goal \"No start time for a conversation-built issue before its review was requested; it reads \"not known\"\".\n- Trigger and changed-code connection: `planning.finalized` opens `start` (line 127). `handoff.started` is written only by the automatic start after planning (`src/lib/overdeck/planning-promotion.ts:872`) and by its deferred retry (`src/lib/cloister/deferred-handoff.ts:405`). It is not written when planning was inline (`autoSpawn = !inline && ...`, `planning-promotion.ts:501`; `pan start` defaults to inline for XS issues), when a conversation plans and then builds, or when work is started later by another way. Then `review.requested` closes the still open `start` span at the review request, so `start` swallows the build.\n- Expected / observed / impact:\n  - Expected: the start and the build read \"not known\" when nobody recorded when work began.\n  - Observed, by running this branch's `issueSpans`, `withDeliveryStart`, `stepRows` and `stepsSentence` on this machine's real events:\n    - PAN-7611 (conversation): start 32m, Built \"none\", \"Worked on for 49m, 76% of it waiting. Longest: waited for a start, 31m.\"\n    - PAN-6985 (pipeline): start 2h 3m, Built \"none\", \"84% of it waiting. Longest: waited for a start, 2h 3m.\" Its `delivery_timelines` row says work ran for 114 minutes before the pull request opened.\n    - PAN-6979 (pipeline): \"Worked on for 2d 6h, 96% of it waiting. Longest: waited for a start, 2d 3h.\"\n  - Frequency: 26 of the 175 issues in the 7-day event store that were finalized before their first review have no `handoff.started` (25 of them are merged).\n  - Impact: hover card, issue page and phone sheet name the wrong longest step and the wrong share of waiting, which is the central answer of this feature. `features/issue-pipeline.mdx` promises the opposite: \"It never shows a guess or 0\".\n- Two places make it worse:\n  - `withDeliveryStart` (`issue-steps.ts:195`) puts the timeline's build before the first span and cuts it at `first`, which is `planning.finalized`. So PAN-7414 gets \"Built 0m, waited for a start 6m\" although the timeline says 7m of work. Once a second round exists (`build` after CHANGES_REQUESTED) it adds nothing at all.\n  - `stepRows` (`src/dashboard/frontend/src/lib/issueTimes.ts:121`) gives a step without a stay between the first and the last one the kind `none`, so even a dropped `start` span would show Built as \"none\" and not as \"not known\".\n- Evidence: runtime probe over a read-only copy of the `pipeline.journal`, `planning.started` and `issue.statusChanged` events and of `delivery_timelines`, plus the static trace above. The usual times barely move (build 21m with these issues, 23m without), so FR-4 and FR-5 are not materially affected. Limits: the pages were not opened for these issues; the text comes from the functions that the pages call.\n- Fix: correct the PRD table and the code together.\n  1. When `review.requested`, `review.verdict`, `review.approval-carried` or `merge.completed` arrives while `plan` or `start` is still open, the begin of the build is not known: do not end `start` there. Drop that open span (or keep it only up to a known work start).\n  2. For a merged or closed issue whose first build is missing, take `workStartedAt` to `openedAt` from the delivery timeline also when a `start` span or a later `build` round exists.\n  3. Let `stepRows` say \"not known\" for `start` and `build` when a review or a later step was reached without a first build.\n  4. Add tests: `planning.finalized` then `review.requested`; the same with CHANGES_REQUESTED and a second round; the same merged, with a pipeline and with a conversation timeline.\n\n## Non-blocking Findings\n- ~ [correctness] `src/dashboard/server/services/issue-times.ts:78`: issues derived before the events were read are asked for again only when the event store has an entry for them. An issue whose entries are all in its workspace journal and older than 7 days keeps no times until its next refresh, so it reads \"not known\" for a while after a server start. Static trace only.\n- ~ [requirements] `src/dashboard/frontend/src/lib/issueTimes.ts:14`: a closed issue without a recorded close event says \"The step times of this issue are no longer kept.\", also minutes after it closed. 14 of 307 merged issues in the event store have no `done` event; some of them are still open. The wording is the PRD's.\n- ? [performance] `useIssueOrder` (`ProjectNode.tsx`) sorts all rows of a project on each store change while a time order is chosen. It is bounded by the project's issues and returns a string, so rows do not render again. No effect was measured.\n- Checked and not a defect: `issue.statusChanged` rows hold epoch milliseconds in SQLite, but `rowToStored` turns them into ISO text before `stepEntry` parses them. The journal's approval reaches only `pr.approvedAtHead`; `prApprovedAtHead`, which decides `ready`, still comes from the gate alone.\n- CodeRabbit: skipped on this PR, no findings to verify. Semgrep: absent.\n\n## Coverage\n**Correctness:** traced journal and event entries, `issueSpans`, `presentStep`, `addIssueTimes`, `refreshDerivedStates`, the store, and every surface. Checked reopen, second merges, carried approvals, stale heads, missing check rows, polyrepo sums, sort ties and unknown moments. One blocker.\n**Security:** no new route, input, command or HTML sink. Texts are rendered as React children. The approval read from the journal, which a work agent can write, is for display only. No finding.\n**Performance:** one event store read at the start (5,908 rows here), then a subscription. Usual times are computed at most once an hour. The workspace journal read is the existing cached one. One `delivery_timelines` query for a merged or closed issue without a build. No finding above advisory.\n**Requirements and UX:** all surfaces are wired; no flag, no stub, no raised allowlist row. FR-3 and FR-8 fail for the blocker's case.\n\nChanged files (all reviewed unless noted):\n| Files | Result |\n| --- | --- |\n| `packages/contracts/src/derived-issue-state.ts` | reviewed |\n| `src/lib/cloister/issue-steps.ts`, `delivery-timelines.ts` | reviewed; blocker |\n| `src/lib/cloister/merge-agent.ts`, `src/lib/overdeck/{derived-pr-facts,derived-issue-state,github-member-prs}.ts` | reviewed |\n| `src/dashboard/server/{main.ts,services/issue-times.ts,services/issue-data-service.ts}` | reviewed; one advisory |\n| `frontend/src/lib/{issueTimes,issueStateWords,mergedWords,leftLists,pipeline-state}.ts`, `lib/simple/userFacingState.ts` | reviewed; part of the blocker in `stepRows` |\n| `frontend/src/components/issue-times/*` | reviewed |\n| `frontend/src/components/{CommandDeck,backlog,frame,Pipeline,primitives,Stage/cockpit,issue-detail,issue-view,mobile}/*`, `pages/BacklogSequencerPage.tsx` | reviewed |\n| Server and lib unit tests, `IssueTimes.test.tsx`, `pan-7616-issue-times.spec.ts` | read in full |\n| Other changed frontend unit tests | diff read for most; the diff was cut off inside `backlogRows.test.ts`, so the rest of that file and the changed tests under `issue-detail`, `issue-view`, `mobile`, `primitives`, `lib` and `pages` were not read line by line |\n| Other changed Playwright specs (pan-4661, 6349, 6981, 7452, 7480) | not read line by line; wording changes by the diff stat |\n| `docs/*`, `features/*`, `concepts.mdx`, `CLAUDE.md`, `changelog.d/pan-7616.md` | reviewed; the \"never shows a guess\" sentence is untrue until the blocker is fixed |\n| `docs/design/pan-7134/look-baseline.json` | generated; sampled only |\n| `docs/screenshots/pan-7616/*` | opened list-200px, home-900px, page-broadsheet-light and phone-sheet; the others not opened |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read; spec and continue file not applicable to runtime |\n\nAcceptance criteria, in manifest order:\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 to 3 (approved at head, tests left, older head) | met | `derived-pr-facts.test.ts`, both loaders compared |\n| 4 (`checksPassedAt` on the merge entry) | met | `merge-agent-checks-passed.test.ts` |\n| 5 (file sizes) | met | guard passed; 998 and 984 lines; `scripts/` unchanged |\n| 6 to 8 (spans, present step, `includesMerge`) | met as written | `issue-steps.test.ts`; the entries in AC 6 include `handoff.started`, so the blocker's case is not covered |\n| 9, 10 (usual, one read, `onStep`) | met | `issue-steps.test.ts`, `issue-times.test.ts` |\n| 11 (words table) | met | `issueStateWords.test.ts` |\n| 12 to 14 (row line, not known, strong weight) | met by reading | tests exist; my run was not on a clean tree, see Verification |\n| 15 (sort kept and applied) | met by reading | `leftLists.ts`, `ProjectNode.test.tsx` |\n| 16 (hover card) | met by reading | `IssuePeek.tsx`, browser spec |\n| 17 to 20 (table, bar) | met by reading | `IssueTimes.test.tsx`; AC 18 covers a journal that starts at `review.requested`, not one with a plan and no start |\n| 21 to 24 (Home, Backlog, Work) | met by reading | `pipeline-helpers.ts`, `PipelineView.tsx`, `backlogRows.ts` |\n| 25, 26 (phone) | met by reading | `MobilePipeline.tsx`, `MobileIssueSheet.tsx`, phone-sheet.png |\n| 27 to 29 (browser proof) | unverified here | the spec covers them; not run by me, CI browser jobs pending |\n| 30 to 33 (docs) | met | old texts not found in the four named pages |\n\n## Verification\n- `npx vitest run` on the 4 changed server and lib test files: 40 passed, before the workspace was edited.\n- `npx vitest run` on `issueStateWords`, `issueTimes`, `mergedWords`, `pipeline-state` and `leftLists`: 138 passed; these files and their sources match HEAD.\n- `npx vitest run` on `IssueStateLine`, `IssueTimes`, `sameWords`, `PipelineView` and `backlogRows`: 101 passed, but not proof for HEAD: uncommitted edits to `IssueStateLine.tsx`, `useIssueTimes.ts`, `FeatureItem.tsx` and others appeared in the workspace at 12:37:11, seconds before this run. They are not mine and do not touch the blocker's files.\n- `npm run lint:effect-diagnostics`: passed, none new. `scripts/lint-file-size.sh`: passed.\n- CI, looked at once: dist, integrations, npx-replace-linux and overdeck/test pass; test shards, frontend, e2e, browser and lint jobs pending, so unverified. No job had failed.\n- Overdeck's own verification was still at typecheck when I looked; not waited for. Playwright and the full suite were not run.\n\n## Scope Note\nThe workspace has uncommitted edits by another session. This verdict is for commit 1d550366 only.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7616/.pan/review/agent-pan-7616-review-1d550366/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7616 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T17:58:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7616\n\nPull request: https://github.com/eltmon/overdeck/pull/7635 (head `23bce047`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161251857861/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52147631202/job/161251857861  \n```\n/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (3351) (node)\nTerminate orphan process: pid (3367) (overdeck-spawn-helper)\nTerminate orphan process: pid (3456) (node)\nTerminate orphan process: pid (4081) (cliproxy)\nTerminate orphan process: pid (7552) (tmux: server)\nTerminate orphan process: pid (7754) (tmux: server)\nTerminate orphan process: pid (8077) (tmux: server)\nTerminate orphan process: pid (8184) (tmux: server)\nTerminate orphan process: pid (14224) (tmux: server)\nTerminate orphan process: pid (14372) (tmux: server)\nTerminate orphan process: pid (16551) (tmux: server)\nTerminate orphan process: pid (16624) (tmux: server)\nTerminate orphan process: pid (26544) (tmux: server)\nTerminate orphan process: pid (28634) (tmux: server)\nTerminate orphan process: pid (47086) (tmux: server)\nTerminate orphan process: pid (51066) (tmux: server)\nTerminate orphan process: pid (84514) (tmux: server)\nTerminate orphan process: pid (102536) (tmux: server)\nTerminate orphan process: pid (103502) (tmux: server)\nTerminate orphan process: pid (106411) (tmux: server)\nTerminate orphan process: pid (107939) (tmux: server)\nTerminate orphan process: pid (108900) (tmux: server)\nTerminate orphan process: pid (112897) (tmux: server)\nTerminate orphan process: pid (118013) (tmux: server)\nTerminate orphan process: pid (129334) (tmux: server)\nTerminate orphan process: pid (137162) (tmux: server)\nTerminate orphan process: pid (143931) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

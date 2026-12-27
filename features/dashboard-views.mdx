@@ -657,13 +657,18 @@ cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**
 
 Filters include phase chips (All, Ship, Review, Work, Plan, Ready), `Blocked` (red checks, or a PR
 that cannot merge), and `No PR`; Work's project select and **Find work** apply too. Filters live in the URL, so a filtered Pipeline view
-can be bookmarked. A row shows priority, issue ID, title, status badge, an auto-merge badge (`auto`,
-`hold` or `default`), project, labels, agent and model, runtime and cost; click or `Enter` opens the
+can be bookmarked. The **Sort** menu orders the rows inside each lane by **Longest in this state**,
+**Open the longest** or **Newest first**, and the URL keeps it. A row shows priority, issue ID, title, a badge for
+what an agent does now, an auto-merge badge (`auto`, `hold` or `default`), project, labels, agent and model, runtime
+and cost; click or `Enter` opens the
 drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
-and hold. A Ship-lane row's status badge reads `READY TO MERGE` only for an approved, green, mergeable
-pull request, and `CLOSED` for a closed issue. A merged issue that is still open reads `MERGED`, and the
-text beside the badge says what happens next, for example `closes by itself at 17:44` (see
-[After merge](/features/issue-pipeline#after-merge-close-out)).
+and hold.
+
+Under the title each row says in words what the issue waits for, how long it is in that state, and how long
+it is open: `Approved, waits for the merge 2h 5m`, `open 3d 4h`. The words are the same as in the project's
+Issues list and on the issue page. A merged issue that is still open says what happens next, for example
+`Live, closes by itself in 39 min` (see [After merge](/features/issue-pipeline#after-merge-close-out)). See
+[How long each step takes](/features/issue-pipeline#how-long-each-step-takes) for the times.
 
 ## Awaiting Merge
 

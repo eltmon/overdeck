@@ -11,7 +11,7 @@ afterEach(() => localStorage.clear());
 describe('leftLists (PAN-7480 D-5)', () => {
   it('starts on Conversations, as tabs, with everything closed', () => {
     expect(lists('alpha')).toEqual({
-      tab: 'conversations', conversations: { favorites: false, scope: 'active', origin: 'mine' }, issues: { filter: 'open', agents: 'all' },
+      tab: 'conversations', conversations: { favorites: false, scope: 'active', origin: 'mine' }, issues: { filter: 'open', agents: 'all', sort: 'default' },
     });
     expect(useLeftLists.getState()).toMatchObject({ layout: 'tabs', folded: { conversations: false, issues: false }, mergedOpen: false, workspacesOpen: false });
   });
@@ -30,17 +30,17 @@ describe('leftLists (PAN-7480 D-5)', () => {
 
   it('keeps tab and filters per project, and layout, folds and groups for all, over a reload', () => {
     chooseLeftList('alpha', 'issues');
-    setIssueFilters('alpha', { filter: 'working', agents: 'failed' });
+    setIssueFilters('alpha', { filter: 'working', agents: 'failed', sort: 'state' });
     setConversationFilters('beta', { favorites: true });
     toggleListFolded('issues');
     useLeftLists.setState({ layout: 'both', mergedOpen: true });
     reloadLeftLists();
-    expect(lists('alpha')).toMatchObject({ tab: 'issues', issues: { filter: 'working', agents: 'failed' } });
+    expect(lists('alpha')).toMatchObject({ tab: 'issues', issues: { filter: 'working', agents: 'failed', sort: 'state' } });
     expect(lists('beta')).toMatchObject({ tab: 'conversations', conversations: { favorites: true }, issues: { filter: 'open' } });
     expect(useLeftLists.getState()).toMatchObject({ layout: 'both', folded: { conversations: false, issues: true }, mergedOpen: true, workspacesOpen: false });
   });
 
-  it.each(['{', 'null', '[]', '7', '{"projects":{"alpha":7},"folded":null,"layout":"stack"}', '{"projects":{"alpha":{"tab":"x","issues":{"filter":1}}}}'])(
+  it.each(['{', 'null', '[]', '7', '{"projects":{"alpha":7},"folded":null,"layout":"stack"}', '{"projects":{"alpha":{"tab":"x","issues":{"filter":1,"sort":"age"}}}}'])(
     'reads %s as defaults', (saved) => {
       const fresh = lists('alpha');
       localStorage.setItem(LEFT_LISTS_KEY, saved);

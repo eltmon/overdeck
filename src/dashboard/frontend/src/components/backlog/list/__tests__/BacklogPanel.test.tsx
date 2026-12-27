@@ -64,10 +64,9 @@ const ROWS = buildBacklogRows({
   belongs: () => true,
   exclude: new Set(),
   stageOf: () => 'open',
-  createdAtOf: () => undefined,
+  momentsOf: (issueId) => ({ issueId, stateSince: null, openSince: null }),
   autoPickupBacklog: false,
   activeBook: null,
-  now: Date.parse('2026-12-20T00:00:00Z'),
 });
 
 function renderPanel(over: Partial<BacklogPanelProps> = {}) {

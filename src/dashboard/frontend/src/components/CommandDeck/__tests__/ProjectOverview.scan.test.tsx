@@ -58,7 +58,7 @@ describe('ProjectOverview before the first scan', () => {
     for (const row of rows) {
       expect(row).toHaveTextContent('not checked yet');
       expect(row).not.toHaveTextContent(/no agent|Stalled|Needs you/);
-      expect(row.getAttribute('title')).toBe('in progress before the server started; not checked yet');
+      expect(row.getAttribute('title')).toBe('in progress before the server started; not checked yet\nNo recorded activity');
     }
   });
 

@@ -41,6 +41,8 @@ export type IssueRowProps = {
   verbBadge?: ReactNode;
   /** PAN-1692: extra badge rendered after the title (e.g. the auto-merge chip). */
   trailingBadge?: ReactNode;
+  /** What the issue waits for and its times, before the project and the labels (PAN-7616). */
+  stateLine?: ReactNode;
   agent?: IssueRowAgent;
   ledger?: IssueRowLedger;
   assignee?: IssueRowAssignee;
@@ -110,6 +112,7 @@ export default function IssueRow({
   labels = [],
   verbBadge,
   trailingBadge,
+  stateLine,
   agent,
   ledger,
   assignee,
@@ -190,6 +193,7 @@ export default function IssueRow({
           {trailingBadge && <span className="shrink-0">{trailingBadge}</span>}
         </span>
         <span className="mt-[7px] flex min-w-0 flex-wrap items-center gap-[6px] text-[11px] leading-none text-muted-foreground">
+          {stateLine}
           {project && (
             <span className="inline-flex min-w-0 items-center gap-[6px]">
               <span className={cn('h-[14px] w-[14px] shrink-0 rounded-[3px] bg-muted', project.markClassName)} />

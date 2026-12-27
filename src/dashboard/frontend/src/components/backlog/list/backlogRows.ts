@@ -3,19 +3,24 @@
 // sorts them by a column and lays them out as group headers and rows for the
 // virtualized region. Pure: no React, no fetch.
 
+import { compareIssueTimes, ISSUE_TIME_ORDERS, type IssueMoments, type IssueTimeOrder } from '../../../lib/issueTimes';
 import type { SequenceNode, SequenceWait } from '../sequence';
 import type { PickupFacts, PickupStage } from '../pickupStatus';
 import { BACKLOG_GROUPS, type BacklogStatusInput, NEXT_IN_LINE, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
 
-export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age' | 'score';
+export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age' | 'score' | 'inState';
 export interface IssueSort { key: IssueSortKey; desc: boolean }
 export const PICKUP_ORDER: IssueSort = { key: 'rank', desc: false };
 
-/** A named order in the Backlog page's Sort menu (PAN-6981). Score has no column, so only the menu sets it. */
+const TIME_SORTS: Record<IssueTimeOrder, IssueSort> = {
+  state: { key: 'inState', desc: false }, open: { key: 'age', desc: true }, newest: { key: 'id', desc: true },
+};
+
+/** A named order in the table's Sort menu (PAN-6981). Score and the time in a state have no column, so only the menu sets them. */
 export interface IssueOrder { id: string; label: string; sort: IssueSort }
 export const BACKLOG_ORDERS: readonly IssueOrder[] = [
   { id: 'pickup', label: 'Pickup order', sort: PICKUP_ORDER },
-  { id: 'newest', label: 'Newest issue first', sort: { key: 'id', desc: true } },
+  ...ISSUE_TIME_ORDERS.map(([id, label]) => ({ id, label, sort: TIME_SORTS[id] })),
   { id: 'oldest', label: 'Oldest issue first', sort: { key: 'id', desc: false } },
   { id: 'title', label: 'Title', sort: { key: 'title', desc: false } },
   { id: 'size', label: 'Size', sort: { key: 'size', desc: false } },
@@ -40,7 +45,8 @@ export interface SortableRow {
   statusOrder: number;
   headline: string;
   sizeOrder: number;
-  ageMs: number | null;
+  /** Moments, so that the rows do not move with the clock (PAN-7616). */
+  moments: IssueMoments;
   /** The sequencer's 0 to 100 score; null when the issue is not ranked. */
   score: number | null;
 }
@@ -68,7 +74,7 @@ function tieBreak(a: SortableRow, b: SortableRow): number {
   return a.rank === null ? b.number - a.number : a.number - b.number;
 }
 
-/** Sort by one column. Rows with no rank, size or age sort last in both directions; ties go by rank, then number. */
+/** Sort by one column. Rows with no rank, size or age sort last in both directions; ties go by rank, then number, and of a time to the newer issue. */
 export function compareSortable(a: SortableRow, b: SortableRow, sort: IssueSort): number {
   const dir = sort.desc ? -1 : 1;
   let primary = 0;
@@ -92,7 +98,11 @@ export function compareSortable(a: SortableRow, b: SortableRow, sort: IssueSort)
       break;
     }
     case 'age':
-      primary = nullable(a.ageMs, b.ageMs, sort.desc);
+      // The older the issue, the earlier its moment.
+      primary = nullable(a.moments.openSince, b.moments.openSince, !sort.desc) || b.number - a.number;
+      break;
+    case 'inState':
+      primary = compareIssueTimes('state', a.moments, b.moments);
       break;
     case 'score':
       primary = nullable(a.score, b.score, sort.desc);
@@ -106,25 +116,10 @@ export interface BacklogRow extends SortableRow {
   group: BacklogGroupKey;
   status: RowStatus;
   size: string | null;
-  age: string;
-  ageTitle: string;
   facts: PickupFacts;
   why: string;
   /** What a Waiting row waits for: another issue, or a code area another issue has. */
   waitKind: 'issue' | 'area' | null;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** How long ago an issue was opened: 'today', '<d> d' under 60 days, else '<m> mo'; '–' when unknown. */
-export function openedAge(createdAt: string | undefined, now: number): { label: string; title: string } {
-  const created = createdAt ? Date.parse(createdAt) : Number.NaN;
-  if (!Number.isFinite(created)) return { label: '–', title: 'Opening date unknown' };
-  const days = Math.max(0, Math.floor((now - created) / DAY_MS));
-  const title = `Opened ${days} days ago`;
-  if (days < 1) return { label: 'today', title };
-  if (days < 60) return { label: `${days} d`, title };
-  return { label: `${Math.round(days / 30.4)} mo`, title };
 }
 
 /** The issue number: the digits after the last '-' (0 when there are none). */
@@ -155,7 +150,7 @@ export interface BuildBacklogRowsInput {
   exclude: ReadonlySet<string>;
   /** pickupStageFor(derived?.state) */
   stageOf: (issueId: string) => PickupStage;
-  createdAtOf: (issueId: string) => string | undefined;
+  momentsOf: (issueId: string) => IssueMoments;
   /** The issue's title in the dashboard's issue list, used when the node has none. */
   titleOf?: (issueId: string) => string | undefined;
   autoPickupBacklog: boolean;
@@ -163,7 +158,6 @@ export interface BuildBacklogRowsInput {
   flightWordsOf?: (issueId: string) => string | null;
   /** The active order book; `issues` holds upper-cased issue ids. */
   activeBook: { name: string; issues: ReadonlySet<string> } | null;
-  now: number;
 }
 
 interface Draft { row: BacklogRow; promote: boolean; line: number | null; input: BacklogStatusInput }
@@ -198,9 +192,6 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     };
     const { group, status } = backlogRowStatus(statusInput);
     const shown = node.place === undefined ? node.rank : node.place;
-    const createdAt = input.createdAtOf(issueId);
-    const created = createdAt ? Date.parse(createdAt) : Number.NaN;
-    const age = openedAge(createdAt, input.now);
     const size = node.size ? node.size : null;
     drafts.push({
       promote: pickupFacts.gate === 'promote',
@@ -214,13 +205,11 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
         statusOrder: GROUP_INDEX[group],
         headline: status.headline,
         sizeOrder: sizeOrderOf(size),
-        ageMs: Number.isFinite(created) ? Math.max(0, input.now - created) : null,
+        moments: input.momentsOf(issueId),
         score: !node.unranked && Number.isFinite(node.score) ? node.score : null,
         group,
         status,
         size,
-        age: age.label,
-        ageTitle: age.title,
         facts: pickupFacts,
         why: node.why ?? '',
         waitKind: group === 'waiting' ? (statusInput.wait?.kind === 'zone-busy' ? 'area' : 'issue') : null,
