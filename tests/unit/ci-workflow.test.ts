@@ -142,10 +142,10 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml', 'windows-smoke.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
-  const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release'];
+  const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
   const isSetup = (step: Step) => SETUP_ACTION.test(step.uses ?? '') || SETUP_RUN.test(step.run?.trim() ?? '') || SETUP_NAMES.includes(step.name ?? '');
   const FETCHES = /^(actions\/(checkout|download-artifact)@|\.\/\.github\/actions\/(restore-build|bare-host-subject)$)/;
 
@@ -161,10 +161,24 @@ describe('a job whose setup failed at the network says so (PAN-7556)', () => {
   });
   const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, Job> };
 
-  it('covers every workflow that runs on pull requests', () => {
+  /** PAN-7565: `pull_request`, or a push that reaches a feature branch, puts a check run on the head of a pull request. */
+  const runsOnPullRequestHead = (on: Record<string, unknown>): boolean => {
+    if ('pull_request' in on) return true;
+    if (!('push' in on)) return false;
+    const { branches, tags } = (on.push ?? {}) as { branches?: string[]; tags?: string[] };
+    return !tags && (!branches || branches.some((pattern) => pattern.startsWith('feature/') || pattern.startsWith('*')));
+  };
+
+  it('covers every workflow that runs on the head of a pull request', () => {
     const all = tracked.filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file)).map((file) => file.split('/').at(-1)!);
-    expect(all.filter((file) => 'pull_request' in read(file).on).sort()).toEqual(PULL_REQUEST_WORKFLOWS);
+    expect(all.filter((file) => runsOnPullRequestHead(read(file).on)).sort()).toEqual(PULL_REQUEST_WORKFLOWS);
   });
+
+  it.each([{ pull_request: null }, { push: { paths: ['a.yml'] } }, { push: null }, { push: { branches: ['feature/**'] } }, { push: { branches: ['**'] } }])(
+    'selects a workflow on %j', (on) => { expect(runsOnPullRequestHead(on)).toBe(true); });
+
+  it.each([{ push: { branches: ['main'] } }, { push: { tags: ['v*'] } }, { workflow_dispatch: null }])(
+    'leaves out a workflow on %j', (on) => { expect(runsOnPullRequestHead(on)).toBe(false); });
 
   it.each(PULL_REQUEST_WORKFLOWS)('has the step once, behind the setup and before everything else: %s', (file) => {
     const found = offenses(read(file), file);
