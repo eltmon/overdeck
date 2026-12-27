@@ -70,6 +70,8 @@ export function keepLookedUpIssues(store: typeof kept): void {
 const failedLookups = new Map<string, { at: number; until: number; kind: IssueLookupFailure }>();
 /** Issues whose last question got no answer. It never stops the next question. */
 const unanswered = new Set<string>();
+/** Until when questions wait for what changed; null before the first of them. One time for all, so a silent GitHub holds up nothing twice. */
+let changesWaitEnds: number | null = null;
 /** Kept apart by lane: a person's question must not wait behind background ones. */
 const inFlight = { foreground: new Map<string, Promise<Lookups>>(), background: new Map<string, Promise<Lookups>>() };
 /** Trackers that did not answer: no background question before `until`. */
@@ -80,6 +82,7 @@ const turns = new Map<TrackerType, Promise<unknown>>();
 /** Test seam: forget every memo and hold. */
 export function _resetIssueLookupsForTests(): void {
   for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, turns]) memo.clear();
+  changesWaitEnds = null;
 }
 
 /**
@@ -273,19 +276,21 @@ function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boole
 
 /** Issues that were saved before the start, while nobody knows whether they changed since. */
 const unsureOf = (keys: readonly string[]): string[] => keys.filter((key) => {
-  if (resolvedIssues.has(key)) return false;
   const saved = kept?.get(key, KEPT)?.value;
   return saved !== undefined && changedOnGitHub(key, saved) === null;
 });
 
-/** Waits until that is known, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
+/** Waits until that is known, but only right after a start, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
 async function untilChangesAreKnown(keys: readonly string[]): Promise<void> {
   if (!gitHubLocalState() || unsureOf(keys).length === 0) return;
+  changesWaitEnds ??= Date.now() + CHANGES_WAIT_MS;
+  const waitMs = changesWaitEnds - Date.now();
+  if (waitMs <= 0) return;
   let stop: () => void = () => undefined;
   let timer: NodeJS.Timeout | undefined;
   await new Promise<void>((resolve) => {
     stop = onIssueChanges(() => { if (unsureOf(keys).length === 0) resolve(); });
-    timer = setTimeout(resolve, CHANGES_WAIT_MS);
+    timer = setTimeout(resolve, waitMs);
   });
   stop();
   clearTimeout(timer);

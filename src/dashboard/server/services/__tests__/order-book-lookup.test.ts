@@ -258,6 +258,25 @@ describe('order-book lookups (PAN-7396)', () => {
       expect(mocks.runGh).toHaveBeenCalledTimes(1);
     });
 
+    it('waits once after a start, also when GitHub answers nothing at all (PAN-7648)', async () => {
+      await restart();
+      mark = 'm2';
+      mocks.runGh.mockRejectedValue(new Error('no answer'));
+      const first = vi.fn();
+      void resolveMissingIssues(ids, { rereadOpen: true }).then(first);
+      await vi.advanceTimersByTimeAsync(3_000);
+      // A second question in the same start waits for the same end.
+      const second = vi.fn();
+      void resolveMissingIssues(ids.slice(0, 2)).then(second);
+      await vi.advanceTimersByTimeAsync(CHANGES_WAIT_MS - 3_000);
+      expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 1]);
+      expect(first.mock.calls[0]![0].size).toBe(0);
+      const later = vi.fn();
+      void resolveMissingIssues(ids).then(later);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(later).toHaveBeenCalledOnce();
+    });
+
     it('asks for the one that changed while it was down', async () => {
       await restart();
       changed([{ number: 7, state: 'closed' }]);
