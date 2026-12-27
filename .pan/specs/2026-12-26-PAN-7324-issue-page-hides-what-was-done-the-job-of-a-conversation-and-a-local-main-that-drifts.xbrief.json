@@ -209,12 +209,7 @@
             "src/dashboard/server/server.ts",
             "packages/contracts/src/needs-you-decisions.ts",
             "packages/contracts/src/plan-home-drift.ts",
-            "docs/DASHBOARD-ARCHITECTURE.md",
-            "packages/contracts/src/needs-you-input.ts",
-            "src/lib/overdeck/plan-push-stopped.ts",
-            "src/lib/overdeck/project-artifact-policy.ts",
-            "src/dashboard/server/routes/plan-homes.ts",
-            "src/dashboard/server/route-scopes.ts"
+            "docs/DASHBOARD-ARCHITECTURE.md"
           ],
           "verify_commands": [
             "npx vitest run src/dashboard/server/services/__tests__/plan-home-drift-service.test.ts"
@@ -268,7 +263,7 @@
           "difficulty": "medium",
           "kind": "frontend",
           "files_scope": [
-            "src/dashboard/server/routes/plan-homes.ts",
+            "src/dashboard/server/routes/plan-home-drift.ts",
             "src/dashboard/server/route-scopes.ts",
             "src/dashboard/frontend/src/components/PlanHomeDriftCard.tsx",
             "src/dashboard/frontend/src/components/__tests__/PlanHomeDriftCard.test.tsx",
@@ -276,19 +271,13 @@
             "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
             "packages/contracts/src/telemetry.ts",
             "docs/TELEMETRY.md",
-            "tests/unit/lib/overdeck/no-loss-matrix.ts",
-            "src/dashboard/frontend/src/lib/planHomes.ts",
-            "src/dashboard/server/__tests__/plan-homes-routes.test.ts",
-            "src/lib/overdeck/plan-artifact-commit.ts",
-            "docs/BACKLOG-SEQUENCING.md"
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
           ],
           "verify_commands": [
-            "npx vitest run src/dashboard/frontend/src/components/__tests__/PlanHomeDriftCard.test.tsx",
-            "npx vitest run src/dashboard/server/__tests__/plan-homes-routes.test.ts"
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/PlanHomeDriftCard.test.tsx"
           ],
           "expected_outputs": [
-            "PlanHomeDriftCard.test.tsx passes",
-            "plan-homes-routes.test.ts passes"
+            "PlanHomeDriftCard.test.tsx passes"
           ],
           "readinessReason": "Needs the notice of this plan and the repair function of PAN-4166."
         },

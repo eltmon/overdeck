@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7324",
   "created": "2026-12-27T00:16:22.000Z",
-  "updated": "2026-12-27T00:16:22.000Z",
+  "updated": "2026-12-27T00:38:01.000Z",
   "gitState": {},
   "decisions": [
     {
@@ -44,6 +44,11 @@
       "id": "D8",
       "summary": "A look that began before a repair must not bring the item back: only the newest look at a plan home counts.",
       "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D9",
+      "summary": "Files beyond the plan's files_scope: both routes are in routes/plan-homes.ts (the plan names routes/plan-home-drift.ts); also plan-push-stopped.ts, plan-artifact-commit.ts, project-artifact-policy.ts, needs-you-input.ts, planHomes.ts, plan-homes-routes.test.ts and docs/BACKLOG-SEQUENCING.md. The plan itself stays as approved.",
+      "recordedAt": "2026-12-27T00:38:01.000Z"
     }
   ],
   "hazards": [],
