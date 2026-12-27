@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7434",
   "created": "2026-12-27T07:35:28.690Z",
-  "updated": "2026-12-27T07:36:49.353Z",
+  "updated": "2026-12-27T07:36:53.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "pr-not-known-yet.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T07:36:49.353Z"
+    },
+    "issue-page-id-case-and-status": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7434",
+      "claimedAt": "2026-12-27T07:36:53.096Z"
     }
   }
 }
