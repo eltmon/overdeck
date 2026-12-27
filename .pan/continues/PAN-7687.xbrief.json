@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7687",
+  "created": "2026-12-27T23:09:52.279Z",
+  "updated": "2026-12-27T23:09:52.280Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "all-books-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:09:52.279Z"
+    }
+  }
+}
