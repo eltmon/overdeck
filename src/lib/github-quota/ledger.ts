@@ -30,6 +30,7 @@ import type {
 } from '@overdeck/contracts';
 import { callSite } from '../call-site.js';
 import { getOverdeckHome } from '../paths.js';
+import { recordedAbout } from './about.js';
 import { agentLedgerDir, listAgentLedgerOwners, readAgentLedger, type AgentLedgerOwner } from './agent-ledger.js';
 import { currentGitHubEvent } from './event.js';
 
@@ -80,6 +81,8 @@ export interface LedgerEntry {
   at?: string;
   /** PAN-7501: the work it belongs to, as `<kind> <subject>`. */
   event?: string;
+  /** PAN-7576: who wanted a pulse, or what the request names (`about.ts`). */
+  about?: string;
 }
 
 /** A ledger entry before `appendLedgerEntry` stamps `ts` and `pid`. */
@@ -149,7 +152,8 @@ function prepareLedgerAppend(input: LedgerEntryInput): PreparedLedgerAppend | nu
     const nowMs = Date.now();
     const at = input.kind === 'call' ? callSite() : undefined;
     const event = input.kind === 'call' ? currentGitHubEvent() : null;
-    const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ...(event ? { event: `${event.kind} ${event.subject}` } : {}), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
+    const about = input.kind === 'call' ? recordedAbout() : undefined;
+    const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ...(event ? { event: `${event.kind} ${event.subject}` } : {}), ...(about === undefined ? {} : { about }), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
     const entryMs = Date.parse(entry.ts);
     const fileMs = Number.isFinite(entryMs) ? entryMs : nowMs;
     const dir = getGitHubQuotaDir();

@@ -42,6 +42,8 @@ vi.mock('../../projects.js', async (importOriginal) => ({
 vi.mock('../../lifecycle/label-cleanup.js', () => ({
   cleanupMergedLabels: () => Effect.succeed({ success: true, skipped: false, details: ['Labels cleaned'] }),
 }));
+// The two steps of an issue that spans projects; `merge-agent-labels.test.ts` has the one write.
+vi.mock('../merged-ticket-write.js', () => ({ writesLabelsAtOnce: () => false, writeMergedTicket: vi.fn() }));
 vi.mock('../../workspace-manager/docker.js', () => ({
   teardownWorkspaceDockerByName: async () => ({ networkRemoved: true, steps: ['Removed network'] }),
 }));

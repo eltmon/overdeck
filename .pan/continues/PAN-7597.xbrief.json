@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "issueId": "PAN-7597",
+  "created": "2026-12-27T13:57:45.588Z",
+  "updated": "2026-12-27T13:57:45.589Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "tests-row": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "tests-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "tests-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "tests-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "tests-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "wsl-limit": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "wsl-limit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    },
+    "wsl-limit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:57:45.588Z"
+    }
+  }
+}

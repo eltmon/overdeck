@@ -41,7 +41,9 @@ vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) =>
 vi.mock('../../../../lib/tracker/rally.js', () => ({ RallyTracker: class { listIssues = () => Effect.promise(async () => mocks.rallyIssues()); } }));
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { currentNetworkLane, networkCall as throughTheDoor, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
@@ -191,6 +193,168 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(github.requests).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(HOUR);
       expect(github.requests).toHaveLength(2);
+    });
+
+    describe('and events that carry the ticket (PAN-7574)', () => {
+      let service: IssueDataService;
+      let local: ReturnType<typeof localState>;
+      const labelsOf = (id: string) => service.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === id)?.labels;
+      /** GitHub changes the ticket. `lost`: its event never comes. */
+      const change = async (number: number, label: string, lost = false) => {
+        const issue = { number, state: 'open' as const, updated_at: iso(Date.now()), title: `Issue ${number}`, body: '', labels: [{ name: label }], html_url: '', created_at: iso(START - HOUR) };
+        github.issues.set('a', [issue as never, ...github.issues.get('a')!.filter((other) => other.number !== number)]);
+        if (!lost) deliver(issue);
+        await vi.advanceTimersByTimeAsync(1_000);
+      };
+      const deliver = (issue: { number: number; updated_at: string }) => {
+        const payload = { action: 'labeled', repository: { full_name: 'o/a' }, issue };
+        reduceGitHubWebhook('issues', payload as never, { ciBranch: () => null, issuesChanged: (_repository: string, at: string) => { if (Date.parse(at) > Date.parse(answers.get('o/a')!)) local.tell('o/a', Date.parse(at)); } } as never);
+        expect(service.takeIssueEvent('O/a', issue as never)).toBe(true);
+      };
+      let answers: Map<string, string>;
+      beforeEach(async () => {
+        resetIssueEventsForTests(START);
+        github.issues.set('a', [1, 3].map((number) => ({ number, state: 'open', updated_at: iso(START - HOUR) })));
+        local = localState(answers = new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+        service = await start();
+        await vi.advanceTimersByTimeAsync(20 * MINUTE);
+        github.requests = [];
+      });
+
+      it('shows a change at once, and reads once, 15 minutes after the first one', async () => {
+        await change(1, 'first');
+        expect(labelsOf('A-1')).toEqual(['first']);
+        for (let minute = 1; minute < 15; minute += 1) {
+          await vi.advanceTimersByTimeAsync(MINUTE - 1_000);
+          await change(3, `label-${minute}`);
+          expect(labelsOf('A-3')).toEqual([`label-${minute}`]);
+        }
+        expect(github.requests).toEqual([]);
+        await vi.advanceTimersByTimeAsync(2 * MINUTE);
+        expect(github.requests.map(({ repo, state }) => [repo, state])).toEqual([['a', 'all']]);
+        await vi.advanceTimersByTimeAsync(HOUR);
+        expect(github.requests).toHaveLength(1);
+      });
+
+      it('shows a lost one after 15 minutes, although steady events came after it', async () => {
+        await change(1, 'lost', true);
+        for (let minute = 0; minute < 16; minute += 1) {
+          await change(3, `label-${minute}`);
+          await vi.advanceTimersByTimeAsync(MINUTE - 1_000);
+        }
+        expect(labelsOf('A-1')).toEqual(['lost']);
+      });
+
+      describe('what the page gets', () => {
+        let pushed: Array<string[] | undefined>;
+        beforeEach(() => {
+          pushed = [];
+          service.onIssuesChanged((issues) => { pushed.push((issues as Array<{ identifier: string; labels: string[] }>).find((issue) => issue.identifier === 'A-1')?.labels); });
+        });
+
+        it('a lost change, after one other event and then silence', async () => {
+          await change(1, 'lost', true);
+          await change(3, 'heard');
+          expect(pushed).toEqual([[]]);
+          await vi.advanceTimersByTimeAsync(16 * MINUTE);
+          expect(pushed).toEqual([[], ['lost']]);
+          expect(labelsOf('A-1')).toEqual(['lost']);
+        });
+
+        it.each([['with no read in between', false], ['right after a read', true]])('two events of the same second that differ, %s', async (_name, isRead) => {
+          await change(1, 'first');
+          if (isRead) {
+            doubtIssueEvents();
+            local.tell('o/a', Date.now());
+            await vi.advanceTimersByTimeAsync(3_000);
+            expect(github.requests).toHaveLength(1);
+          }
+          const second = { ...github.issues.get('a')![0]!, labels: [{ name: 'second' }] };
+          github.issues.set('a', [second, github.issues.get('a')![1]!]);
+          deliver(second);
+          await vi.advanceTimersByTimeAsync(2 * MINUTE);
+          expect(pushed.at(-1)).toEqual(['second']);
+        });
+
+        it('many events of one moment at once', async () => {
+          for (let i = 0; i < 20; i += 1) deliver({ number: 1, updated_at: iso(Date.now() + i), labels: [{ name: `label-${i}` }] } as never);
+          await vi.advanceTimersByTimeAsync(1_000);
+          expect(pushed).toEqual([['label-19']]);
+        });
+
+        it('nothing when the check finds what is shown already', async () => {
+          await change(1, 'new');
+          expect(pushed).toHaveLength(1);
+          await vi.advanceTimersByTimeAsync(16 * MINUTE);
+          expect(github.requests).toHaveLength(1);
+          expect(pushed).toHaveLength(1);
+        });
+      });
+
+      it('reads at once what only the pulse names', async () => {
+        await change(1, 'lost', true);
+        local.tell('o/a', Date.now());
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(github.requests).toHaveLength(1);
+        expect(labelsOf('A-1')).toEqual(['lost']);
+      });
+
+      it('keeps the count of sub-issues, which an event may lack', async () => {
+        const summary = (total?: number) => ({ number: 1, state: 'open' as const, updated_at: iso(Date.now()), title: 'Issue 1', ...(total === undefined ? {} : { sub_issues_summary: { total, completed: 1 } }) });
+        const subIssues = () => service.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === 'A-1')?.subIssues;
+        for (const [said, shown] of [[3, 3], [undefined, 3], [4, 4]] as const) {
+          deliver(summary(said));
+          await vi.advanceTimersByTimeAsync(1_000);
+          expect(subIssues()).toEqual({ total: shown, completed: 1 });
+        }
+      });
+
+      it('takes a doubled and a late one for what they are', async () => {
+        const late = { number: 1, state: 'open', updated_at: iso(Date.now()), title: 'Issue 1', labels: [{ name: 'late' }] };
+        await change(1, 'new');
+        deliver(late);
+        const pushed = vi.spyOn(service as never, 'pushUpdated');
+        deliver(github.issues.get('a')![0]!);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(labelsOf('A-1')).toEqual(['new']);
+        expect(pushed).not.toHaveBeenCalled();
+      });
+
+      it('reads at once after a time without network, and after a restart', async () => {
+        await change(1, 'first');
+        doubtIssueEvents();
+        local.tell('o/a', Date.parse(answers.get('o/a')!));
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(github.requests).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        await change(1, 'second');
+        expect(github.requests).toHaveLength(1);
+        service.stop();
+        resetIssueEventsForTests();
+        service = await start();
+        expect(labelsOf('A-1')).toEqual(['second']);
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(github.requests).toHaveLength(2);
+      });
+
+      it('keeps the newer row when the list lags behind the event', async () => {
+        await change(1, 'new');
+        const [fresh, ...others] = github.issues.get('a')!;
+        github.issues.set('a', [{ ...fresh!, updated_at: iso(START - 1_000), labels: [] } as never, ...others]);
+        doubtIssueEvents();
+        local.tell('o/a', Date.now());
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(github.requests).toHaveLength(1);
+        expect(labelsOf('A-1')).toEqual(['new']);
+      });
+
+      it('does not take one without a local state, or of a repository that is not configured', () => {
+        const issue = { number: 1, updated_at: iso(START) };
+        expect(service.takeIssueEvent('o/other', issue)).toBe(false);
+        setGitHubLocalState(null as never);
+        expect(service.takeIssueEvent('o/a', issue)).toBe(false);
+      });
     });
 
     it('waits for the state to know the repositories before the first poll', async () => {

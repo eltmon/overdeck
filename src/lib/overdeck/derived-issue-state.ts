@@ -92,6 +92,7 @@ import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
 import { readOpenOperatorDecision } from '../cloister/operator-decision.js';
 import { verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
+import type { MergeRefusal } from '../cloister/merge-refusal.js';
 import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
@@ -107,6 +108,7 @@ import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts }
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 import type { StoredMergedPr } from './stored-merged-prs.js';
 import { mergedTicketFacts } from '../lifecycle/ticket-close-out.js';
+import { mergeRefusalFact, stuckMerge } from './derived-merge-refusal.js';
 
 export {
   type GhPrRow,
@@ -186,6 +188,8 @@ export interface IssueStateFacts {
    * its retry kept being refused). See `verificationDeferralNeedsYou`.
    */
   readonly verificationDeferralNeedsYou?: boolean;
+  /** PAN-7580: the merge of the pull request's head was refused, and only a person can move it (`refusalNeedsPerson`). */
+  readonly mergeRefusal?: MergeRefusal;
   /** The workspace journal's read on a post-planning auto-start (PAN-4399), when one exists. */
   readonly workStart?: DerivedWorkStart;
   /** An open PR on the pipeline branch that no pipeline workspace picked up (PAN-4605). */
@@ -266,6 +270,8 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   // or a close ends it: no later verification run will supersede the deferral.
   if (facts.verificationDeferralNeedsYou === true && !facts.prMerged && facts.issueOpen !== false) return 'needs-you';
 
+  if (stuckMerge(facts)) return 'needs-you';
+
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.
   if (livePanes.some((pane) => pane.state === 'blocked')) return 'needs-you';
@@ -300,6 +306,8 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   const plan = derivePlanFact(facts, state);
   if (plan) derived.plan = plan;
   if (attention) derived.attention = attention;
+  const stuck = stuckMerge(facts);
+  if (stuck) derived.mergeRefusal = stuck;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
   // PAN-7130: present only when a live pane carries this issue's token.
   if (facts.panes.some(isLive)) derived.agentLive = true;
@@ -684,9 +692,11 @@ function operatorDecisionOpenFor(issueId: string, projectPath: string): boolean 
 
 /** PAN-5762: the issue workspace's journal holds a deferred verification that needs the operator. */
 function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): boolean {
-  // PAN-7003: the verification of an external worktree is journaled there.
-  return verificationDeferralNeedsYou(readPipelineJournal(externalCheckoutOf(issueId)?.path ?? join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
+  return verificationDeferralNeedsYou(readPipelineJournal(journalFolder(issueId, projectPath)));
 }
+
+/** PAN-7003: the verification of an external worktree is journaled there. */
+const journalFolder = (issueId: string, projectPath: string): string => externalCheckoutOf(issueId)?.path ?? join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
 
 /** PAN-7198: the issue has a PR, a live pane, commits of its own, or a closed ticket. */
 function isPastPlanning(facts: { pr: unknown; panes: readonly BackendPane[]; branch: DerivedBranchState | null; issue: TrackerIssueFacts | null }): boolean {
@@ -762,6 +772,7 @@ export async function loadIssueStateFacts(
     ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
     ...(project && verificationDeferralNeedsYouFor(issueId, project.projectPath) ? { verificationDeferralNeedsYou: true } : {}),
+    ...(project ? mergeRefusalFact(journalFolder(issueId, project.projectPath), pr) : {}),
     ...(workStart ? { workStart } : {}),
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
@@ -971,6 +982,7 @@ export async function loadIssueStatesForProject(
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),
       ...((hasWorkspaceDir || externalCheckoutOf(issueId) !== null) && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
+      ...(hasWorkspaceDir || externalCheckoutOf(issueId) !== null ? mergeRefusalFact(journalFolder(issueId, projectPath), pr) : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),

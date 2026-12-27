@@ -26,7 +26,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
 import { isDeaconGloballyPaused } from './control-settings.js';
 import { conversationWriteRefusal } from './conversation-release.js';
-import { listConversations, type LegacyConversation as Conversation } from './conversations.js';
+import { listActiveConversations, type LegacyConversation as Conversation } from './conversations.js';
 
 export const SIGN_IN_WATCH_MS = 5_000;
 /** Without a limit, a dashboard start would wake conversations that failed weeks ago. */
@@ -133,8 +133,8 @@ export async function tickSignInResume(deps: SignInResumeDeps = {}): Promise<voi
 
   handledSignIn = signedInAt;
   deps.onSignIn?.();
-  for (const conv of listConversations()) {
-    if (conv.status !== 'active' || !hasCodexRollout(conv)) continue;
+  for (const conv of listActiveConversations()) {
+    if (!hasCodexRollout(conv)) continue;
     try {
       await continueByItself(conv, signedInAt, deps, log);
     } catch (error) {

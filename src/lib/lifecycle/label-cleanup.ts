@@ -14,12 +14,12 @@ import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { MERGED_LABELS } from './merged-labels.js';
 import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 
-const MERGED_LABEL = 'merged';
-const MERGED_COLOR = '0e8a16'; // green
-const LABELS_TO_REMOVE = ['in-review', 'in-progress', 'merge-agent'];
+const { name: MERGED_LABEL, color: MERGED_COLOR } = MERGED_LABELS.add;
+const LABELS_TO_REMOVE: readonly string[] = MERGED_LABELS.remove;
 
 export interface CleanupMergedLabelsOptions {
   /**

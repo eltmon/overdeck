@@ -3,7 +3,7 @@ import type { Command } from 'commander';
 import { execSync } from 'child_process';
 import { readlinkSync } from 'fs';
 import { getManagedTmuxSocketName, listSessionsSync } from '../../lib/tmux.js';
-import { listConversations } from '../../lib/overdeck/conversations.js';
+import { listActiveConversations } from '../../lib/overdeck/conversations.js';
 import { registerHygieneCommand } from './hygiene.js';
 import { registerResourceActionCommands } from './resources-actions.js';
 
@@ -153,7 +153,7 @@ function detectRole(parentCmd: string, cwd: string): string {
 function categorizeProcesses(processes: ClaudeProcess[]): void {
   const tmuxSessions = listSessionsSync();
   // Active rows only — ended conversations must not claim live tmux sessions.
-  const conversations = listConversations().filter((c) => c.status === 'active');
+  const conversations = listActiveConversations();
   const convTmuxNames = new Set(conversations.map(c => c.tmuxSession));
 
   for (const proc of processes) {

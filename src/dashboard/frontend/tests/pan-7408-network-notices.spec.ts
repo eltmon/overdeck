@@ -1,7 +1,8 @@
 /**
  * PAN-7408: the notices about the network fit the window. Vitest applies no layout, so this measures
  * boxes on an **isolated** dashboard whose `/api/network/status` is answered here.
- * The page has a fixed clock: the notice differs across midnight (PAN-7475).
+ * The page has a fixed clock: the notice differs across midnight (PAN-7475). The other notices and the
+ * health of the machine are answered here too, the long notices among them (PAN-7487).
  *
  * `npm run build` first. To save the pictures:
  *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7408-network-notices.spec.ts
@@ -9,7 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { NetworkStatus } from '@overdeck/contracts';
+import { projectLegacySystemHealthSummary, type NetworkStatus, type SystemHealthSnapshot } from '@overdeck/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
@@ -47,6 +48,53 @@ const HELD: NetworkStatus = {
   held: { since: 1, reason: 'iPhone hotspot', items: [{ kind: 'agent', id: 'agent-pan-12', label: 'Work agent for PAN-12', issueId: 'PAN-12' }] },
 };
 
+const GIB = 1024 ** 3;
+/** A healthy machine with nothing to report, whatever this one does. */
+function health(now: number): SystemHealthSnapshot {
+  const base: Omit<SystemHealthSnapshot, 'summary'> = {
+    version: 2,
+    state: 'healthy',
+    updatedAt: new Date(now).toISOString(),
+    nextPollMs: MINUTE,
+    host: {
+      state: 'healthy',
+      platform: 'linux',
+      reasons: [],
+      metrics: {
+        cpuPercent: 12, loadAverage1m: 1, loadPerCore1m: 0.1,
+        totalMemoryBytes: 64 * GIB, usedMemoryBytes: 24 * GIB, availableMemoryBytes: 40 * GIB, memoryUsedPercent: 37.5,
+        memoryPressureSomeAvg10: 0, memoryPressureFullAvg10: 0, memoryPressureFreePercent: null,
+        swapTotalBytes: 8 * GIB, swapUsedBytes: 0, swapUsedPercent: 0, swapActivityBytesPerMinute: 0,
+        committedMemoryBytes: 32 * GIB, commitLimitBytes: 64 * GIB, virtualCommitmentPercent: 50,
+      },
+    },
+    admission: { state: 'open', availableMemoryBytes: 40 * GIB, admittedWorkAgentCount: 0, reasons: [] },
+    agents: [],
+    services: [],
+    topConsumers: [],
+  };
+  return { ...base, summary: projectLegacySystemHealthSummary(base) };
+}
+
+/**
+ * What the rest of the page asks about this machine. The long notices are there, as on a new machine:
+ * the first is wider than a phone window when nothing caps it (PAN-7487).
+ */
+const MACHINE: Record<string, unknown> = {
+  // No newer build to reload for, and no HTTPS address to offer.
+  'health': { buildCommit: null, secureUrl: null },
+  'sync-status': { banner: true, summary: 'Could not read sync inputs: missing global context layer', details: [], autoSync: null },
+  'settings/conversation-search/status': {
+    enabled: true, available: false, unavailableReason: 'OpenAI API key not found', dbPath: '', chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null,
+  },
+  'tracker-status': { configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false }] },
+  'cliproxy/status': { running: false },
+  'settings/codex-auth': { status: 'valid' },
+  'linear-mcp-auth': { status: 'none', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: null, blockedAgents: [] },
+  'prerequisites': { platform: 'linux', checks: [] },
+  'claude-code/status': { found: false, outdated: false, version: null, requirements: [], upgrade: null },
+};
+
 let dashboard: IsolatedDashboard;
 let userHome: string;
 test.beforeAll(async () => {
@@ -60,17 +108,41 @@ test.afterAll(async () => {
   rmSync(userHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-async function open(browser: Browser, width: number, status: NetworkStatus, { url = '/', now = NOON, timezoneId = 'UTC' } = {}): Promise<Page> {
+async function open(browser: Browser, width: number, status: NetworkStatus, { url = '/', now = NOON, timezoneId = 'UTC', answers = {} as Record<string, unknown> } = {}): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'en-US', timezoneId });
   // The time stands still; timers go on.
   await context.clock.setFixedTime(now);
   await context.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
   await context.route('**/api/network/status', (route) => route.fulfill({ json: status }));
+  await context.route('**/api/system/health', (route) => route.fulfill({ json: health(now) }));
+  for (const [name, json] of Object.entries({ ...MACHINE, ...answers })) await context.route(`**/api/${name}`, (route) => route.fulfill({ json }));
   await context.route('**/api/conversations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: WORKING }) : route.fallback()));
   const page = await context.newPage();
   await pollStatusRoutes(page);
   await page.goto(`${dashboard.baseUrl}${url}`, { waitUntil: 'domcontentloaded' });
   return page;
+}
+
+/** How far the page scrolls sideways, and the controls of the notice row that reach past the window. */
+function widthOfNotices(page: Page): Promise<{ sideways: number; outside: string[] }> {
+  return page.evaluate(() => {
+    const column = document.querySelector('[data-testid="topbar"]')!.parentElement!;
+    return {
+      sideways: column.scrollWidth - column.clientWidth,
+      outside: [...document.querySelectorAll('[data-component="system-notices-row"] :is(a, button, input)')]
+        .filter((el) => el.getClientRects().length > 0 && (el.getBoundingClientRect().left < 0 || el.getBoundingClientRect().right > window.innerWidth))
+        .map((el) => el.textContent || el.getAttribute('placeholder') || el.tagName),
+    };
+  });
+}
+const FITS = { sideways: 0, outside: [] };
+
+/** The health menu, opened after the scroll that a browser does to bring the dot into view. */
+async function openHealthMenu(page: Page) {
+  const pill = page.getByTestId('system-health-pill');
+  await pill.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+  await pill.click();
+  return page.getByRole('dialog', { name: 'System health' });
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -121,8 +193,16 @@ test('a phone shows it at the health dot and says it in the health menu', async 
   await expect(page.getByTestId('system-health-dot')).toBeVisible();
   await expect(page.getByTestId('network-status-chip')).toBeHidden();
   await shoot(page, 'phone-sign');
-  await pill.click();
-  const section = page.getByRole('dialog', { name: 'System health' }).getByRole('region', { name: 'Network' });
+  // The notices above the bar fit the window. A wider one leaves a column that nobody can swipe, but that
+  // still scrolls when a button is brought into view, and then everything is shifted (PAN-7487).
+  await expect(page.getByTestId('sync-required-banner')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('conversation-search-banner')).toBeVisible({ timeout: 30_000 });
+  await steadyLayout(page);
+  expect(await widthOfNotices(page)).toEqual(FITS);
+  // What a browser does for a control it brings into view, and Playwright when it tries a click again.
+  const dialog = await openHealthMenu(page);
+  await expect(dialog.getByRole('status', { name: 'healthy system health' })).toBeVisible({ timeout: 30_000 });
+  const section = dialog.getByRole('region', { name: 'Network' });
   await expect(section).toContainText('GitHub has not answered since');
   await expect(section).toContainText('can be out of date');
   // Without scrolling: the menu is longer than the window.
@@ -134,6 +214,65 @@ test('a phone shows it at the health dot and says it in the health menu', async 
   await expect(normal.getByTestId('system-health-dot')).toBeVisible({ timeout: 30_000 });
   await expect(normal.getByTestId('network-sign')).toHaveCount(0);
   await normal.context().close();
+});
+
+/** Nothing else in the row or below it, so that one notice and the health menu fit a phone's height. */
+const QUIET = {
+  'sync-status': { banner: false },
+  'settings/conversation-search/status': { enabled: false },
+  'tracker-status': { configured: [] },
+  'cliproxy/status': { running: true },
+};
+/** The other notices of the row that a route feeds. The width cap limits a notice, not what stands in it. */
+const ALONE = [
+  {
+    name: 'the Linear sign-in',
+    says: 'Linear authentication required',
+    answers: {
+      'linear-mcp-auth': {
+        status: 'active', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: '2026-12-26T11:00:00Z',
+        blockedAgents: [{ agentId: 'agent-pan-12', issueId: 'PAN-12', declaredAt: '2026-12-26T11:00:00Z', expiresAt: '2026-12-26T13:00:00Z', notifiedAt: null }],
+      },
+    },
+  },
+  { name: 'the Codex sign-in', says: 'Codex authentication expired', answers: { 'settings/codex-auth': { status: 'expired', source: 'native' } } },
+  {
+    name: 'the Claude Code upgrade',
+    says: 'is older than',
+    answers: {
+      'claude-code/status': {
+        found: true, outdated: true, version: '2.1.0',
+        requirements: [{ modelId: 'claude-opus-5-5', displayName: 'Claude Opus 5.5', minVersion: '2.2.0', satisfied: false }],
+        upgrade: { runnable: false, display: 'sudo npm install -g @anthropic-ai/claude-code@latest' },
+      },
+    },
+  },
+  {
+    name: 'the setup checklist',
+    says: 'Finish setting up Overdeck',
+    // Home has a card of its own instead.
+    url: '/settings',
+    answers: {
+      'prerequisites': {
+        platform: 'linux', allRequiredFound: false,
+        checks: [{ id: 'tmux', name: 'tmux', required: true, purpose: 'Runs agents', found: false, version: null, install: { linux: 'sudo apt-get install -y tmux', mac: 'brew install tmux', win: '' } }],
+      },
+    },
+  },
+];
+
+for (const { name, says, url, answers } of ALONE) test(`on a phone, ${name} notice does not widen the page`, async ({ browser }) => {
+  const page = await open(browser, 390, offline(), { url, answers: { ...QUIET, ...answers } });
+  const row = page.locator('[data-component="system-notices-row"]');
+  await expect(row).toContainText(says, { timeout: 30_000 });
+  // Away from the machine of the server, what is folded in a notice starts open.
+  await row.evaluate((el) => el.querySelectorAll('details').forEach((details) => { details.open = true; }));
+  await steadyLayout(page);
+  await shoot(page, `phone-${name.replaceAll(' ', '-')}`);
+  expect(await widthOfNotices(page)).toEqual(FITS);
+  const dialog = await openHealthMenu(page);
+  await expect(dialog.getByRole('region', { name: 'Network' })).toBeInViewport({ ratio: 1 });
+  await page.context().close();
 });
 
 test('/m says it in one line below its header', async ({ browser }) => {

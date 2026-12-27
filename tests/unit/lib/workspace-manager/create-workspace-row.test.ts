@@ -69,7 +69,7 @@ beforeEach(() => {
   mockReserveDiskFloor.mockResolvedValue({ ok: true, reservation: { release: vi.fn(async () => {}) } });
   mockEstimateWorkspaceDiskCost.mockReset();
   mockEstimateWorkspaceDiskCost.mockResolvedValue({ hostBytes: 1, stackBytes: 1, hostSource: 'measured', stackSource: 'measured' });
-});
+}, 20_000); // The first setup builds a database on disk, which is slow on a busy machine.
 
 afterEach(() => {
   teardownOverdeckTestDb(odb);
@@ -140,6 +140,27 @@ describe('createWorkspace: workspace row creation (PAN-1990)', () => {
       `SELECT COUNT(*) as c FROM workspaces WHERE issue_id = 'PAN-3000'`,
     ).get() as { c: number };
     expect(rows.c).toBe(1);
+  });
+
+  it('stores who made the workspace once, and never takes it from the environment (PAN-7582)', async () => {
+    upsertProjectFromConfig('test-project', { name: 'Test', path: tempDir });
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-server');
+    const create = (featureName: string, createdBy?: string) =>
+      createWorkspace({ projectConfig: { name: 'Test', path: tempDir }, featureName, createdBy }).catch(() => undefined);
+    const creatorOf = (issueId: string) =>
+      odb.raw().prepare('SELECT created_by FROM workspaces WHERE issue_id = ?').all(issueId);
+    try {
+      await create('pan-3001', 'conv-first');
+      expect(creatorOf('PAN-3001')).toEqual([{ created_by: 'conv-first' }]);
+      await create('pan-3001', 'conv-second');
+      expect(creatorOf('PAN-3001')).toEqual([{ created_by: 'conv-first' }]);
+
+      await create('pan-3002');
+      await create('pan-3002', 'conv-second');
+      expect(creatorOf('PAN-3002')).toEqual([{ created_by: null }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('seeds the project row from projects.yaml when boot-seeding has not run yet, then creates the workspace row (FR-6/AC-4)', async () => {

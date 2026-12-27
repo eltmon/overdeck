@@ -113,14 +113,16 @@ afterEach(() => {
 
 const context = (number: number) => ({ issueId: `WEB-${number}`, projectPath: state.path, projectName: 'web', github: { owner: 'acme', repo: 'web', number }, auto: true });
 const close = (number: number) => Effect.runPromise(closeOut(context(number), { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+/** The entries about closed issues that the patrol wrote. */
+const entries: Array<object | null> = [];
 /** One pass of the real patrol over these issues, as after a start that knows them. */
-const patrol = (numbers: number[], { delayMinutes, kept }: { delayMinutes: number; kept: object }) => {
+const patrol = (numbers: number[], { delayMinutes, kept, closed }: { delayMinutes: number; kept: object; closed?: { at: string; by: number } }) => {
   __resetAutoCloseOutPatrolForTests();
   return autoCloseOutVerifiedIssues(Date.now(), {
     ...productionAutoCloseOutDeps(), readSettings: async () => ({ auto: true, delayMinutes }), changeMark: undefined, kept: kept as never,
-    listCandidates: async () => numbers.map((number) => ({ issueId: `WEB-${number}`, labels: ['verifying-on-main'] })),
+    listCandidates: async () => numbers.map((number) => ({ issueId: `WEB-${number}`, labels: ['verifying-on-main'], ...(closed ? { closed } : {}) })),
     checkDeploy: async () => ({ id: 'deploy', status: 'pass', observed: 'live' }) as never,
-    noteOutlook: () => {}, notifyClosed: async () => {}, announce: (async () => {}) as never,
+    noteOutlook: () => {}, notifyClosed: async () => {}, knowsWaiting: () => true, setClosedTicketEntry: async (_id: string, entry: object | null) => { entries.push(entry); return true; }, announce: (async () => {}) as never,
   } as never);
 };
 const names = () => state.order.map((entry) => entry.replace(/^\d+ /, ''));
@@ -204,7 +206,7 @@ describe('the requests of a close-out (PAN-7465)', () => {
     const pr = (await addIssue(7)).prs[0]!;
     pr.mergedAt = new Date(Date.now() - 60_000).toISOString();
     const kept = new Map<string, unknown>();
-    await patrol([7], { delayMinutes, kept: { get: () => undefined, set: (key: string, _mark: string, value: unknown) => { kept.set(key, value); }, delete: () => {}, has: () => true } });
+    await patrol([7], { delayMinutes, kept: { get: () => undefined, set: (key: string, _mark: string, value: unknown) => { kept.set(key, value); }, delete: () => {}, has: () => true, keys: () => [] } });
     expect(names()).toEqual(expected);
     if (delayMinutes > 0) expect(kept.get('merge:WEB-7')).toEqual({ merge: { mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } });
   }, 60_000);
@@ -212,7 +214,7 @@ describe('the requests of a close-out (PAN-7465)', () => {
   it('waits as unread when the search for the merge gets no answer (PAN-7522)', async () => {
     (await addIssue(7)).fails.add('CloseOut');
     const kept: string[] = [];
-    const actions = await patrol([7], { delayMinutes: 0, kept: { get: () => undefined, set: (key: string) => { kept.push(key); }, delete: () => {}, has: () => true } });
+    const actions = await patrol([7], { delayMinutes: 0, kept: { get: () => undefined, set: (key: string) => { kept.push(key); }, delete: () => {}, has: () => true, keys: () => [] } });
     expect(actions).toEqual([expect.stringContaining('waits on DoD row 4 (merged): the pull request could not be read')]);
     expect(kept).toEqual([]);
     expect(existsSync(worktree(7))).toBe(true);
@@ -222,10 +224,55 @@ describe('the requests of a close-out (PAN-7465)', () => {
     for (const number of [7, 8, 9]) await addIssue(number);
     const merge = (id: string) => { const pr = hubOf(id.split('-')[1]!).prs[0]!; return { merge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! } }; };
     // The merge was read at an earlier look, before the delay of the close-out began.
-    const kept = { get: (key: string) => (key.startsWith('merge:') ? { at: Date.now(), value: merge(key.slice(6)) } : undefined), set: () => {}, delete: () => {}, has: () => true };
+    const kept = { get: (key: string) => (key.startsWith('merge:') ? { at: Date.now(), value: merge(key.slice(6)) } : undefined), set: () => {}, delete: () => {}, has: () => true, keys: () => [] };
     const actions = await patrol([7, 8, 9], { delayMinutes: 0, kept });
     expect(actions.filter((line) => line.includes('closed out'))).toHaveLength(3);
     expect(state.order).toEqual([7, 8, 9].flatMap((number) => ['CloseOut', 'LastLook', 'CloseOut'].map((name) => `${number} ${name}`)));
+  }, 60_000);
+});
+
+describe('an issue that a merge closed (PAN-7611)', () => {
+  const nothingKept = { get: () => undefined, set: () => {}, delete: () => {}, has: () => true, keys: () => [] };
+  const CLOSED = { at: '2026-12-26T12:00:00Z', by: 150 };
+  /** The pull request of another issue closed this one, and its workspace and branch are gone. */
+  async function closedIssue(closedBy: number | undefined): Promise<Hub> {
+    entries.length = 0;
+    const hub = await addIssue(7);
+    await git(state.path, 'worktree', 'remove', '--force', worktree(7));
+    await git(state.path, 'branch', '-D', 'feature/web-7');
+    await git(state.path, 'push', '-q', 'origin', '--delete', 'feature/web-7');
+    hub.branches = {};
+    hub.prs.push({ ...hub.prs[0]!, number: 150, branch: 'feature/web-6', mergedAt: CLOSED.at });
+    Object.assign(hub.issue, { state: 'CLOSED', closedAt: CLOSED.at, closedBy });
+    return hub;
+  }
+
+  it('gets its record and its labels, and is neither closed nor reopened', async () => {
+    const hub = await closedIssue(150);
+    expect(await patrol([7], { delayMinutes: 0, kept: nothingKept, closed: CLOSED })).toContain('auto-close-out: closed out WEB-7');
+    const written = hub.requests.filter((name) => name === 'closeIssue' || /reopen/i.test(name));
+    expect(written).toEqual([]);
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', closedAt: CLOSED.at, labels: ['performance', 'closed-out'] });
+    expect(hub.issue.comments).toEqual([expect.stringMatching(/^The merge of #150 closed this issue, and the automatic close-out checked it afterwards[^]*\| 8 \|/)]);
+    expect(entries).toEqual([]);
+  }, 60_000);
+
+  it('stays as it is without an approval, and a person is told; pan close takes it as before', async () => {
+    const hub = await closedIssue(150);
+    for (const pr of hub.prs) pr.decision = null;
+    expect(await patrol([7], { delayMinutes: 0, kept: nothingKept, closed: CLOSED })).toEqual([expect.stringContaining('WEB-7, which #150 closed, is not finished: DoD missed review')]);
+    expect(entries).toEqual([expect.objectContaining({ needsYou: true, message: expect.stringContaining('this check did not pass: review. If work is left, reopen it.') })]);
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', comments: [], labels: ['merged', 'verifying-on-main', 'performance'] });
+
+    expect((await Effect.runPromise(closeOut({ ...context(7), auto: false }))).success).toBe(true);
+    expect(hub.issue).toMatchObject({ comments: [], labels: ['performance', 'closed-out'] });
+  }, 60_000);
+
+  it('is not touched when a person has closed it again since it was listed', async () => {
+    const hub = await closedIssue(undefined);
+    expect(await patrol([7], { delayMinutes: 0, kept: nothingKept, closed: CLOSED })).toEqual(['auto-close-out: WEB-7 waits: GitHub does not confirm that a merge closed it']);
+    expect(entries).toEqual([]);
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', comments: [], labels: ['merged', 'verifying-on-main', 'performance'] });
   }, 60_000);
 });
 

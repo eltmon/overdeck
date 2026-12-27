@@ -1,0 +1,140 @@
+{
+  "version": "1",
+  "issueId": "PAN-7580",
+  "created": "2026-12-27T12:00:18.514Z",
+  "updated": "2026-12-27T12:16:33.231Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T12:09Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T12:09:28.333Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T12:16Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-27T12:16:33.231Z"
+    }
+  ],
+  "items": {
+    "know-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "know-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "know-refusal": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T12:09:28Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7580\n\n# Review — PAN-7580\n## Verdict: CHANGES REQUESTED — a queued merge is still lost after 10 minutes when GitHub stops answering\n## Context\n- Run ID: agent-pan-7580-review-e770b671\n- Manifest: .pan/review/agent-pan-7580-review-e770b671/context.json\n- Branch / workspace: feature/pan-7580, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7580 (PR #7584)\n- HEAD reviewed: e770b6713a21d0f1b723435dec11492a8b03c116\n- Base / prior cycle SHA: b8a4c81eac3981c9e9a037a409c846e5174babae / none\n\n## Blocking Findings\n### [correctness] The queue still drops a merge when GitHub stops answering after one earlier answer — `src/dashboard/server/routes/workspaces/merge-strike.ts:353`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-6, `try-again.ac3`)\n- Trigger and changed-code connection: a queued entry gets one real answer (\"checks not started\" or \"mergeability not computed\"), then every gate read fails. This is the usual state after `giveSlotBack` pushes a new head. `passMergeQueue` replaces the failed verdict with the stored one (`if (readError !== null && wait) verdict = wait.verdict`). The new `unanswered` test then reads `verdict.facts.error` from that stored verdict, finds none, and applies the old limit. `deps.waiting` also gets the stored verdict, so `noteMergeSettled` runs and `noteMergeRetry` does not.\n- Expected / observed / impact: `try-again.ac3` requires `merge.retrying` and no lost merge while the gate cannot answer. Observed: the entry leaves the queue after 10 minutes, no wait for GitHub is journaled, and nobody tries the merge again when the network returns. The drop is recorded as `passing: 'checks'` or `'not-yet'`, so the later text blames checks instead of the connection.\n- Evidence: isolated probe of the real `advanceMergeQueue` with fake timers, one answer and then `fetch failed` for 3 hours:\n  - checks `none`: dropped at minute 10, 0 of 60 `waiting` calls carried the error\n  - checks green, mergeable `null`: dropped at minute 10, 0 of 60\n  - checks `pending`: dropped at minute 60, 0 of 360\n  - never answered at all: kept for 3 hours (the only case the new test covers)\n- Fix: decide `unanswered` from the read just made (`readError`), before the stored verdict replaces it, and pass that error to `waiting`. Do not count unanswered time against the limits. The existing test \"drops with the last real reason and the read error when the forge stays unreadable until the deadline\" asserts the old rule for pending checks; change it on purpose or state that exception in the plan and docs. Add tests for `none` and `mergeable: null` followed by failed reads.\n\n### [requirements] The \"Needs you\" entry stays after the refusal has ended — `packages/contracts/src/activity-feed.ts:494`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4, plan decisions D-4 and D-9)\n- Trigger and changed-code connection: the change adds `merge.refusal-escalated` to the cases that set `state.escalation`. That makes a second source for the entry, beside the derived state. The fold clears it only on a stage change or a new review or verification. It ignores `merge.attempted` and `merge.retrying { settled: true }`. `buildNeedsYouList` lists every feed row with `needsYou`, even when the derived state no longer has a refusal.\n- Expected / observed / impact: FR-4 says the entry ends by itself and lasts as long as the refusal. D-4 says to add no \"Needs you\" row in the activity log, because nothing would clear it. Observed: after a 45-minute outage the operator cancels the merge, and \"A merge is stuck and needs you.\" stays in the list. It has no link and does not say what to do, so there is nothing to act on. The same happens when GitHub answers again and the merge only waits for checks, and when the merge is tried again.\n- Evidence: isolated probe through the real `createActivityFeedFold` and `buildNeedsYouList`, with an empty derived state. The entry remained after `settled: true` and after `merge.attempted`; it was gone after `review.requested` and `merge.completed`. `derived-merge-refusal.test.ts` builds its lists without `feedRows`, so it cannot see this.\n- Fix: do not set `state.escalation` for `merge.refusal-escalated`; the derived state already supplies the entry and the phone message has its own path. Add a list test that passes real feed rows and covers a cancel and a new attempt.\n\n## Non-blocking Findings\n- ~ [correctness] `merge-ops.ts:339`: `mergeFacts.head` is the head the gate approved and is not updated when the server or the agent pushes a new one that is merged in place (no GitHub App, `behind`, second catch-up, `.planning/` strip). A refusal of that new head is journaled with the old head, so `mergeRefusalFact` and the repair tick both ignore it. The new head normally needs a fresh approval, which limits the harm. Set the head to `targetSha` once it is known. Static trace only.\n- ~ [correctness] `merge-retry.ts:44`: a failed gate read has `headSha: null` (`emptyPrFacts`), while a failed merge journals the real head. `waitingSince` compares heads strictly, so changing between the two starts a new `since`. On an unstable link the 45 minutes can restart repeatedly. Treat an unknown head as the same head. Static trace only.\n- ~ [correctness] `merge-strike.ts`, `startQueuedMerge`: if the gate inside `triggerMerge` gets no answer and the entry has no run note (for example just after a restart), the entry is dropped without `passing`. The window is narrow.\n- ≉ [requirements] A manual merge whose server rebase fails on the network ends as `merge.failed` and shows at once. `docs/MERGE-WORKFLOW.md` states this exception and its reason, but `try-again.ac1` does not.\n- ? [requirements] `workflow-merge-check.ts` counts every file under `.github/workflows`, also ones that are not `.yml` or `.yaml`. Whether GitHub refuses those is not known; if it does not, the door would refuse a merge that GitHub allows.\n- ~ [validation gap] No test runs `triggerMerge` with a check that fails inside; the door test replaces the module. The behavior follows from two separate tests. The executor test runs one tick, not a second one at the same head.\n\n## Coverage\nChanged files (53), all reviewed:\n- Core: `merge-refusal.ts`, `merge-retry.ts`, `merge-refusal-repair.ts`, `workflow-merge-check.ts`, `conflict-repair.ts`, `operator-decision.ts`, `pipeline-journal.ts`: reviewed\n- GitHub App: `github-app-auth.ts` (high risk), `github-app-installations.ts`, `github-app-requirements.ts`: reviewed, no finding\n- Merge door, queue, executor: `merge-ops.ts`, `merge-queue-drop.ts`, `merge-strike.ts`, `merge-train.ts`, `auto-merge-executor.ts`, `merge-queue-service.ts`: reviewed\n- State and list: `derived-issue-state.ts` (lib and contracts), `derived-merge-refusal.ts`, `needs-you-list.ts` (server and contracts), `issue-pr-refresh.ts`, `pipeline-events.ts`, `flywheel/board.ts`, `derive-status.ts`: reviewed\n- Notifications and labels: `activity-feed.ts`, `phone-notifications.ts`, `push/classify.ts`, `factory-linearUpdates.ts`, `linear-mirror-service.ts`, `show.ts`: reviewed\n- Tests (11 files): reviewed\n- Docs and changelog (`MERGE-WORKFLOW.md`, `PIPELINE-GATES.md`, `DASHBOARD-ARCHITECTURE.md`, `CONNECT-SERVICE.md`, `github-app.mdx`, `changelog.d/pan-7580.md`): reviewed; the two blockers contradict the new section\n- `.pan/` planning files (5): the draft was read in full and the spec for its items and criteria; the continue file and critiques are not product code\n\nDimensions:\n- Correctness: one blocker, three advisories\n- Security: no finding. The new token stays in the existing store, permissions are read from GitHub's own answer, and git runs through `execFile` in the trusted workspace environment\n- Performance: no blocker. The derived state reads one more journal per issue; the repair tick reads all journals once and then only open refusals\n- Requirements and UX: one blocker\n\nAcceptance criteria:\n| Criterion | Result | Evidence |\n|---|---|---|\n| know-refusal.ac1 | met | `merge-refusal.test.ts` |\n| know-refusal.ac2 | met | `merge-ops-clean-direct.test.ts`; see the head advisory |\n| check-before.ac1, ac2 | met | `workflow-merge-check.test.ts`, real repositories |\n| check-before.ac3 | met | two separate tests, see advisory |\n| check-before.ac4 | met | executor test plus the `failed` row rule in `merge-sync.ts` |\n| try-again.ac1 | met with a documented exception | door tests; manual rebase failure excepted |\n| try-again.ac2 | met | 12 tries with a restart; see the `since` advisory |\n| try-again.ac3 | **unmet** | first blocker; the automatic row part is met |\n| try-again.ac4 | met | door and queue tests |\n| ask-agent.ac1 to ac3 | met | `merge-refusal-repair.test.ts` |\n| tell-person.ac1, ac3, ac4 | met | `derived-merge-refusal.test.ts` |\n| tell-person.ac2 | met for the derived state only | the finished list keeps the entry, second blocker |\n| docs.ac1 | met | section, table and changelog exist |\n| docs.ac2 | met | the row names merges and matches `github-app-requirements.ts`; the generated-table check was not run here |\n\n## Verification\n- Verification gate at this HEAD: install and typecheck passed (`.overdeck/verification-latest.json`, `head8` e770b671); reused\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new\n- Focused Vitest: 7 files, 287 tests passed; 8 further files, 252 tests passed\n- Probes: one scratch test file outside the repository; no tracked file changed\n- CI, looked at once: `dist` and `integrations` passed; test shards, lint, build and e2e were pending, so unverified\n- CodeRabbit: no findings (skipped). Semgrep: absent\n- Not run: full test suite (CI owns it), live dashboard check\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7580/.pan/review/agent-pan-7580-review-e770b671/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7580 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T12:16:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7580\n\nPull request: https://github.com/eltmon/overdeck/pull/7584 (head `e770b671`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161116313089/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52105310641/job/161116313089  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/agents/delivery-no-loss-audit.test.ts\u001b[2m > \u001b[22mdelivery call-site inventory (W7 no-loss audit)\u001b[2m > \u001b[22mfinds no message-delivery call site missing from the audited list\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/agents/delivery-no-loss-audit.test.ts\u001b[2m > \u001b[22mdelivery call-site inventory (W7 no-loss audit)\u001b[2m > \u001b[22mfinds no message-delivery call site missing from the audited list\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ …(2) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"lib/cloister/conflict-repair.ts|return await messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true, dedupKey });\",\u001b[39m\n\u001b[31m+   \"lib/cloister/conflict-repair.ts|return messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true });\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/agents/delivery-no-loss-audit.test.ts:\u001b[2m171:21\u001b[22m\u001b[39m\n    \u001b[90m169|\u001b[39m       }\n\n    \u001b[90m170|\u001b[39m     }\n    \u001b[90m171|\u001b[39m     \u001b[34mexpect\u001b[39m(unknown)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                     \u001b[31m^\u001b[39m\n    \u001b[90m172|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m173|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1170 passed\u001b[39m\u001b[22m\u001b[90m (1171)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

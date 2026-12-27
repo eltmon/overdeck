@@ -10,6 +10,7 @@ import { admitVerdict, claimHeldVerdict, readEarlyReview, verificationWorkerDir 
 import { settleEarlyReview, startEarlyReview, stopEarlyReview, type EarlyReviewDeps } from '../early-review.js';
 import { holdReviewVerdict, pendingHeldVerdict, recordHeldVerdict } from '../held-review-verdict.js';
 import { appendPipelineEntry, lastPipelineEntry, pipelineRunInFlight, readPipelineJournal } from '../pipeline-journal.js';
+import { createRequestReviewPipeline } from '../request-review-pipeline.js';
 
 const ISSUE = 'PAN-7311';
 const RUN = 'agent-pan-7311-review-84d383df';
@@ -23,6 +24,7 @@ let push: ReturnType<typeof vi.fn>;
 let dispatch: ReturnType<typeof vi.fn>;
 let recordHeld: ReturnType<typeof vi.fn>;
 let stopReviewers: ReturnType<typeof vi.fn>;
+let runs: Array<string | undefined>;
 
 const journal = (type: string, data: Record<string, unknown> = {}) => {
   vi.advanceTimersByTime(1_000);
@@ -54,9 +56,10 @@ beforeEach(() => {
   dispatch = vi.fn(async () => true);
   recordHeld = vi.fn(async () => true);
   stopReviewers = vi.fn(async () => ({ killed: ['agent-pan-7311-review'], failed: [] }));
+  runs = [RUN, RUN];
   deps = {
     isAlive: async () => reviewer as never, readHead: async () => head, readRunHead8: async () => head.slice(0, 8),
-    recordHeld: recordHeld as never, stopReviewers: stopReviewers as never,
+    recordHeld: recordHeld as never, stopReviewers: stopReviewers as never, reviewedRuns: () => runs,
   };
   journal('verification.started', { head: '84d383df' });
   verification(null);
@@ -257,16 +260,93 @@ describe('when verification ends', () => {
     await start();
     journal('verification.deferred');
     journal('verification.started');
+    // The runner journals the failure before the pipeline asks for the stop.
+    journal('verification.failed', { failedCheck: 'plan-integrity' });
     await stopEarlyReview(ISSUE, workspace, deps);
     expect(stopReviewers).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves an open pane alone whose review was over before this verification', async () => {
+  it('is asked for the stop by the request pipeline after the failure is in the journal', async () => {
     await start();
-    journal('verification.passed');
+    journal('verification.deferred');
+    const failed = new Promise<void>((resolve) => {
+      createRequestReviewPipeline().start(ISSUE, {
+        verify: async () => {
+          journal('verification.started');
+          journal('verification.failed', { failedCheck: 'plan-integrity' });
+          return { outcome: 'failed', failedCheck: 'plan-integrity' } as never;
+        },
+        earlyReview: { start: async () => undefined, settle: async () => false, stop: () => stopEarlyReview(ISSUE, workspace, deps) },
+        pushBranch: async () => undefined, dispatchReview: async () => undefined, onVerificationError: () => undefined,
+        onVerificationFailed: () => resolve(),
+      });
+    });
+    await failed;
+    expect(stopReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops it also after several retries, and when CI turned red in between', async () => {
+    await start();
+    journal('verification.deferred');
     journal('verification.started');
+    journal('verification.failed', { via: 'ci' });
+    journal('verification.deferred');
+    journal('verification.started');
+    journal('verification.failed', { failedCheck: 'test-skip' });
+    await stopEarlyReview(ISSUE, workspace, deps);
+    expect(stopReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['verification.passed', 'verification.failed'])('leaves an open pane alone whose review was over before this verification: %s', async (decided) => {
+    await start();
+    journal(decided);
+    journal('verification.started');
+    journal('verification.failed', { failedCheck: 'plan-integrity' });
     await stopEarlyReview(ISSUE, workspace, deps);
     expect(stopReviewers).not.toHaveBeenCalled();
+  });
+
+  describe('a retry that merged main into the branch before it failed (PAN-7428)', () => {
+    const failsAtAnotherCommit = async () => {
+      journal('verification.deferred');
+      journal('verification.started');
+      head = '8e4f94ab6449';
+      journal('verification.failed', { failedCheck: 'plan-integrity' });
+      await stopEarlyReview(ISSUE, workspace, deps);
+    };
+
+    it('stops the reviewer of the old commit', async () => {
+      await start();
+      await failsAtAnotherCommit();
+      expect(stopReviewers).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['the record names another run', ['agent-pan-7311-review-8e4f94ab', RUN]],
+      ['the state names another run', [RUN, 'agent-pan-7311-review-8e4f94ab']],
+      ['the record is missing', [undefined, RUN]],
+      ['the state is missing', [RUN, undefined]],
+    ])('stops nothing when %s', async (_name, reviewed) => {
+      await start();
+      runs = reviewed;
+      await failsAtAnotherCommit();
+      expect(stopReviewers).not.toHaveBeenCalled();
+    });
+
+    it('leaves a verdict that waits, and its pane', async () => {
+      await start();
+      holdReviewVerdict(workspace, ISSUE, { status: 'passed', runId: RUN, callerId: null });
+      await failsAtAnotherCommit();
+      expect(stopReviewers).not.toHaveBeenCalled();
+    });
+  });
+
+  it('stops the reviewer of the same commit as before when nothing names its run', async () => {
+    await start();
+    runs = [undefined, undefined];
+    journal('verification.failed');
+    await stopEarlyReview(ISSUE, workspace, deps);
+    expect(stopReviewers).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the journal readable in the old order: the pass is the last step, and the verdict comes after it', async () => {

@@ -11,7 +11,7 @@
  * A row is unique by repository and number, inserted with `INSERT OR IGNORE`,
  * and never updated or deleted. NULL means unknown, never zero. No pipeline,
  * merge or review code reads this table: it is measurement history, never
- * pipeline state. A write never throws; it logs the issue id only.
+ * pipeline state. A write never throws; a failed one logs the issue id only.
  */
 import type { DeliveryStep, DeliveryTimeline, DeliveryWay } from '@overdeck/contracts';
 
@@ -39,8 +39,11 @@ const STEP_COLUMNS: Record<DeliveryStep, string> = {
 };
 const STEPS = Object.entries(STEP_COLUMNS) as Array<[DeliveryStep, string]>;
 
-/** Record one timeline. True when a row was inserted, false when the pull request has one or the write failed. Never throws. */
-export function recordDeliveryTimeline(row: DeliveryTimelineRow, db?: SqliteDatabase): boolean {
+/** `duplicate`: the pull request has a row. `failed`: nothing was written, and a later try may work. */
+export type TimelineWrite = 'recorded' | 'duplicate' | 'failed';
+
+/** Record one timeline. Never throws. */
+export function recordDeliveryTimeline(row: DeliveryTimelineRow, db?: SqliteDatabase): TimelineWrite {
   try {
     const values: Record<string, string | number | null> = {
       issue_id: row.issueId.toUpperCase(),
@@ -61,10 +64,10 @@ export function recordDeliveryTimeline(row: DeliveryTimelineRow, db?: SqliteData
     const result = (db ?? getOverdeckDatabase()).prepare(
       `INSERT OR IGNORE INTO delivery_timelines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
     ).run(...Object.values(values));
-    return Number(result.changes) > 0;
+    return Number(result.changes) > 0 ? 'recorded' : 'duplicate';
   } catch {
     console.warn(`[delivery-timelines] could not record a timeline for ${row.issueId.toUpperCase()}`);
-    return false;
+    return 'failed';
   }
 }
 

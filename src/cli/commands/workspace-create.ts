@@ -143,6 +143,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         featureName: normalizedId,
         startDocker: options.docker,
         dryRun: options.dryRun,
+        createdBy: process.env.OVERDECK_AGENT_ID || undefined,
       });
 
       if (options.dryRun) {

@@ -28,6 +28,9 @@ vi.mock('../../../lib/selectors/projectOf', () => ({
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test-csrf' })),
 }));
+// happy-dom lays nothing out: each test sets the page width it needs.
+let hostWidth = 1656;
+vi.mock('../../frame/sidePanelFit', () => ({ useHostWidth: () => ({ hostRef: () => undefined, hostWidth, panelRef: { current: null } }) }));
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
 
 function issue(identifier: string, over: Partial<Issue> = {}): Issue {
@@ -124,15 +127,6 @@ function rowsIn(column: number, testId: string): HTMLElement[] {
   return within(screen.getByTestId(`loop-col-${column}`)).queryAllByTestId(testId);
 }
 
-function stubViewport(narrow: boolean) {
-  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-    matches: narrow && query === '(max-width: 1179px)',
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })));
-}
-
 function fetchUrls(): string[] {
   return vi.mocked(fetch).mock.calls.map(([url]) => String(url));
 }
@@ -143,8 +137,7 @@ beforeEach(() => {
   useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
   window.history.pushState({}, '', '/loop');
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true })));
-  // happy-dom's own matchMedia measures a 1024 px window; the default here is wide.
-  stubViewport(false);
+  hostWidth = 1656;
   uninstall = installShortcutListener();
 });
 
@@ -227,14 +220,14 @@ describe('LoopPage', () => {
   });
 
   it('counts only the shared project\'s rows in each column', () => {
-    stubViewport(true);
+    hostWidth = 480;
     renderPage({ project: 'myn' });
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Issues2', 'Queue0', 'PRs1']);
   });
 
   it('filters every column and its count by the shared query', () => {
-    stubViewport(true);
+    hostWidth = 480;
     renderPage({ query: ' pan-1 ' });
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Issues1', 'Queue1', 'PRs0']);
@@ -242,14 +235,22 @@ describe('LoopPage', () => {
     expect(rowsIn(1, 'loop-queue-row')).toHaveLength(1);
   });
 
-  it('shows a tab strip and one column below 1180 px', () => {
-    stubViewport(true);
+  it('shows a tab strip and one column when the page is 959 px wide', () => {
+    hostWidth = 959;
     renderPage();
 
     expect(screen.getByRole('tablist', { name: 'Loop columns' })).toBeTruthy();
     expect(document.querySelectorAll('[data-testid^="loop-col-"]')).toHaveLength(1);
     fireEvent.click(screen.getByRole('tab', { name: /PRs/ }));
     expect(screen.getByTestId('loop-col-2')).toBeTruthy();
+  });
+
+  it.each([960, 0])('shows three columns and no tab strip at a page width of %i px (0: not measured yet)', (width) => {
+    hostWidth = width;
+    renderPage();
+
+    expect(screen.queryByRole('tablist', { name: 'Loop columns' })).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="loop-col-"]')).toHaveLength(3);
   });
 
   it('sends nothing for S while keyboard shortcuts are disabled', async () => {

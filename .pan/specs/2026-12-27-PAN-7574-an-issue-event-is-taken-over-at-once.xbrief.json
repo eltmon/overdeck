@@ -1,0 +1,298 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:16:38Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7574: The issue list and the pipeline lists are read every minute, although GitHub sent each change"
+  },
+  "plan": {
+    "id": "pan-7574",
+    "title": "The issue list and the pipeline lists are read every minute, although GitHub sent each change",
+    "status": "running",
+    "uid": "32613238-a637-4b95-a241-3fd368922c95",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T12:16:38Z",
+    "updated": "2026-12-27T12:16:38Z",
+    "references": [
+      {
+        "uri": "pan-75747574",
+        "label": "PAN-7574",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75747436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "While any issue of a repository changes, the issue list and the lists of the pipeline are read once a minute each: 45 looks between 04:20 and 05:20 on 2026-12-27. An issues or issue_comment event carries the whole ticket, but Overdeck only takes its time from it.",
+      "Proposal": "An event replaces the row of its ticket at once. It confirms nothing: the time of the last confirmed read stays, and what changed since then is asked for 15 minutes after the first change that no read confirmed. So steady events cannot push the read away, and a lost event shows then. After a time without network the lists are read at once. When the pulse names a change that no event brought, the lists are read as today.",
+      "NonGoals": "- What closes, merges or deletes asks GitHub for its one ticket, as today.\n- The full read once a day stays.\n- A repository without webhooks is read as today.\n- An event about a pull request changes no ticket.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "events",
+        "title": "What events said about tickets is kept until a read confirms it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:16:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7574",
+          "files_scope": [
+            "src/lib/github-state/issue-events.ts",
+            "src/lib/github-state/__tests__/issue-events.test.ts",
+            "src/lib/github-state/reducers.ts",
+            "src/dashboard/server/services/github-state-service.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/issue-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/issue-events.ts: per repository the newest version of each ticket that an event brought, since the last confirmed read. An older event than the known one is dropped, one of the same second with other content is a doubt. reducers.ts hands the ticket of issues and issue_comment events over."
+        },
+        "items": [
+          {
+            "id": "events.ac1",
+            "title": "Given an event that comes twice, when it is taken over, then nothing changes the second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac2",
+            "title": "Given an event that is older than the known version, when it comes, then the known version stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac3",
+            "title": "Given two events of the same second with other content, when the second comes, then the lists are read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac4",
+            "title": "Given an event about a pull request or a deleted ticket, when it comes, then no ticket is taken from it and the lists are read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-list",
+        "title": "The issue list takes a ticket from its event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:16:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7574",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/__tests__/issue-events-service.test.ts",
+            "src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-events-service.test.ts src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-data-service.ts applies the row, in the order of the polls. github-issue-schedule.ts: a change that events explain is no reason to read before 15 minutes after the first unconfirmed one. github-issue-changes.ts: an answer that is older than a known row does not replace it."
+        },
+        "items": [
+          {
+            "id": "issue-list.ac1",
+            "title": "Given an event about a label, when it comes, then the dashboard shows it at once and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list.ac2",
+            "title": "Given a lost event followed by an event about another ticket, when 15 minutes have passed since the first unconfirmed change, then the lost change is shown, also when an event comes every minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list.ac3",
+            "title": "Given a time without network, when it is over, then the lists are read at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list.ac4",
+            "title": "Given a change that only the pulse names, when it is seen, then the list is read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list.ac5",
+            "title": "Given a restart before the check, when the dashboard runs again, then the list is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-lists",
+        "title": "The pipeline lists take a ticket from its event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:16:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7574",
+          "files_scope": [
+            "src/lib/open-issue-list.ts",
+            "src/lib/issue-changes.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/__tests__/pipeline-membership-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-kept.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/open-issue-list.ts: the kept list with the events is the answer while they explain the mark and the first unconfirmed one is younger than 15 minutes. It does not count as proven complete. issue-changes.ts takes the states over. pipeline-membership-local.ts asks as today otherwise."
+        },
+        "items": [
+          {
+            "id": "pipeline-lists.ac1",
+            "title": "Given an event about a phase label, when the pipeline is gathered, then it has the label and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-lists.ac2",
+            "title": "Given a lost event followed by another one, when 15 minutes have passed since the first unconfirmed change, then the gather asks and has both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-lists.ac3",
+            "title": "Given a list that rests on events, when somebody needs a proven complete one, then it does not count as that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:16:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7574",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7574.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/issue-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: what an issue event does, and the check behind it. changelog.d/pan-7574.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the issue list, then it finds what an event does and when a lost one shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7574.md, when a release is made, then it says that ticket changes show at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "events",
+        "to": "issue-list",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-list",
+        "to": "pipeline-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-lists",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

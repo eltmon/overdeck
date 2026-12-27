@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KeptAnswers } from '../../kept-answers.js';
 import { UNKNOWN_CHANGES_WAIT_MS } from '../closed-by-reference.js';
-import { type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests, UNANNOUNCED_LISTING_MS } from '../verifying-on-main-listing.js';
+import { CLOSED_BY_MERGE_MAX_MS, knowsWaitingIssues, type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests, UNANNOUNCED_LISTING_MS } from '../verifying-on-main-listing.js';
 
 const MINUTE = 60_000;
 const repos = Array.from({ length: 27 }, (_, n) => ({ owner: 'o', repo: `r${n}`, prefix: `R${n}` }));
@@ -59,6 +59,59 @@ describe('listVerifyingOnMainIssues (PAN-7396)', () => {
     for (let at = UNANNOUNCED_LISTING_MS; at <= 195 * MINUTE; at += 5 * MINUTE) expect(await listVerifyingOnMainIssues(at, deps)).toHaveLength(1);
     expect(run.mock.calls.length).toBeLessThanOrEqual(10);
     vi.restoreAllMocks();
+  });
+
+  describe('closed tickets (PAN-7611)', () => {
+    const NOW = Date.parse('2026-12-27T16:00:00Z');
+    const one = [{ owner: 'o', repo: 'r1', prefix: 'R1' }];
+    const closedNode = (number: number, closer: object | null, closedAt = '2026-12-27T15:09:43Z') => ({
+      number, updatedAt: 'u1', closedAt, labels: { nodes: [{ name: 'verifying-on-main' }] }, timelineItems: { nodes: [{ closer }] },
+    });
+    const answering = (closed: object[]) => vi.fn(async (_query: string) => JSON.stringify({ data: { r0: { issues: { nodes: [] }, closed: { nodes: closed } } } }));
+    const deps = (run: (query: string) => Promise<string>, mark = 'a') => ({ repos: () => one, run, changedAt: () => mark, kept });
+
+    it('lists the one that a merge closed, also that of another ticket, and none that was closed otherwise', async () => {
+      // #2: by hand or by a command. #3: by a commit. #4: a pull request that did not merge.
+      const run = answering([closedNode(1, { number: 7609, merged: true }), closedNode(2, null), closedNode(3, {}), closedNode(4, { number: 8, merged: false })]);
+      expect(await listVerifyingOnMainIssues(NOW, deps(run))).toEqual([
+        { issueId: 'R1-1', labels: ['verifying-on-main'], updatedAt: 'u1', closed: { at: '2026-12-27T15:09:43Z', by: 7609 } },
+      ]);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0]![0]).toContain('since: "2026-12-20T16:00:00.000Z"');
+      expect(run.mock.calls[0]![0]).toContain('issues(states: OPEN,');
+    });
+
+    it('drops it 7 days after its close, also from a list that did not change, and over a restart', async () => {
+      const run = answering([closedNode(1, { number: 7, merged: true })]);
+      const closedAt = Date.parse('2026-12-27T15:09:43Z');
+      expect(await listVerifyingOnMainIssues(NOW, deps(run))).toHaveLength(1);
+      expect(await listVerifyingOnMainIssues(closedAt + CLOSED_BY_MERGE_MAX_MS - 1, deps(run))).toHaveLength(1);
+      expect(await listVerifyingOnMainIssues(closedAt + CLOSED_BY_MERGE_MAX_MS, deps(run))).toEqual([]);
+      await restart();
+      expect(await listVerifyingOnMainIssues(NOW, deps(run))).toHaveLength(1);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks once more when the list was kept by a build that knew only the open ones', async () => {
+      kept.set('o/r1', 'a', [{ number: 9, labels: ['verifying-on-main'] }]);
+      const run = answering([closedNode(1, { number: 7, merged: true })]);
+      expect((await listVerifyingOnMainIssues(NOW, deps(run))).map(({ issueId }) => issueId)).toEqual(['R1-1']);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('knows which issues wait only once GitHub has answered for the repository', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const knows = () => knowsWaitingIssues('R1-1', () => one);
+      expect(knows()).toBe(false);
+      await listVerifyingOnMainIssues(NOW, deps(vi.fn(async () => { throw new TypeError('fetch failed'); })));
+      expect(knows()).toBe(false);
+      await listVerifyingOnMainIssues(NOW + 60 * MINUTE, deps(async () => JSON.stringify({ data: { r0: null } })));
+      expect(knows()).toBe(false);
+      await listVerifyingOnMainIssues(NOW + 120 * MINUTE, deps(answering([])));
+      expect(knows()).toBe(true);
+      expect(knowsWaitingIssues('GONE-1', () => one)).toBe(true);
+      vi.restoreAllMocks();
+    });
   });
 
   describe('over a restart (PAN-7441)', () => {

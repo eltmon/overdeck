@@ -49,6 +49,7 @@ export type MirrorErrorKind =
   | 'merge.failed'
   | 'review.stall-escalated'
   | 'conflict.repair-escalated'
+  | 'merge.refusal-escalated'
   | 'verification.deferral-escalated'
   | 'planning.failed';
 
@@ -155,6 +156,8 @@ export function errorBody(kind: MirrorErrorKind, id: string): string {
       return `The review of ${id} stalled and needs a person. Open the Overdeck dashboard on this machine.`;
     case 'conflict.repair-escalated':
       return `${id} has a merge conflict that Overdeck could not repair. Open the Overdeck dashboard on this machine.`;
+    case 'merge.refusal-escalated':
+      return `The merge of ${id} is stuck and needs a person. Open the Overdeck dashboard on this machine.`;
     case 'verification.deferral-escalated':
       return `The checks for ${id} could not run because its stack is down. Open the Overdeck dashboard on this machine.`;
     case 'planning.failed':

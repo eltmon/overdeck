@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-7589",
+  "created": "2026-12-27T12:54:20.745Z",
+  "updated": "2026-12-27T12:55:24.361Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "menu-page-scroll": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7589",
+      "claimedAt": "2026-12-27T12:54:20.745Z",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "menu-page-scroll.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "menu-page-scroll.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "menu-page-scroll.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "menu-page-scroll.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "menu-page-scroll.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "ci-keeps-error-context": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7589",
+      "claimedAt": "2026-12-27T12:55:06.922Z",
+      "doneAt": "2026-12-27T12:55:24.361Z"
+    },
+    "ci-keeps-error-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:24.361Z"
+    },
+    "ci-keeps-error-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:24.361Z"
+    },
+    "ci-keeps-error-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:55:24.361Z"
+    }
+  }
+}

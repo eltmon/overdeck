@@ -194,19 +194,28 @@ export async function readLocalListing(projectPath: string, options: LocalListin
 /** How long ago the merge that is reported now can be. */
 const JUST_MERGED_MS = 10 * 60_000;
 
-/**
- * Ask the reader for this checkout's repository, after an action of ours changed a pull request. After a merge, `mergedBranch`
- * is its branch: once a webhook said that it is merged, the pulse that GitHub's new `mergeable` needs is enough (PAN-7561).
- */
-export async function refreshLocalListing(projectPath: string, mergedBranch?: string): Promise<void> {
+/** Why the listing may be old. Without any of these somebody changed a pull request here, and the pulse goes out at once. */
+export interface ListingChange {
+  /** The branch that merged: once a webhook said that it is merged, the pulse that GitHub's new `mergeable` needs is enough (PAN-7561). */
+  mergedBranch?: string | undefined;
+  /** An event of GitHub about a pull request. No pulse is needed for what it brought, once the local state has it (PAN-7615). */
+  event?: { repository: string; number: number; updatedAt: string } | undefined;
+  /** GitHub sends an event for it, and the follow-up of that one asks (PAN-7615). */
+  soon?: boolean | undefined;
+}
+
+/** Ask the reader for this checkout's repository, after a pull request changed. */
+export async function refreshLocalListing(projectPath: string, { mergedBranch, event, soon }: ListingChange = {}): Promise<void> {
   const state = gitHubLocalState();
   if (!state) return;
+  const known = event && state.pullRequest(event.repository, event.number);
+  if (event && known && !known.restored && Date.parse(known.value.updatedAt ?? '') >= Date.parse(event.updatedAt)) return;
   const repository = await gitHubRepoForListing(projectPath).catch(() => null);
   if (!repository) return;
   const merged = mergedBranch ? state.pullRequestByHead(repository, mergedBranch)?.value : undefined;
   // An older pull request of the same branch does not count.
   if (merged?.state === 'merged' && Date.now() - Date.parse(merged.mergedAt ?? '') < JUST_MERGED_MS) return;
-  await state.refresh({ repository });
+  await state.refresh({ repository, changed: true, ...(soon ? { soon } : {}) });
 }
 
 export function resetLocalListingForTests(): void {

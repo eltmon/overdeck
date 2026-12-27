@@ -27,6 +27,12 @@ export interface WorkspaceCreateOptions {
   onProgress?: (event: WorkspaceProgress) => void;
   /** PAN-6944: registered member projects to attach once the home worktree exists. */
   memberProjects?: string[];
+  /**
+   * PAN-7582: the session that makes the workspace, for a new row only. The caller
+   * passes it: the dashboard server also creates workspaces, and its environment may
+   * name the conversation that started the server.
+   */
+  createdBy?: string;
 }
 
 export interface WorkspaceCreateResult {

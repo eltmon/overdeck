@@ -133,8 +133,11 @@ let queueTick: ReturnType<typeof setInterval> | null = null;
  */
 export async function startMergeQueueTick(): Promise<boolean> {
   if (queueTick || isPeerDashboardProcess()) return false;
+  let ticks = 0;
   queueTick = setInterval(() => {
     if (isShutdownDrainingSync()) return;
+    // PAN-7580: refused merges that nobody was told about, once a minute.
+    if ((ticks += 1) % 2 === 0) void import('../../../lib/cloister/merge-refusal-repair.js').then(({ tickMergeRefusals }) => tickMergeRefusals());
     resumeQueuedMerges().catch((err: unknown) =>
       console.warn(`[overdeck] Merge queue tick failed: ${err instanceof Error ? err.message : String(err)}`));
   }, MERGE_QUEUE_TICK_MS);

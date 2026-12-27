@@ -47,6 +47,14 @@ export interface LocalDefaultBranch {
   workflows?: string | null;
 }
 
+export interface RefreshOptions {
+  repository?: string;
+  /** Something changed that the state cannot have yet. Without it the asker only lacks an answer, and a copy takes the one of the dashboard while that is fresh (PAN-7615). */
+  changed?: boolean;
+  /** Nobody waits for it: it goes with the next follow-up of an event, 2 minutes later at most (PAN-7615). */
+  soon?: boolean;
+}
+
 export interface GitHubLocalState {
   /** False until GitHub's first answer after a start, and while a copy of the state is too old to say what changed. */
   current: () => boolean;
@@ -61,7 +69,7 @@ export interface GitHubLocalState {
   /** Head commit and rolled-up CI state of the default branch. */
   defaultBranch: (repository: string) => LocalAnswer<LocalDefaultBranch> | null;
   /** Ask for a pulse soon; several requests become one. Resolves when it has been applied, or could not be made. */
-  refresh: (options?: { repository?: string }) => Promise<void>;
+  refresh: (options?: RefreshOptions) => Promise<void>;
   /** Reads the checks of a pull request whose `checksRead` is false. Resolves also when that failed. Absent where only a copy is held. */
   readChecks?: (repository: string, number: number) => Promise<void>;
   /** Somebody waits on this repository, so it is asked about more often until the returned function is called. */

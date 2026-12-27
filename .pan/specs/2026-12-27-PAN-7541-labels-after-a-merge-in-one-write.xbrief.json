@@ -1,0 +1,304 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:03:10Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7541: The labels after a merge cost up to 16 writes and 6 connections"
+  },
+  "plan": {
+    "id": "pan-7541",
+    "title": "The labels after a merge cost up to 16 writes and 6 connections",
+    "status": "running",
+    "uid": "4a592ec9-8d53-446f-9cc1-53b1b5061a95",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T14:03:10Z",
+    "updated": "2026-12-27T14:03:10Z",
+    "references": [
+      {
+        "uri": "pan-75417541",
+        "label": "PAN-7541",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75417436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After a merge the ticket is written in two steps with 7 or 8 gh commands: read, create merged, edit, read, create verifying-on-main, one or two edits, reopen. In the four busy starts of 2026-12-27 one merge cost 12 to 16 writes, 2 reads and 5 or 6 connections. The reopen is sent also when the ticket is open.",
+      "Proposal": "src/lib/lifecycle/issue-state-write.ts asks GitHub once for the state of the ticket, its labels and the ids of the labels to add, and sends one GraphQL write with what differs: add, remove and reopen, over the shared connection, as close-out-write.ts does. For an ordinary GitHub ticket the step after a merge gives it the labels of both steps. A status change anywhere reopens a ticket only when the state that was read says closed, or could not be read.",
+      "NonGoals": "- An open epic, an issue that spans projects, shadow mode, a tracker that owns its status, Linear, Jira and Rally keep their steps.\n- close-issue.ts, workflows.ts and label-ops.ts keep their commands.\n- What follows the labels after a merge stays as it is, and so does what happens when they fail.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "write",
+        "title": "One question and one write bring a ticket to its state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:03:10Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7541",
+          "files_scope": [
+            "src/lib/lifecycle/issue-state-write.ts",
+            "src/lib/lifecycle/__tests__/issue-state-write.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/issue-state-write.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/lifecycle/issue-state-write.ts: writeIssueState({owner, repo, number, add, remove, reopen}). One GraphQL question, then one mutation with only the parts that differ. A label the repository lacks is created with gh as today, then asked for again. After a lost connection it asks again and sends what is still missing, once."
+        },
+        "items": [
+          {
+            "id": "write.ac1",
+            "title": "Given a ticket and the labels it should have, when it is written, then one question and one mutation are sent, and none when nothing differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac2",
+            "title": "Given a connection that is lost during the write, when GitHub is asked again, then only what did not arrive is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac3",
+            "title": "Given a label that the repository lacks, when it is needed, then it is created and set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac4",
+            "title": "Given a part that GitHub refuses, when the write returns, then the answer names each part that failed and why",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac5",
+            "title": "Given a ticket with more than 100 labels or a question without an answer, when it is asked, then nothing is written and the caller hears that it was not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reopen",
+        "title": "A ticket is reopened only when it is closed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7541",
+          "files_scope": [
+            "src/dashboard/server/services/issue-lifecycle.ts",
+            "src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-lifecycle.ts, transitionTo: the read that names the labels also names the state. Reopen when that is closed or the read failed."
+        },
+        "items": [
+          {
+            "id": "reopen.ac1",
+            "title": "Given an open ticket, when its status changes, then no reopen is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen.ac2",
+            "title": "Given a ticket that GitHub closed with the merge, when it changes to verifying on main, then it is reopened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen.ac3",
+            "title": "Given a ticket that could not be read, when its status changes, then the reopen is sent as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "title": "The step after a merge uses it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:03:10Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7541",
+          "files_scope": [
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/lifecycle/label-cleanup.ts",
+            "src/dashboard/server/services/issue-lifecycle.ts",
+            "src/dashboard/server/services/github-client.ts",
+            "src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts",
+            "src/lib/cloister/__tests__/merge-agent-labels.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts src/lib/cloister/__tests__/merge-agent-labels.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/merge-agent.ts: for a GitHub ticket that is no open epic and spans no projects, transitionIssueToVerifyingOnMain also takes merged and the labels of label-cleanup.ts. issue-lifecycle.ts uses the optional writeState of its GitHubClient. When the ticket could not be read, both old steps run. verifying-on-main that cannot be set fails the step as today; everything else is a warning."
+        },
+        "items": [
+          {
+            "id": "merge.ac1",
+            "title": "Given a merged ticket, when the step runs, then it has merged and verifying-on-main, none of the workflow labels, is open, and no gh command ran",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac2",
+            "title": "Given verifying-on-main is refused, when the step runs, then it fails with the reason as today, and a refused merged or a label that cannot be taken off is only a warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac3",
+            "title": "Given an open epic or an issue that spans projects, when the step runs, then its two steps run as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac4",
+            "title": "Given GitHub does not answer the question, when the step runs, then the two old steps run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac5",
+            "title": "Given shadow mode or a tracker that owns its status, when the step runs, then nothing is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:03:10Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7541",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7541.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/issue-state-write.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: what the step after a merge sends. docs/MERGE-WORKFLOW.md: the labels after a merge. changelog.d/pan-7541.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when a reader looks for the labels after a merge, then it finds which are set in one write and when the old steps run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7541.md, when a release is made, then it says that a merge needs fewer requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "write",
+        "to": "reopen",
+        "type": "blocks"
+      },
+      {
+        "from": "reopen",
+        "to": "merge",
+        "type": "blocks"
+      },
+      {
+        "from": "merge",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

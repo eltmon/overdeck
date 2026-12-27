@@ -117,7 +117,7 @@ export function ShareCard({ data }: { data: UsageSpendAnswer }) {
 
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border bg-card p-3" data-testid="usage-share-card">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-medium">Share</h2>
         {note && <span className="text-xs text-muted-foreground" role="status">{note}</span>}
         <span className="ml-auto flex gap-2">

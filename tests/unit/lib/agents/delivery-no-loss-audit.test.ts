@@ -113,8 +113,10 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/review-convoy.ts|const resumeResult = await resumeAgent(reviewerAgent, prompt);',
   'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(',
   'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(target.agentId, message, \'review-verdict\', {',
-  'lib/cloister/conflict-repair.ts|return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });',
-  'lib/cloister/conflict-repair.ts|return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });',
+  // PAN-7580: `deliverRepair` also carries the question about a workflow file (merge-refusal-repair.ts); there an
+  // unaccepted delivery journals merge.refusal-escalated, which raises Needs-you.
+  'lib/cloister/conflict-repair.ts|return await messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true, dedupKey });',
+  'lib/cloister/conflict-repair.ts|return messageAgent(agentId, prompt, source, { owesRework: true, feedbackRedelivery: true });',
   // PAN-4773: CodeRabbit findings are keyed per review, with conflict repair's unkeyed fallback;
   // approved feedback owes no rework and never raises Needs-you (PAN-6464).
   'lib/cloister/coderabbit-feedback.ts|return await messageAgent(agentId, message, SOURCE, { owesRework: stage === \'rework\', feedbackRedelivery: true, dedupKey });',

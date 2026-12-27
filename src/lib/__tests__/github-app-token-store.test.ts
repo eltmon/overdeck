@@ -13,7 +13,7 @@ vi.mock('os', async (importOriginal) => {
   return { ...actual, homedir: () => home.dir };
 });
 
-import { forgetRefusedInstallationToken, getInstallationAccessToken, resetInstallationTokenCacheForTests } from '../github-app-auth.js';
+import { forgetRefusedInstallationToken, getInstallationAccessToken, refreshInstallationPermissions, resetInstallationTokenCacheForTests } from '../github-app-auth.js';
 import { AppTokenStore } from '../github-app-token-store.js';
 import { githubApi } from '../github-app.js';
 import { resetRepoInstallationCache } from '../github-app-installations.js';
@@ -74,6 +74,13 @@ describe('the token of an installation', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readdirSync(appDir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('a look at the permissions of today takes a new token into use (PAN-7580)', async () => {
+    expect(await getInstallationAccessToken()).toBe('ghs_1');
+    fetchMock.mockResolvedValueOnce(Response.json({ token: 'ghs_with_workflows', expires_at: new Date(Date.now() + HOUR).toISOString(), permissions: { workflows: 'write' } }, { status: 201 }));
+    expect(await refreshInstallationPermissions('34')).toEqual({ workflows: 'write' });
+    expect(await getInstallationAccessToken()).toBe('ghs_with_workflows');
   });
 
   it('two callers at once share one mint; one that somebody waits for joins no background mint', async () => {

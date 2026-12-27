@@ -1,0 +1,99 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:13:52Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7603: repair a flaky test of the merge scheduler",
+    "updated": "2026-12-27T14:14:37.717Z"
+  },
+  "plan": {
+    "id": "pan-7603",
+    "title": "The merge scheduler's event test waits for the work, not only for the clock",
+    "status": "proposed",
+    "uid": "9fac8086-214b-4962-a7ce-34355af057b2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T14:13:52Z",
+    "updated": "2026-12-27T14:14:37.717Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7603",
+        "label": "PAN-7603",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7575",
+        "label": "PAN-7575",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "test",
+      "flaky"
+    ],
+    "narratives": {
+      "Problem": "The test moves only a fake clock while the code under test does real work, so a slow machine makes it wait for ever.",
+      "Proposal": "Wait with eventually at the three places where the next step needs the work to be done.",
+      "NonGoals": "- No product code\n- No changed expectation, removed test or raised time limit"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wait-for-work",
+        "title": "Wait for the real work in the merge scheduler's event test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:13:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7603",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "expected_outputs": [
+            "8 tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add eventually before the approval, in pulse() and at the end of beforeEach."
+        },
+        "items": [
+          {
+            "id": "wait-for-work.ac1",
+            "title": "Given the test of the approval that comes while a look is on its way, when it runs, then the file shows that it waits for the look before the answer arrives, and it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-work.ac2",
+            "title": "Given pulse() and beforeEach, when they return, then the file shows that they have waited for the end of the query and for the pull request in the local state, and all 8 tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "docsJustification": "Only one test file changes. No behaviour, command, setting or documented rule changes; docs/TESTING.md already describes eventually().",
+      "canonicalFilename": "2026-12-27-PAN-7603-the-merge-scheduler-s-event-test-waits-for-the-work-not-only-for-the-clock.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

@@ -5,6 +5,8 @@
  */
 import type { DomainEvent } from '@overdeck/contracts';
 
+import { noteMergeRefusal } from '../../../lib/cloister/merge-refusal-repair.js';
+import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { setPipelineHandler } from '../../../lib/pipeline-notifier.js';
 import { getEventStore } from '../event-store.js';
 import { refreshOnPipelineJournalEntry } from './issue-pr-refresh.js';
@@ -30,6 +32,7 @@ export function wirePipelineEvents(): void {
       case 'pipeline.entry':
         append('pipeline.journal', { issueId: event.issueId, entry: event.entry });
         refreshOnPipelineJournalEntry(event.entry);
+        if (event.entry.type === 'merge.failed' || event.entry.type === 'merge.retrying') noteMergeRefusal(event.issueId, getIssueWorkspacePath(event.issueId));
         return;
 
       // PAN-915 — task_queued surfaces "review-agent dispatched" before the

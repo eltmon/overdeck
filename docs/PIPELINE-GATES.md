@@ -1126,7 +1126,8 @@ counts as running. `issueId` is there only when the caller gave it. `key` is the
 `queue` (its place behind another waiter); it is absent when the gate never had to wait. A gate that gave up waiting leaves a
 line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
 when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
-older than 30 days when it starts.
+older than 30 days when it starts. Time before the oldest kept day is therefore unknown too, whatever
+`gate-log-started.json` says.
 
 The line is written after the slot is given back, and a failed write is ignored, so the log never delays
 or refuses a gate. The admission queue never reads it; it feeds **Where the time goes** in Work → Analytics
@@ -1445,6 +1446,13 @@ target branch, and starts the reviewer (`cloister/early-review.ts`). Before that
 point the head can still change, so an earlier start would review the wrong
 commit. Measurements: [#7335](https://github.com/eltmon/overdeck/issues/7335).
 
+**No reviewer starts without a pull request (PAN-7593).** A verdict is a review on
+it. When Overdeck knows no open one, the door opens it after the push, for every
+local workspace, whoever asked. A branch that merged while verification ran gets none.
+If there can be none, it starts no reviewer and
+says what to do; an operator-push project opens its own. The dashboard's Review
+button does the same, and its run is in the same queue as the door's.
+
 **A verdict still counts only for a commit whose verification passed.** The merge
 gate checks approval, CI and mergeability, not verification, so the verdict waits
 instead. `pan admin specialists done review` asks `admitVerdict`:
@@ -1466,7 +1474,7 @@ state lets only one side record it.
 | Verification ends | The early reviewer |
 | --- | --- |
 | passed | keeps running, or its held verdict is recorded; no second dispatch |
-| failed, also because CI turned red while it ran | is stopped at once |
+| failed, also because CI turned red while it ran | is stopped at once, also when it waited for this retry and when the retry had merged the target branch |
 | deferred or error | keeps running; its verdict stays held for the retry |
 | a new commit restarted it | is replaced by one for the new commit |
 
@@ -1480,6 +1488,11 @@ the author gets both in one round.
   also while the old reviewer's pane is open: a pane stays open after the turn, so it
   does not say that a review is going on. Only a held verdict is always kept, because
   the pass records it.
+- **A stop never hits a newer review (PAN-7428).** The reviewer is stopped only while the
+  server's newest dispatch and the reviewer's own state both name the early run. At the same
+  commit, a missing answer still stops it; when the commit moved, it stops nothing. The stop
+  holds the review guard of the issue, so no review can start meanwhile in the dashboard. The
+  deacon process has a guard of its own, so the question is asked again before each close.
 - **When the early start fails** (push refused, spawn failed, reviewer died), the
   review starts after verification, as it did before.
 - **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`
@@ -4233,9 +4246,12 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stall-escalated` | deacon-lite's `recoverSilentReviewers`, when a re-dispatched reviewer fails again or the re-dispatch itself fails; the issue needs you (`data.reviewer`, `runId`, `paneState`, `reason`) |
 | `review.resume-declined` | `cloister/verification-resume-dispatch.ts` `confirmResumedDispatch`, when a request boot adoption resumed (PAN-4622) reaches dispatch with a moved head or a dirty or unreadable tree; nothing was pushed or dispatched (`data.reason`, `data.head`), and `recoverUndispatchedReviews` re-requests it like an undispatched `verification.passed` |
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
-| `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
+| `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and `data.nextTryAt` says about when; nobody has to act, so it never needs you. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
-| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |
+| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file), and `journalQueueDrop` for a dropped queue entry |
+| `merge.retrying` | `cloister/merge-retry.ts`, once per wait for a reason that passes by itself (`data.passing`, `since`, `where`); `settled: true` ends the wait when the gate answered. Notifies nobody (PAN-7580) |
+| `merge.repair-requested` | `cloister/merge-refusal-repair.ts`, when the agent was asked to merge `main` because of a workflow file, once per head (`data.head`, `agentId`). Notifies nobody |
+| `merge.refusal-escalated` | the same module, once per refusal that needs a person: no agent can be reached, or nothing moved for 45 minutes (`data.head`, `reason`). See [When GitHub refuses a merge](MERGE-WORKFLOW.md#when-github-refuses-a-merge-pan-7580) |
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" (for a non-GitHub-tracked issue merged by hand, the lifecycle is started by the out-of-band merge sweep, PAN-5967) |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
@@ -4719,11 +4735,17 @@ option plus a note. `roles/work.md` tells agents to keep the question to one
 or two sentences, put facts in the context as a bullet list, and keep option
 labels short.
 
-Nothing stores "open". `src/lib/cloister/operator-decision.ts` derives it on
-read: the most recent `operator.decision-requested` entry is the open decision
-until a later `operator.decision-answered` or `operator.decision-withdrawn`
-entry carries the same `questionId`, or a later `verification.started` entry
-shows `pan done` ran. A newer request supersedes an older one.
+Nothing stores "open". The rule is in
+`packages/contracts/src/operator-decision.ts` (`nextOperatorDecision`, one
+journal entry at a time): the most recent `operator.decision-requested` entry is
+the open decision until a later `operator.decision-answered` or
+`operator.decision-withdrawn` entry carries the same `questionId`, or a later
+`verification.started` entry shows `pan done` ran. A newer request supersedes an
+older one. A `merge.completed` entry ends only a question that was asked after a
+refused merge (`merge.failed`); any other question stays, because an epic can
+merge a part of it while a question about the rest is open.
+`src/lib/cloister/operator-decision.ts` applies the rule to a whole journal on
+read (PAN-7594).
 
 Every surface reads that one rule:
 
@@ -4738,6 +4760,10 @@ Every surface reads that one rule:
   when delivery returns `ok`. A failed delivery returns 502 and leaves the
   decision open. Any other delivered operator message to the asking agent
   (a dashboard message or `pan tell`) also answers it.
+- **Activity feed.** `createActivityFeedFold`
+  (`packages/contracts/src/activity-feed.ts`) applies the rule to each journal
+  event, so an issue's row, and with it its Activity entry in Needs-you, ends
+  the question at the same entry as every other surface.
 - **Command Deck.** `deriveAttention` returns `needs-you` while a decision is
   open, so the issue sits in the "Needs you" bucket instead of reading stuck.
 - **Parked population.** `classifyParked` emits an `operator-gate` row with
@@ -4886,7 +4912,9 @@ running is skipped and logged, never stacked.
    pipeline (source `request-review`, PAN-5619) is re-requested once, so a
    transient failure gets another try; when the retry fails with the same
    error at the same head, it is not re-requested again until someone asks
-   for review. That retry goes straight to the route and journals no
+   for review. A forge that did not answer refused nothing: such a failure
+   carries `data.noAnswer` and is re-requested each time, at most once an hour
+   (PAN-7593). That retry goes straight to the route and journals no
    `review.redispatched` of its own, so the retry's failure stays the tail. Other `review.dispatch-failed` tails are never re-requested.
    A `verification.deferred` tail (a gate's container was down, PAN-5760)
    is re-requested the same way: straight to the route, after the usual
@@ -5170,6 +5198,10 @@ running is skipped and logged, never stacked.
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
       below apply. The delay counts from the merge, and the close comment
       names the pull request.
+      The first question also brings the labelled issues that a merge closed
+      in the last 7 days (PAN-7611). They are judged like open ones and never
+      reopened; one that a person closed is left alone. See "An issue that a
+      merge closed" in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md).
     - **Requests.** For an issue with one repository on GitHub, one live
       question serves the holds, the merge and the labels read again, and the
       gate. A last look comes right before the clean-up and reads the labels

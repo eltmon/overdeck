@@ -23,6 +23,7 @@
 import {
   generateAppJwt,
   getInstallationAccessToken,
+  refreshInstallationPermissions,
   isGitHubAppConfigured,
   loadGitHubAppConfig,
   withGitHubTimeout,
@@ -209,6 +210,12 @@ export async function getRepoInstallationToken(
     return getInstallationAccessToken();
   }
   return id === null ? null : getInstallationAccessToken(id);
+}
+
+/** PAN-7580: the App's permissions in owner/repo as GitHub knows them now, or null when the App does not cover it. */
+export async function refreshRepoInstallationPermissions(owner: string, repo: string): Promise<Record<string, string> | null> {
+  const id = await resolveRepoInstallationId(owner, repo);
+  return id === null ? null : refreshInstallationPermissions(id);
 }
 
 /** The token for an App REST path: the covering installation's token, else the home installation's. */

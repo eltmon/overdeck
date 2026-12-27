@@ -9,6 +9,7 @@
 // server-only pipeline.journal), never from Activity message text (D-3). An agent's stop
 // moves no stage; it only settles the permission requests that agent left open (PAN-6848). Nothing here is stored.
 
+import { NO_OPERATOR_DECISION, nextOperatorDecision, type OperatorDecisionState } from "./operator-decision"
 import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
 
 /**
@@ -328,7 +329,8 @@ interface IssueState {
   planningStartedAt: string | null
   /** The next `issue.statusChanged` is the one finishing the plan reports, not a reset. */
   planJustFinished: boolean
-  questions: Map<string, { question: string; at: string }>
+  /** The open question, by the one rule of `operator-decision.ts`. */
+  decision: OperatorDecisionState
   escalation: { text: string; at: string } | null
   alerts: Map<string, Alert>
 }
@@ -417,7 +419,16 @@ function moveTo(state: IssueState, stage: FeedStage, summary: string, at: string
   return true
 }
 
+/** Apply one journal entry. True when the stage, the attention or the open question changed. */
 function applyJournal(state: IssueState, entry: JournalEntry): boolean {
+  const asked = state.decision.open
+  // Before the stage: a late merge of a merged issue moves no stage, but can still end a question.
+  state.decision = nextOperatorDecision(state.decision, { ...entry, issueId: state.issueId })
+  const staged = applyJournalStage(state, entry)
+  return staged || state.decision.open !== asked
+}
+
+function applyJournalStage(state: IssueState, entry: JournalEntry): boolean {
   const { type, at, data } = entry
   if (type === "planning.finalized") state.planJustFinished = true
   if (isDone(state) && IGNORED_WHEN_DONE.has(type)) return false
@@ -466,7 +477,6 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
         ? moveTo(state, "approved", "Review approved.", at)
         : moveTo(state, "working", "Review asked for changes.", at)
     case "merge.completed":
-      state.questions.clear()
       return moveTo(state, "merged", `${state.prNumber === null ? "The PR" : prName(state)} merged.`, at)
     case "merge.failed":
       return moveTo(state, "could-not-merge", sentence(`Merge failed: ${str(data.reason) ?? "no reason recorded"}`), at)
@@ -480,14 +490,8 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
       const why = str(data.error) ?? str(data.reason)
       return moveTo(state, "could-not-start", sentence(`The work agent could not start${tries}${why ? `: ${why}` : ""}`), at)
     }
-    case "operator.decision-requested": {
-      const id = str(data.questionId) ?? at
-      state.questions.set(id, { question: feedQuestionText(str(data.question) ?? "The agent asked a question"), at })
-      return true
-    }
-    case "operator.decision-answered":
-    case "operator.decision-withdrawn":
-      return state.questions.delete(str(data.questionId) ?? "")
+    // `merge.refusal-escalated` is left out on purpose: the state of the issue makes its entry in "Needs you" and ends it.
+    // An entry made here would stay after a cancel or a new attempt (PAN-7580).
     case "review.stall-escalated":
     case "conflict.repair-escalated":
     case "verification.deferral-escalated":
@@ -558,7 +562,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
       workAgentStartedAt: null,
       planningStartedAt: null,
       planJustFinished: false,
-      questions: new Map(),
+      decision: NO_OPERATOR_DECISION,
       escalation: null,
       alerts: new Map(),
     }
@@ -567,7 +571,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
   }
 
   const issueRow = (state: IssueState): FeedIssueRow | null => {
-    const question = newest(state.questions.values())
+    const question = state.decision.open
     const pinned = newest([...state.alerts.values()].filter((alert) => alert.needsYou))
     const notice = newest([...state.alerts.values()].filter((alert) => !alert.needsYou))
     const base = {
@@ -593,7 +597,9 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         alertId: pinned.id,
       }
     }
-    if (question) return { ...base, stage: "needs-you", summary: question.question, at: question.at, needsYou: true }
+    if (question) {
+      return { ...base, stage: "needs-you", summary: feedQuestionText(question.question), at: question.askedAt, needsYou: true }
+    }
     if (state.escalation) {
       return { ...base, stage: "needs-you", summary: state.escalation.text, at: state.escalation.at, needsYou: true }
     }
@@ -671,7 +677,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     const state = issues.get(issueId)
     if (!state) return false
     const shown = issueRow(state) !== null
-    state.questions.clear()
+    state.decision = NO_OPERATOR_DECISION
     state.alerts.clear()
     Object.assign(state, { stage: null, summary: "", at, trail: [], prNumber: null, planningStartedAt: null, escalation: null })
     return shown
@@ -719,7 +725,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         if (canonicalStatus === "todo") return !finishedPlan && reset(issueId, event.timestamp)
         if (canonicalStatus !== "done" && canonicalStatus !== "canceled") return false
         const state = stateFor(issueId)
-        state.questions.clear()
+        state.decision = NO_OPERATOR_DECISION
         if (canonicalStatus === "canceled") return moveTo(state, "closed", "Canceled.", event.timestamp)
         const merged = state.trail.some((step) => step.stage === "merged")
         const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged ${ticketStatusKept ? "and Overdeck closed it out." : "and the issue is closed."}` : "Closed."
@@ -917,8 +923,11 @@ export function foldActivityFeed(
 const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "verification.passed": "Verification passed.",
   "verification.started": "Verification started.",
+  "verification.deferral-escalated": "Checks could not run and need you.",
+  "planning.finalized": "Planning finished.",
   "review.requested": "Review requested.",
   "review.dispatched": "Review agent started.",
+  "review.stall-escalated": "Review stalled and needs you.",
   "handoff.requested": "Work agent start requested.",
   "handoff.deferred": "The work agent could not start yet. Overdeck will try again.",
   "handoff.retried": "Overdeck tried to start the work agent again.",
@@ -928,6 +937,8 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "feedback.followup_settled": "All review comments were settled before the merge.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",
+  "conflict.repair-escalated": "Conflict repair needs you.",
+  "merge.repair-requested": "Overdeck asked the work agent to merge main, because GitHub refused the merge.",
   "blocked.woken": "The blocker finished.",
   "merge.attempted": "Merge started.",
   "operator.decision-answered": "The question was answered.",
@@ -997,7 +1008,13 @@ export function buildIssueTimeline(
       at,
       kind: "stage",
       stage: moved ? (trail[trail.length - 1]?.stage ?? null) : null,
-      text: wasReset ? "The issue was reset." : changed && issue ? issue.summary : journalText(entry?.type ?? event.type),
+      // A journal entry can change a row that words something else, such as an open question or an alert:
+      // the row's sentence is about this entry only when their times are equal (PAN-7594).
+      text: wasReset
+        ? "The issue was reset."
+        : changed && issue && (!entry || issue.at === at)
+          ? issue.summary
+          : journalText(entry?.type ?? event.type),
       details: entry ? (str(entry.data.error) ?? str(entry.data.reason) ?? str(entry.data.note) ?? str(entry.data.answer) ?? str(entry.data.summary)) : null,
       level: "info",
       source: entry?.source ?? null,

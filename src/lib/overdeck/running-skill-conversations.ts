@@ -10,7 +10,7 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 import type { LivenessVerdict } from '../agents/liveness.js';
 import { createPromiseConcurrencyLimiter } from '../concurrency.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
-import { listConversations, type LegacyConversation } from './conversations.js';
+import { listActiveConversations, type LegacyConversation } from './conversations.js';
 
 export interface RunningSkillConversation {
   name: string;
@@ -27,7 +27,7 @@ export interface RunningSkillConversationDeps {
 }
 
 const defaultDeps: RunningSkillConversationDeps = {
-  listConversations: () => listConversations(),
+  listConversations: () => listActiveConversations(),
   isAlive: async (session) => {
     const { isAlive } = await import('../agents/liveness.js');
     return isAlive(session);

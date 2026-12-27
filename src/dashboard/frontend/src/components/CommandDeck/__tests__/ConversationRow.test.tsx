@@ -1118,3 +1118,41 @@ describe('Detach all successors', () => {
     expect(screen.getByRole('menuitem', { name: 'Detach all successors' })).toBeDisabled();
   });
 });
+
+describe('ConversationRow menu and scrolls (PAN-7589)', () => {
+  const openMenu = () => {
+    renderRow({});
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    return screen.getAllByRole('menuitem').map((item) => item.textContent);
+  };
+  const entries = () => screen.queryAllByRole('menuitem').map((item) => item.textContent);
+
+  it('stays open when another part of the page scrolls', () => {
+    const opened = openMenu();
+
+    const elsewhere = document.body.appendChild(document.createElement('div'));
+    fireEvent.scroll(elsewhere);
+    expect(entries()).toEqual(opened);
+    elsewhere.remove();
+
+    // The conversation list scrolls itself: an element that contains the row.
+    fireEvent.scroll(screen.getByRole('treeitem').parentElement!);
+    expect(entries()).toEqual(opened);
+  });
+
+  it('closes when the page scrolls', () => {
+    openMenu();
+    fireEvent.scroll(document);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('still closes on Escape and on a window resize', () => {
+    openMenu();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent(window, new Event('resize'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});

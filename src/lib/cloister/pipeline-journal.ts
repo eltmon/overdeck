@@ -45,6 +45,7 @@ export type PipelineJournalEntryType =
   | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed' | 'feedback.followup_settled'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
+  | 'merge.retrying' | 'merge.repair-requested' | 'merge.refusal-escalated'
   | 'strike.landed'
   | 'conflict.repair-requested' | 'conflict.repair-escalated'
   | 'blocked.declared' | 'blocked.woken'

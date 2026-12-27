@@ -14,7 +14,7 @@ const summary = (rows: Array<{ name: string; status: string; conclusion: string 
 describe.each(['CANCELLED', 'FAILURE', 'TIMED_OUT'])('an advisory check that ended with %s', (conclusion) => {
   it('does not hold the close-out, and is no failure on the page', () => {
     const rows = [...green, ...skipped, rabbit(conclusion)];
-    expect(outcome(rows)).toEqual({ state: 'green', detail: 'all 29 check(s) green' });
+    expect(outcome(rows)).toEqual({ state: 'green', detail: `all 29 check(s) green; not counted: CodeRabbit ${conclusion.toLowerCase().replaceAll('_', ' ')}` });
     expect(summary(rows)).toMatchObject({ total: 30, passed: 25, failed: 0, cancelled: 0, skipped: 5 });
   });
 

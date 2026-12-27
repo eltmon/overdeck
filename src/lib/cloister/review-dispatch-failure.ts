@@ -5,7 +5,9 @@
  * directly. Called from spawnReviewRoleForIssue's catch; must never throw,
  * or a dispatch-failure record would turn into a second failure.
  */
-import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+import { isNoAnswer } from '../github-quota/no-answer.js';
+import { passingReason } from './merge-refusal.js';
+import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 
 /** The Activity feed cuts a row's sentence at 400 characters; the step must not be what is cut off. */
 const MAX_BEFORE_STEP = 290;
@@ -43,6 +45,35 @@ export async function recordReviewDispatchFailure(input: ReviewDispatchFailureIn
   }
 }
 
+/**
+ * PAN-7593: the forge did not answer, so nothing is known and nothing was
+ * refused. The review waits for a later try, however often this happens.
+ */
+export class ForgeNoAnswerError extends Error {
+  override readonly name = 'ForgeNoAnswerError';
+}
+
+/** Run one step that needs the forge (a push, a pull request), and tell "no answer" from "no". */
+export async function askingForge<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isNoAnswer(error) || passingReason(message)) throw new ForgeNoAnswerError(message, { cause: error });
+    throw error;
+  }
+}
+
+/** When deacon-lite asks again for a review that did not start: at this age, and at most once per pause. */
+export const REVIEW_RETRY_MIN_AGE_MS = 15 * 60_000;
+export const REVIEW_RETRY_PAUSE_MS = 60 * 60_000;
+
+/** About when deacon-lite tries again, for the issue's own line. Nobody has to act, so it is no matter for Needs you. */
+function nextTryAt(entries: readonly PipelineJournalEntry[], now: number): string {
+  const asked = Date.parse(entries.findLast((entry) => entry.type === 'review.requested' && entry.source === 'deacon-lite')?.at ?? '');
+  return new Date(Math.max(now + REVIEW_RETRY_MIN_AGE_MS, Number.isFinite(asked) ? asked + REVIEW_RETRY_PAUSE_MS : 0)).toISOString();
+}
+
 /** PAN-5619: the journal source of a review-request pipeline failure. */
 export const REVIEW_PIPELINE_FAILURE_SOURCE = 'request-review';
 
@@ -67,7 +98,7 @@ export function recordReviewPipelineFailure(issueId: string, workspacePath: stri
         type: 'review.dispatch-failed' as const,
         issueId: canonicalIssueId,
         source: REVIEW_PIPELINE_FAILURE_SOURCE,
-        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}) },
+        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}), ...(error instanceof ForgeNoAnswerError ? { noAnswer: true, nextTryAt: nextTryAt(readPipelineJournal(workspacePath), Date.now()) } : {}) },
       };
       const repeated = isRepeatedPipelineFailure(readPipelineJournal(workspacePath), entry);
       appendPipelineEntry(workspacePath, entry);
@@ -99,6 +130,7 @@ type FailureEntry = { type: string; source?: string; data?: Record<string, unkno
  * by identity, so it is never compared with itself).
  */
 export function isRepeatedPipelineFailure(entries: readonly FailureEntry[], failure: FailureEntry): boolean {
+  if (failure.data?.['noAnswer'] === true) return false; // PAN-7593: no answer is no reason to give up.
   let previous: FailureEntry | undefined;
   for (const entry of entries) {
     if (entry === failure) break;

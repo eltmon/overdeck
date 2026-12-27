@@ -69,6 +69,7 @@ describe('activity labels (FR-5)', () => {
       'uat.verdict', 'feedback.delivered', 'feedback.skipped', 'feedback.held',
       'feedback.undelivered', 'feedback.followup_filed', 'feedback.followup_failed', 'feedback.followup_settled',
       'merge.attempted', 'merge.completed', 'merge.failed',
+      'merge.retrying', 'merge.repair-requested', 'merge.refusal-escalated',
       'strike.landed',
       'conflict.repair-requested', 'conflict.repair-escalated',
       'blocked.declared', 'blocked.woken',
@@ -91,6 +92,9 @@ describe('activity labels (FR-5)', () => {
 
   it('activityFrom labels a known type and de-dots an unknown one', () => {
     expect(activityFrom(entry('verification.failed', '2026-11-14T11:00:00.000Z'))).toEqual({ at: '2026-11-14T11:00:00.000Z', label: 'checks failed' });
+    expect(activityFrom({ at: 'x', type: 'review.dispatch-failed', data: { error: 'invalid_request' } })?.label).toBe('review could not start');
+    expect(activityFrom({ at: 'x', type: 'review.dispatch-failed', data: { error: 'fetch failed', noAnswer: true, nextTryAt: new Date(2026, 11, 27, 14, 15).toISOString() } })?.label)
+      .toBe('review waits: GitHub does not answer, next try at about 14:15');
     expect(activityFrom({ at: 'x', type: 'future.thing-new' as PipelineJournalEntryType })?.label).toBe('future thing new');
     expect(activityFrom(null)).toBeNull();
   });
@@ -271,6 +275,12 @@ describe('deriveBlocker (D11)', () => {
       gateQueue: { slots: 2, owners: [], waiters: own },
     }));
     expect(blocker).toEqual({ kind: 'gate-queue', severity: 'waiting', text: 'typecheck queued: waiting for CPU to settle (20 min) +1 more' });
+  });
+
+  it('rule 2: a refused merge says what to do, unless an agent waits for an answer (PAN-7580)', () => {
+    const stuck = { attention: 'needs-you' as const, mergeRefusalText: 'PR #7 is approved, but could not be merged. Solve what is named here.' };
+    expect(deriveBlocker(facts(stuck))).toEqual({ kind: 'merge-failed', severity: 'needs-you', text: stuck.mergeRefusalText });
+    expect(deriveBlocker(facts({ ...stuck, panes: [{ ...liveWork[0]!, state: 'blocked' }] }))?.kind).toBe('agent-question');
   });
 
   it('rule 2: needs-you asks for an answer', () => {

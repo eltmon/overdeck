@@ -14,6 +14,7 @@
  * merged, closed or missing.
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
+import { verdictStands } from '../github-state/pr-events.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
@@ -94,6 +95,8 @@ interface Look {
   mark: string;
   /** 0: kept from before the start. */
   readAt: number;
+  /** When it was asked for: a verdict that came while the answer was on its way may not be in it. */
+  askedAt: number;
   facts: PrFacts;
   /** Null when the read failed. */
   reviews: GitHubReviewsAtHead | null;
@@ -117,19 +120,36 @@ export const keptPullRequestAnswers = (): typeof kept => kept;
 const idOf = (repository: string, number: number): string => `${repository}#${number}`.toLowerCase();
 /** Moves when GitHub has something new to tell about the PR, apart from its checks and whether it can merge. */
 export const pullRequestMark = (pr: LocalPullRequest): string => JSON.stringify([pr.state, pr.isDraft, pr.headSha, pr.updatedAt, pr.reviewDecision ?? null]);
+const UPDATED_AT = 3;
 
 function lookOf(id: string, mark: string): Look | undefined {
   const known = looks.get(id);
   if (known) return known.mark === mark ? known : undefined;
   const saved = kept?.get(`look:${id}`, mark)?.value as Saved | undefined;
   if (!saved) return undefined;
-  const look: Look = { ...saved, mark, readAt: 0, unfinished: false };
+  const look: Look = { ...saved, mark, readAt: 0, askedAt: 0, unfinished: false };
   looks.set(id, look);
   return look;
 }
 
+const provesApproval = ({ facts, reviews }: Look): boolean => facts.approvedAtHead === true
+  || (reviews?.reviews?.some((review) => review.state === 'APPROVED' && review.commit?.oid === facts.headSha) ?? false);
+
+/**
+ * PAN-7575: a label, a new title or a comment without a verdict moves the time of a pull request and nothing that a look
+ * brings. While events prove that this is all, the last look stands. It keeps its mark, so it is confirmed later.
+ * PAN-7576: one without an approval does not stand once the checks are green. Then a lost approval is all that is missing.
+ */
+function standing(repository: string, pr: LocalPullRequest, look: Look | undefined): Look | undefined {
+  if (!look || look.unfinished || (pr.checks === 'green' && !provesApproval(look))) return undefined;
+  const [seen, now] = [JSON.parse(look.mark), JSON.parse(pullRequestMark(pr))] as [unknown[], unknown[]];
+  seen[UPDATED_AT] = now[UPDATED_AT];
+  return JSON.stringify(seen) === JSON.stringify(now) && verdictStands(repository, pr.key.number, pr.updatedAt, look.askedAt) ? look : undefined;
+}
+
 function needsRead(repository: string, pr: LocalPullRequest): boolean {
-  const look = lookOf(idOf(repository, pr.key.number), pullRequestMark(pr));
+  const id = idOf(repository, pr.key.number);
+  const look = lookOf(id, pullRequestMark(pr)) ?? standing(repository, pr, looks.get(id));
   if (!look) return true;
   const now = Date.now();
   if (look.unfinished) return now - look.readAt >= PREVIEW_RETRY_MS;
@@ -180,14 +200,14 @@ async function findOut(refs: readonly PullRequestRef[]): Promise<Seen[]> {
   return refs.map((_, index) => seen[index] ?? asked.shift()!);
 }
 
-function remember(repository: string, pr: LocalPullRequest, { facts, reviews }: Seen): void {
+function remember(repository: string, pr: LocalPullRequest, { facts, reviews }: Seen, askedAt: number): void {
   const id = idOf(repository, pr.key.number);
   const mark = pullRequestMark(pr);
   const unfinished = facts.error !== undefined || facts.headSha !== pr.headSha || facts.open !== (pr.state === 'open');
   looks.delete(id);
   const readAt = Date.now();
   // GitHub was just asked, so its word on the mergeability is newer than the local "not known".
-  looks.set(id, { mark, readAt, facts, reviews, unfinished, ...(pr.mergeable === null ? { unmergeableSince: readAt - 1 } : {}) });
+  looks.set(id, { mark, readAt, askedAt, facts, reviews, unfinished, ...(pr.mergeable === null ? { unmergeableSince: readAt - 1 } : {}) });
   if (looks.size > MAX_LOOKS) looks.delete(looks.keys().next().value!);
   if (!unfinished && reviews) kept?.set(`look:${id}`, mark, { facts, reviews } satisfies Saved);
 }
@@ -211,8 +231,9 @@ async function sendWanted(): Promise<void> {
     }
   }
   const all = [...asked.values()];
+  const askedAt = Date.now();
   const done = findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
-    .then((seen) => { for (const [index, { repository, pr }] of all.entries()) remember(repository, pr, seen[index]!); });
+    .then((seen) => { for (const [index, { repository, pr }] of all.entries()) remember(repository, pr, seen[index]!, askedAt); });
   const keys = all.map(({ repository, pr }) => `${idOf(repository, pr.key.number)} ${pullRequestMark(pr)}`);
   for (const key of keys) underWay.set(key, done);
   try {

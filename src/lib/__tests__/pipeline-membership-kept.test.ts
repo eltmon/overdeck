@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ graphql: vi.fn() }));
 vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.graphql }));
 
+import { noteIssueEvent, resetIssueEventsForTests } from '../github-state/issue-events.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import { KeptAnswers } from '../kept-answers.js';
 import { setKnownClosedStore } from '../known-closed-issues.js';
@@ -186,6 +187,71 @@ describe('the issue lists', () => {
     life();
   });
   afterEach(() => { setOpenIssueListStore(null); vi.useRealTimers(); });
+
+  describe('with the tickets that events brought (PAN-7574)', () => {
+    const MINUTE = 60_000;
+    /** GitHub changes a ticket. `lost`: its event never comes. */
+    const change = (number: number, labels: string[], options: { lost?: boolean; state?: 'OPEN' | 'CLOSED' } = {}) => {
+      const { state = 'OPEN', lost = false } = options;
+      const repository = github.get('O/a')!;
+      const updated_at = new Date().toISOString();
+      repository.issues = [...repository.issues.filter((issue) => issue.number !== number), { number, state, labels }];
+      repository.changedAt = updated_at;
+      if (!lost) noteIssueEvent('O/a', { number, updated_at, state: state.toLowerCase(), labels: labels.map((name) => ({ name })) }, false);
+    };
+    beforeEach(async () => {
+      resetIssueEventsForTests();
+      life();
+      await list('a');
+      requests.length = 0;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('has their labels and states without a question, and does not call the list complete', async () => {
+      change(2, ['in-review']);
+      change(3, []);
+      change(1, ['in-review'], { state: 'CLOSED' });
+      expect(await list('a')).toEqual({ open: [2, 3], phase: [2, 1], proven: false });
+      expect(requests).toEqual([]);
+    });
+
+    it('asks 15 minutes after the first one, and then has what got lost as well', async () => {
+      change(4, ['in-review'], { lost: true });
+      for (let minute = 0; minute < 15; minute += 1) {
+        change(3, [`label-${minute}`]);
+        expect((await list('a')).open).not.toContain(4);
+        await vi.advanceTimersByTimeAsync(MINUTE);
+      }
+      expect(requests).toEqual([]);
+      change(3, ['last']);
+      expect(await list('a')).toMatchObject({ phase: expect.arrayContaining([4]), proven: true });
+      expect(requests).toHaveLength(1);
+    });
+
+    it('asks at once for what no event brought', async () => {
+      change(4, ['in-review'], { lost: true });
+      expect((await list('a')).phase).toContain(4);
+      expect(requests).toHaveLength(1);
+    });
+
+    it('the states of issues follow the same rule, and a restart does not take them for confirmed', async () => {
+      const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'open' as const })));
+      const states = issueStatesPerChange(read);
+      await states('O', 'a', [1, 2]);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      change(2, [], { lost: true, state: 'CLOSED' });
+      change(1, [], { state: 'CLOSED' });
+      expect(await states('O', 'a', [1, 2])).toEqual([{ number: 1, state: 'closed' }, { number: 2, state: 'open' }]);
+      expect(read).toHaveBeenCalledTimes(1);
+      now = Date.now();
+      await kept.flush();
+      life();
+      resetIssueEventsForTests();
+      read.mockImplementation(async (_o, _r, numbers) => numbers.map((number) => ({ number, state: 'closed' as never })));
+      expect(await issueStatesPerChange(read)('O', 'a', [1, 2])).toEqual([{ number: 1, state: 'closed' }, { number: 2, state: 'closed' }]);
+    });
+  });
 
   it('of all repositories come from one question, and after a restart from none', async () => {
     for (const repo of ['a', 'b', 'c']) expect(await list(repo)).toEqual({ open: [1, 2], phase: [1], proven: true });

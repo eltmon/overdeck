@@ -229,8 +229,10 @@ pan ask resolve q-1a2b3c4d
 | `--link <url>` | A page that helps to decide |
 | `--no-free-answer` | Only the given choices can be picked |
 
-`pan ask list` shows the agent's own open questions. `pan ask resolve <id>` closes one that was
-answered in the chat. Only you can answer: an agent's request to answer a question is refused.
+`pan ask list` shows the agent's own open questions, of both kinds: these, and the question an
+agent waits on (`pan ask <issue>`, below). In a terminal it shows the waiting questions of all
+agents. `pan ask resolve <id>` closes a `q-` question that was answered in the chat; a waiting
+question (`od-`) is taken back with `pan ask <issue> --withdraw`. Only you can answer: an agent's request to answer a question is refused.
 
 ### Ask and wait
 

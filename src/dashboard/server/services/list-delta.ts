@@ -15,6 +15,10 @@
  * The kept copy of a row is shallow. An object inside a row (`changeTotals`,
  * `pullRequest`) must be replaced when it changes, never edited in place: an
  * edited one is compared with itself, and no page hears of the change.
+ *
+ * A list can name one quiet field (PAN-7186): a change of only that field is no
+ * change, so the row is not sent for it. A row that is sent for another reason
+ * comes from the newest list and has the field's newest value.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -29,18 +33,18 @@ export interface ListDelta {
   order?: string[];
 }
 
-/** Equal as JSON: a field that is undefined counts as absent. */
-function sameValue(a: unknown, b: unknown): boolean {
+/** Equal as JSON: a field that is undefined counts as absent. `except` names a field of these two objects to skip. */
+function sameValue(a: unknown, b: unknown, except?: string): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
-  for (const key in a) if (!sameValue((a as Row)[key], (b as Row)[key])) return false;
-  for (const key in b) if ((b as Row)[key] !== undefined && (a as Row)[key] === undefined) return false;
+  for (const key in a) if (key !== except && !sameValue((a as Row)[key], (b as Row)[key])) return false;
+  for (const key in b) if (key !== except && (b as Row)[key] !== undefined && (a as Row)[key] === undefined) return false;
   return true;
 }
 
-/** `keyField` names the field that stands for one row, such as `name`. */
-export function createListDelta(keyField: string, run: string = randomUUID().slice(0, 8)) {
+/** `keyField` names the field that stands for one row, such as `name`; `quietField` one whose change alone sends nothing. */
+export function createListDelta(keyField: string, run: string = randomUUID().slice(0, 8), quietField?: string) {
   let version = 0;
   let orderVersion = 0;
   let held = new Map<string, { row: Row; version: number }>();
@@ -54,7 +58,7 @@ export function createListDelta(keyField: string, run: string = randomUUID().sli
       const key = String(row[keyField]);
       if (next.has(key)) return false;
       const before = held.get(key);
-      if (before && sameValue(before.row, row)) {
+      if (before && sameValue(before.row, row, quietField)) {
         next.set(key, before);
       } else {
         // A copy, so that a later change of the caller's row does not hide itself.

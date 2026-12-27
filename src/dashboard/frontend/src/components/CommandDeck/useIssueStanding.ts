@@ -4,7 +4,7 @@
  * the same. An issue that is not in the project list has only its builder.
  */
 import { useIssueBuilder } from '../../lib/issueBuilders';
-import { useDerivedIssueState } from '../../lib/store';
+import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { useDeckProjects } from '../frame/deck/useDeckProjects';
 import type { IssueStanding } from './issueStanding';
 import { bucketFeaturePhase, issueStanding } from './pipeline-helpers';
@@ -12,6 +12,8 @@ import type { ProjectFeature } from './ProjectTree/feature-types';
 
 export function useIssueStanding(issueId: string): IssueStanding | null {
   const derived = useDerivedIssueState(issueId);
+  // Before the first snapshot an issue in review has no state either, and would flash as Building (PAN-7582).
+  const statePending = useDashboardStore((s) => !s.bootstrapComplete) && derived === undefined;
   const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
   const { builder, loaded } = useIssueBuilder(issueId);
   const id = issueId.toLowerCase();
@@ -19,7 +21,7 @@ export function useIssueStanding(issueId: string): IssueStanding | null {
   const feature = listed ?? ({ issueId } as ProjectFeature);
   const standing = issueStanding(
     { feature, derived, phase: bucketFeaturePhase(feature, derived), builder },
-    { agentsPending: !sessionTreesLoaded || !loaded },
+    { agentsPending: !sessionTreesLoaded || !loaded || statePending },
   );
   return !listed && standing?.kind === 'stalled' ? null : standing;
 }

@@ -302,7 +302,12 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    the dashboard's starter through the registry in
    [`src/lib/cloister/request-review-pipeline.ts`](../src/lib/cloister/request-review-pipeline.ts),
    never by importing a route, and `requestReviewPipeline.isInFlight` coalesces
-   it with the request `pan done` just made. The webhook path logs and returns
+   it with the request `pan done` just made. An event brings no new commit, so
+   it starts nothing for a commit that is being reviewed, or whose verdict the
+   PR carries ([`covered-commit.ts`](../src/lib/cloister/covered-commit.ts),
+   PAN-7593): a PR that becomes a draft and ready again is not reviewed twice. A
+   review that ended without a recorded verdict does not count, and whoever asks
+   for a review gets one. The webhook path logs and returns
    on every failure — it never throws. When the issue has no pipeline
    workspace (the PR was pushed from a handoff worktree), the webhook adopts
    the PR branch into one through
@@ -764,6 +769,59 @@ both the PR-facts cache and the PR tab cache under `fetchIssuePullRequest`. A st
 computed mergeability yet", never as a missing approval: the reviews that
 prove approval at the head are read only for a green, mergeable PR.
 
+## When GitHub refuses a merge (PAN-7580)
+
+A merge that passed the gate can still fail. What happens next depends on the
+reason (`src/lib/cloister/merge-refusal.ts`). "Needs you" shows only what a
+person can act on, as one entry per stuck merge that says what to do and where.
+
+**A workflow file.** GitHub lets an App without the permission `workflows` merge
+a pull request that changes a file in `.github/workflows`, as long as the merged
+file is the one of the branch. When `main` changed the same file meanwhile, the
+merge writes a new version of it, and GitHub refuses that. The door foresees it
+with local git (`workflow-merge-check.ts`): only when the merge writes a new
+version does it ask GitHub, once, for the App's permissions of today. A pull
+request that changes no workflow file costs no request and no fetch.
+
+The issue's agent is then asked once per head to merge `main`, push and request
+a review; the new head passes review and checks as usual, and it is asked again
+when that head is refused too. If GitHub refuses the agent's push as well, it
+asks the operator with `pan ask`. A person is told when no agent can be reached,
+while agents may not be messaged (Deacon frozen), and when nothing moved for 45
+minutes. The person can press Merge on GitHub's page. The App permission
+`workflows` (write) prevents it.
+
+**A reason that passes by itself.** The merge is tried again and nobody is told.
+After 45 minutes of the same reason a person hears of it, and the tries go on.
+
+| Reason | Who tries again |
+| --- | --- |
+| GitHub does not answer: no network, a timeout, a 5xx | the door, every 5 minutes |
+| GitHub's rate limit, or Overdeck's own pause for it | the same |
+| GitHub still works out whether it can merge, or `main` moved | the same |
+| The same, in the reads before a merge starts | the queue, and the row of an automatic merge |
+| Checks still run or have not started | the queue and the row, within their limits (see "Waiting for CI") |
+| `main` is red or untested | the hold, for as long as it lasts; the red `main` has its own entry |
+| A dashboard restart in between | the row and the queue entry survive it |
+
+An automatic merge goes back to its row and spends none of its three retries. A
+manual merge keeps its place in the queue, others go on, and the operator's own
+click tries at once. The journal gets one `merge.retrying` per wait, with its
+first moment, so a restart does not start the 45 minutes again. Strikes and
+polyrepo merges end `failed`, and so does a manual merge whose branch the server
+could not bring up to date, because each new try would ask the agent again.
+
+**Anything else** shows at once, with the reason. A conflict, failed checks and a
+review that asks for changes do not: they go to the agent.
+
+`merge-refusal-repair.ts` does the asking and the telling. It runs in the tick of
+the merge queue, which no freeze of the Deacon stops, and reads only the journals
+of issues with an open refusal. The derived state (`derived-merge-refusal.ts`)
+makes the entry from the journal and the pull request, so it ends by itself with
+a new head, a new attempt, a merge, by hand too, or the end of the issue. While a
+`pan ask` of the issue is open, that question is the entry; one that was asked
+about a refused merge ends when the merge is done.
+
 ## The per-project merge queue
 
 Merges are serialized per project. A Merge clicked while another merge holds
@@ -780,6 +838,29 @@ merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that
 gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
+
+### When the scheduler asks GitHub (PAN-7575)
+
+The pass runs once a minute and checks everything on this machine first: the
+labels of the issue, the merge policy, holds, the queue, and from the local
+GitHub state the draft, a conflict and the checks. All of that acts in the next
+pass without a request. Only the verdicts on a pull request need a look at
+GitHub (`src/dashboard/server/services/merge-answer-inputs.ts` lists each input
+and who tells us when it changes; a new input does not compile without its line).
+
+- **No look** while the checks of a commit run and events show that nobody has
+  judged that commit. The reason is "nobody has judged this commit yet".
+- **A look in the next pass** after an approval, also while checks run, so the
+  merge waits in the queue when they turn green.
+- **A look as before** once the checks have ended. An earlier look stands only
+  when it proves an approval of the commit (PAN-7576).
+- **A lost approval** is found with the next pulse. When a later event covers it
+  and GitHub keeps no review decision for the repository, it is found once the
+  checks are green.
+- A main that turns green and a rollout hold that ends need no look: the merge
+  waits in the queue, and the executor asks for both every 30 seconds.
+
+The state right before a merge is read live.
 
 ### The window to cancel (PAN-7368)
 
@@ -843,7 +924,9 @@ the project's slot.
 4. **The wait ends** with a failing check (the entry is dropped, the row
    blocked) or after 60 minutes at one head. A queue entry also ends after 10
    minutes in which the checks do not start, the forge does not compute
-   mergeability, or no read succeeds. Each reason has its own clock, so the CI
+   mergeability, or it refuses the read for good. While the forge gives no answer
+   at all, the entry stays, and that time counts against no limit (PAN-7580, see
+   "When GitHub refuses a merge"). Each reason has its own clock, so the CI
    run does not count against those 10 minutes. The reason names the bound. The
    wait is counted across walks. A restart starts it again.
 5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,
@@ -1473,12 +1556,32 @@ cannot accept a DoD miss. For an open epic the merge agent still removes the sta
 (`postMergeLabelSkipReason` in `src/lib/cloister/merge-agent.ts`, `addMergedLabel: false` in
 `cleanupMergedLabels`), because those labels map the tracker state to done (PAN-5279).
 
+For an ordinary GitHub ticket the step after a merge asks GitHub once and sends one write (PAN-7541,
+`src/lib/cloister/merged-ticket-write.ts`, `src/lib/lifecycle/issue-state-write.ts`): `merged` and
+`verifying-on-main` on, the workflow labels off, and reopened when GitHub closed it with the merge. The
+reopen comes after the labels, because the close-out takes a reopen without `verifying-on-main` right
+before it for that of a person. GitHub closes a ticket 1 or 2 seconds after the merge of a pull request
+with a closing word. So one that was still open, and has such a pull request, is looked at once more
+after 10 seconds and reopened if it is closed by then. Only a missing `verifying-on-main` fails the step; everything else is a
+warning. After a lost connection GitHub is asked before anything is sent again. The two single steps
+(`cleanupMergedLabels`, then the transition) still run for an open epic (only the first), for an issue
+that spans projects, and when GitHub does not say how the ticket is now. Every status change reopens a
+ticket only when it is closed, or could not be read.
+
 Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge, retrying once after
 1 s (`src/lib/lifecycle/dod-pr-read.ts`). A read that fails twice is a `MISS` whose observed text is
 `pull request read failed on the forge after 2 attempts: <error>` — never `no pull request found`, which
 now means only that the forge answered and no PR exists. A failed read is never waived by the strike
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
+
+Row 2 asks whether the tests passed, not whether every check did (PAN-7597,
+`src/lib/lifecycle/dod-checks-outcome.ts`). In a project with `verification.tests: ci` the test job alone
+decides, by the merge gate's own two questions (`summarizeTestChecks`, `testJobSucceeded`); one that failed,
+was cancelled or skipped, still runs or is missing misses the row, also when it ended after the merge. In any
+other project nobody knows which check runs the tests, so all of them count, except advisory ones. A check that
+is not green and does not decide is named in the row, and so is a skipped part of the test job. The merge gate is stricter: it refuses a head with any check that is not green. When the
+automatic close-out leaves an issue open, its log line and its entry on the issue give each row's reason.
 
 When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, and
 branch containment shows no landing from those branches (PAN-6837: new work that landed without a PR
@@ -1581,6 +1684,8 @@ given and never materializes the rest of the config into the file. Four keys:
   prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
+  It also finds an issue that a merge closed in the last 7 days and that still
+  has the label, see [below](#an-issue-that-a-merge-closed-pan-7611).
 - `auto_delay_minutes` — how long automatic close-out waits, in whole
   minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
   first observation of a live build that contains the merge, recorded as a
@@ -1621,6 +1726,31 @@ disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
+#### An issue that a merge closed (PAN-7611)
+
+GitHub closes an issue when a pull request with a closing word merges, also when
+that is the pull request of another issue: the sentence "GitHub closed #7428 two
+seconds after its merge" in #7609 closed #7428. The step after a merge reopens
+the issue of its own pull request. What it misses, the automatic close-out finds.
+
+- **Which ones:** closed in the last 7 days, with `verifying-on-main`, and the
+  last close was done by a merged pull request (`ClosedEvent.closer`). GitHub
+  names none for a close by a person or a command. Such an issue is left alone:
+  no check, no label, no entry. `pan close <id>` finishes it. An issue that spans
+  projects is not covered.
+- **How it is judged:** like an open one. `pan close` accepts a closed issue
+  without a review or tests; the automatic close-out does not.
+- **What is written:** the comment with the Definition of Done and the labels. It
+  is never reopened, and the reason of its close stays.
+- **When:** the delay counts from its last merge, because the reaper has removed
+  the workspace with the journal. The merge must be live.
+- **When it is not finished:** the ticket stays closed, and one activity entry
+  says why (`closed-ticket-entry.ts`). It is in "Needs you" only when a person can
+  act: a missed row, a failed step, or a hold that needs a person. The page of a
+  closed issue offers **Reopen**. The entry ends by itself when the issue is
+  reopened, closed out or parked, 7 days after the close, and when the automatic
+  close-out is switched off.
+
 #### What a close-out asks GitHub (PAN-7465)
 
 For an issue with one repository on GitHub, a close-out sends three requests, in
@@ -1642,7 +1772,8 @@ this order:
 3. **The write** (`close-out-write.ts`). One mutation leaves the comment, closes
    the issue, adds `closed-out` and removes the workflow labels. When GitHub
    refuses to close, the labels are put back. An issue that is closed already
-   gets only its labels. After a lost connection the issue
+   gets only its labels, and also the comment when a merge closed it and the
+   automatic close-out finishes it. After a lost connection the issue
    is read, and only what is missing is sent.
 
 A fourth request reads the checks of later commits when the merge commit lacks a

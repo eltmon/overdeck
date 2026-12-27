@@ -84,8 +84,8 @@ function isDefaultBranch(repository: string, branch: string): boolean {
   return resolveProjectForRepo(repository)?.branch === branch;
 }
 
-/** The branch's newest CI runs into the ring. The GitHub state reader calls it with a conditional `ghApi`, and shares what it reads (PAN-7513). */
-export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi, shared?: boolean): Promise<void> {
+/** The branch's newest CI runs into the ring. The GitHub state reader calls it with a conditional `ghApi`, says how that one fails when nothing changed, and shares what it reads (PAN-7513). */
+export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi, isUnchanged?: (error: unknown) => boolean): Promise<void> {
   const at = Date.now();
   // The default branch's CI is its push runs; another branch's may be a PR's.
   const query = `branch=${encodeURIComponent(branch)}${isDefaultBranch(repository, branch) ? '&event=push' : ''}&per_page=20`;
@@ -93,7 +93,7 @@ export async function readBranchRuns(repository: string, branch: string, ghApi: 
   let runs: WorkflowRun[];
   try {
     runs = isDefaultBranch(repository, branch)
-      ? await newestPushRuns(repository, branch, ghApi, shared === undefined ? {} : { shared })
+      ? await newestPushRuns(repository, branch, ghApi, isUnchanged ? { shared: true, isUnchanged } : {})
       : await listRuns(ghApi, `repos/${repository}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?${query}`);
   } catch (error) {
     if (!isNotFound(error)) throw error;

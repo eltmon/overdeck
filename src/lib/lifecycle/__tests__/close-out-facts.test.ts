@@ -32,11 +32,23 @@ describe('readCloseOutFacts (PAN-7465)', () => {
       return { data: { repository: repository({ pushed: page([{ name: 'feature/pan-1', target: { oid: 'head-1', associatedPullRequests: page([{ number: 7, state: 'MERGED' }, { number: 8, state: 'OPEN' }]) } }]) }) }, errors: [] };
     });
     expect(asked).toBe(1);
-    expect(all.issue).toEqual({ value: { nodeId: 'I1', title: 'x', closed: false, closedAt: null, labels: [{ id: 'L2', name: 'merged' }] } });
+    expect(all.issue).toEqual({ value: { nodeId: 'I1', title: 'x', closed: false, closedAt: null, closedBy: null, labels: [{ id: 'L2', name: 'merged' }] } });
     expect(all.onBranch.get('feature/pan-1')).toMatchObject({ value: [{ number: 7, body: 'Closes #1', mergeCommit: { oid: 'merge-1' } }] });
     expect(all.onBranch.get('strike/pan-1')).toEqual({ value: [] });
     expect(all.pushed).toEqual({ value: [{ name: 'feature/pan-1', sha: 'head-1', mergedIn: [7] }] });
     expect(all.closedOutLabel).toEqual({ value: 'L1' });
+  });
+
+  it.each<[string, string, unknown, number | null]>([
+    ['a merge, also of another ticket', 'CLOSED', { nodes: [{ closer: { number: 7609, merged: true } }] }, 7609],
+    ['a person or a command', 'CLOSED', { nodes: [{ closer: null }] }, null],
+    ['a pull request that did not merge', 'CLOSED', { nodes: [{ closer: { number: 7, merged: false } }] }, null],
+    ['a commit', 'CLOSED', { nodes: [{ closer: {} }] }, null],
+    ['nobody that GitHub names', 'CLOSED', undefined, null],
+    ['a merge, and it was reopened', 'OPEN', { nodes: [{ closer: { number: 7, merged: true } }] }, null],
+  ])('says who closed it last: %s (PAN-7611)', async (_, state, lastClose, closedBy) => {
+    const all = await facts({ issue: { ...repository().issue, state, lastClose } });
+    expect(all.issue).toMatchObject({ value: { closedBy } });
   });
 
   it('leaves out the branches of an issue whose number only begins the same', async () => {

@@ -32,9 +32,14 @@ import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
 import { searchMark, type RepositoryMark } from './repository-mark.js';
 
+/** PAN-7611: when GitHub closed the ticket, and the number of the merged pull request that did it. */
+export interface ClosedByMerge { at: string; by: number }
+
 export interface AutoCloseOutCandidate {
   issueId: string;
   labels: string[];
+  /** The ticket is closed already, and nobody closed it by hand. */
+  closed?: ClosedByMerge;
   /** GitHub's `updatedAt` of the issue when it was listed (PAN-7419). */
   updatedAt?: string;
 }

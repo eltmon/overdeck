@@ -46,6 +46,7 @@ vi.mock('@tanstack/react-virtual', () => ({
       size: estimateSize?.(index) ?? 36,
     })),
     getTotalSize: () => count * 36,
+    measure: () => undefined,
   }),
 }));
 

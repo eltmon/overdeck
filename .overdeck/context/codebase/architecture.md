@@ -285,8 +285,8 @@ There is no per-issue pipeline record since the Cut (PAN-3917).
 
 Work agents can run on Fly.io VMs. State lives at
 `~/.overdeck/agents/agent-<issue>/remote-state.json` (`location: 'remote'`,
-`vmName`, `status`), scanned by `listActiveRemoteAgentStates()`
-(`remote-agents.ts`). Since PAN-4734, `pan start --remote` (and `--machine fly`)
+`vmName`, `status`), listed by `listActiveRemoteAgentStates()`
+(`remote-agents.ts`; which folders have a state file: `remote-agent-folders.ts`). Since PAN-4734, `pan start --remote` (and `--machine fly`)
 goes through `src/cli/commands/start-remote.ts` → `POST /api/remote/work-agents`
 → `services/fly-work-agent-service.ts`: the agent runs as a **conversation** on a
 PAN-4652 Fly machine (VMs that run `pan serve`, linked from home:

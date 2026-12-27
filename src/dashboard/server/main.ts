@@ -16,6 +16,7 @@ import { runServer } from './server.js';
 import { startSharedIssueService, getSharedIssueService } from './services/issue-service-singleton.js';
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
+import { primeRemoteAgentFolders } from '../../lib/remote/remote-agent-folders.js';
 import { startKeptAnswers } from './services/kept-answers-start.js';
 import { gitHubLocalState } from '../../lib/github-state/local-state.js';
 import { flushKeptAnswers } from '../../lib/kept-answers.js';
@@ -147,6 +148,7 @@ void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: name
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
+const remoteAgentFolders = primeRemoteAgentFolders(); // PAN-7188: runs beside the start work; awaited before the server
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
 if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595
@@ -233,6 +235,7 @@ if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js'
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
 // Effect's Node runtime; no headless orchestrator is allowed to survive it.
+await remoteAgentFolders; // PAN-7188: no request or service lists remote agents before this first look
 const main = runServer.pipe(Effect.provide(ServerConfigLayer)) as Effect.Effect<never, unknown>;
 if (typeof Bun !== 'undefined') {
   const { runMain } = await import('@effect/platform-bun/BunRuntime');

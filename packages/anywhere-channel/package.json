@@ -23,6 +23,7 @@
     "@overdeck/contracts": "workspace:*",
     "b4a": "1.9.0",
     "bare-events": "2.9.2",
+    "fflate": "0.8.3",
     "noise-handshake": "4.2.0",
     "sodium-javascript": "0.8.0",
     "sodium-universal": "5.0.1",

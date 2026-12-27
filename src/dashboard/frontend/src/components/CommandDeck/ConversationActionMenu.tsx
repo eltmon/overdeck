@@ -9,7 +9,7 @@ import type { ConversationMutations } from './useConversationMutations';
 import { fetchRegisteredProjects } from './UnknownProjectState';
 import { resolveEffectiveProjectKey } from './projectsData';
 import { useConfirm } from '../DialogProvider';
-import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
+import { isPageScroll, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
@@ -55,11 +55,11 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
     staleTime: 60000,
   });
 
-  // Dismiss on Escape / scroll / resize (portaled; position isn't tracked).
+  // Dismiss on Escape / page scroll / resize (portaled; position isn't tracked).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     const dismiss = () => onClose();
-    const onScroll = (e: Event) => { if (!isScrollInsideMenu(e)) onClose(); };
+    const onScroll = (e: Event) => { if (isPageScroll(e)) onClose(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', dismiss);

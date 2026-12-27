@@ -206,6 +206,11 @@ export const DerivedIssueState = Schema.Struct({
    */
   landedCount: Schema.optional(Schema.Number),
   requiredCount: Schema.optional(Schema.Number),
+  /**
+   * PAN-7580: GitHub or Overdeck refused to merge the approved pull request, and only a person can move it. `text` says
+   * what to do and where; `url` is the pull request.
+   */
+  mergeRefusal: Schema.optional(Schema.Struct({ text: Schema.String, url: Schema.String })),
   /** PAN-7128: the open operator-push wait, while the operator has the next move. */
   operatorPush: Schema.optional(DerivedOperatorPush),
   /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
@@ -226,12 +231,13 @@ export type DerivedIssueState = typeof DerivedIssueState.Type
 
 /**
  * PAN-7562: an issue that a conversation worked on. `at` is the ISO time of the
- * newest evidence, `by` its strongest kind, in the order of the union.
+ * newest evidence, `by` its strongest kind, in the order of the union. `workspace`
+ * (PAN-7582): it made the issue's workspace.
  */
 export interface WorkedIssue {
   issueId: string
   at: string
-  by: "commits" | "pull-request" | "issue"
+  by: "commits" | "pull-request" | "workspace" | "issue"
 }
 
 export const ISSUE_STATES: readonly IssueState[] = [

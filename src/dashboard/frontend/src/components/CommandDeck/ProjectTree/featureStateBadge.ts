@@ -63,6 +63,10 @@ function hasActivePlanningSession(sessions?: readonly SessionNode[]): boolean {
   );
 }
 
+function standingBadge({ kind, text, title, link }: IssueStanding): FeatureStateBadge {
+  return { key: kind, label: text, tone: kind === 'building' ? 'machine' : 'rest', title, ...(link ? { link } : {}) };
+}
+
 export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): FeatureStateBadge | null {
   const state = input.storeState ?? input.restState ?? null;
 
@@ -85,10 +89,7 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
     if (input.prOutsidePipeline) {
       return { key: 'pr-outside-pipeline', label: 'Review never started', tone: 'human', title: input.prOutsidePipeline.fix };
     }
-    if (input.standing && !PAST_BUILDING.has(state)) {
-      const { kind, text, title, link } = input.standing;
-      return { key: kind, label: text, tone: kind === 'building' ? 'machine' : 'rest', title, ...(link ? { link } : {}) };
-    }
+    if (input.standing && !PAST_BUILDING.has(state)) return standingBadge(input.standing);
     if (input.workStart?.status === 'not-started') {
       return {
         key: 'work-not-started',
@@ -135,5 +136,6 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
     return { key: 'closed-tracker', label: 'Closed', tone: 'rest', title: 'The tracker issue is closed.' };
   }
 
-  return null;
+  // PAN-7582: without a state only a conversation is named. Stalled would name a phase that nobody knows.
+  return input.standing?.link ? standingBadge(input.standing) : null;
 }

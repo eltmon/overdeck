@@ -16,7 +16,8 @@ vi.mock('../../../../lib/agents/agent-state-read.js', async (importOriginal) => 
 
 import { AGENT_STATE_CHANGES_MAX_BYTES, agentStateChangesFile } from '../../../../lib/agents/agent-state-changes.js';
 import { _resetAgentStateReadCacheForTests, listAgentStatesAsync } from '../../../../lib/agents/agent-state-read.js';
-import { _resetRemoteAgentFoldersForTests, listActiveRemoteAgentStates } from '../../../../lib/remote/remote-agents.js';
+import { _resetRemoteAgentFoldersForTests } from '../../../../lib/remote/remote-agent-folders.js';
+import { listActiveRemoteAgentStates, saveRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { agentStateFullLookStep, FULL_LOOK_STEP_MS, startAgentStateFullLook, stopAgentStateFullLook } from '../agent-state-full-look.js';
 
 let home: string;
@@ -106,5 +107,16 @@ describe('the full look', () => {
     startAgentStateFullLook({ ownsNotes: true });
     expect(statSync(agentStateChangesFile()).size).toBe(0);
     expect(await listAgentStatesAsync()).toHaveLength(2);
+  });
+
+  it('an agent saved right after the dashboard replaced the notes is listed at once', () => {
+    mkdirSync(join(home, 'agents', 'agent-pan-1'));
+    appendFileSync(agentStateChangesFile(), 'x'.repeat(AGENT_STATE_CHANGES_MAX_BYTES + 1));
+    // The reader now knows the file that is about to be replaced.
+    expect(listActiveRemoteAgentStates()).toEqual([]);
+    startAgentStateFullLook({ ownsNotes: true });
+    expect(statSync(agentStateChangesFile()).size).toBe(0);
+    saveRemoteAgentState({ id: 'agent-pan-1', issueId: 'PAN-1', location: 'remote', status: 'running', vmName: 'vm' } as never);
+    expect(listActiveRemoteAgentStates().map((state) => state.id)).toEqual(['agent-pan-1']);
   });
 });

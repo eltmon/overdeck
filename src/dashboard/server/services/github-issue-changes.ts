@@ -123,12 +123,56 @@ export class IssueCursors {
   }
 }
 
-/** The known rows with the changed ones in place of their old versions, each in the list it belongs to now. */
+/**
+ * The known rows with the changed ones in place of their old versions, each in the list it belongs to now.
+ * An answer can be older than what an event brought: then the known row stays (PAN-7574).
+ */
 export function mergeIssueChanges<T extends IssueRow>(known: KnownIssues<T>, changed: KnownIssues<T>, windowStart: string): { open: T[]; closed: T[] } {
-  const replaced = new Set([...changed.open, ...changed.closed].map((row) => row.identifier));
+  const knownAt = new Map([...known.open, ...known.closed].map((row) => [row.identifier, row.updatedAt ?? '']));
+  const fresh = (rows: readonly T[]) => rows.filter((row) => row.updatedAt === undefined || row.updatedAt >= (knownAt.get(row.identifier) ?? ''));
+  const [open, closed] = [fresh(changed.open), fresh(changed.closed)];
+  const replaced = new Set([...open, ...closed].map((row) => row.identifier));
   const kept = (rows: readonly T[]) => rows.filter((row) => !replaced.has(row.identifier));
   return {
-    open: [...changed.open, ...kept(known.open)],
-    closed: [...changed.closed, ...kept(known.closed)].filter((row) => row.updatedAt === undefined || row.updatedAt >= windowStart),
+    open: [...open, ...kept(known.open)],
+    closed: [...closed, ...kept(known.closed)].filter((row) => row.updatedAt === undefined || row.updatedAt >= windowStart),
   };
+}
+
+/** Field by field: a body can be long, and equal strings are compared without serializing them. */
+function sameRow(row: object, other: object): boolean {
+  const [a, b] = [row, other] as Array<Record<string, unknown>>;
+  return [...new Set([...Object.keys(a!), ...Object.keys(b!)])].every((field) => {
+    const [x, y] = [a![field], b![field]];
+    return x === y || (typeof x === 'object' && typeof y === 'object' && JSON.stringify(x) === JSON.stringify(y));
+  });
+}
+
+/**
+ * Whether anything that is shown differs. The newest change is no answer: an event may have brought it before the read that
+ * corrects another ticket, or one of the same second (PAN-7574). Rows that no read touched are the same objects.
+ */
+export function rowsDiffer(rows: readonly IssueRow[], before: readonly IssueRow[]): boolean {
+  if (rows.length !== before.length) return true;
+  const known = new Map(before.map((row) => [row.identifier, row]));
+  return rows.some((row) => {
+    const last = known.get(row.identifier);
+    return last !== row && (last === undefined || !sameRow(row, last));
+  });
+}
+
+/**
+ * The known rows with the ticket of an event (PAN-7574). `known`: it came late or twice, and nothing changes. `unclear`: it
+ * is of the same second as the known row and differs, so only a read can tell which of the two is the newer one.
+ */
+export function withEventTicket<T extends IssueRow & { subIssues?: unknown; labels?: readonly string[] }>(
+  known: KnownIssues<T>, row: T, event: { state?: string; [field: string]: unknown }, windowStart: string,
+): { open: T[]; closed: T[] } | 'known' | 'unclear' {
+  const before = [...known.open, ...known.closed].find(({ identifier }) => identifier === row.identifier);
+  const ticket = event['sub_issues_summary'] === undefined && before?.subIssues ? { ...row, subIssues: before.subIssues } : row;
+  if (before?.updatedAt !== undefined && before.updatedAt >= (row.updatedAt ?? '')) {
+    const sorted = (one: T) => ({ ...one, labels: [...one.labels ?? []].sort() });
+    return before.updatedAt === row.updatedAt && !sameRow(sorted(before), sorted(ticket)) ? 'unclear' : 'known';
+  }
+  return mergeIssueChanges(known, event.state === 'closed' ? { open: [], closed: [ticket] } : { open: [ticket], closed: [] }, windowStart);
 }

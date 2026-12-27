@@ -17,6 +17,11 @@ import { PlanCost } from './PlanBadge';
 const REAL_ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/i;
 const WHEN = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+/** PAN-7112: cells a narrow page leaves out, so that the model and the cost stay readable. */
+const WIDE = 'hidden @[640px]/usage:block';
+const WIDEST = 'hidden @[900px]/usage:block';
+const ROW = 'flex flex-wrap items-center gap-2 px-2 py-1.5 text-sm @[640px]/usage:flex-nowrap';
+
 /** Where a session row leads: its issue, its conversation, or nowhere. */
 export function sessionTarget(row: UsageSessionRow, conversations: readonly Conversation[]): { kind: 'issue'; id: string } | { kind: 'conversation'; name: string } | null {
   if (REAL_ISSUE_ID.test(row.issueId)) return { kind: 'issue', id: row.issueId.toUpperCase() };
@@ -27,14 +32,14 @@ export function sessionTarget(row: UsageSessionRow, conversations: readonly Conv
 export function RecentSessions({ sessions }: { sessions: UsageSessionRow[] }) {
   const { formatCost } = useMoneyFormat();
   const conversations = useQueryClient().getQueryData<Conversation[]>(['conversations']) ?? [];
-  const cells = 'w-20 text-right font-mono-ui';
+  const cells = `${WIDEST} w-20 text-right font-mono-ui`;
   return (
     <section className="rounded-md border border-border bg-card" data-testid="usage-recent-sessions">
       <h2 className="border-b border-border px-3 py-2 text-sm font-medium">Recent sessions</h2>
       <div className="flex items-center gap-2 border-b border-border px-2 py-1.5 text-xs text-muted-foreground">
-        <span className="w-32">Last active</span><span className="w-28">Project</span><span className="flex-1">Model</span>
-        <span className="w-16 text-right">Events</span><span className="w-20 text-right">Input</span><span className="w-20 text-right">Output</span>
-        <span className="w-20 text-right">Cache read</span><span className="w-32 text-right">Cost</span>
+        <span className="w-32">Last active</span><span className={`${WIDE} w-28`}>Project</span><span className={`${WIDE} flex-1`}>Model</span>
+        <span className={`${WIDEST} w-16 text-right`}>Events</span><span className={`${WIDEST} w-20 text-right`}>Input</span><span className={`${WIDEST} w-20 text-right`}>Output</span>
+        <span className={`${WIDEST} w-20 text-right`}>Cache read</span><span className="ml-auto w-32 text-right">Cost</span>
       </div>
       {sessions.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">No sessions in this period.</div>}
       {sessions.map((row) => {
@@ -43,23 +48,23 @@ export function RecentSessions({ sessions }: { sessions: UsageSessionRow[] }) {
         const content = (
           <>
             <span className="w-32 text-muted-foreground">{row.lastTs > 0 ? WHEN.format(new Date(row.lastTs)) : '—'}</span>
-            <span className="w-28 truncate font-mono-ui">{row.project}</span>
-            <span className="flex-1 truncate font-mono-ui">{row.topModel}</span>
-            <span className="w-16 text-right font-mono-ui">{row.events.toLocaleString()}</span>
+            <span className={`${WIDE} w-28 truncate font-mono-ui`}>{row.project}</span>
+            <span className="order-last basis-full truncate font-mono-ui @[640px]/usage:order-none @[640px]/usage:flex-1">{row.topModel}</span>
+            <span className={`${WIDEST} w-16 text-right font-mono-ui`}>{row.events.toLocaleString()}</span>
             <span className={cells}>{formatTokenCount(row.input)}</span>
             <span className={cells}>{formatTokenCount(row.output)}</span>
             <span className={cells}>{formatTokenCount(row.cacheRead)}</span>
-            <span className="w-32 text-right font-mono-ui"><PlanCost planShare={row.planShare}>{formatCost(row.cost)}</PlanCost></span>
+            <span className="ml-auto w-32 text-right font-mono-ui"><PlanCost planShare={row.planShare}>{formatCost(row.cost)}</PlanCost></span>
           </>
         );
         return open ? (
           <button key={row.sessionId} type="button" data-testid={`session-${row.sessionId}`} data-link={target?.kind}
-            className="list-row flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm" onClick={open}
+            className={`list-row w-full text-left ${ROW}`} onClick={open}
             title={target?.kind === 'issue' ? `Open ${target.id}` : 'Open the conversation'}>
             {content}
           </button>
         ) : (
-          <div key={row.sessionId} data-testid={`session-${row.sessionId}`} className="flex items-center gap-2 px-2 py-1.5 text-sm">{content}</div>
+          <div key={row.sessionId} data-testid={`session-${row.sessionId}`} className={ROW}>{content}</div>
         );
       })}
     </section>

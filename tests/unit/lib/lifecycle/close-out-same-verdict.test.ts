@@ -90,7 +90,7 @@ describe('the verdict of both ways (PAN-7465)', () => {
     const listRemoteBranches = async () => { state.hub.requests.push('git ls-remote'); return Object.entries(state.hub.branches).map(([name, sha]) => `${sha}\trefs/heads/${name}`).join('\n'); };
     const contentIsMerged = async () => false;
     const facts = await readFactsOf(ctx as never, ask);
-    const now = { gate: await evaluateDodGate(ctx, {}, gateDepsOf(facts, ask)), holds: await readCloseOutHolds(ctx, { ...holdDepsOf(facts, ctx), contentIsMerged }) };
+    const now = { gate: await evaluateDodGate(ctx, {}, gateDepsOf(facts, { ask })), holds: await readCloseOutHolds(ctx, { ...holdDepsOf(facts, ctx), contentIsMerged }) };
     const asked = state.hub.requests.splice(0);
     const before = { gate: await evaluateDodGate(ctx, { verifyMerged: verifyBranchMergedImpl }), holds: await readCloseOutHolds(ctx, { listRemoteBranches, contentIsMerged }) };
 
@@ -98,6 +98,24 @@ describe('the verdict of both ways (PAN-7465)', () => {
     expect(now.holds).toEqual(before.holds);
     expect({ misses: [...now.gate.misses].sort(), holds: now.holds.map(({ kind }) => kind) }).toEqual(expected);
     expect(asked.length).toBeLessThan(state.hub.requests.length);
+  });
+
+  it.each<[string, () => void, string[]]>([
+    ['has no approval', () => { own({ decision: null }); }, ['review']],
+    ['is an epic, and a part of it merged', () => { state.hub.issue.labels.push('epic'); }, ['merged']],
+    ['passes everything', () => {}, []],
+  ])('of a closed issue that %s is that of an open one for the automatic close-out, and milder for a person (PAN-7611)', async (_, arrange, misses) => {
+    arrange();
+    sequence += 1;
+    own({ branch: `feature/web-${sequence}` });
+    state.hub.runs[MERGE] = green;
+    Object.assign(state.hub.issue, { state: 'CLOSED', closedAt: at(12), closedBy: 2 });
+    const ctx = context();
+    const facts = await readFactsOf(ctx as never, ask);
+    const strict = await evaluateDodGate(ctx, {}, gateDepsOf(facts, { ask, asOpen: true }));
+    expect(strict.misses).toEqual(misses);
+    expect(strict.rows.find(({ id }) => id === 'post-merge')?.observed).toContain('verifying_on_main');
+    expect((await evaluateDodGate(ctx, {}, gateDepsOf(facts, { ask }))).misses).toEqual([]);
   });
 
   it.each(['issue', 'b0', 'main', 'open'])('is no better when GitHub does not answer for %s', async (part) => {
@@ -108,7 +126,7 @@ describe('the verdict of both ways (PAN-7465)', () => {
     state.hub.runs[MERGE] = green;
     const facts = await readFactsOf(ctx as never, ask);
     const contentIsMerged = async () => false;
-    const now = { gate: await evaluateDodGate(ctx, {}, gateDepsOf(facts, ask)), holds: await readCloseOutHolds(ctx, { ...holdDepsOf(facts, ctx), contentIsMerged }) };
+    const now = { gate: await evaluateDodGate(ctx, {}, gateDepsOf(facts, { ask })), holds: await readCloseOutHolds(ctx, { ...holdDepsOf(facts, ctx), contentIsMerged }) };
     const before = { gate: await evaluateDodGate(ctx, { verifyMerged: verifyBranchMergedImpl }), holds: await readCloseOutHolds(ctx, { listRemoteBranches: async () => '', contentIsMerged }) };
     const kinds = (verdict: typeof now) => ({ rows: verdict.gate.rows.map(({ id, status }) => `${id} ${status}`), holds: verdict.holds.map(({ kind }) => kind) });
     expect(kinds(now)).toEqual(kinds(before));

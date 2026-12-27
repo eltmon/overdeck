@@ -24,6 +24,7 @@ import { getDerivedIssueState } from '../../lib/overdeck/derived-issue-state.js'
 import { isDeaconGloballyPaused } from '../../lib/overdeck/control-settings.js';
 import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
+import { reviewWaitsForForge } from '../../lib/flywheel/board.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 
@@ -234,7 +235,7 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     case 'review.stall-escalated':
       return `${data.reviewer ?? 'reviewer'} needs you — ${data.reason ?? 'stalled again'} (pane ${data.paneState ?? '?'})`;
     case 'review.dispatch-failed':
-      return `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
+      return reviewWaitsForForge(entry) ?? `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
     case 'review.resume-declined':
       return `${data.reason ?? 'resume declined'}${typeof data.head === 'string' ? ` head=${shortSha(data.head)}` : ''}; deacon-lite re-requests review`;
     case 'review.skipped-merged':
@@ -268,6 +269,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     case 'merge.completed':
     case 'merge.failed':
       return typeof data.reason === 'string' ? data.reason : '';
+    case 'merge.retrying':
+      return `tried again since ${data.since ?? 'now'}: ${data.reason ?? 'no reason recorded'}`;
+    case 'merge.repair-requested':
+      return `head=${shortSha(data.head)} asked ${data.agentId ?? 'the work agent'} to merge main`;
+    case 'merge.refusal-escalated':
+      return `head=${shortSha(data.head)} needs you — ${data.reason ?? 'unknown'}`;
     case 'conflict.repair-requested':
       return `head=${shortSha(data.head)} sync-main repair to ${data.agentId ?? 'the work agent'}`;
     case 'conflict.repair-escalated':

@@ -139,6 +139,14 @@ export function getWorkspaceForIssue(issueId: string): WorkspaceRow | null {
   return row ? rowToWorkspace(row) : null;
 }
 
+/** PAN-7582: the active issue workspaces whose maker is known, with the session that ran `pan workspace create`. */
+export function listWorkspaceCreators(): Array<{ issueId: string; createdBy: string; createdAt: number }> {
+  return getOverdeckDatabase()
+    .prepare(`SELECT issue_id AS issueId, created_by AS createdBy, created_at AS createdAt FROM workspaces
+      WHERE kind = 'issue' AND is_archived = 0 AND issue_id IS NOT NULL AND created_by IS NOT NULL`)
+    .all() as Array<{ issueId: string; createdBy: string; createdAt: number }>;
+}
+
 export interface IssueWorkspaceSyncTarget {
   path: string;
   branchName: string;

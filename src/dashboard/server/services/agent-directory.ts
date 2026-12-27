@@ -58,7 +58,7 @@ import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js'
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
-import { agentsWithRemoteState } from '../../../lib/remote/remote-agents.js';
+import { agentsWithRemoteState } from '../../../lib/remote/remote-agent-folders.js';
 import { listExternalCandidates, type ExternalDirectoryCandidate } from './agent-directory-external.js';
 import { SUBAGENT_WORKING_MTIME_MS, listAgentSubagents, listTranscriptSubagents } from './agent-subagents.js';
 import { getBackendPanes } from './backend-inventory.js';

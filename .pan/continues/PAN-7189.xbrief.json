@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7189",
+  "created": "2026-12-27T14:16:13.749Z",
+  "updated": "2026-12-27T14:22:28.397Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7189",
+      "claimedAt": "2026-12-27T14:16:13.749Z",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "shared-rows.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:19:56.763Z"
+    },
+    "active-callers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7189",
+      "claimedAt": "2026-12-27T14:19:57.868Z",
+      "doneAt": "2026-12-27T14:20:50.426Z"
+    },
+    "active-callers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:20:50.426Z"
+    },
+    "active-callers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:20:50.426Z"
+    },
+    "active-callers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:20:50.426Z"
+    },
+    "measure-and-document": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7189",
+      "claimedAt": "2026-12-27T14:20:51.057Z",
+      "doneAt": "2026-12-27T14:22:28.396Z"
+    },
+    "measure-and-document.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:22:28.396Z"
+    },
+    "measure-and-document.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:22:28.396Z"
+    },
+    "measure-and-document.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:22:28.396Z"
+    }
+  }
+}

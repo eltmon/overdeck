@@ -79,6 +79,16 @@ acting for the operator resolve to `'operator'`; an agent-scoped `token`, a
 `machine` relaying an agent, `internal-token`, and `connector` resolve to
 `'agent'`.
 
+`workspaces.created_by` (PAN-7582) is the session that ran `pan workspace create`
+for an issue. Only that command sets it, from its `OVERDECK_AGENT_ID`, and only on
+a new row; nothing updates it. It is null for every other row, also for one that
+the dashboard server or `pan start` made: a command that runs `pan workspace create`
+itself uses `buildWorkspaceCreateEnv` (`src/lib/child-env.ts`), which leaves the
+caller's session out, because a conversation that starts an issue does not build it. `listWorkspaceCreators()` in
+`src/lib/workspaces/resolver.ts` reads it, so that the conversation is named on the
+issue before its first commit (`workedIssues`, see
+[DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)).
+
 ## Targeting a directory (PAN-3286)
 
 A workspace is a long-lived lens that *targets* a repo directory — several

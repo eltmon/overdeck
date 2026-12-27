@@ -73,6 +73,9 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'merge.attempted': 'merge attempted',
   'merge.completed': 'merged',
   'merge.failed': 'merge failed',
+  'merge.retrying': 'merge waits and is tried again',
+  'merge.repair-requested': 'agent asked to merge main',
+  'merge.refusal-escalated': 'stuck merge: needs you',
   'strike.landed': 'strike landed',
   'conflict.repair-requested': 'conflict repair requested',
   'conflict.repair-escalated': 'conflict repair escalated',
@@ -102,10 +105,17 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'release.accepted': 'release tag accepted',
 };
 
+/** PAN-7593: a review that could not start because the forge did not answer, and when Overdeck tries again; else null. */
+export function reviewWaitsForForge({ type, data }: Pick<PipelineJournalEntry, 'type' | 'data'>): string | null {
+  if (type !== 'review.dispatch-failed' || data?.['noAnswer'] !== true) return null;
+  const at = formatClock(String(data['nextTryAt'] ?? ''));
+  return `review waits: ${/gitlab|\bglab\b/i.test(String(data['error'] ?? '')) ? 'GitLab' : 'GitHub'} does not answer${at ? `, next try at about ${at}` : ', Overdeck tries again'}`;
+}
+
 /** The journal entry as a plain-text activity; an unknown type is de-dotted, never shown raw. */
-export function activityFrom(entry: Pick<PipelineJournalEntry, 'at' | 'type'> | null | undefined): FlywheelActivity | null {
+export function activityFrom(entry: Pick<PipelineJournalEntry, 'at' | 'type' | 'data'> | null | undefined): FlywheelActivity | null {
   if (!entry) return null;
-  const label = (JOURNAL_ACTIVITY_LABELS as Record<string, string | undefined>)[entry.type]
+  const label = reviewWaitsForForge(entry) ?? (JOURNAL_ACTIVITY_LABELS as Record<string, string | undefined>)[entry.type]
     ?? entry.type.replace(/[._-]+/g, ' ').trim();
   return { at: entry.at, label };
 }
@@ -243,6 +253,8 @@ export interface BoardFacts {
   issueId: string;
   state: IssueState;
   attention?: IssueAttention;
+  /** PAN-7580: what to do about a refused merge that only a person can move. */
+  mergeRefusalText?: string;
   /** PAN-5762: an open `pan ask` decision, so a needs-you is told apart from a stuck stack. */
   operatorDecisionOpen?: boolean;
   pr?: DerivedPrState;
@@ -449,6 +461,10 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       // it is the one with an answer action.
       if (verificationDeferralNeedsYou(facts.journal) && !facts.operatorDecisionOpen
         && !facts.panes.some((pane) => pane.state === 'blocked')) break;
+      // PAN-7580: a refused merge says itself what to do.
+      if (facts.mergeRefusalText && !facts.panes.some((pane) => pane.state === 'blocked')) {
+        return { kind: 'merge-failed', severity: 'needs-you', text: facts.mergeRefusalText };
+      }
       return { kind: 'agent-question', severity: 'needs-you', text: 'agent is waiting for your answer', action: 'answer-agent' };
     case 'api-error':
       return { kind: 'agent-error', severity: 'stuck', text: 'agent hit a provider error (rate limit or outage)' };

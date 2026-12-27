@@ -1,0 +1,456 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T11:26:52Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7580: a refused merge is always told to somebody",
+    "updated": "2026-12-27T11:33:39.995Z"
+  },
+  "plan": {
+    "id": "pan-7580",
+    "title": "A refused merge is always told to somebody",
+    "status": "proposed",
+    "uid": "cc804a15-64b5-4d61-8fff-cd1ce7251c9a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T11:26:52Z",
+    "updated": "2026-12-27T11:33:39.995Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7580",
+        "label": "PAN-7580",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "merge",
+      "needs-you"
+    ],
+    "narratives": {
+      "Problem": "GitHub refused the merge of an approved, green pull request that changes a workflow file, and for 80 minutes nobody was told: only a line in the journal said so.",
+      "Proposal": "Recognise the refusal, avoid it where local git can foresee it, try passing reasons again, ask the agent once per head, and otherwise show one entry in Needs you that says what to do and where.",
+      "NonGoals": "- No change to who may merge or to the merge gate\n- No change to polyrepo merges, strikes and UAT batches beyond the entry\n- No new timer, setting or feature flag\n- No new request to GitHub for a pull request without a workflow file"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "know-refusal",
+        "title": "Recognise why a merge was refused and journal it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "src/lib/cloister/merge-refusal.ts",
+            "src/lib/cloister/__tests__/merge-refusal.test.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-refusal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-refusal.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-refusal.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add merge-refusal.ts and journal head, prUrl and the kind of refusal with merge.failed."
+        },
+        "items": [
+          {
+            "id": "know-refusal.ac1",
+            "title": "Given GitHub's answers to the App and to gh about a workflow file, when they are read, then a test shows both recognised and other answers not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "know-refusal.ac2",
+            "title": "Given a merge through triggerMerge that GitHub refuses, when it ends, then a test shows merge.failed with the head, the link and the kind of refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check-before",
+        "title": "Check workflow files before the merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "src/lib/cloister/workflow-merge-check.ts",
+            "src/lib/cloister/__tests__/workflow-merge-check.test.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-refusal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/workflow-merge-check.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-refusal.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add workflow-merge-check.ts and call it in the door before the local checks."
+        },
+        "items": [
+          {
+            "id": "check-before.ac1",
+            "title": "Given real git repositories where both sides, one side or different files changed, when the check runs, then tests show a refusal only for a new version of a file without the permission",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-before.ac2",
+            "title": "Given a pull request without a workflow file, when the check runs, then a test shows no fetch and no token request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-before.ac3",
+            "title": "Given a check that fails, when triggerMerge runs, then a test shows the merge going on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-before.ac4",
+            "title": "Given a refusal before the merge, when tickAutoMergeExecutor runs again, then a test shows no second try at the same head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "try-again",
+        "title": "Try a merge again when the reason passes by itself",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "src/lib/cloister/merge-refusal.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/merge-strike.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-retry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-retry.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Keep a single-repository merge queued and try it every 5 minutes while its failure has a passing reason, also when the gate gets no answer."
+        },
+        "items": [
+          {
+            "id": "try-again.ac1",
+            "title": "Given each of the groups no-answer, rate-limit and not-yet, when a merge meets it, then tests show the merge tried again after 5 minutes and no merge.failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-again.ac2",
+            "title": "Given the same reason over 45 minutes and a restart, when the merge is tried again, then a test shows one merge.retrying with the first start, and the tries going on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-again.ac3",
+            "title": "Given a gate that cannot answer, in the queue and for a due automatic row, when 45 minutes pass, then tests show merge.retrying and no lost merge; running checks, a red main and a restart show no merge.failed before the existing limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-again.ac4",
+            "title": "Given a merge that waits for its next try, when another merge is ready, then a test shows the other one merging",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-agent",
+        "title": "Ask the agent once per head",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "src/lib/cloister/merge-refusal-repair.ts",
+            "src/lib/cloister/__tests__/merge-refusal-repair.test.ts",
+            "src/dashboard/server/services/merge-queue-service.ts",
+            "src/lib/cloister/pipeline-journal.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "packages/contracts/src/phone-notifications.ts",
+            "src/lib/push/classify.ts",
+            "src/cli/commands/show.ts",
+            "src/lib/flywheel/board.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-refusal-repair.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add merge-refusal-repair.ts to the tick of the merge queue, and route the new journal types: only merge.refusal-escalated notifies."
+        },
+        "items": [
+          {
+            "id": "ask-agent.ac1",
+            "title": "Given an open refusal because of a workflow file, when the tick runs twice and after a restart, then a test shows one message for that head and one for the next head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent.ac2",
+            "title": "Given no reachable agent, a frozen Deacon, or 45 minutes without a change, when the tick runs, then tests show one merge.refusal-escalated for that refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent.ac3",
+            "title": "Given a passing reason that is 45 minutes old, when the tick runs, then a test shows it escalated once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tell-person",
+        "title": "Show a stuck merge in Needs you",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/cloister/operator-decision.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/dashboard/server/services/needs-you-list.ts",
+            "src/lib/flywheel/board.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-merge-refusal.test.ts packages/contracts/src/__tests__/needs-you-list.test.ts src/lib/cloister/__tests__/operator-decision.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Derive the entry from the journal and the pull request, with its sentence and link."
+        },
+        "items": [
+          {
+            "id": "tell-person.ac1",
+            "title": "Given an open refusal of an approved pull request, when the list is built, then a test shows one entry with what to do, where, and the link, the plain sentence first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-person.ac2",
+            "title": "Given a new head, a new attempt, a merge by hand or a close, when the state is derived, then tests show the entry gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-person.ac3",
+            "title": "Given an open pan ask of the issue, when the list is built, then tests show one entry, and none after the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-person.ac4",
+            "title": "Given a conflict, failed checks or a merged pull request, when the state is derived, then tests show no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe what happens when a merge is refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T11:26:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7580",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "configuration/github-app.mdx",
+            "src/lib/github-app-requirements.ts",
+            "changelog.d/pan-7580.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Document the refusal, the retries, the message to the agent and the entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the docs, when they are read, then MERGE-WORKFLOW.md has the section When GitHub refuses a merge with the table of passing reasons, and changelog.d/pan-7580.md exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/github-app.mdx, when its generated table is checked, then the row Workflows names merges too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "know-refusal",
+        "to": "check-before",
+        "type": "blocks"
+      },
+      {
+        "from": "know-refusal",
+        "to": "try-again",
+        "type": "blocks"
+      },
+      {
+        "from": "check-before",
+        "to": "try-again",
+        "type": "blocks"
+      },
+      {
+        "from": "try-again",
+        "to": "ask-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "ask-agent",
+        "to": "tell-person",
+        "type": "blocks"
+      },
+      {
+        "from": "tell-person",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Twelve of the files get one line each: every new journal type must be named in eight lists, and the state passes through two loaders and two list builders. The steps are one feature for the user: showing refusals without the retries would show reasons that pass by themselves, and retries without the entry would stay silent. The Flywheel approved the plan as one issue with one commit per step.",
+      "canonicalFilename": "2026-12-27-PAN-7580-a-refused-merge-is-always-told-to-somebody.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

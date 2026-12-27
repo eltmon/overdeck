@@ -15,8 +15,8 @@
  * The timeline starts after the previous merge of the issue, so an issue with
  * several pull requests does not count its time several times. A source that
  * cannot be read is unknown, never zero; `splitSteps` turns that into NULLs.
- * When GitHub cannot be read the merge is tried again later. Only the CI times
- * are given up, 24 hours after the merge.
+ * When GitHub cannot be read or the row cannot be written the merge is tried
+ * again later. Only the CI times are given up, 24 hours after the merge.
  */
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { listAgentTranscriptCandidates } from '../../../lib/agents/transcript-resolver.js';
 import { journalIntervals, splitSteps, type Interval, type StepSources } from '../../../lib/cloister/delivery-timeline-steps.js';
-import { hasDeliveryTimeline, recordDeliveryTimeline, type DeliveryTimelineRow } from '../../../lib/cloister/delivery-timelines.js';
+import { hasDeliveryTimeline, recordDeliveryTimeline, type DeliveryTimelineRow, type TimelineWrite } from '../../../lib/cloister/delivery-timelines.js';
 import { pruneGateLog, readGateLog, type GateLogEntry } from '../../../lib/cloister/gate-admission-log.js';
 import { tryReadPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
 import { hasTranscriptReader, type TranscriptActivity, type TranscriptActivityQuery } from '../../../lib/cloister/transcript-activity.js';
@@ -70,8 +70,8 @@ export interface DeliveryTimelineDeps {
   /** Epoch ms, or null when the file is missing. */
   transcriptModifiedAt(path: string): Promise<number | null>;
   readActivity(query: TranscriptActivityQuery): Promise<TranscriptActivity | null>;
-  readGates(fromMs: number, toMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }>;
-  record(row: DeliveryTimelineRow): boolean;
+  readGates(fromMs: number, toMs: number, nowMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }>;
+  record(row: DeliveryTimelineRow): TimelineWrite;
 }
 
 const gateLogRoot = (): string => join(getOverdeckHome(), 'verification-workers', 'admission');
@@ -114,7 +114,7 @@ const defaultDeps: DeliveryTimelineDeps = {
   listTranscripts: (sessionId, cwd) => listAgentTranscriptCandidates(sessionId, cwd),
   transcriptModifiedAt: async (path) => (await stat(path).catch(() => null))?.mtimeMs ?? null,
   readActivity: (query) => runDashboardDbJob<TranscriptActivity | null>('readTranscriptActivity', query),
-  readGates: (fromMs, toMs) => readGateLog(gateLogRoot(), fromMs, toMs),
+  readGates: (fromMs, toMs, nowMs) => readGateLog(gateLogRoot(), fromMs, toMs, nowMs),
   record: (row) => recordDeliveryTimeline(row),
 };
 
@@ -227,7 +227,8 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const inWindow = (entry: JournalEntry): boolean => Date.parse(entry.at) >= windowStart && Date.parse(entry.at) <= mergedAt;
 
   const reviewerKnown = !reviewers.some((session) => hides(session, windowStart))
-    && (firstActivityAt(reviewers) !== null || !journal.some((entry) => entry.type === 'review.verdict' && inWindow(entry)));
+    && (reviewers.some(({ activities }) => activities.some(({ lastAt }) => lastAt !== null && lastAt >= windowStart))
+      || !journal.some((entry) => entry.type === 'review.verdict' && inWindow(entry)));
 
   const pipelineAgents = agentSessions.filter((session) => PIPELINE_ROLES.has(session.role));
   const builtByPipeline = pipelineAgents.some((session) => {
@@ -238,7 +239,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const workAgents = pipelineAgents.filter((session) => session.role !== 'plan');
   const workStartKnown = builtByPipeline && !workAgents.some((session) => hides(session, previousMergeAt));
 
-  const gateLog = await deps.readGates(windowStart, mergedAt);
+  const gateLog = await deps.readGates(windowStart, mergedAt, deps.now());
   const agentRoots = agents.flatMap((agent) => (agent.workspace ? [agent.workspace] : []));
   const ownGates = gateLog.entries.filter((gate) => {
     if (gate.issueId?.toUpperCase() === merge.issueId || agentRoots.some((root) => isInFolder(gate.workspace, root))) return true;
@@ -275,7 +276,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     ci,
   });
 
-  const recorded = deps.record({
+  const written = deps.record({
     issueId: merge.issueId,
     projectKey: project.key,
     repository,
@@ -289,8 +290,10 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     gateMs,
     steps,
   });
+  // A failed write is tried again, with the CI runs that are kept for this merge.
+  if (written === 'failed') return 'retry';
   deps.forgetCi(ciKey);
-  return recorded ? 'recorded' : 'skipped';
+  return written === 'recorded' ? 'recorded' : 'skipped';
 }
 
 /** The merges of the last 7 days that have no timeline yet. */

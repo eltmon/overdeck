@@ -29,6 +29,7 @@ import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
 import { CONVERSATION_READ_STATE_TOP_UPS } from './conversation-read-state-schema.js';
+import { ensureConversationRowsToken } from './conversation-shared-rows.js';
 import { CONVERSATION_STARTED_BY_TOP_UPS } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { COST_EVENT_COLUMN_DDL } from './cost-columns.js';
@@ -235,6 +236,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
   // PAN-5849: who started the row. PAN-7135: when the operator last looked at it.
   for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS]) runSchemaTopUp(db, sql);
+  ensureConversationRowsToken(db); // PAN-7189: last, after every column top-up.
 }
 
 /** `app_settings` key recording that the pipeline-mirror drop already ran. */
@@ -527,6 +529,7 @@ function ensureWorkspaceTablesSync(db: SqliteDatabase): void {
   // Not derivable later, so it is stored. The backfill is idempotent and cheap
   // after the first open (WHERE origin IS NULL matches nothing).
   runSchemaTopUp(db, 'ALTER TABLE `workspaces` ADD COLUMN `origin` text');
+  runSchemaTopUp(db, 'ALTER TABLE `workspaces` ADD COLUMN `created_by` text'); // PAN-7582: the session that made it, or null.
   try {
     db.exec(`
       UPDATE workspaces SET origin = CASE

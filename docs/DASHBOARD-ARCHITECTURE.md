@@ -1699,7 +1699,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
-- **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. Nothing is compressed per request, and API answers never are: Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
+- **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. No file is compressed per request. API answers are compressed only inside a link-mode secure channel, for a linked machine or a paired phone that asks for gzip (`server/channel-compression-layer.ts`, PAN-7186); every other caller gets them plain, because Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
 - **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
   - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
@@ -1764,7 +1764,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **When the stream is down, or a source fails,** each reader polls at its old pace, as with the small answers. The project list still asks every 5 s while a project waits for its first scan, and the conversation list every 1 or 2 s while a row starts or forks.
   - **A new announced answer** needs a route and a source in `page-status-announced.ts` that returns only what a page shows, `everyMs` of at most the poll it replaces, a key in `OWN_ROUTE_KEYS`, `usePageStatusPolling('<name>', ms)` in each reader, and a row in this table. A `large` one also calls `servedPageAnswer('<name>', …)` in its route with the body that the source's `read` returns, or each first page of a server run reads it twice. The source imports its modules inside `read`.
   - **The count** is in `App/AppHealthHosts.requests.test.tsx`, for a quiet minute, a minute with speech and one without the stream. `scripts/measure-idle-tab.mjs` counts a real tab ([TESTING.md](TESTING.md)).
-- **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/issueCostRows.ts`) is the one reader of the costs. An issue's row also has `agentCosts`, the lifetime cost of each of its agents by agent id, which the server reads from `cost_agent_rollup`; without that rollup the rows have no `agentCosts`, and the ledger is not scanned for them (PAN-7320). It is inside the row because the delta reader keeps only rows. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved.
+- **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/issueCostRows.ts`) is the one reader of the costs. An issue's row also has `agentCosts`, the lifetime cost of each of its agents by agent id, which the server reads from `cost_agent_rollup`; without that rollup the rows have no `agentCosts`, and the ledger is not scanned for them (PAN-7320). It is inside the row because the delta reader keeps only rows. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved. A linked row's `machineLastSeenAt` moves with every heartbeat of its machine, so a change of that field alone sends no row (`createListDelta`'s quiet field, PAN-7186); a page shows the time only once the machine is offline, and that change sends the row with its latest time.
   - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
   - **The whole list** goes to a page without a mark, or with one from another server run (after a restart, or when the phone shows another machine). A client that sends no header gets it as before, and so does a request with a query (`?linked=0`, `?limit=`) or from an isolated agent. An older server ignores the header.
 - **A sidebar row reads little (PAN-7177).** An expanded issue row reads `workspaces/:id` every 5 minutes (`RESTING_ROW_REFETCH_MS`), and every 30 s only during a stack operation, or while the issue has a container and the server does not announce `workspaceStacks`. When the string of an issue's stack changes, `PageStatusSync` reads that workspace at once, and again after 35 s, because the server keeps its probe of the app for 30 s (`PROBE_CACHE_TTL_MS`). A session row reads nothing: it shows its agent's cost from the `['costs-by-issue']` answer that the left column loads (`useAgentCost` in `issueCostRows.ts`, PAN-7320). The session trees carry no cost, because a working agent's cost would make every open tab download them again. The train chips read `GET /api/merge-train/generations?view=members`, which has only the fields a chip shows. The row's menu mounts when it is first opened, because it asks the server about the issue's agent (`has-session`); it then stays, because it holds the dialogs. An open row whose agent has stopped still asks once, because its chip says Resume or Start. A row reads `resource-details` only while its issue has containers. Home's browser card reads the dev servers of its five issues in one request (`GET /api/browser/dev-servers?issues=`), and takes the workspace addresses from the `['workspace', <issue>]` query that open rows read (PAN-7369).
@@ -2147,6 +2147,8 @@ beside a healthy dashboard only starts its health poll.
    what such an event sets, clears or leaves, so the last one replaces the earlier ones. All other types are read whole,
    because `agent.model_set` and `agent.channel_reply` carry fields forward. The rule must be checked again when a reducer
    case of these four types reads another field.
+   The first look for remote agents (`primeRemoteAgentFolders`, PAN-7188) starts beside the start work, and the server
+   waits for it before it listens.
 2. **Right after listening:** the services in `main.ts`. `listAgentStatesAsync` uses the files that `listAgentStatesSync` has
    parsed before listening, as long as their time and size are the same.
 3. **Never delayed, however busy the start is:** `adoptSurvivingVerificationWorkers`, restart recovery, message delivery and
@@ -2169,6 +2171,14 @@ They do not ask the disk about every state file each time.
   folders have a remote state file and reads these files each time;
   the agent directory asks it which agents to open one for (`agentsWithRemoteState`, PAN-7423). Readers get the same answer as from a full read, also
   about ended agents.
+- **The first look for remote agents** (`src/lib/remote/remote-agent-folders.ts`, PAN-7188) asks every folder for a
+  remote state file asynchronously, 16 at a time. The dashboard waits for it in `main.ts` before it creates the server,
+  the Deacon in `deacon-main.ts` before Cloister starts. A new long-running process that lists remote agents must call
+  `primeRemoteAgentFolders()`. A synchronous list without it, for example in a command of the CLI or while the first
+  look runs, looks into every folder itself, so it is complete.
+- **After the notes file was replaced**, the list of remote agents keeps what it knows and looks into all folders again
+  asynchronously. The dashboard, which replaces the file, lists directly before and after, so it misses no note. The
+  Deacon and a peer dashboard see an agent saved in an old folder at that moment when this look is done.
 - **The full look** (`agent-state-full-look.ts`) finds what left no note, for example a write by an older installation. It
   goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest. The dashboard and the
   Deacon each run it, because each keeps its own lists. A new process that lists agents for a long time must start it too.
@@ -2176,6 +2186,36 @@ They do not ask the disk about every state file each time.
   `agent-state-read.ts`): an answer never replaces one whose question is newer, so a slow read cannot bring back an old state.
 - **Code that starts, stops, resumes or deletes one agent reads that agent's own file** (`getAgentState`), never a list: a list
   can be behind by one full look.
+
+### How conversation rows are shared (PAN-7189)
+
+About 20 parts of the dashboard server ask for the conversation list, many of them on a timer. They share one result
+instead of running the list query each time.
+
+- **What to call:** `listConversations()` for all listed rows, `listActiveConversations()` for those whose status is
+  `active` (`src/lib/overdeck/conversations.ts`). For a single column, take it from these rows: a second query scans the whole
+  table again and costs more.
+- **How long a result is kept:** until any process writes to `conversations` or `conversation_files`. Six triggers put a new
+  random token in the table `conversation_rows_token`, and each call compares it first
+  (`src/lib/overdeck/conversation-shared-rows.ts`). Without that table, every call runs the query.
+- **New write statements need nothing.** The triggers see them, also from the CLI, a worker thread or raw SQL. An update drops
+  the kept rows even when it stores equal values, so a writer that often does that should skip it, as `updateConversationCost`
+  does.
+- **Code that drops and recreates one of the two tables must call `ensureConversationRowsToken` afterwards.** The triggers go
+  with the table, and without them the old rows would be served for ever.
+- **Rows are frozen.** An assignment to one throws a `TypeError`; copy the row first. The array is the caller's own.
+- **The shared rows depend on those two tables only.** Agent, planning and specialist rows also need session files, so the
+  shared query leaves them out.
+
+`npx tsx scripts/measure-conversation-reads.ts` shows the difference on a temporary database. It stands for 30 s on a quiet
+server: 40 reads over 5,500 rows, with other commits in between and one conversation write. Five runs on 2026-12-27:
+
+| | 40 reads together | Each |
+| --- | --- | --- |
+| Before: the query for each caller | 135–204 ms | 3.4–5.1 ms |
+| After: shared rows | 12–17 ms | 0.3–0.4 ms |
+
+The script exits 1 when the shared reads take 20 ms or more.
 
 ### Supervisor watchdog restart policy (PAN-5974)
 
@@ -3253,7 +3293,10 @@ because groups depend on the time and the selected project:
   clears it. An agent's permission request also leaves at its `agent.stopped`; a request row
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
-  not its reviewer's (PAN-6848, PAN-6854).
+  not its reviewer's (PAN-6848, PAN-6854). Which question is open follows the rule of
+  `packages/contracts/src/operator-decision.ts`, the same one `pan ask` and the answer dialog use
+  (PAN-7594): an answer, a withdrawal, a later verification or a newer question ends it. A merge
+  ends only a question asked after a refused merge and keeps a question about something else.
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
@@ -3468,8 +3511,10 @@ one dispatcher from four sources:
    question reaches the phone in about a second.
 4. Edge events: `agent.heartbeat_dead`, and `pipeline.journal` entries of type
    `verification.started`, `merge.completed` (finished), `merge.failed`,
-   `review.stall-escalated`, `conflict.repair-escalated` and
-   `verification.deferral-escalated` (PAN-5762) (failed).
+   `review.stall-escalated`, `conflict.repair-escalated`,
+   `merge.refusal-escalated` and `verification.deferral-escalated` (PAN-5762)
+   (failed). A `merge.failed` that an agent or a later try takes care of sends
+   nothing (PAN-7580).
    An `agent.heartbeat_dead` for an agent whose stop was recorded before that
    event (`readRecordedAgentStopAt` with `beforeSequence`) sends nothing
    (PAN-5074), so a planning agent ended by finalize never pushes "The agent
@@ -4740,6 +4785,11 @@ automatic sizing in this Chromium build and leaks the content's full width
 upward, so prefer a plain pixel floor (PAN-7060, BookHeader's book-name
 column).
 
+A container cannot query itself: a variant on the element that carries
+`@container/<name>` reads the next container up, or nothing. Put the container on
+an element outside the one whose classes change. `UsagePage` has a wrapper `div`
+for this alone.
+
 | Container | Breakpoints |
 | --- | --- |
 | `orders` (Order books page) | 600, 900, 1280 px |
@@ -4747,6 +4797,17 @@ column).
 | `flywheel` (Flywheel page) | 840 px |
 | `strip` (the issue pipeline strip) | 480 px |
 | `health` (Health page) | 400, 600, 720, 1000, 1360 px |
+| `sessions` (Conversations page) | 640, 960 px |
+| `usage` (Usage page) | 640, 768, 900, 1024 px |
+
+Two places measure in JavaScript instead, with `useHostWidth()` from
+`components/frame/sidePanelFit.ts`, because CSS cannot decide there (PAN-7112).
+Work Loop mounts three columns from 960 px of page width and one column with tabs
+below it. The session list on Conversations gives its virtualizer a row height:
+one line of 36 px from 900 px of list width, two lines of 54 px below it. The
+virtualizer caches heights, so `SessionTable` calls `measure()` when the list
+crosses that width; without it the rows overlap. The hook returns 0 until it has
+measured, and 0 counts as wide.
 
 Prove a page at every width with `tests/fixtures/page-sweep.ts`: `sweepPage`
 sets the page's own `<main>` to each of `PAGE_WIDTHS` (1656, 976, 736, 480,
@@ -4757,8 +4818,12 @@ own narrowest case — and `pageProblems` lists what overflows inside a root
 and `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }`, because
 headless Chromium hides scrollbars otherwise, which would shift every
 breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
-`tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`
-and `tests/pan-7060-health-width.spec.ts`.
+`tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
+`tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
+`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`
+and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clean,
+so assert the seeded rows before the sweep. The sweep also cannot see rows that
+overlap or a name cut to a few letters: check those in the spec itself.
 
 ## Left column (PAN-5293, PAN-7480)
 
@@ -6397,11 +6462,11 @@ A step is unknown when its source, or a source above it, is unknown:
 
 | Source | Unknown when | Steps |
 | --- | --- | --- |
-| Reviewer | the journal has a `review.verdict` but no reviewer record was read, or a reviewer transcript in the window cannot be read | all |
+| Reviewer | the journal has a `review.verdict` but there is no reviewer record between the start of the timeline and the merge, or a reviewer transcript in the window cannot be read | all |
 | Author | no author record was found, or an author transcript from after the previous merge cannot be read | 2 and below |
 | Journal | the timeline starts more than 7 days before the computation and the workspace journal is gone | 4 and below |
 | CI | GitHub could not be read for 24 hours after the merge | 6 and below |
-| Gate log | the timeline starts before the log did, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
+| Gate log | the timeline starts before the log did or before the oldest kept day, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
 
 The timeline starts at the first author record after the previous merge of the issue, so an issue with
 several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and
@@ -6416,9 +6481,9 @@ database worker's `long` lane). A model gap over 10 minutes is no model time.
 reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
 the merges of the last 7 days without a row follow, newest first. The first build waits 10 minutes, off the
 boot burst of GitHub calls, and then one starts every 5 minutes (PAN-7437). A merge that completes in those
-10 minutes joins that queue; a later one is built at once. A build that fails
-or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
-nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
+10 minutes joins that queue; a later one is built at once. A build that fails,
+cannot read GitHub or cannot write its row is tried again after 30 min until the merge is 7 days old; a pull
+request that has a row is not. A peer dashboard records nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
 
 Known limits:
 
@@ -6427,6 +6492,9 @@ Known limits:
 - In a workspace that gets the gate log while its issue is being built, the wait of the gates before
   that counts as running.
 - A conversation's gates count only in folders where it had the branch checked out.
+- Codex runs shell commands from the JavaScript of its `exec` tool, whose text is matched as it is. A
+  `sleep` or `tsc` right after the quote, and an empty `write_stdin` poll of a running command, count as
+  a tool.
 - Time between a finished plan and the start of work counts as standing still.
 - A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
   the transcript covers the rest as gate running.
@@ -6762,7 +6830,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 
 **The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `laneByIssue` gives such rows as `conversation` and `waiting`. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
 
-**Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count) or `issue` (the issue link). A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
+**Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count), `workspace` (it ran `pan workspace create` for the issue in the last 30 days and the workspace is not archived, PAN-7582; this names it before its first commit) or `issue` (the issue link). A commit counts for every issue whose branch holds it; when two issues get the same time from one commit, the issue whose newest branch holds fewer commits comes first, which is the base of a stack. A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
 
 An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
 

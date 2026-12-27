@@ -4,8 +4,9 @@
  * The name of a file under `/assets/` changes with its content (a hash, or the
  * library's version in its folder), so a browser keeps it for good. A script or
  * stylesheet goes out as the gzip copy that the build wrote beside it
- * (`frontend/compressAssets.ts`); nothing is compressed per request, and API
- * answers are never compressed. `index.html` names the current files, so it is
+ * (`frontend/compressAssets.ts`); no file is compressed per request. API
+ * answers are compressed only inside a secure channel
+ * (`channel-compression-layer.ts`, PAN-7186). `index.html` names the current files, so it is
  * never cached: an old one would load an old build.
  *
  * After a start the main thread is busy, and every step of an answer waits for

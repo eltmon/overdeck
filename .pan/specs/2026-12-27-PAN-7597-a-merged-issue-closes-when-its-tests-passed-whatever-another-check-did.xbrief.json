@@ -1,0 +1,175 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:48:17Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7597: a merged issue closes when its tests passed",
+    "updated": "2026-12-27T13:57:31.779Z"
+  },
+  "plan": {
+    "id": "pan-7597",
+    "title": "A merged issue closes when its tests passed, whatever another check did",
+    "status": "proposed",
+    "uid": "757ae2a5-2a04-4489-ad5b-0f5e55d033d9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T13:48:17Z",
+    "updated": "2026-12-27T13:57:31.779Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7597",
+        "label": "PAN-7597",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7562",
+        "label": "PAN-7562",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "close-out",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "A merged issue stays open when any check of its pull request was cancelled, although its tests passed.",
+      "Proposal": "Where the tests run on CI, the test job alone decides the tests row. Other checks are named. Missed rows give their reason. The WSL2 setup that hung gets a limit.",
+      "NonGoals": "- The merge gate stays as strict as it is\n- No change to the row for main (row 6)\n- No new call to GitHub"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "tests-row",
+        "title": "Let the test job decide the close-out's tests row, and say why a row is missed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:48:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7597",
+          "files_scope": [
+            "src/lib/lifecycle/dod-checks-outcome.ts",
+            "src/lib/lifecycle/dod-gate.ts",
+            "src/lib/overdeck/pull-requests.ts",
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/lifecycle/__tests__/dod-tests-row-ci.test.ts",
+            "tests/unit/lib/lifecycle/dod-gate.test.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7597.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/dod-tests-row-ci.test.ts tests/unit/lib/lifecycle/dod-gate.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Judge the test job alone where the tests run on CI, name every other check that is not green, and put each row's reason into the log line and the entry."
+        },
+        "items": [
+          {
+            "id": "tests-row.ac1",
+            "title": "Given a CI project whose test job passed, when wsl was cancelled after the merge or six other checks including CodeRabbit are not green, then tests show row 2 pass and name each of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tests-row.ac2",
+            "title": "Given a test job that failed, was cancelled or skipped, still runs or is missing, when row 2 is read, then tests show a miss with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tests-row.ac3",
+            "title": "Given a project without tests on CI, when a check fails or is cancelled, also after the merge, then tests show a miss that names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tests-row.ac4",
+            "title": "Given a missed row, when the automatic close-out leaves the issue open, then tests show its reason in the log line and in the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wsl-limit",
+        "title": "End a hung WSL2 setup after 8 minutes, and say first that WSL was not covered",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:48:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7597",
+          "files_scope": [
+            ".github/workflows/computer-use-windows.yml",
+            ".github/workflows/windows-smoke.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-downloads.test.ts tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Give the setup steps timeout-minutes 8, and begin the summary with WSL not covered, with a warning."
+        },
+        "items": [
+          {
+            "id": "wsl-limit.ac1",
+            "title": "Given the two workflow files, when they are read, then every step that sets up WSL has timeout-minutes 8",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wsl-limit.ac2",
+            "title": "Given a WSL step that did not succeed, when the summary of computer-use-windows is written, then the file shows that its first line is WSL not covered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7597-a-merged-issue-closes-when-its-tests-passed-whatever-another-check-did.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

@@ -11,13 +11,15 @@ import { join } from 'node:path';
 import { feedSentence } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
 const surfaceIssueFeedbackNeedsYouMock = vi.fn(async () => undefined);
 vi.mock('../feedback-target.js', () => ({
   surfaceIssueFeedbackNeedsYou: surfaceIssueFeedbackNeedsYouMock,
 }));
 
-const { recordReviewDispatchFailure, thenRequestReview } = await import('../review-dispatch-failure.js');
-const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { askingForge, ForgeNoAnswerError, recordReviewDispatchFailure, recordReviewPipelineFailure, thenRequestReview } = await import('../review-dispatch-failure.js');
+const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 
 let workspace: string;
 
@@ -83,5 +85,49 @@ describe('recordReviewDispatchFailure', () => {
       reviewer: 'agent-pan-4383-review',
       error: 'invalid_request: x',
     })).resolves.toBeUndefined();
+  });
+});
+
+describe('a forge that does not answer (PAN-7593)', () => {
+  const failing = (error: unknown) => askingForge(async () => { throw error; }).catch((caught: unknown) => caught);
+
+  it.each([
+    'gh pr view feature/x failed: error connecting to api.github.com',
+    "fatal: unable to access 'https://github.com/acme/app/': Could not resolve host: github.com",
+    'gh pr create failed: HTTP 502: Bad Gateway',
+    'GraphQL: API rate limit exceeded',
+  ])('is told from a refusal: %s', async (message) => {
+    expect(await failing(new Error(message))).toBeInstanceOf(ForgeNoAnswerError);
+  });
+
+  it.each([
+    'gh pr create failed: GraphQL: No commits between main and feature/x (createPullRequest)',
+    'gh pr create failed: HTTP 403: Resource not accessible by integration',
+    '! [rejected] feature/x -> feature/x (non-fast-forward)',
+  ])('and an answer stays what it is: %s', async (message) => {
+    const error = new Error(message);
+    expect(await failing(error)).toBe(error);
+  });
+
+  it('says when Overdeck tries again, and never asks a person', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-27T13:00:00Z'));
+    const offline = async (n: number) => {
+      recordReviewPipelineFailure('pan-7593', workspace, new ForgeNoAnswerError('error connecting to api.github.com'));
+      await eventually(() => expect(readPipelineJournal(workspace)).toHaveLength(n), { advanceFakeTimers: false });
+      return readPipelineJournal(workspace).at(-1)!.data;
+    };
+    try {
+      expect(await offline(1)).toMatchObject({ noAnswer: true, nextTryAt: '2026-12-27T13:15:00.000Z' });
+      // Asked again at 13:15; the next one comes an hour later.
+      vi.setSystemTime(new Date('2026-12-27T13:15:00Z'));
+      appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-7593', source: 'deacon-lite' });
+      vi.setSystemTime(new Date('2026-12-27T13:19:00Z'));
+      expect(await offline(3)).toMatchObject({ nextTryAt: '2026-12-27T14:15:00.000Z' });
+      for (let n = 4; n <= 7; n += 1) await offline(n);
+      expect(surfaceIssueFeedbackNeedsYouMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

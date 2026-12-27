@@ -56,7 +56,8 @@ function HeaderMenu({ label, children, testId }: { label: string; children: Reac
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
   return (
-    <span ref={ref} className="relative inline-flex">
+    // A narrow page opens the menu under the title group, where it fits; from 640 px, under its button.
+    <span ref={ref} className="static inline-flex @[640px]/usage:relative">
       <button
         type="button"
         data-testid={testId}
@@ -150,67 +151,69 @@ export function UsagePage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-5" data-testid="usage-page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          <h1 className="display-lg">Usage</h1>
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          <HeaderMenu label={machineLabel} testId="usage-machine-menu">
-            <MenuCheckbox checked disabled title="This machine is always included">This machine</MenuCheckbox>
-            {linked.map((machine) => (
-              <MenuCheckbox key={machine.environmentId} checked={machines.includes(machine.environmentId)} onChange={() => toggleMachine(machine.environmentId)}>
-                <span className="flex-1">{machine.label}</span>
-                <span className="text-xs text-muted-foreground">{machine.state === 'online' ? 'Ready' : 'Offline'}</span>
-              </MenuCheckbox>
-            ))}
-            {linked.length > 0 && <div className="px-2 py-1 text-xs text-muted-foreground">Totals are partial while selected machines scan.</div>}
-            <div className="my-1 border-t border-border" />
-            <button type="button" role="menuitem" className="list-row flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left" onClick={() => openPrices()}>
-              <DollarSign className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-              Model prices
+    <div className="@container/usage w-full">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 @[640px]/usage:px-6" data-testid="usage-page">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex flex-wrap items-center gap-1.5">
+            <h1 className="display-lg">Usage</h1>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            <HeaderMenu label={machineLabel} testId="usage-machine-menu">
+              <MenuCheckbox checked disabled title="This machine is always included">This machine</MenuCheckbox>
+              {linked.map((machine) => (
+                <MenuCheckbox key={machine.environmentId} checked={machines.includes(machine.environmentId)} onChange={() => toggleMachine(machine.environmentId)}>
+                  <span className="flex-1">{machine.label}</span>
+                  <span className="text-xs text-muted-foreground">{machine.state === 'online' ? 'Ready' : 'Offline'}</span>
+                </MenuCheckbox>
+              ))}
+              {linked.length > 0 && <div className="px-2 py-1 text-xs text-muted-foreground">Totals are partial while selected machines scan.</div>}
+              <div className="my-1 border-t border-border" />
+              <button type="button" role="menuitem" className="list-row flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left" onClick={() => openPrices()}>
+                <DollarSign className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                Model prices
+              </button>
+            </HeaderMenu>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            <HeaderMenu label={providerLabel} testId="usage-provider-menu">
+              {menuProviders.map((id) => (
+                <MenuCheckbox key={id} checked={!hiddenProviders.includes(id)} onChange={() => toggleProvider(id)}>
+                  {providerName(id)}
+                </MenuCheckbox>
+              ))}
+              {menuProviders.length === 0 && <div className="px-2 py-1 text-xs text-muted-foreground">No providers yet</div>}
+            </HeaderMenu>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isSpend && (
+              <ViewToggle ariaLabel="Period" options={PERIOD_OPTIONS} value={period} onChange={(next) => update({ period: next })} />
+            )}
+            <ViewToggle ariaLabel="Metric" options={METRIC_OPTIONS} value={metric} onChange={(next) => update({ metric: next })} />
+            <button
+              type="button"
+              onClick={refresh}
+              title={isSpend ? 'Refresh usage' : 'Refresh limits'}
+              aria-label={isSpend ? 'Refresh usage' : 'Refresh limits'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${spend.isFetching ? 'animate-spin' : ''}`} />
             </button>
-          </HeaderMenu>
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          <HeaderMenu label={providerLabel} testId="usage-provider-menu">
-            {menuProviders.map((id) => (
-              <MenuCheckbox key={id} checked={!hiddenProviders.includes(id)} onChange={() => toggleProvider(id)}>
-                {providerName(id)}
-              </MenuCheckbox>
-            ))}
-            {menuProviders.length === 0 && <div className="px-2 py-1 text-xs text-muted-foreground">No providers yet</div>}
-          </HeaderMenu>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {isSpend && (
-            <ViewToggle ariaLabel="Period" options={PERIOD_OPTIONS} value={period} onChange={(next) => update({ period: next })} />
-          )}
-          <ViewToggle ariaLabel="Metric" options={METRIC_OPTIONS} value={metric} onChange={(next) => update({ metric: next })} />
-          <button
-            type="button"
-            onClick={refresh}
-            title={isSpend ? 'Refresh usage' : 'Refresh limits'}
-            aria-label={isSpend ? 'Refresh usage' : 'Refresh limits'}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${spend.isFetching ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
+        {isSpend ? (
+          <SpendView
+            metric={metric}
+            state={state}
+            data={spend.data}
+            isLoading={spend.isLoading}
+            error={spend.error instanceof Error ? spend.error : null}
+            onOpenPrices={openPrices}
+          />
+        ) : (
+          <LimitsView hiddenProviders={hiddenProviders} />
+        )}
+        {prices && (
+          <PricesDialog models={spend.data?.breakdowns.model ?? []} focusModel={prices.focus} onClose={() => setPrices(null)} />
+        )}
       </div>
-      {isSpend ? (
-        <SpendView
-          metric={metric}
-          state={state}
-          data={spend.data}
-          isLoading={spend.isLoading}
-          error={spend.error instanceof Error ? spend.error : null}
-          onOpenPrices={openPrices}
-        />
-      ) : (
-        <LimitsView hiddenProviders={hiddenProviders} />
-      )}
-      {prices && (
-        <PricesDialog models={spend.data?.breakdowns.model ?? []} focusModel={prices.focus} onClose={() => setPrices(null)} />
-      )}
     </div>
   );
 }

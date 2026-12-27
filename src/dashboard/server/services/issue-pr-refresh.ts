@@ -6,9 +6,10 @@
  * review-door and merge actions invalidate the membership open-PR snapshot and enqueue a
  * resource refresh here too — never just the repo PR listing.
  */
+import { REFUSAL_ENTRY_TYPES } from '../../../lib/cloister/merge-refusal.js';
 import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
-import { refreshLocalListing } from '../../../lib/overdeck/pr-listing-local.js';
+import { refreshLocalListing, type ListingChange } from '../../../lib/overdeck/pr-listing-local.js';
 import { gitHubListingPaths } from '../../../lib/overdeck/github-listing-repos.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -33,12 +34,12 @@ function resolveProjectConfig(issueId: string): ResolvedProjectRefresh | undefin
  * The derived refresh reads the issue's routed path, so an `issue_routing` project needs both invalidated.
  * PAN-6816: a polyrepo project's listings are its GitHub member repos', never its root's.
  */
-function invalidateListing({ project, routedPath }: ResolvedProjectRefresh, mergedBranch?: string): void {
+function invalidateListing({ project, routedPath }: ResolvedProjectRefresh, change: ListingChange = {}): void {
   const paths = new Set([project.path, routedPath].flatMap((root) => gitHubListingPaths(root, project)));
   for (const path of paths) {
     invalidateRepoPullRequests(path);
     // PAN-7396: with local GitHub state, the pulse asked for here brings the change, and its event refreshes the issue.
-    void refreshLocalListing(path, mergedBranch);
+    void refreshLocalListing(path, change);
   }
 }
 
@@ -47,11 +48,12 @@ function invalidateMembershipSnapshot(project: ProjectConfig): void {
   if (owner && repo) invalidateOpenPullRequestsSnapshot(owner, repo);
 }
 
-export function refreshIssuePullRequestStateNow(issueId: string): void {
+/** `event`: the event of GitHub that says it. Without one it is an action from here. */
+export function refreshIssuePullRequestStateNow(issueId: string, event?: ListingChange['event']): void {
   try {
     const resolved = resolveProjectConfig(issueId);
     if (resolved) {
-      invalidateListing(resolved);
+      invalidateListing(resolved, { event });
       invalidateMembershipSnapshot(resolved.project);
       enqueueProjectResourceRefresh(resolved.project, 'review-door');
     }
@@ -76,7 +78,8 @@ export function invalidatePullRequestListingOnApproval(entry: { type: string; is
     if (entry.data?.verdict !== 'APPROVED') return;
     try {
       const resolved = resolveProjectConfig(entry.issueId);
-      if (resolved) invalidateListing(resolved);
+      // The review that Overdeck posted comes back as an event, which asks for the review decision too.
+      if (resolved) invalidateListing(resolved, { soon: true });
     } catch (error) {
       console.warn(`[issue-pr-refresh] ${entry.issueId}: listing invalidation failed:`, error);
     }
@@ -86,7 +89,7 @@ export function invalidatePullRequestListingOnApproval(entry: { type: string; is
   try {
     const resolved = resolveProjectConfig(entry.issueId);
     if (!resolved) return;
-    invalidateListing(resolved, typeof entry.data?.sourceBranch === 'string' ? entry.data.sourceBranch : undefined);
+    invalidateListing(resolved, { mergedBranch: typeof entry.data?.sourceBranch === 'string' ? entry.data.sourceBranch : undefined });
     invalidateMembershipSnapshot(resolved.project);
     getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: entry.issueId.toUpperCase() }]);
     enqueueProjectResourceRefresh(resolved.project, 'merge.completed');
@@ -112,7 +115,8 @@ const DEFERRAL_ATTENTION_ENTRY_TYPES: ReadonlySet<string> = new Set([
 
 /** Schedule a derived-state refresh for an entry that can change deferral attention. Never throws. */
 export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId: string }): void {
-  if (!DEFERRAL_ATTENTION_ENTRY_TYPES.has(entry.type) || !entry.issueId) return;
+  // PAN-7580: a refused merge that needs a person, and everything that ends it; a question of the agent stands for it.
+  if ((!DEFERRAL_ATTENTION_ENTRY_TYPES.has(entry.type) && !REFUSAL_ENTRY_TYPES.has(entry.type)) || !entry.issueId) return;
   try {
     getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: entry.issueId.toUpperCase() }]);
   } catch (error) {
