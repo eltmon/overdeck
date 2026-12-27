@@ -9,7 +9,8 @@
  * project that has books costs one `stat` of `index.json`, and a changed time or size reads it
  * again: the write door and the merge of plan files both rewrite that file with every change. A
  * project known to have no books is not touched, so opening All projects does not read the folder
- * of every project (NFR-1). At most 8 projects are read at once, and a project has at most one
+ * of every project (NFR-1). A book made through this server marks its project (`bookCreated`), so
+ * the next answer reads it again. At most 8 projects are read at once, and a project has at most one
  * running read.
  *
  * An answer waits at most 400 ms for those reads, 400 ms for the tracker and 100 ms for merge

@@ -273,7 +273,7 @@ export function OrderBookPage() {
             <div
               key={`add-${selectedKey}`}
               ref={scrollIntoPlace}
-              className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
+              className="min-w-0 self-start @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
             >
               <AddIssuesPanel {...editorProps} books={books} onClose={() => openPanelFor(null)} />
             </div>

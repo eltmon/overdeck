@@ -1,6 +1,6 @@
 /**
  * PAN-7687: the list of books stays reachable while issues are added, and a draft that can be
- * queued stands out in it.
+ * queued stands out in it. All projects lists the books of every project.
  *
  * Runs against an isolated dashboard with `/ws/rpc` closed, as pan-7627-orders-finished.spec.ts
  * does. `npm run build` first: the fixture serves the built frontend from `dist`.
@@ -59,11 +59,32 @@ const OVERDECK = [
 ];
 const OPEN_BOOK = OVERDECK[1]!;
 
+const PROJECTS = [
+  { key: 'overdeck', name: 'Overdeck', books: OVERDECK },
+  { key: 'mind-your-now', name: 'Mind Your Now', books: [
+    book('2026-12-18-calendar', 'Calendar sync, second round', 'active', 501, 6, { landed: 2, position: 1 }),
+    book('2026-12-22-onboarding', 'Shorter onboarding', 'queued', 511, 4, { position: 2 }),
+  ] },
+  { key: 'botland', name: 'Botland', books: [
+    book('2026-12-24-season', 'Winter season', 'draft', 521, 7),
+    book('2026-11-12-leagues', 'Leagues', 'archived', 531, 12, { landed: 12 }),
+  ] },
+  ...['Auricle', 'DFAI', 'Krux', 'Lexerra', 'OKF', 'Website', 'A project with a very long name that does not fit in one row']
+    .map((name) => ({ key: name.toLowerCase().replaceAll(' ', '-'), name, books: [] })),
+];
+const booksOf = ({ key, name, books }: typeof PROJECTS[number]) => books.map((entry) => ({ ...entry, project: key, projectName: name }));
+/** What `?all=1` answers: an archived book says how many issues it has and nothing more. */
+const ALL_ROWS = PROJECTS.flatMap(booksOf).map(({ id, name, project, projectName, phase, queuePosition, finished, items, settings, progress, validation }) => ({
+  id, name, project, projectName, phase, queuePosition, finished, items,
+  ...(phase === 'archived' ? {} : { settings, progress }),
+  ...(phase === 'draft' ? { validation } : {}),
+}));
+
 const snapshotCacheEntry = () => ({
   data: {
     sequence: 1, timestamp: NOW, specialists: [], backendPanes: [], derivedIssueStates: [], agents: [],
     issues: [
-      ...OVERDECK.flatMap(({ items }) => items.map(({ issue }, index) => [issue, TITLES[index]!] as const)),
+      ...PROJECTS.flatMap(({ books }) => books).flatMap(({ items }) => items.map(({ issue }, index) => [issue, TITLES[index % TITLES.length]!] as const)),
       ...CANDIDATE_TITLES.map((title, index) => [`PAN-${401 + index}`, title] as const),
     ].map(([id, title]) => ({
       id, identifier: id, title, createdAt: NOW, updatedAt: NOW, status: 'Todo', state: 'todo',
@@ -85,8 +106,13 @@ async function openOrders(page: Page, baseUrl: string, query: string, theme: 'li
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/linear-mcp-auth', (route) => route.fulfill({ json: { status: 'none' } }));
   await page.route('**/api/cliproxy/status', (route) => route.fulfill({ json: { running: true } }));
-  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{ key: 'overdeck', name: 'Overdeck', path: '/home/dev/Projects/overdeck' }] }));
-  await page.route(/\/api\/orders(\?|$)/, (route) => route.fulfill({ json: { books: OVERDECK, project: 'overdeck', projectName: 'Overdeck' } }));
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: PROJECTS.map(({ key, name }) => ({ key, name, path: `/home/dev/Projects/${key}` })) }));
+  await page.route(/\/api\/orders(\?|$)/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('all') === '1') return route.fulfill({ json: { books: ALL_ROWS, reading: 0, failed: [] } });
+    const project = PROJECTS.find(({ key }) => key === query.get('project')) ?? PROJECTS[0]!;
+    return route.fulfill({ json: { books: booksOf(project), project: project.key, projectName: project.name } });
+  });
   await page.route('**/api/orders/backlog-candidates*', (route) => route.fulfill({
     json: { candidates: CANDIDATE_TITLES.map((why, index) => ({ issue: `PAN-${401 + index}`, position: index + 1, why })) },
   }));
@@ -121,8 +147,12 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-/** The side panels take their share of the window, so the page is narrower than these. */
-const WIDTHS = [1440, 1100, 390] as const;
+/**
+ * Window widths. The side panels take their share: 1700 gives a page of 1280 px or more, which
+ * shows the list, the book and Add issues side by side, and 1440 one between 900 and 1279 px.
+ */
+const WIDTHS = [1700, 1440, 1100, 390] as const;
+const pageWidth = (page: Page) => page.getByRole('main', { name: 'Order books page' }).evaluate((element) => element.clientWidth);
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of WIDTHS) {
@@ -153,6 +183,45 @@ for (const theme of ['light', 'dark'] as const) {
       await openPanel(page);
       await shoot(page, 'adding', (file) => testInfo.outputPath(file));
       expect(await page.evaluate(pageProblems)).toEqual([]);
+
+      const own = await pageWidth(page);
+      // Beside the book the panel is in view already, so opening it does not move the page.
+      if (own >= 1280) await expect(page.getByRole('button', { name: '+ New book' })).toBeInViewport({ ratio: 1 });
+      if (width === 1700) expect(own).toBeGreaterThanOrEqual(1280);
+      if (width === 1440) expect(own >= 900 && own < 1280, `a page of ${own}px`).toBe(true);
+      // Under 1280 px the list folds to one line; from there on it has its own column.
+      const row = page.locator(`[data-book="${OPEN_BOOK.id}"]`);
+      const fold = page.getByRole('button', { name: '▸ 4 books, 3 drafts' });
+      if (own >= 1280) await expect(fold).toBeHidden();
+      else {
+        await expect(row).toBeHidden();
+        await fold.click();
+      }
+      await expect(row).toBeVisible();
+      await expect(candidate(page)).toBeVisible();
+      await shoot(page, 'adding-list', (file) => testInfo.outputPath(file));
+      expect(await page.evaluate(pageProblems)).toEqual([]);
+    });
+
+    test(`all projects, ${theme}, ${width}px`, async ({ page }, testInfo) => {
+      await start(page, `all=1&project=overdeck&book=${OPEN_BOOK.id}`);
+      await shoot(page, 'all-projects', (file) => testInfo.outputPath(file));
+      const order = await page.locator('[data-book]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-project')));
+      expect(order).toEqual(['mind-your-now', 'overdeck', 'mind-your-now', 'botland', 'overdeck', 'overdeck', 'overdeck']);
+      await expect(page.locator('[data-book="2026-12-24-season"]')).toContainText('Botland');
+      expect(await page.evaluate(pageProblems)).toEqual([]);
+
+      await page.getByLabel('Order book project').click();
+      const menu = page.getByRole('dialog', { name: 'Choose a project' });
+      await expect(menu.getByRole('menuitem').first()).toContainText('All projects');
+      await shoot(page, 'project-choice', (file) => testInfo.outputPath(file));
+      expect(await page.evaluate(pageProblems)).toEqual([]);
+      const box = (await menu.boundingBox())!;
+      expect(box.x >= 0 && box.x + box.width <= width, JSON.stringify(box)).toBe(true);
+      await menu.getByLabel('Filter projects').fill('mind');
+      await menu.getByRole('menuitem', { name: /Mind Your Now/ }).click();
+      await expect(page.getByRole('heading', { name: 'Calendar sync, second round' })).toBeVisible();
+      await expect(page).toHaveURL(/\?project=mind-your-now$/);
     });
   }
 }
