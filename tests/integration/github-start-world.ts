@@ -79,6 +79,8 @@ export interface Issue { number: number; state: 'open' | 'closed'; labels: strin
 
 /** The frames of the door itself. */
 const AT_THE_DOOR = new Set(['enter', 'sendWithinBudget', 'watchDoor']);
+/** GitHub counts whole seconds. */
+export const gitHubTime = (): string => new Date().toISOString().replace(/\.\d+Z$/, 'Z'); // wall-clock-ok: the faked clock
 const labelId = (name: string): string => `label-${name}`;
 const labelName = (id: string): string => id.slice('label-'.length);
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
@@ -118,6 +120,8 @@ export class StartWorld {
   #idleSince = -Infinity;
   #answers = 0;
   #server: Server | null = null;
+  /** GitHub also tells of what Overdeck itself wrote. */
+  onTicketWritten: ((action: string, ticket: Record<string, unknown>) => void) | null = null;
   /** The relay of GitHub's messages runs. The server sees it with its first sample of the computer, 15 seconds after a start. */
   relayRuns = false;
   serverStartedAt = 0;
@@ -376,7 +380,8 @@ export class StartWorld {
     const { labelableId, issueId, labelIds = [] } = input as { labelableId?: string; issueId?: string; labelIds?: string[] };
     const issue = this.issues.get(FIRST)!.find(({ number }) => `issue-${number}` === (labelableId ?? issueId));
     if (!issue) return null;
-    Object.assign(issue, { labels: labels(issue, labelIds), updatedAt: new Date().toISOString(), ...(state ? { state } : {}) }); // wall-clock-ok: the faked clock
+    Object.assign(issue, { labels: labels(issue, labelIds), updatedAt: gitHubTime(), ...(state ? { state } : {}) });
+    this.onTicketWritten?.(state ? 'reopened' : 'labeled', this.restIssue(FIRST, issue));
     return { clientMutationId: null };
   }
 

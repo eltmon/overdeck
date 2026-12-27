@@ -5,7 +5,7 @@
 import { createHmac } from 'node:crypto';
 
 import type { SimulatedCheck, SimulatedPr, SimulatedRepository } from '../../src/lib/github-state/__tests__/simulated-github.js';
-import { FIRST, MINUTE, OPEN_PRS, WEBHOOK_SECRET, type Issue, type StartWorld } from './github-start-world.js';
+import { FIRST, gitHubTime, MINUTE, OPEN_PRS, WEBHOOK_SECRET, type Issue, type StartWorld } from './github-start-world.js';
 
 type Payload = Record<string, unknown>;
 export interface SentMessage { event: string; status: number }
@@ -22,6 +22,7 @@ class Messages {
 
   constructor(readonly world: StartWorld) {
     this.#repository = world.github.repositories.get(FIRST)!;
+    world.onTicketWritten = (action, issue) => { setTimeout(() => { void this.#send('issues', { action, issue }); }, 1_000); };
   }
 
   async #send(event: string, payload: Payload): Promise<void> {
@@ -33,28 +34,26 @@ class Messages {
     this.sent.push({ event, status });
   }
 
-  #now = () => new Date().toISOString(); // wall-clock-ok: the faked clock
-
   #pr(number: number, change: Partial<SimulatedPr> = {}): Payload {
-    const pr = Object.assign(this.world.github.pr(FIRST, number), change, { updatedAt: this.#now() });
+    const pr = Object.assign(this.world.github.pr(FIRST, number), change, { updatedAt: gitHubTime() });
     const { body } = this.world.github.answerRest(FIRST, `repos/${FIRST}/pulls/${number}`)!;
     return { ...body as Payload, html_url: `https://github.com/${FIRST}/pull/${number}`, mergeable: pr.mergeable ?? true, head: { ref: pr.branch, sha: pr.sha ?? `sha-${number}`, repo: { id: 1, full_name: FIRST } } };
   }
 
   #ticket(number: number, change: Partial<Issue>): Payload {
     const ticket = this.world.issues.get(FIRST)!.find((issue) => issue.number === number)!;
-    Object.assign(ticket, change, { updatedAt: this.#now() });
+    Object.assign(ticket, change, { updatedAt: gitHubTime() });
     return this.world.restIssue(FIRST, ticket);
   }
 
   /** The check runs of one commit, one after the other, and the suite at the end. */
   async tests(sha: string, branch: string, names: readonly string[], pr: number | null): Promise<void> {
     const id = this.#suite += 1;
-    const suite = { id, head_branch: branch, head_sha: sha, created_at: this.#now(), app: ACTIONS };
+    const suite = { id, head_branch: branch, head_sha: sha, created_at: gitHubTime(), app: ACTIONS };
     const pull_requests = pr === null ? [] : [{ number: pr, head: { ref: branch, sha, repo: { id: 1 } } }];
     const checks: SimulatedCheck[] = this.#repository.checks[sha] = names.map((name, i) => ({ id: id * 100 + i, name, status: 'in_progress', conclusion: null }));
     const run = async (check: SimulatedCheck) => this.#send('check_run', { action: check.status === 'completed' ? 'completed' : 'created', check_run: {
-      ...check, head_sha: sha, app: ACTIONS, started_at: suite.created_at, completed_at: check.status === 'completed' ? this.#now() : null, check_suite: suite, pull_requests,
+      ...check, head_sha: sha, app: ACTIONS, started_at: suite.created_at, completed_at: check.status === 'completed' ? gitHubTime() : null, check_suite: suite, pull_requests,
     } });
     for (const check of checks) await run(check);
     for (const check of checks) {
@@ -63,7 +62,7 @@ class Messages {
       await run(check);
     }
     if (branch === 'main') this.#repository.head.rollup = 'SUCCESS';
-    const ended = { status: 'completed', conclusion: 'success', updated_at: this.#now() };
+    const ended = { status: 'completed', conclusion: 'success', updated_at: gitHubTime() };
     await this.#send('check_suite', { action: 'completed', check_suite: { ...suite, ...ended, pull_requests } });
     await this.#send('workflow_run', { action: 'completed', workflow_run: { ...suite, ...ended, id, check_suite_id: id, name: 'CI', path: '.github/workflows/ci.yml', event: pr === null ? 'push' : 'pull_request', html_url: `https://github.com/${FIRST}/actions/runs/${id}` } });
   }
@@ -83,7 +82,7 @@ class Messages {
   }
 
   approve = () => this.#send('pull_request_review', {
-    action: 'submitted', review: { id: 1, state: 'approved', body: null, user: { login: 'octo' }, submitted_at: this.#now() }, pull_request: this.#pr(APPROVED_PR, { reviewDecision: 'APPROVED' }),
+    action: 'submitted', review: { id: 1, state: 'approved', body: null, user: { login: 'octo' }, submitted_at: gitHubTime() }, pull_request: this.#pr(APPROVED_PR, { reviewDecision: 'APPROVED' }),
   });
 
   async push(): Promise<void> {
@@ -103,5 +102,8 @@ export function sendMessages(world: StartWorld): { sent: SentMessage[]; stop: ()
     at(2.5 * MINUTE, messages.approve),
     at(3 * MINUTE, () => messages.push()),
   ];
-  return { sent: messages.sent, stop: () => { for (const timer of timers) clearTimeout(timer); } };
+  return { sent: messages.sent, stop: () => {
+    for (const timer of timers) clearTimeout(timer);
+    world.onTicketWritten = null;
+  } };
 }
