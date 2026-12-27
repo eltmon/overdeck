@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7646",
   "created": "2026-12-27T19:16:11Z",
-  "updated": "2026-12-27T19:16:11Z",
+  "updated": "2026-12-27T19:21:56.073Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -22,34 +22,44 @@
   ],
   "items": {
     "found": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "found.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "found.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "shown": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "shown.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "shown.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "shown.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T19:21:56.073Z"
     }
   }
 }
