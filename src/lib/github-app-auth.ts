@@ -205,7 +205,12 @@ export function forgetRefusedInstallationToken(token: string, status: number, er
 }
 
 async function mintInstallationToken(config: GitHubAppConfig, id: string): Promise<string> {
-  const { token, expiresAt } = await generateInstallationTokenBody(config, id);
+  return (await mintAndKeep(config, id)).token;
+}
+
+async function mintAndKeep(config: GitHubAppConfig, id: string): Promise<InstallationToken> {
+  const minted = await generateInstallationTokenBody(config, id);
+  const { token, expiresAt } = minted;
   const expiresAtMs = Date.parse(expiresAt);
   if (Number.isFinite(expiresAtMs)) {
     installationTokenMemo.set(id, { token, expiresAtMs });
@@ -213,7 +218,17 @@ async function mintInstallationToken(config: GitHubAppConfig, id: string): Promi
   } else {
     installationTokenMemo.delete(id);
   }
-  return token;
+  return minted;
+}
+
+/**
+ * PAN-7580: what the installation may do now. GitHub says so only with a new token. That token is used from here on: one
+ * from before a permission was granted does not have it.
+ */
+export async function refreshInstallationPermissions(id: string): Promise<Record<string, string>> {
+  const config = loadGitHubAppConfig();
+  if (!config) throw new Error('GitHub App not configured. Run: pan github connect');
+  return (await mintAndKeep(config, id)).permissions ?? {};
 }
 
 /**

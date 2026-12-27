@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
   carryApproval: vi.fn(async (..._args: unknown[]) => true),
   redMainHold: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+  workflowFilesRefused: vi.fn(async (..._args: unknown[]): Promise<string[] | null> => null),
   getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
     green: mocks.ciGreen,
     total: 2,
@@ -109,6 +110,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
+vi.mock('../../../../../lib/cloister/workflow-merge-check.js', () => ({ workflowFilesRefused: (...args: unknown[]) => mocks.workflowFilesRefused(...args) }));
 vi.mock('../../../services/red-main.js', () => ({ redMainHold: (...args: unknown[]) => mocks.redMainHold(...args) }));
 vi.mock('../../../../../lib/cloister/merge-approval-carry.js', () => ({
   carryApprovalAcrossCatchUp: (...args: unknown[]) => mocks.carryApproval(...args),
@@ -370,6 +372,16 @@ describe('triggerMerge clean PR direct merge', () => {
       expect(journaled()).toEqual([expect.objectContaining({
         data: { reason: result.error, head: 'aaaaaaaa', prUrl: PR_URL, refusal: 'workflow-files', refusedTo, files: ['ci.yml'] },
       })]);
+    });
+
+    it('does not ask GitHub to merge what the check before it foresees', async () => {
+      mocks.workflowFilesRefused.mockResolvedValueOnce(['ci.yml']);
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+      expect(mocks.workflowFilesRefused).toHaveBeenCalledWith(expect.objectContaining({ owner: 'eltmon', repo: 'overdeck', head: HEAD_SHA, targetBranch: 'main' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+      expect(result).toEqual({ success: false, statusCode: 409, error: expect.stringMatching(/^GitHub does not let Overdeck merge PR #3102/) });
+      expect(journaled()).toEqual([expect.objectContaining({ data: expect.objectContaining({ refusal: 'workflow-files', refusedTo: 'app', files: ['ci.yml'], head: 'aaaaaaaa' }) })]);
     });
 
     it('journals another refusal with its own reason, the head and the pull request', async () => {

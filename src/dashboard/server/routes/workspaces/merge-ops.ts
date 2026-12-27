@@ -387,8 +387,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   const normalizedMergeId = issueId.toUpperCase();
   _serverManagedMerges.add(normalizedMergeId);
   setPendingOperation(issueId, 'merge');
-  const refuseMerge = (error: string): TriggerMergeResult => {
-    setStatus(issueId, { phase: 'failed', notes: error });
+  const refuseMerge = (error: string, workflow?: Parameters<typeof refusalData>[2]): TriggerMergeResult => {
+    setStatus(issueId, { phase: 'failed', notes: error }, workflow);
     completePendingOperation(issueId, error);
     return { success: false, statusCode: 409, error };
   };
@@ -746,6 +746,17 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       if (await carryApprovalAcrossCatchUp({ issueId, from: reviewedHead, to: targetSha, targetBranch, cwd: workspacePath, env: wsEnv })) {
         return giveSlotBack(checksNote, targetSha);
       }
+    }
+
+    // PAN-7580: local git foresees GitHub's refusal of a workflow file. A plain failure, without `refused`: with that mark an
+    // automatic merge would be armed again at the same head for as long as the gate passes.
+    if (request.kind === 'normal' && githubPrRef) {
+      const { workflowFilesRefused } = await import('../../../../lib/cloister/workflow-merge-check.js');
+      const files = await workflowFilesRefused({
+        owner: githubPrRef.owner, repo: githubPrRef.repo, head: targetSha, targetBranch,
+        git: async (args) => (await execFileAsync('git', args, { cwd: workspacePath, encoding: 'utf-8', timeout: 30_000, env: wsEnv })).stdout,
+      });
+      if (files) return refuseMerge(workflowRefusalNote(githubPrRef.number, files), { refusedTo: 'app', files });
     }
 
     // Step 3: Post-rebase verification gate ensures the rebase remains valid before merging.
