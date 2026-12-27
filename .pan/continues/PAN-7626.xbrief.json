@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7626",
   "created": "2026-12-27T16:51:06.364Z",
-  "updated": "2026-12-27T16:52:05.484Z",
+  "updated": "2026-12-27T16:52:08.995Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "remove-dead-github-fields.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "flywheel-page-github-pause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7626",
+      "claimedAt": "2026-12-27T16:52:08.995Z"
     }
   }
 }
