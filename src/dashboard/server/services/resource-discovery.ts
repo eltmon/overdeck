@@ -42,6 +42,7 @@ import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
 
@@ -312,7 +313,7 @@ async function scanWorkspace(
   const panEntries = workspaceEntries.has(PAN_DIRNAME)
     ? new Set(await readdir(join(workspacePath, PAN_DIRNAME)).catch(() => [] as string[]))
     : new Set<string>();
-  const issueMatch = workspaceName.match(/^feature-([a-z]+-\d+)$/i);
+  const issueMatch = workspaceName.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   const issueId = issueMatch ? issueMatch[1].toUpperCase() : null;
   const specEntry = issueId
     ? await Effect.runPromise(findSpecByIssue(projectRoot, issueId)).catch(() => null)

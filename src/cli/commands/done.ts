@@ -46,7 +46,6 @@ import { CONTRACT_GATES_FILE, runContractGateCheck } from '../../lib/work/contra
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
 import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
-
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
@@ -56,6 +55,7 @@ import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
+import { RALLY_ID } from '../../lib/issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -331,7 +331,7 @@ export async function recordTestWaiver(
   reason: string,
   gitRoots: readonly TrustedWorkspaceRepoRoot[],
 ): Promise<void> {
-  const issueId = workspacePath.match(/feature-([a-z]+-\d+)$/i)?.[1]?.toUpperCase();
+  const issueId = workspacePath.match(new RegExp(`feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'))?.[1]?.toUpperCase();
   if (!issueId) return;
   const planHome = resolvePlanHome(workspacePath);
   const summary = `Test gate waived: ${reason}`;

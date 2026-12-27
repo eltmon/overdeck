@@ -19,6 +19,7 @@
  */
 
 import type { PrFacts } from './pr-facts.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 
 export type AdvancingRole = 'review' | 'test' | 'ship';
 export type AdvancingSessionLifecycle = 'active' | 'warm' | 'orphaned' | 'unknown';
@@ -86,6 +87,6 @@ export function selectIdleAdvancingSessions(
   aliveSessions: readonly string[],
   isIdle: (agentId: string) => boolean,
 ): string[] {
-  const advancing = /^agent-[a-z0-9]+-\d+-(review|test|ship)(?:-|$)/;
+  const advancing = new RegExp(`^agent-(?:${RALLY_ID_LOWER}|[a-z0-9]+-\\d+)-(review|test|ship)(?:-|$)`);
   return aliveSessions.filter((session) => advancing.test(session) && isIdle(session));
 }

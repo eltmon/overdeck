@@ -3,10 +3,11 @@
  * ones somebody waits on, watches, or works on. The pulse says enough about the others.
  */
 import { prStateKey } from './store.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const PR_KEY = /^pr:github\.com\/([^#]+)#(\d+)$/;
 /** The head of a pull request the pipeline owns. */
-const ISSUE_BRANCH = /^(?:feature|strike|bypass)\/[a-z][a-z0-9]*-\d+$/i;
+const ISSUE_BRANCH = new RegExp(`^(?:feature|strike|bypass)/(?:${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
 
 export class InterestSet {
   readonly #holds = new Map<string, number>();

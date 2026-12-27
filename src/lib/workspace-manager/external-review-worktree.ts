@@ -42,6 +42,7 @@ import {
   type IssueMemberEntry,
 } from './issue-members.js';
 import { ensureOwnedExcludeBlock } from './sync-exclude.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -103,7 +104,7 @@ function parseWorktreeList(porcelain: string): ListedWorktree[] {
 
 /** The issue a pipeline branch (`feature/<id>`, `strike/<id>`, `bypass/<id>`) belongs to, upper-case, or null. */
 function pipelineBranchIssue(branch: string): string | null {
-  return /^(?:feature|strike|bypass)\/([a-z][a-z0-9]*-\d+)$/i.exec(branch)?.[1]?.toUpperCase() ?? null;
+  return new RegExp(`^(?:feature|strike|bypass)/(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i').exec(branch)?.[1]?.toUpperCase() ?? null;
 }
 
 /**

@@ -24,6 +24,7 @@ import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { throughGitDoor } from '../network/git-network.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export interface ReleaseChange {
   sha: string;
@@ -41,7 +42,7 @@ const FETCH_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 15_000;
 const MAX_CHANGES = 50;
 const MAX_SUBJECT_CHARS = 200;
-const ISSUE_PATTERN = /^([A-Z]+-\d+)[:\s]/;
+const ISSUE_PATTERN = new RegExp(`^(${RALLY_ID}(?=:)|[A-Z]+-\\d+)[:\\s]`);
 const PR_PATTERN = /\(#(\d+)\)\s*$/;
 
 const execFileAsync = promisify(execFile);

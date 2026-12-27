@@ -79,6 +79,7 @@ import { decisionAnswer, decisionRead } from '../../../lib/github-state/decision
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 import { isUnjudged } from '../../../lib/github-state/pr-events.js';
 import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
@@ -194,7 +195,7 @@ function errorMessage(error: unknown): string {
  * gate is bound to. A PR on any other branch is never a candidate.
  */
 export function gateCandidateFromBranch(branch: string | undefined): GateCandidate | null {
-  const match = /^(feature|strike)\/([a-z][a-z0-9]*-\d+)$/i.exec(branch ?? '');
+  const match = new RegExp(`^(feature|strike)/(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i').exec(branch ?? '');
   if (!match?.[1] || !match[2]) return null;
   return { issueId: match[2].toUpperCase(), kind: match[1].toLowerCase() as GateCandidate['kind'], branch: branch! };
 }

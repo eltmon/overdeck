@@ -8,6 +8,7 @@ import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { AGENTS_DIR } from '../paths.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import type { ClassifyLookups } from './pickup.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const WORKSPACE_SPEC_READ_CONCURRENCY = 8;
 
@@ -133,7 +134,7 @@ export async function buildClassifyLookups(
   ]);
   const specIssues = new Set<string>();
   for (const f of specFiles) {
-    const m = /^[\d-]+-([A-Z]+-\d+)-/i.exec(f);
+    const m = new RegExp(`^[\\d-]+-(${RALLY_ID}|[A-Z]+-\\d+)-`, 'i').exec(f);
     if (m) specIssues.add(m[1]!.toUpperCase());
   }
   const workspaceDirs = new Set(workspaceNames);
