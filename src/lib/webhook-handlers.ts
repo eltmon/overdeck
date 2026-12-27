@@ -46,6 +46,7 @@ export interface WebhookPayload {
     html_url?: string;
     mergeable?: boolean | null;
     mergeable_state?: string;
+    updated_at?: string;
     draft?: boolean;
     state?: string;
     merged?: boolean;
@@ -537,7 +538,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       // PAN-4605: drop the cached repo PR listing so a just-opened outside PR's
       // derived attention is not hidden by a 5-minute idle cache.
       const { refreshIssuePullRequestStateNow } = await import('../dashboard/server/services/issue-pr-refresh.js');
-      refreshIssuePullRequestStateNow(issueId);
+      refreshIssuePullRequestStateNow(issueId, pr.updated_at ? { repository: repo, number: pr.number, updatedAt: pr.updated_at } : undefined);
     } catch (err: any) {
       console.warn(`[webhook] Failed to enqueue membership refresh for ${issueId}: ${err?.message ?? err}`);
     }

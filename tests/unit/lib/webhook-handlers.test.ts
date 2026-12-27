@@ -826,7 +826,15 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
     }
 
     expect(mockRefreshIssuePullRequestStateNow).toHaveBeenCalledTimes(2);
-    expect(mockRefreshIssuePullRequestStateNow).toHaveBeenCalledWith('PAN-1');
+    expect(mockRefreshIssuePullRequestStateNow).toHaveBeenCalledWith('PAN-1', undefined);
+  });
+
+  it('says which event it was, so that nobody asks GitHub for what it brought (PAN-7615)', async () => {
+    await handlePullRequest(makePayload({
+      action: 'ready_for_review',
+      pull_request: { number: 9, updated_at: '2026-12-27T12:00:00Z', head: { ref: 'feature/pan-1', sha: 'f00d', repo: OWN_REPO } },
+    }));
+    expect(mockRefreshIssuePullRequestStateNow).toHaveBeenCalledWith('PAN-1', { repository: OWN_REPO.full_name, number: 9, updatedAt: '2026-12-27T12:00:00Z' });
   });
 
   it('no registered starter is not a failure', async () => {
