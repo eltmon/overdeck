@@ -182,6 +182,19 @@ export interface IssuePrDetailsResponse extends IssuePrEndpointResponse {
   diff: string | null;
 }
 
+/** The issue's pull request among the one of each of its branches, in their order: open, then the newest merge, then closed. */
+export function chooseAmongBranches<T extends { state: string; mergedAt: string | null }>(candidates: readonly T[]): T | null {
+  const rank = (state: string) => state === 'OPEN' ? 0 : state === 'MERGED' ? 1 : 2;
+  return [...candidates].sort((a, b) => {
+    const rankDifference = rank(a.state) - rank(b.state);
+    if (rankDifference !== 0) return rankDifference;
+    if (a.state === 'MERGED' && b.state === 'MERGED') {
+      return (Date.parse(b.mergedAt ?? '') || 0) - (Date.parse(a.mergedAt ?? '') || 0);
+    }
+    return 0;
+  })[0] ?? null;
+}
+
 async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string): Promise<
   | { issueId: string; repoArg: string; prNumber: string }
   | { issueId: string; repoArg: null; prNumber: null; error?: string }
@@ -222,21 +235,9 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
     if (first?.state === 'OPEN') return { issueId: upper, repoArg, prNumber: String(first.number) };
     const rest = await Promise.all(branchCandidates.slice(1).map((branch) => lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branch)));
     const candidates = [first, ...rest].filter((pr): pr is NonNullable<typeof pr> => pr !== null);
-    if (candidates.length === 0) {
-      return { issueId: upper, repoArg: null, prNumber: null };
-    }
-
-    const rank = (state: string) => state === 'OPEN' ? 0 : state === 'MERGED' ? 1 : 2;
-    candidates.sort((a, b) => {
-      const rankDifference = rank(a.state) - rank(b.state);
-      if (rankDifference !== 0) return rankDifference;
-      if (a.state === 'MERGED' && b.state === 'MERGED') {
-        return (Date.parse(b.mergedAt ?? '') || 0) - (Date.parse(a.mergedAt ?? '') || 0);
-      }
-      return 0;
-    });
-
-    return { issueId: upper, repoArg, prNumber: String(candidates[0].number) };
+    const chosen = chooseAmongBranches(candidates);
+    if (!chosen) return { issueId: upper, repoArg: null, prNumber: null };
+    return { issueId: upper, repoArg, prNumber: String(chosen.number) };
   } catch (err: any) {
     return { issueId: upper, repoArg: null, prNumber: null, error: `${githubPrLookupSource()} failed: ${err.message}` };
   }

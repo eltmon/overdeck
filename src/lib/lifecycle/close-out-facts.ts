@@ -99,6 +99,21 @@ function checkRunsOf({ statusCheckRollup }: RawChecks): Fact<CommitCheckRuns> {
   } };
 }
 
+/** The check runs of several commits in one question. A commit that GitHub did not answer for has an error. */
+export async function readCheckRunsOf(
+  { owner, repo }: NonNullable<LifecycleContext['github']>, commits: readonly string[], ask: AskGitHub = askGitHubAs('lifecycle'),
+): Promise<Map<string, Fact<CommitCheckRuns>>> {
+  const each = commits.map((_, index) => `c${index}:object(oid:$c${index}){...on Commit{${CHECK_RUNS}}}`).join(' ');
+  const query = `query CheckRuns($owner:String!,$repo:String!${commits.map((_, index) => `,$c${index}:GitObjectID!`).join('')}){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){${each}}}`;
+  const { data, errors } = await ask(query, { owner, repo, ...Object.fromEntries(commits.map((sha, index) => [`c${index}`, sha])) });
+  const repository = (data as { repository?: Record<string, RawChecks | null> | null }).repository;
+  return new Map(commits.map((sha, index) => {
+    const failed = errors.find(({ path }) => path?.[1] === `c${index}`);
+    const commit = repository?.[`c${index}`];
+    return [sha, failed || !commit ? { error: failed?.message ?? errors[0]?.message ?? `GitHub does not know the commit ${sha.slice(0, 8)}` } : checkRunsOf(commit)];
+  }));
+}
+
 /** One question. Never rejects: when GitHub gave no answer at all, every part has that error. */
 export async function readCloseOutFacts(
   { github, issueId, branches }: { github: NonNullable<LifecycleContext['github']>; issueId: string; branches: readonly string[] },
