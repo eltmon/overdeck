@@ -4,17 +4,17 @@
     "created": "2026-12-27T10:46:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7565: CI: a checkout that hangs is still stopped only after 6 minutes, because git's 60-second limit does not act",
-    "updated": "2026-12-27T10:51:50.899Z"
+    "updated": "2026-12-27T10:52:09.035Z"
   },
   "plan": {
     "id": "pan-7565",
     "title": "CI: a checkout that hangs is still stopped only after 6 minutes, because git's 60-second limit does not act",
-    "status": "proposed",
+    "status": "running",
     "uid": "2a1dde1d-573b-4390-887a-c5a741163ba6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T10:46:29Z",
-    "updated": "2026-12-27T10:51:50.899Z",
+    "updated": "2026-12-27T10:52:09.035Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7565",
@@ -216,5 +216,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
