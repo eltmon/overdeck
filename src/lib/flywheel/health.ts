@@ -195,8 +195,8 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
   // A default branch inside a folder is not watched.
   const git: typeof run = branch.includes('/') ? run : (args) => gitAnswers(projectRoot, args.join('\0'), () => run(args));
 
-  const [mainCi, deployApplies, gateQueue, nextBatch, batchingPausedUntil, restartEvents, tags, logOut] = await Promise.all([
-    attempt(async () => (repo && deps.readMainCi ? mainCiFrom(await deps.readMainCi(repo, branch)) : null), null),
+  const [ci, deployApplies, gateQueue, nextBatch, batchingPausedUntil, restartEvents, tags, logOut] = await Promise.all([
+    attempt(async () => (repo && deps.readMainCi ? deps.readMainCi(repo, branch) : null), null),
     // D13: deploy facts apply only when the running build is a commit of this repo.
     buildCommit ? git(['cat-file', '-e', `${buildCommit}^{commit}`]).then(() => true, () => false) : Promise.resolve(false),
     attempt<QualityGateQueueSnapshot | null>(() => (deps.readGateQueue ?? defaultReadGateQueue)(), null),
@@ -207,13 +207,16 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
     attempt<string | null>(() => git(['log', mainRef, '--first-parent', `--since=${midnight}`, `--format=%H${SEP}%cI${SEP}%s`]), null),
   ]);
 
+  const mainCi = ci && mainCiFrom(ci);
+  // The commit of what was known before the start is no measure for the version that runs now (PAN-7662).
+  const isLastKnown = !ci?.verdict && ci?.record?.lastKnown === true;
   const notDeployed = deployApplies && buildCommit
     ? await attempt<Set<string> | null>(
         async () => new Set((await git(['rev-list', `${buildCommit}..${mainRef}`])).split('\n').map((line) => line.trim()).filter(Boolean)),
         null,
       )
     : null;
-  const behindVerdict = deployApplies && buildCommit && mainCi?.sha
+  const behindVerdict = deployApplies && buildCommit && mainCi?.sha && !isLastKnown
     ? await attempt<number | null>(async () => {
         const count = Number.parseInt((await git(['rev-list', '--count', `${buildCommit}..${mainCi.sha}`])).trim(), 10);
         return Number.isFinite(count) ? count : null;

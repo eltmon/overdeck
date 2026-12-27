@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ProjectCiSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatStamp } from '../../../lib/restartRecoveryCopy';
 import { useDashboardStore } from '../../../lib/store';
 import { ProjectCiChip } from '../ProjectCiChip';
 
@@ -160,7 +161,7 @@ describe('ProjectCiChip', () => {
     seed(record({ lastKnown: true }));
     const { unmount } = render(<ProjectCiChip projectKey={PROJECT_KEY} />);
     expect(screen.getByTestId('project-ci-chip')).toHaveAttribute('data-ci-state', 'success');
-    expect(screen.getByTestId('project-ci-chip')).toHaveAttribute('title', 'main @ 0123456 — success (1/1 workflows), from before the restart');
+    expect(screen.getByTestId('project-ci-chip')).toHaveAttribute('title', `main @ 0123456 — success (1/1 workflows), as of ${formatStamp('2026-08-04T08:10:00.000Z')}, from before the restart`);
     unmount();
     seed(record());
     render(<ProjectCiChip projectKey={PROJECT_KEY} />);
