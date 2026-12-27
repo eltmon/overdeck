@@ -9,6 +9,7 @@
  * these rules to verdict markers and reviews.
  */
 
+import { ghLogin } from '../github-quota/gh-login.js';
 import { runGh } from '../github-quota/run-gh.js';
 
 /**
@@ -91,10 +92,9 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; missin
   const logins: string[] = [];
   const missing: OverdeckIdentityKind[] = [];
   try {
-    const { stdout } = await runGh(['api', 'user', '--jq', '.login'], {
-      caller: 'pr-facts', timeout: 15_000,
-    });
-    if (stdout.trim()) logins.push(stdout.trim());
+    const user = await ghLogin({ caller: 'pr-facts' });
+    if (user) logins.push(user.login);
+    else missing.push('user');
   } catch {
     // Not authenticated as a user (or offline): association alone decides.
     missing.push('user');

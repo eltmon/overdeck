@@ -94,7 +94,8 @@ export class StartWorld {
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
   constructor(readonly root: string) {
-    this.home = join(root, 'overdeck');
+    // As on a real computer: the App's folder lies in it, so its tokens are kept (PAN-7439).
+    this.home = join(root, 'home', '.overdeck');
     this.repositories = join(root, 'projects');
   }
 

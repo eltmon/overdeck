@@ -34,6 +34,7 @@ import { accessSatisfies, permissionsFor } from './github-app-requirements.js';
 import {
   APP_DIR,
   generateAppJwt,
+  forgetRefusedInstallationToken,
   generateInstallationTokenBody,
   isGitHubAppConfigured,
   loadGitHubAppConfig,
@@ -261,6 +262,7 @@ async function githubApiWithToken<T>(
 
     if (!response.ok) {
       const text = await response.text();
+      forgetRefusedInstallationToken(token, response.status, text);
       await finishAppRestCall(quotaCall, response, text);
       throw new Error(`GitHub API ${init.method || 'GET'} ${path} failed: ${response.status} ${text}`);
     }
@@ -584,6 +586,7 @@ export async function mergePullRequestWithApp(
     }
 
     const text = await response.text();
+    forgetRefusedInstallationToken(token, response.status, text);
     throw new Error(`GitHub merge failed: ${response.status} ${text}`);
   });
 }
@@ -753,6 +756,7 @@ export async function reportCommitStatus(
 
     if (!response.ok) {
       const text = await response.text();
+      forgetRefusedInstallationToken(token, response.status, text);
       console.warn(`[github-app] Failed to report status: ${response.status} ${text}`);
     }
   });

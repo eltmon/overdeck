@@ -12,6 +12,8 @@ import {
   stopGitHubAppCheckService,
   type GitHubAppCheckServiceDeps,
 } from '../github-app-check-service.js';
+import { KeptAnswers } from '../../../../lib/kept-answers.js';
+import { setKeptStarts } from '../kept-starts.js';
 
 const START = Date.parse('2026-12-20T00:00:00Z');
 const ROW: GitHubAppMissing = {
@@ -32,7 +34,7 @@ const findInstallation = vi.fn(async (): Promise<string | null> => null);
 const writeInstallationId = vi.fn(async () => { state = 'connected'; });
 const activate = vi.fn(async () => undefined);
 const start = (overrides: Partial<GitHubAppCheckServiceDeps> = {}) => startGitHubAppCheckService({
-  readState: async () => state, check, findInstallation, writeInstallationId, activate, mayWrite: () => true, ...overrides,
+  readState: async () => state, check, findInstallation, writeInstallationId, activate, mayWrite: () => true, keptMark: () => '1:2:list', ...overrides,
 });
 
 beforeEach(() => {
@@ -46,6 +48,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stopGitHubAppCheckService();
+  setKeptStarts(null);
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -84,6 +87,60 @@ describe('the schedule', () => {
     expect(check).toHaveBeenCalledTimes(1);
     stopGitHubAppCheckService();
     await vi.advanceTimersByTimeAsync(2 * GITHUB_APP_CHECK_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a restart (PAN-7439)', () => {
+  const HOUR = 60 * 60_000;
+  /** The home outlives the service: what `kept-starts.ts` holds stays. */
+  async function restartAfter(ms: number, overrides: Partial<GitHubAppCheckServiceDeps> = {}) {
+    stopGitHubAppCheckService();
+    await vi.advanceTimersByTimeAsync(ms);
+    check.mockClear();
+    start(overrides);
+  }
+  beforeEach(() => { setKeptStarts(new KeptAnswers('starts', { path: '/nonexistent/kept-starts.json' })); });
+
+  it('within 6 hours asks nothing until the check is due, and shows the last result', async () => {
+    missing = [ROW];
+    start();
+    await runGitHubAppCheck();
+    const before = gitHubAppCheckSnapshot();
+    await restartAfter(HOUR);
+    expect(gitHubAppCheckSnapshot()).toEqual(before);
+    await vi.advanceTimersByTimeAsync(5 * HOUR - 1);
+    expect(check).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a check started by hand at once', async () => {
+    start();
+    await runGitHubAppCheck();
+    await restartAfter(HOUR);
+    await runGitHubAppCheck();
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['another App or list', { keptMark: () => '9:2:list' }],
+    ['no App', { keptMark: () => null }],
+  ])('checks after 2 minutes for %s', async (_name, overrides) => {
+    start();
+    await runGitHubAppCheck();
+    await restartAfter(HOUR, overrides);
+    expect(gitHubAppCheckSnapshot().check).toBeNull();
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_BOOT_DELAY_MS);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps no result with an error', async () => {
+    error = 'Overdeck could not reach GitHub.';
+    start();
+    await runGitHubAppCheck();
+    await restartAfter(HOUR);
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_BOOT_DELAY_MS);
     expect(check).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,7 +11,7 @@
  */
 import type { GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
 
-import { withGitHubTimeout } from '../github-app-auth.js';
+import { forgetRefusedInstallationToken, withGitHubTimeout } from '../github-app-auth.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
 import { familyForRestPath, opForRestPath } from './family.js';
 import { gitHubFetch } from './github-door.js';
@@ -100,6 +100,7 @@ export async function githubRest<T>(request: GitHubRestRequest, deps: GitHubRest
     });
     const notModified = response.status === 304;
     const errorText = response.ok || notModified ? undefined : await response.text().catch(() => undefined);
+    if (appToken !== null) forgetRefusedInstallationToken(appToken, response.status, errorText);
     const pause = await recordRestResponse({
       caller, pool, path, method: 'GET', errorText,
       // A 304 is an answer, not a failure, and GitHub does not charge for it (checkpoint C-2).

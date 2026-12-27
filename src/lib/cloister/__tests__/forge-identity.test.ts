@@ -4,7 +4,10 @@
  * `withAuthorKinds(…, { strict: true })` report an identity outage instead of
  * an untrusted author. The defaults keep their fallbacks. No test runs `gh`.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
 vi.mock('../../github-app.js', () => ({ resolveAppBotLogin: vi.fn() }));
@@ -20,7 +23,8 @@ const botLoginMock = vi.mocked(resolveAppBotLogin);
 function userRead(ok: boolean): void {
   execFileMock.mockImplementation((...args: unknown[]) => {
     const cb = args[args.length - 1] as ExecCallback;
-    if (ok) cb(null, { stdout: 'eltmon\n', stderr: '' });
+    const isToken = (args[1] as string[])[0] === 'auth';
+    if (ok) cb(null, { stdout: isToken ? 'gho_test\n' : JSON.stringify({ login: 'eltmon', id: 1 }), stderr: '' });
     else cb(new Error('gh: not logged in'));
   });
 }
@@ -31,8 +35,15 @@ async function freshIdentity() {
   return import('../forge-identity.js');
 }
 
+let home: string;
 beforeEach(() => {
   botLoginMock.mockReset();
+  home = mkdtempSync(join(tmpdir(), 'forge-identity-'));
+  vi.stubEnv('OVERDECK_HOME', home);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
 });
 
 describe('defaultOverdeckLogins', () => {
