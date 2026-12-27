@@ -1,0 +1,92 @@
+{
+  "version": "1",
+  "issueId": "PAN-7496",
+  "created": "2026-12-27T01:42:22Z",
+  "updated": "2026-12-27T01:42:22Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A gap in the answers is not known, never \"nothing changed\".",
+      "recordedAt": "2026-12-27T01:42:22Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A pull request can close an issue without GitHub marking the issue as changed. So the patrol asks for the pull requests too, and searches everything once a day.",
+      "recordedAt": "2026-12-27T01:42:22Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The patrol gets a question of its own, because the membership answers live in the dashboard process and the patrol in the Deacon. One reader for both is PAN-7439.",
+      "recordedAt": "2026-12-27T01:42:22Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An issue could stay open or closed in the pipeline after it changed.",
+      "mitigation": "The states are only replaced when the answers reach back to the moment of the last ones; otherwise all are read. The equality test compares with a whole read after each kind of change."
+    }
+  ],
+  "items": {
+    "changes": {
+      "status": "pending"
+    },
+    "changes.ac1": {
+      "status": "pending"
+    },
+    "changes.ac2": {
+      "status": "pending"
+    },
+    "states": {
+      "status": "pending"
+    },
+    "states.ac1": {
+      "status": "pending"
+    },
+    "states.ac2": {
+      "status": "pending"
+    },
+    "states.ac3": {
+      "status": "pending"
+    },
+    "missing": {
+      "status": "pending"
+    },
+    "missing.ac1": {
+      "status": "pending"
+    },
+    "missing.ac2": {
+      "status": "pending"
+    },
+    "missing.ac3": {
+      "status": "pending"
+    },
+    "linked": {
+      "status": "pending"
+    },
+    "linked.ac1": {
+      "status": "pending"
+    },
+    "linked.ac2": {
+      "status": "pending"
+    },
+    "linked.ac3": {
+      "status": "pending"
+    },
+    "linked.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
