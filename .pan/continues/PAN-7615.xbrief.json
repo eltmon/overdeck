@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7615",
   "created": "2026-12-27T15:16:30Z",
-  "updated": "2026-12-27T15:16:30Z",
+  "updated": "2026-12-27T15:22:21.583Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -42,61 +42,80 @@
   ],
   "items": {
     "own": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "own.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "own.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "events": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "events.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "events.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "events.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "events.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "deacon": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "deacon.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "deacon.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "deacon.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "spread": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "spread.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "spread.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "spread.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
     }
   }
 }
