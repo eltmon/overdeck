@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../lib/activity-logger.js', () => ({ clearStaleActivity: vi.fn(), emitActivityEntryOncePortable: vi.fn() }));
 vi.mock('../../../../lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => peer.on }));
@@ -9,9 +9,12 @@ vi.mock('../../../../lib/projects.js', () => ({ getProjectSync: vi.fn(), listPro
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 const peer = vi.hoisted(() => ({ on: false }));
 
+import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { _resetRedMainRepairsForTests, isRedMainRepair, redMainRepairsKnown } from '../../../../lib/ci/red-main-repairs.js';
 import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
+import { heldRedCi, keepWatchedCi } from '../red-main-watch.js';
 import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
@@ -433,6 +436,65 @@ describe('redMainHold (PAN-7272)', () => {
     await expect(hold({ kind: 'unknown' })).resolves.toBeNull();
     await expect(redMainHold('PAN-1', 9, { project: () => { throw new Error('no config'); } })).resolves.toBeNull();
     await expect(redMainHold('PAN-1', 9, { project: () => null })).resolves.toBeNull();
+  });
+});
+
+describe('what the patrol keeps over a restart (PAN-7437)', () => {
+  const entries = new Map<string, { mark: string; value: unknown; at: number }>();
+  const answered = <T>(value: T) => ({ value, confirmedAt: 1, restored: false });
+  let unregister: () => void;
+  /** The one push run that GitHub lists, with its first attempt. */
+  let run: Partial<MainRun>;
+  const listed = () => vi.mocked(runGh).mock.calls.filter(([args]) => args.some((arg) => arg.includes('/workflows/ci.yml/runs'))).length;
+
+  beforeEach(() => {
+    entries.clear();
+    keepWatchedCi({
+      get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null),
+      set: (key, mark, value) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: Date.now() }), delete: (key) => void entries.delete(key),
+    });
+    run = { id: 77, head_sha: 'main-1', status: 'completed', run_attempt: 1, html_url: red.url, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+    vi.mocked(runGh).mockReset().mockImplementation(async (args) => ({ stdout: JSON.stringify(args.some((arg) => arg.includes('/pulls?')) ? [] : { workflow_runs: [run] }), stderr: '' }));
+    unregister = setGitHubLocalState({
+      defaultBranch: () => answered({ sha: 'main-1', checks: run.conclusion === 'success' ? 'success' : 'failure' }),
+      openPullRequests: () => answered([]), finishedPullRequests: () => answered([]), pullRequest: () => null, refresh: async () => undefined,
+    } as unknown as GitHubLocalState);
+  });
+  afterEach(() => {
+    unregister();
+    keepWatchedCi(null);
+    vi.mocked(runGh).mockReset();
+  });
+
+  it.each([['quiet red', 'failure'], ['green', 'success']])('a kept %s saves the patrol its read, but a merge reads GitHub', async (_, conclusion) => {
+    run.conclusion = conclusion;
+    const patrol = deps(state(red), { state: undefined });
+    await runRedMainTick(patrol);
+    expect(listed()).toBe(1);
+
+    _resetRedMainForTests();
+    await runRedMainTick(patrol);
+    expect(listed()).toBe(1);
+    expect(heldRedCi(project, null)).toBeNull();
+
+    // Somebody pushed a moment ago, and the local state does not know it yet.
+    run = { ...run, conclusion: 'failure', head_sha: 'main-2', created_at: new Date().toISOString() };
+    await expect(redMainHold('PAN-1', null, { project: () => project })).resolves.toContain('main is red since main-2');
+    expect(listed()).toBe(2);
+  });
+
+  it('a recovered run that was written down is left alone, and one that was not is handled', async () => {
+    const d = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written').mockRejectedValueOnce(new Error('403')) });
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    await runRedMainTick(d);
+    _resetRedMainForTests();
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledTimes(2);
+    expect(d.recordFlaky).toHaveBeenCalledTimes(2);
+    _resetRedMainForTests();
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledTimes(2);
+    expect(d.recordFlaky).toHaveBeenCalledTimes(2);
   });
 });
 

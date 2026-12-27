@@ -79,7 +79,7 @@ model IDs, the canonical auth mode, and key model capabilities where known.
 
 | Improvement | Description | Impact |
 |-------------|-------------|--------|
-| **ohmypi as codex-replacement for plan roles** | When the plan role needs a non-Anthropic model (e.g., Gemini Flash for speed), ohmypi provides native Gemini routing without CLIProxy cost tracking gaps. | Cost-efficient planning with Gemini while keeping ohmypi's JSONL cost parser |
+| **ohmypi as codex-replacement for plan roles** | When the plan role needs a non-Anthropic model (e.g., GLM Flash for speed), ohmypi provides native routing without CLIProxy cost tracking gaps. | Cost-efficient planning with another provider while keeping ohmypi's JSONL cost parser |
 | **ohmypi for long-context review convoys** | ohmypi's named-pipe RPC is 300ms faster per message than paste-buffer; high-frequency review convoys (security + correctness + performance in parallel) benefit from this. | Reduces review-convoy wall time on large PRs |
 | **Local model fallback for review** | For correctness sub-role reviews, an ohmypi harness could route to an Ollama-served local model, enabling cost-free review passes before committing to a frontier model call. | Zero-cost preliminary review filter |
 

@@ -1,0 +1,111 @@
+/**
+ * PAN-7442: the first gathers after a start follow the first pulse.
+ *
+ * The pulse says in one request which repositories changed while Overdeck was
+ * down, so a gather before it would only fail as "not known yet". Local rows
+ * wait for nothing: the list of live agents loads at once (PAN-7251). Then the
+ * projects with live agents are gathered together, and the others one at a
+ * time, each when the queue is idle, so an event never waits behind all of them.
+ *
+ * A project whose repository the pulse did not confirm yet is gathered too, and
+ * shows "could not be checked". It is gathered once more when its repository is
+ * confirmed, instead of at the next convergence, minutes later.
+ */
+import type { GitHubLocalState } from '../../../lib/github-state/local-state.js';
+import type { ProjectConfig } from '../../../lib/projects.js';
+import { liveProjectsFirst } from './resource-first-list.js';
+
+/** How long the gathers wait for the first pulse. */
+export const FIRST_PULSE_WAIT_MS = 10_000;
+
+export interface ResourceWarmUpDeps {
+  /** Lists the issues with live agents; resolves with the paths of their projects. */
+  loadFirstList: () => Promise<ReadonlySet<string>>;
+  listProjects: () => ProjectConfig[];
+  /** Null in a process without the GitHub state: a peer, or with `github_reader.mode: off`. */
+  localState: () => Pick<GitHubLocalState, 'refresh' | 'openPullRequests' | 'onChange'> | null;
+  enqueue: (projects: ProjectConfig[], reason: string) => void;
+  whenIdle: () => Promise<void>;
+  lastError: () => string | null;
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function startResourceWarmUp(deps: ResourceWarmUpDeps): { done: Promise<void>; stop: () => void } {
+  let stopped = false;
+  let stopWaiting = (): void => undefined;
+  let stopListening = (): void => undefined;
+  /** Projects that were gathered before their repository was confirmed, by repository in lower case. */
+  const unconfirmed = new Map<string, ProjectConfig[]>();
+
+  /** Resolves when the first pulse was applied or could not be made, or after a while. */
+  const firstPulse = async (): Promise<void> => {
+    const state = deps.localState();
+    if (!state) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, FIRST_PULSE_WAIT_MS);
+      timer.unref?.();
+      stopWaiting = () => { clearTimeout(timer); resolve(); };
+      state.refresh().then(stopWaiting, stopWaiting);
+    });
+  };
+
+  const isConfirmed = (repository: string): boolean => {
+    const state = deps.localState();
+    return state === null || state.openPullRequests(repository) !== null;
+  };
+
+  const gather = (projects: ProjectConfig[]): Promise<void> => {
+    for (const project of projects) {
+      const repository = project.github_repo?.toLowerCase();
+      if (repository && !isConfirmed(repository)) unconfirmed.set(repository, [...unconfirmed.get(repository) ?? [], project]);
+    }
+    deps.enqueue(projects, 'boot-warm');
+    return deps.whenIdle();
+  };
+
+  const onChange = (repositories: readonly string[]): void => {
+    for (const name of repositories) {
+      const repository = name.toLowerCase();
+      const projects = unconfirmed.get(repository);
+      if (!projects || !isConfirmed(repository)) continue;
+      unconfirmed.delete(repository);
+      deps.enqueue(projects, 'boot-warm');
+    }
+  };
+
+  const run = async (): Promise<void> => {
+    const startedAt = Date.now();
+    const pulse = firstPulse();
+    const live = await deps.loadFirstList().catch((error: unknown) => {
+      console.warn('[overdeck] First issue list failed:', messageOf(error));
+      return new Set<string>();
+    });
+    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
+    await pulse;
+    if (stopped) return;
+
+    stopListening = deps.localState()?.onChange(onChange) ?? stopListening;
+    const projects = liveProjectsFirst(deps.listProjects(), live);
+    const first = projects.filter((project) => live.has(project.path));
+    if (first.length > 0) await gather(first);
+    for (const project of projects.slice(first.length)) {
+      if (stopped) return;
+      await gather([project]);
+    }
+    if (stopped) return;
+    if (unconfirmed.size === 0) stopListening();
+    const failure = deps.lastError();
+    if (failure) console.warn('[overdeck] Boot cache warm completed with errors:', failure);
+    else console.log(`[overdeck] Boot cache warm complete in ${Math.round((Date.now() - startedAt) / 1000)}s`);
+  };
+
+  return {
+    done: run(),
+    stop: () => {
+      stopped = true;
+      stopWaiting();
+      stopListening();
+    },
+  };
+}

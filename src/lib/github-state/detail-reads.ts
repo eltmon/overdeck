@@ -81,12 +81,12 @@ export async function readCommitChecks(
 
   let statuses: StatusRecord[] | undefined;
   if (options.statuses) {
-    const status = await request<{ statuses?: Array<{ context?: string; state?: string; updated_at?: string }> }>({
+    const status = await request<{ statuses?: Array<{ context?: string; state?: string; target_url?: string | null; updated_at?: string }> }>({
       repo: repository, path: `repos/${repository}/commits/${sha}/status?per_page=100`, etagKey: statusKey, deferEtag: true,
     });
     if (status.status === 200) {
-      statuses = (status.body.statuses ?? []).flatMap(({ context, state, updated_at }) => (
-        context && state ? [{ context, state, at: Date.parse(updated_at ?? '') || startedAt }] : []
+      statuses = (status.body.statuses ?? []).flatMap(({ context, state, target_url, updated_at }) => (
+        context && state ? [{ context, state, targetUrl: target_url ?? null, at: Date.parse(updated_at ?? '') || startedAt }] : []
       ));
       if (status.etag) etags.push({ etagKey: statusKey, etag: status.etag });
     }

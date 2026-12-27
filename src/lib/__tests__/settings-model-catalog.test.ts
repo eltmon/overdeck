@@ -289,9 +289,8 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
     expect(rows.every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
     expect(rows.find((row) => row.id === 'gemini-4-argon')).toMatchObject({ harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] });
-    const plainArgon = google.find((row) => row.id === 'gemini-4-argon' && row.harness === undefined);
-    expect(plainArgon).toBeDefined();
-    expect(plainArgon?.name).not.toContain('Antigravity');
+    // PAN-7431: Gemini runs only on Antigravity, so Google has no other rows.
+    expect(google).toEqual(rows);
   });
 
   it('gives a row without capability levels the Antigravity harness levels, never []', async () => {
@@ -304,18 +303,16 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     });
   });
 
-  it('adds no rows when agy is not installed', async () => {
-    availability.resolveHarnessBinary.mockResolvedValue(null);
-    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
-    expect(antigravityRowsOf((await getAvailableModelsWithOpenCodeApi()).google)).toEqual([]);
-  });
-
-  it('adds no rows when no credential is ready', async () => {
-    availability.resolveHarnessBinary.mockResolvedValue('/home/test/.local/bin/agy');
-    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: false, method: null });
-    const { google } = await getAvailableModelsWithOpenCodeApi();
-    expect(antigravityRowsOf(google)).toEqual([]);
-    expect(google.some((row) => row.id === 'gemini-4-argon')).toBe(true);
+  it.each([
+    ['agy is not installed', null, { ready: true, method: 'gemini-api-key' as const }],
+    ['no credential is ready', '/home/test/.local/bin/agy', { ready: false, method: null }],
+  ])('keeps the seven Antigravity rows, and only them, when %s (PAN-7431)', async (_name, binary, status) => {
+    availability.resolveHarnessBinary.mockResolvedValue(binary);
+    availability.readAntigravityAuthStatus.mockResolvedValue(status);
+    const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
+    expect(google.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(google.every((row) => row.harness === 'antigravity')).toBe(true);
+    expect(antigravityRowsOf(anthropic)).toEqual([]);
   });
 });
 
@@ -358,8 +355,8 @@ describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)'
     // Not served in sign-in mode: no Antigravity row for argon or the flash/pro models.
     expect(antigravityOf(google).some((row) => row.id === 'gemini-4-argon')).toBe(false);
     expect(antigravityOf(google).some((row) => row.id === 'gemini-3.1-pro-preview')).toBe(false);
-    // The plain rows stay.
-    expect(google.some((row) => row.id === 'gemini-4-argon' && row.harness === undefined)).toBe(true);
+    // Google has no plain rows (PAN-7431); Claude keeps its own.
+    expect(google).toHaveLength(3);
     expect(anthropic.some((row) => row.id === 'claude-opus-5-5' && row.harness === undefined)).toBe(true);
   });
 
@@ -382,14 +379,14 @@ describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)'
     expect(availability.readAntigravityServedModels).not.toHaveBeenCalled();
   });
 
-  it('adds no Antigravity rows anywhere when discovery returns null (ac4)', async () => {
+  it('keeps the seven Google rows and adds no Claude rows when discovery returns null (PAN-7431)', async () => {
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'google-sign-in' });
     availability.readAntigravityServedModels.mockResolvedValue(null);
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
 
-    expect(antigravityOf(google)).toEqual([]);
+    expect(google).toHaveLength(7);
+    expect(antigravityOf(google)).toHaveLength(7);
     expect(antigravityOf(anthropic)).toEqual([]);
-    expect(google.some((row) => row.id === 'gemini-4-argon')).toBe(true);
     expect(anthropic.some((row) => row.id === 'claude-opus-5-5')).toBe(true);
   });
 });

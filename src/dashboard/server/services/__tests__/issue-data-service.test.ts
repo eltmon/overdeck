@@ -684,6 +684,22 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
     expect(svc.getDerivedState('PAN-2925')).toEqual({ issueId: 'PAN-2925', state: 'closed' });
   });
 
+  it('sends a merged issue with what happens next to it, and again only when that changes (PAN-7452)', async () => {
+    const svc = makeService();
+    (svc as any).trackers.github.lastFetchedIssues = [{ identifier: 'ZZZ-1', status: 'In Progress', canonicalStatus: 'in_progress', labels: [] }];
+    mockLoadIssueStatesForProject.mockReset();
+    mockLoadIssueStatesForProject.mockImplementation(async () => new Map([['ZZZ-1', { issueId: 'ZZZ-1', state: 'merged' }]]));
+    const sent = vi.fn();
+    svc.onDerivedStatesChanged(sent);
+
+    await (svc as any).refreshDerivedStates(['ZZZ-1']);
+    await (svc as any).refreshDerivedStates(['ZZZ-1']);
+
+    // No GitHub repository has the prefix ZZZ, so nothing closes it by itself.
+    expect(sent.mock.calls).toEqual([[[{ issueId: 'ZZZ-1', state: 'merged', closeOut: { status: 'manual', details: expect.any(String) } }]]]);
+    expect(svc.listDerivedStates()).toEqual(sent.mock.calls[0]![0]);
+  });
+
   it('refreshDerivedStates passes the backfilled id in perIssuePrIds (PAN-5310)', async () => {
     const svc = makeService();
     mockResolveMissingIssue.mockResolvedValue(trackerIssue());

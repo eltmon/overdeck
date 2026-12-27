@@ -1,5 +1,5 @@
 /**
- * Antigravity (`agy`) credential resolution (PAN-5587 D4, D6; PAN-6434 D3).
+ * Antigravity (`agy`) credential resolution (PAN-5587 D4, D6; PAN-6434 D3; PAN-7431 D-5).
  *
  * Overdeck runs `agy acp` with one of three methods:
  *   - `google-sign-in`: agy's own Google sign-in (`agy login`), ACP id `oauth-personal`.
@@ -11,8 +11,9 @@
  *
  * Resolution order (`models.providers.google.antigravity_auth`, PAN-6434 D3):
  *   - unset (automatic): `google-sign-in` when `agy login --status` exits 0; else
- *     `gemini-api-key` when `apiKeys.google` is a literal key; else `agent-platform`; else
- *     `AntigravityCredentialError(ANTIGRAVITY_AUTH_REQUIRED)`.
+ *     `agent-platform`; else `AntigravityCredentialError` with the keyring message while
+ *     agy's keyring marker is active, or `ANTIGRAVITY_AUTH_REQUIRED`. Automatic never uses the
+ *     Google API key, which is billed per token: only `api-key` does (PAN-7431 D-5).
  *   - `google-sign-in` / `api-key` / `agent-platform`: only that method, never a fallback.
  *     `agy login --status` runs only for automatic and `google-sign-in`.
  *
@@ -39,13 +40,13 @@ import { resolveHarnessBinary } from './harness-binary.js';
 import { getOverdeckHome } from './paths.js';
 
 export type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent-platform';
-/** The ACP auth methods Overdeck selects for agy, in automatic order (PAN-6434 D3). */
+/** The ACP auth methods Overdeck selects for agy. Automatic mode uses the first and the last (PAN-7431 D-5). */
 export const ANTIGRAVITY_AUTH_METHODS: readonly AntigravityAuthMethod[] = ['google-sign-in', 'gemini-api-key', 'agent-platform'];
 
 export const ANTIGRAVITY_AUTH_REQUIRED =
-  'Antigravity needs a Google sign-in, a Gemini API key or Agent Platform credentials. ' +
-  'Sign in with Google in Settings → Google (or run agy login), set the Google API key in Settings → Google, ' +
-  'or set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION and run gcloud auth application-default login.';
+  'Antigravity needs a Google sign-in. Sign in with Google in Settings → Google (or run agy login). ' +
+  'To pay per token with your Google API key, set Antigravity credential to Gemini API key there. ' +
+  'For Agent Platform, set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION and run gcloud auth application-default login.';
 export const ANTIGRAVITY_SIGN_IN_REQUIRED =
   'Antigravity is set to Google sign-in (models.providers.google.antigravity_auth: google-sign-in), ' +
   'but agy is not signed in. Sign in with Google in Settings → Google, or run agy login.';
@@ -218,7 +219,7 @@ export async function readAgyKeyringMarker(deps: { home?: string; now?: () => nu
 
 const hhmm = (iso: string): string => new Date(iso).toTimeString().slice(0, 5);
 
-/** D9: the message for an explicit `google-sign-in` setting while agy's keyring marker is active. */
+/** D9: the message for a missing Google sign-in (automatic or explicit) while agy's keyring marker is active. */
 export function antigravityKeyringUnavailableMessage(marker: AgyKeyringMarker): string {
   return `agy could not reach the system keyring at ${hhmm(marker.recordedAt)}, so it reads no Google sign-in until ${hhmm(marker.retryAt)}. Unlock the keyring; agy tries it again after that time.`;
 }
@@ -274,9 +275,10 @@ export async function resolveAntigravityCredential(deps: AntigravityAuthDeps = {
   if (setting === 'agent-platform') return (await agentPlatformCredential(env, deps)) ?? fail(ANTIGRAVITY_AGENT_PLATFORM_REQUIRED);
 
   if (await signedIn()) return SIGN_IN;
-  const other = apiKeyCredential(await apiKeys()) ?? (await agentPlatformCredential(env, deps));
-  if (!other) return fail(ANTIGRAVITY_AUTH_REQUIRED);
-  return { ...other, fallback: { reason: (await keyringMarker()) ? 'keyring-unavailable' : 'not-signed-in' } };
+  const agentPlatform = await agentPlatformCredential(env, deps);
+  const marker = await keyringMarker();
+  if (!agentPlatform) return fail(marker ? antigravityKeyringUnavailableMessage(marker) : ANTIGRAVITY_AUTH_REQUIRED);
+  return { ...agentPlatform, fallback: { reason: marker ? 'keyring-unavailable' : 'not-signed-in' } };
 }
 
 export async function readAntigravityAuthStatus(

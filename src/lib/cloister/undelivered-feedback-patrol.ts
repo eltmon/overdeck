@@ -227,6 +227,14 @@ export function __resetUndeliveredFeedbackPatrolForTests(): void {
 
 const landed = (outcome: ActivityEmitOutcome): boolean => outcome !== 'failed';
 
+/** PAN-7396: this only words a notice, so what the local state knows is enough. Null: not known. */
+export async function readPrLocally(issueId: string): Promise<PrRead | null> {
+  const { previewPrFacts } = await import('./pr-facts-preview.js');
+  const facts = await previewPrFacts(issueId);
+  // An unknown verdict still leaves the pull request's state and head readable (PAN-6710).
+  return facts.error && !facts.verdictUnknown ? null : facts;
+}
+
 const defaultDeps: UndeliveredFeedbackDeps = {
   listWorkspaces,
   hasOneRepository: async (issueId, workspacePath) => {
@@ -237,13 +245,7 @@ const defaultDeps: UndeliveredFeedbackDeps = {
     const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
     return roots.length === 1 && layoutOfRoot(roots[0]!) === 'single';
   },
-  readPr: async (issueId) => {
-    // PAN-7396: this only words a notice, so what the local state knows is enough.
-    const { previewPrFacts } = await import('./pr-facts-preview.js');
-    const facts = await previewPrFacts(issueId);
-    // An unknown verdict still leaves the pull request's state and head readable (PAN-6710).
-    return facts.error && !facts.verdictUnknown ? null : facts;
-  },
+  readPr: readPrLocally,
   findAuthor: async (issueId, workspacePath) => {
     const [{ findAuthorConversation }, { getSyncTargetBranch }, { resolveProjectForIssue }] = await Promise.all([
       import('../overdeck/issue-author-conversation.js'),

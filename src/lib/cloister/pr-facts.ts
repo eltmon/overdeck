@@ -286,6 +286,20 @@ export function testJobSucceeded(
   ));
 }
 
+/** The facts that the checks of the head alone decide. */
+export type CheckFacts = Required<Pick<PrFacts, 'checks' | 'pendingChecks' | 'testChecks' | 'checkFailures' | 'testCheckFailures' | 'testJobSucceeded'>>;
+
+export function checkFactsOf(rollup: IssuePullRequestData['statusCheckRollup'] | null | undefined): CheckFacts {
+  return {
+    checks: summarizeStatusCheckRollup(rollup),
+    pendingChecks: countPendingChecks(rollup),
+    testChecks: summarizeTestChecks(rollup),
+    checkFailures: listFailedChecks(rollup),
+    testCheckFailures: listFailedTestChecks(rollup),
+    testJobSucceeded: testJobSucceeded(rollup),
+  };
+}
+
 /** Epoch ms of the PR's head commit, used to age out a stale approval marker. */
 function headCommitTime(pr: IssuePullRequestData): number | null {
   const commits = pr.commits ?? [];
@@ -445,12 +459,7 @@ function gitHubFacts(
     changesRequested: effective === 'CHANGES_REQUESTED',
     mergeable: mergeable === 'MERGEABLE' ? true : mergeable === 'CONFLICTING' ? false : null,
     mergeableState: pr.mergeable ? pr.mergeable.toLowerCase() : null,
-    checks: summarizeStatusCheckRollup(pr.statusCheckRollup),
-    pendingChecks: countPendingChecks(pr.statusCheckRollup),
-    testChecks: summarizeTestChecks(pr.statusCheckRollup),
-    checkFailures: listFailedChecks(pr.statusCheckRollup),
-    testCheckFailures: listFailedTestChecks(pr.statusCheckRollup),
-    testJobSucceeded: testJobSucceeded(pr.statusCheckRollup),
+    ...checkFactsOf(pr.statusCheckRollup),
     uatVerdict: uatVerdictAtHead(pr, trusted),
   };
 }

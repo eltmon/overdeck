@@ -248,15 +248,6 @@ export function enqueueProjectsResourceRefresh(projects: ProjectConfig[], reason
   projectResourceRefreshQueue.enqueueProjects(projects, reason);
 }
 
-/** PAN-4264: see `ProjectResourceRefreshQueue.enqueueProjectsStaggered`. */
-export function enqueueProjectsResourceRefreshStaggered(
-  projects: ProjectConfig[],
-  reason: string,
-  windowMs: number,
-): ProjectResourceRefreshStagger {
-  return projectResourceRefreshQueue.enqueueProjectsStaggered(projects, reason, windowMs);
-}
-
 export function whenProjectResourceRefreshIdle(): Promise<void> {
   return projectResourceRefreshQueue.whenIdle();
 }
@@ -269,8 +260,6 @@ export function stopProjectResourceRefreshQueue(): void {
   projectResourceRefreshQueue.stop();
 }
 
-/** PAN-4264: boot-warm refreshes spread over this window. */
-export const PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS = 60_000;
 /** PAN-4264: each convergence tick spreads its projects over this window. */
 export const PROJECT_RESOURCE_CONVERGENCE_STAGGER_WINDOW_MS = 4 * 60_000;
 

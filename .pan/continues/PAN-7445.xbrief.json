@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-7445",
+  "created": "2026-12-26T21:57:45.150Z",
+  "updated": "2026-12-26T21:59:16.640Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "remove-sync-xbrief-audit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7445",
+      "claimedAt": "2026-12-26T21:57:45.150Z",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    },
+    "remove-sync-xbrief-audit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    },
+    "remove-sync-xbrief-audit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    },
+    "remove-sync-xbrief-audit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    },
+    "remove-sync-xbrief-audit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    },
+    "remove-sync-xbrief-audit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:16.639Z"
+    }
+  }
+}

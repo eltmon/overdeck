@@ -7,8 +7,12 @@ describe('featureRowMetaParts (PAN-6349 ship wording)', () => {
     expect(featureRowMetaParts({ phase: 'ship', needsYou: false, shipStatus: 'ready-to-merge' })[0]).toBe('Ready to merge');
   });
 
-  it('ship phase with shipStatus needs-close-out reads "Merged · needs close-out"', () => {
-    expect(featureRowMetaParts({ phase: 'ship', needsYou: false, shipStatus: 'needs-close-out' })[0]).toBe('Merged · needs close-out');
+  it('ship phase with shipStatus merged reads "Merged", and what happens next when that is known', () => {
+    const row = { phase: 'ship', needsYou: false, shipStatus: 'merged' } as const;
+    expect(featureRowMetaParts(row)[0]).toBe('Merged');
+    expect(featureRowMetaParts({ ...row, merged: { text: 'Merged · close it yourself' } })[0]).toBe('Merged · close it yourself');
+    // The words of a merged issue never stand on a row that is not merged.
+    expect(featureRowMetaParts({ ...row, shipStatus: 'closed', merged: { text: 'Merged' } })[0]).toBe('Closed');
   });
 
   it('ship phase with shipStatus closed reads "Closed"', () => {

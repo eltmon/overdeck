@@ -21,6 +21,10 @@
  *      without an answer is recorded as `unreachable`, and a call that was
  *      never sent (`NetworkPausedError`) not at all.
  *
+ * PAN-7438: `gh` runs with its request trace on, so the tally around the call
+ * gets every request it sent. The trace is taken out of stderr again before
+ * anything reads it.
+ *
  * Promise-only by design: no Effect wrapper and no sync twin (NFR-5).
  */
 
@@ -28,8 +32,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaBucket, type GitHubQuotaCaller, type GitHubQuotaPool } from '@overdeck/contracts';
 import { backgroundExecFile } from '../background-exec.js';
-import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
+import { isCertificateFailure, isConnectionFailure, isServerAnswer } from '../network/failure.js';
 import { NetworkPausedError } from '../network/network-call.js';
+import { addToWireTally } from '../network/wire-count.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
@@ -85,6 +90,69 @@ export interface RunGhOptions {
   onSuccess?: (stdout: string) => Partial<LedgerEntry>;
 }
 
+/** `gh` writes a line per HTTP request to stderr, unless the user's own `GH_DEBUG` says otherwise. */
+function ghEnvironment(env: GhExecOptions['env']): NodeJS.ProcessEnv {
+  return { ...process.env, ...env, OVERDECK_GH_METERED: '1', GH_DEBUG: ownGhDebug(env) || '1' };
+}
+
+function ownGhDebug(env: GhExecOptions['env']): string | undefined {
+  return env?.GH_DEBUG || process.env.GH_DEBUG;
+}
+
+/**
+ * The requests to GitHub in the trace of a `gh` with `GH_DEBUG=1`, and its stderr as it is without the trace.
+ * Checked with gh 2.108.0: `[git …]` for each git command; `* Request at|to|took …` for each request, with the
+ * error of a failed connection as `* <error>` before `took`; and a failed DNS lookup is printed once more after
+ * `error connecting to …`.
+ */
+export function readGhTrace(stderr: string): { requests: number; rest: string } {
+  const requests = stderr.match(/^\* Request to https:\/\/api\.github\.com(?=[/:?\s]|$)/gm)?.length ?? 0;
+  const rest = stderr
+    .replace(/^\* .*\n(?=\* Request took )/gm, '')
+    .replace(/^(?:\* Request (?:at|to|took) .*|\[git .*\])(?:\n|$)/gm, '')
+    .replace(/^(error connecting to .*\n)(?!check your internet connection).*\n(?=check your internet connection)/gm, '$1');
+  return { requests, rest };
+}
+
+/** Takes the trace out of what the exec gave, a result or an error. `execFile` repeats stderr in the message, and so in the stack. */
+function removeGhTrace(outcome: object, stderr: string, rest: string): void {
+  if (rest === stderr) return;
+  const fields = outcome as Record<string, unknown>;
+  for (const name of ['message', 'stack']) {
+    const text = fields[name];
+    if (typeof text === 'string') fields[name] = text.replace(stderr, () => rest);
+  }
+  fields.stderr = rest;
+}
+
+/** Counts what `gh` sent, from its result or its error, and takes the trace out of it. `answered`: GitHub surely got a request. */
+function noteGhTrace(args: readonly string[], options: GhExecOptions, outcome: unknown, answered: boolean): void {
+  try {
+    const { stderr } = (outcome ?? {}) as GhExecFailure;
+    const { requests, rest } = readGhTrace(typeof stderr === 'string' ? stderr : '');
+    if (typeof stderr === 'string' && !ownGhDebug(options.env)) removeGhTrace(outcome as object, stderr, rest);
+    // `gh auth token` reads a local file.
+    if (args[0] === 'auth' && args[1] === 'token') return;
+    // One process keeps its connection. Without a trace, an answer still proves one request.
+    if (requests > 0) addToWireTally({ requests, connections: 1, estimated: false });
+    else if (answered) addToWireTally({ requests: 1, connections: 1, estimated: true });
+  } catch {
+    // An error in counting never fails the call.
+  }
+}
+
+async function execTraced(args: string[], options: GhExecOptions, exec: GhExecFn): Promise<{ stdout: string }> {
+  let result: { stdout: string };
+  try {
+    result = await exec(args, options);
+  } catch (error) {
+    noteGhTrace(args, options, error, isServerAnswer(error));
+    throw error;
+  }
+  noteGhTrace(args, options, result, true);
+  return result;
+}
+
 /**
  * `OVERDECK_GH_METERED=1` tells the agent `gh` shim (launcher-git-guard.ts)
  * that this call is already metered, so a `pan` command run from an agent
@@ -95,7 +163,7 @@ function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: 
   return (isGhRead(args) ? execFileRead : execFileAsync)('gh', args, {
     encoding: 'utf-8',
     ...rest,
-    env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' },
+    env: ghEnvironment(env),
   });
 }
 
@@ -130,7 +198,7 @@ export function isGhRead(args: readonly string[]): boolean {
 /** PAN-6176: a read-model poller's `gh` waits for its turn among the background children; a merge or a verdict does not. */
 function backgroundGh(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
   const { env, ...rest } = options;
-  return backgroundExecFile('gh', args, { ...rest, env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' } });
+  return backgroundExecFile('gh', args, { ...rest, env: ghEnvironment(env) });
 }
 
 let answersApiReads = false;
@@ -192,13 +260,13 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
     // `gh auth token` reads a local file.
     const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
       : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout }, start);
-    result = answer !== null ? { stdout: answer } : await run(() => exec(args, {
+    result = answer !== null ? { stdout: answer } : await run(() => execTraced(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout,
       maxBuffer,
       ...(opts.env ? { env: opts.env } : {}),
       ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
-    }));
+    }, exec));
   } catch (error) {
     if (error instanceof NetworkPausedError) throw error;
     // Classify on stderr, not on the exec message: the message repeats the

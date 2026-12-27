@@ -9,9 +9,6 @@ import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
 import { installIsolationPrerequisites, isolationPrerequisitesReady } from '../../lib/isolation-prereqs/step.js';
 import { ensureBrowserEngineStep } from '../../lib/browser/engine-install-step.js';
-import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
-import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
-import { runGh } from '../../lib/github-quota/run-gh.js';
 import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
 import {
   planSync,
@@ -805,128 +802,6 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     if (agentCleanupResult.protected.length > 0) {
       console.log(chalk.dim(`  Protected (running sessions): ${agentCleanupResult.protected.join(', ')}`));
     }
-  }
-
-  // xBRIEF state disagreement audit (PAN-946: workspace-9ny)
-  try {
-    const auditSpinner = ora('Running xBRIEF state audit...').start();
-    const disagreements: Array<{ issueId: string; problem: string; fix: string }> = [];
-    const hasGh = checkCommand('gh');
-
-    for (const { config } of projects) {
-      if (!existsSync(config.path)) continue;
-
-      const activeDir = join(config.path, 'vbrief', 'active');
-      const completedDir = join(config.path, 'vbrief', 'completed');
-
-      // (1) xBRIEF in active/ but tracker says closed
-      if (existsSync(activeDir)) {
-        const activeFiles = readdirSync(activeDir).filter(
-          f => isXBriefFilename(f) && !f.startsWith('continue-')
-        );
-        for (const file of activeFiles) {
-          const parsed = parseXBriefFilename(file);
-          if (!parsed) continue;
-          const issueId = parsed.issueId.toUpperCase();
-          const ghInfo = resolveGitHubIssue(issueId);
-          if (ghInfo.isGitHub && hasGh) {
-            try {
-              const state = (await runGh(
-                ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'state', '--jq', '.state'],
-                { caller: 'cli', timeout: 10000 }
-              )).stdout.trim();
-              if (state.toLowerCase() === 'closed') {
-                disagreements.push({
-                  issueId,
-                  problem: 'xBRIEF in active/ but GitHub issue is closed',
-                  fix: `pan scope complete ${issueId}`,
-                });
-              }
-            } catch { /* skip if gh fails */ }
-          }
-        }
-      }
-
-      // (2) xBRIEF in completed/ but workspace still exists
-      if (existsSync(completedDir)) {
-        const completedFiles = readdirSync(completedDir).filter(
-          f => isXBriefFilename(f) && !f.startsWith('continue-')
-        );
-        for (const file of completedFiles) {
-          const parsed = parseXBriefFilename(file);
-          if (!parsed) continue;
-          const issueId = parsed.issueId.toUpperCase();
-          const workspacePath = join(config.path, 'workspaces', `feature-${issueId.toLowerCase()}`);
-          if (existsSync(workspacePath)) {
-            disagreements.push({
-              issueId,
-              problem: 'xBRIEF in completed/ but workspace worktree still exists',
-              fix: `pan close ${issueId}`,
-            });
-          }
-        }
-      }
-
-      // (3) tracker shows in-progress but no xBRIEF in active/ (scanning worktrees)
-      const workspacesDir = join(config.path, 'workspaces');
-      if (existsSync(workspacesDir)) {
-        let activeIssueIds = new Set<string>();
-        if (existsSync(activeDir)) {
-          activeIssueIds = new Set(
-            readdirSync(activeDir)
-              .filter(f => isXBriefFilename(f) && !f.startsWith('continue-'))
-              .map(f => {
-                const parsed = parseXBriefFilename(f);
-                return parsed ? parsed.issueId.toUpperCase() : '';
-              })
-              .filter(Boolean)
-          );
-        }
-
-        const worktreeEntries = readdirSync(workspacesDir, { withFileTypes: true })
-          .filter(e => e.isDirectory() && e.name.startsWith('feature-'))
-          .map(e => e.name.replace('feature-', '').toUpperCase());
-
-        for (const worktreeIssueId of worktreeEntries) {
-          if (activeIssueIds.has(worktreeIssueId)) continue;
-
-          let trackerOpen = false;
-          const ghInfo = resolveGitHubIssue(worktreeIssueId);
-          if (ghInfo.isGitHub && hasGh) {
-            try {
-              const state = (await runGh(
-                ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'state', '--jq', '.state'],
-                { caller: 'cli', timeout: 10000 }
-              )).stdout.trim();
-              trackerOpen = state.toLowerCase() === 'open';
-            } catch { /* skip if gh fails — fall through to heuristic */ }
-          }
-
-          // Flag if tracker is open OR if we couldn't check tracker (workspace without active xBRIEF is always suspicious)
-          if (trackerOpen || !ghInfo.isGitHub || !hasGh) {
-            disagreements.push({
-              issueId: worktreeIssueId,
-              problem: trackerOpen
-                ? 'Tracker shows open but no xBRIEF in active/'
-                : 'Workspace exists but no xBRIEF in active/',
-              fix: `pan scope approve ${worktreeIssueId}`,
-            });
-          }
-        }
-      }
-    }
-
-    if (disagreements.length === 0) {
-      auditSpinner.succeed('xBRIEF state audit passed — no disagreements');
-    } else {
-      auditSpinner.warn(`Found ${disagreements.length} xBRIEF state disagreement(s)`);
-      for (const d of disagreements) {
-        console.log(chalk.yellow(`  ⚠ ${d.issueId}: ${d.problem}`));
-        console.log(chalk.dim(`    Fix: ${d.fix}`));
-      }
-    }
-  } catch (auditErr: any) {
-    console.warn(`[pan sync] xBRIEF audit failed (non-fatal): ${auditErr?.message ?? auditErr}`);
   }
 
   // Record the input hash so a future startup sync can skip when nothing changed.

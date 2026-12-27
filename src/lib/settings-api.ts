@@ -36,6 +36,7 @@ import { mergeApiTelemetrySettings, telemetrySettingsFromConfig, validateApiTele
 import { jevToggleProblems } from './jev/settings-validation.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
+import { GEMINI_ANTIGRAVITY_ONLY_REASON } from './antigravity-models.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
 import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
@@ -1205,6 +1206,10 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
         }
         if (harness !== undefined && harness !== '' && !(typeof harness === 'string' && KNOWN_HARNESSES.has(harness))) {
           errors.push(`models.provider_harnesses.${provider} must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity, or empty string`);
+        } else if (provider === 'google' && harness && harness !== 'antigravity') {
+          // PAN-7431 D-7: Settings sends the whole form, so a value that is already saved must not block other changes.
+          const carried = loadConfigSync()?.config.providerHarnesses?.google === harness;
+          (carried ? warnings : errors).push(`models.provider_harnesses.google is ${harness}. ${GEMINI_ANTIGRAVITY_ONLY_REASON}`);
         }
       }
     }

@@ -32,7 +32,7 @@ function backupNote(backedUp: readonly PlanArtifactBackup[]): { readonly note: s
  * "nothing to push" skip.
  */
 export function describePlanArtifactPush(push: PushPlanArtifactsResult): PlanArtifactPushDescription | null {
-  const problem = push.pushed ? push.warning : push.skipped ? undefined : push.reason;
+  const problem = push.pushed || push.skipped ? push.warning : push.reason;
   const backedUp = push.backedUp;
 
   if (!problem && !backedUp?.length) return null;
@@ -51,8 +51,9 @@ export function describePlanArtifactPush(push: PushPlanArtifactsResult): PlanArt
  * Describe the push, and — when there's something worth flagging — file it as
  * a dashboard activity warning. The emit is idempotent per plan home and
  * message, so a caller can invoke this on every push without duplicating
- * entries when nothing changed. The emit outcome is not the caller's concern:
- * this never blocks or fails the push itself on it.
+ * entries when nothing changed. A held drift (PAN-4166) is filed once a day: its
+ * message counts commits, and it must not fall silent while it lasts. The emit
+ * outcome is not the caller's concern: this never blocks or fails the push itself on it.
  */
 export async function surfacePlanArtifactPush(
   push: PushPlanArtifactsResult,
@@ -61,7 +62,8 @@ export async function surfacePlanArtifactPush(
   const description = describePlanArtifactPush(push);
   if (!description) return null;
 
-  const digest = createHash('sha1').update(`${options.planHome}\n${description.message}`).digest('hex').slice(0, 12);
+  const subject = !push.pushed && push.held ? `held ${new Date().toISOString().slice(0, 10)}` : description.message;
+  const digest = createHash('sha1').update(`${options.planHome}\n${subject}`).digest('hex').slice(0, 12);
   await emitActivityEntryOncePortable({
     id: `plan-artifact-push:${digest}`,
     source: 'plan-artifacts',

@@ -44,7 +44,7 @@ import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregate
 import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
-import { featureRowMetaParts } from './featureRowMeta';
+import { FeatureMetaWords } from './FeatureMetaWords';
 import styles from '../styles/command-deck.module.css';
 export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
@@ -630,7 +630,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const needsYou = storeDerived?.attention === 'needs-you';
-  const metaParts = featureRowMetaParts({ phase, needsYou, shipStatus, sessions: feature.sessions, taskTotals: feature.taskTotals });
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -763,12 +762,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <span className={styles.featureMetaLine} data-testid="feature-meta-words">
-            {metaParts.map((part, index) => (
-              <span key={part} className={index === 0 && needsYou ? 'text-state-needs-you' : 'text-muted-foreground'}>
-                {index > 0 && <span aria-hidden> · </span>}
-                {part}
-              </span>
-            ))}
+            <FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} sessions={feature.sessions} taskTotals={feature.taskTotals} />
           </span>
         </button>
       </ContextMenuTrigger>

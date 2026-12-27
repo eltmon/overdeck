@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createDeaconSupervisor } from '../../../src/dashboard/server/services/deacon-supervisor.js';
+import { serverGitHubBudget, startServerGitHubBudget } from '../../../src/lib/github-quota/budget-link.js';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests, START_HOLD_ENV } from '../../../src/lib/network/start-hold.js';
+import { closeOutOutlook } from '../../../src/lib/cloister/close-out-outlook.js';
 import { resetDataModeForTests } from '../../../src/lib/network/data-mode.js';
 import { LINK_CHECK_MS, startNetworkBoot } from '../../../src/dashboard/server/services/network-boot.js';
 
@@ -116,6 +118,41 @@ describe('deacon supervisor', () => {
     }));
   });
 
+  it('keeps one GitHub budget over a restart of the child, and drops a malformed message about it (PAN-7438)', async () => {
+    const children = [fakeChild(1), fakeChild(2)];
+    const [first, second] = children as [ReturnType<typeof fakeChild>, ReturnType<typeof fakeChild>];
+    const supervisor = createDeaconSupervisor({
+      fork: vi.fn(() => children.shift() as never), emitActivity: vi.fn(), readState: () => ({ running: false }), restartDelayMs: 1_000,
+    });
+    const stopBudget = startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
+    const call = (child: ReturnType<typeof fakeChild>, number: number) => {
+      const budgetCall = { id: `${child.pid}-${number}`, caller: 'close-out', class: 'decision', from: 'deacon' };
+      child.emit('message', { type: 'github-budget', ask: null, call: budgetCall });
+      child.emit('message', { type: 'github-budget-sent', call: budgetCall, sent: { requests: 1, connections: 0, estimated: false } });
+    };
+    try {
+      await supervisor.startDeaconChild();
+      for (let number = 1; number <= 6; number += 1) call(first, number);
+      expect(serverGitHubBudget()!.report()).toMatchObject({ automatic: 6, decisions: 6 });
+
+      first.emit('exit', 1, null);
+      await vi.advanceTimersByTimeAsync(1_000);
+      call(second, 1);
+      expect(serverGitHubBudget()!.report()).toMatchObject({ automatic: 7, callers: [{ caller: 'close-out', from: 'deacon', automatic: 7 }] });
+      expect(second.send).not.toHaveBeenCalled();
+
+      second.emit('message', { type: 'github-budget', ask: 1, call: { id: 'x', caller: 'nobody' } });
+      second.emit('message', { type: 'patrol-done', at: '2026-12-26T16:00:00.000Z', error: null });
+      expect(second.send).not.toHaveBeenCalled();
+      expect(supervisor.lastPatrolReport()).toEqual({ at: '2026-12-26T16:00:00.000Z', error: null });
+
+      second.emit('message', { type: 'github-budget', ask: 1, call: { id: '2-2', caller: 'pr-facts', class: 'background', from: 'deacon' } });
+      expect(second.send).toHaveBeenCalledWith({ type: 'github-budget-answer', ask: 1, until: null }, expect.any(Function));
+    } finally {
+      stopBudget();
+    }
+  });
+
   it('stops with SIGTERM and escalates to SIGKILL after the grace window', async () => {
     const child = fakeChild(303);
     const killPid = vi.fn();
@@ -208,6 +245,27 @@ describe('deacon supervisor', () => {
       expect(() => child.emit('message', { type: 'patrol-done' })).not.toThrow();
       expect(() => child.emit('message', { type: 'other', at: 'x' })).not.toThrow();
 
+      expect(supervisor.lastPatrolReport()).toBeNull();
+    });
+
+    it('notes the close-out outlook the child reports, and ignores a bad one (PAN-7452)', async () => {
+      const child = fakeChild(506);
+      const supervisor = createDeaconSupervisor({
+        fork: vi.fn(() => child as never),
+        readState: () => ({ running: false }),
+      });
+      await supervisor.startDeaconChild();
+      const outlook = { status: 'scheduled', since: '2026-12-26T10:00:00.000Z' };
+      const send = (message: Record<string, unknown>) => child.emit('message', { type: 'close-out-outlook', issueId: 'PAN-1', ...message });
+
+      send({ outlook });
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: { status: 'scheduled', since: 'soon' } });
+      send({ issueId: 7, outlook: null });
+      send({});
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: null });
+      expect(closeOutOutlook('PAN-1')).toBeNull();
       expect(supervisor.lastPatrolReport()).toBeNull();
     });
 

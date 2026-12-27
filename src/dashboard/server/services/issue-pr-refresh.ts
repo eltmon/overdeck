@@ -121,6 +121,20 @@ export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId
 }
 
 /**
+ * PAN-7452: when a merged issue closes depends on `close_out.auto` and
+ * `close_out.auto_delay_minutes`, so a change of one re-derives them all. Never throws.
+ */
+export function refreshMergedIssueStates(): void {
+  try {
+    const service = getSharedIssueService();
+    service.scheduleDerivedStateRefreshForIssues(service.listDerivedStates()
+      .filter(({ state }) => state === 'merged').map(({ issueId }) => ({ identifier: issueId })));
+  } catch (error) {
+    console.warn('[issue-pr-refresh] the refresh of the merged issues failed:', error);
+  }
+}
+
+/**
  * Every refresh a journaled pipeline entry triggers, for the dashboard's
  * `pipeline.entry` handler (main.ts). One call there, so a test here pins
  * both (PAN-5766). It also records a review verdict as a delivery fact
