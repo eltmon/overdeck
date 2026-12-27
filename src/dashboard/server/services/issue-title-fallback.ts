@@ -357,6 +357,16 @@ function usableTitle(issue: Issue, issueId: string): string | null {
 }
 
 /**
+ * PAN-7531: the title of an issue that was saved before the start. It says nothing about the state of the issue, so it
+ * is good until GitHub names the issue as changed, also while nobody knows yet what changed.
+ */
+function savedTitle(key: string): string | null {
+  if (resolvedIssues.has(key)) return null;
+  const saved = kept?.get(key, KEPT)?.value;
+  return saved && changedOnGitHub(key, saved) !== true ? usableTitle(saved.issue, key) : null;
+}
+
+/**
  * Resolve titles for issues the tracker snapshot missed. Returns only the
  * identifiers that resolved to a real title (memoized or freshly fetched).
  * Waits `TITLES_LIMIT_MS` at most; a later answer is there for the next pass.
@@ -364,9 +374,14 @@ function usableTitle(issue: Issue, issueId: string): string | null {
 export async function resolveMissingIssueTitles(
   issueIds: readonly string[],
 ): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  await settleWithin(resolveMissingIssues(issueIds), TITLES_LIMIT_MS, () => new Error('titles are late')).catch(() => undefined);
-  for (const issueId of issueIds.map((id) => id.toUpperCase())) {
+  const keys = issueIds.map((id) => id.toUpperCase());
+  const result = new Map(keys.flatMap((key): Array<[string, string]> => {
+    const title = savedTitle(key);
+    return title ? [[key, title]] : [];
+  }));
+  const wanted = keys.filter((key) => !result.has(key));
+  await settleWithin(resolveMissingIssues(wanted), TITLES_LIMIT_MS, () => new Error('titles are late')).catch(() => undefined);
+  for (const issueId of wanted) {
     const issue = resolvedIssues.get(issueId)?.issue;
     const title = issue && usableTitle(issue, issueId);
     if (title) result.set(issueId, title);
