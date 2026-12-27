@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6601",
   "created": "2026-12-27T22:46:23.509Z",
-  "updated": "2026-12-27T22:53:48.908Z",
+  "updated": "2026-12-27T22:58:21.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,46 @@
       "doneAt": "2026-12-27T22:53:48.494Z"
     },
     "slack-handler": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6601",
-      "claimedAt": "2026-12-27T22:53:48.908Z"
+      "claimedAt": "2026-12-27T22:53:48.908Z",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac9": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
     }
   }
 }
