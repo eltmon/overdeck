@@ -131,6 +131,34 @@ describe('readIssueBrief for a conversation that belongs to another issue (PAN-7
     });
   });
 
+  it('reads a transcript without such a message once, then only what was added (PAN-7489)', async () => {
+    const file = join(fixture.home, 'transcripts', 'long.jsonl');
+    const line = (text: string) => `${JSON.stringify(user(text))}\n`;
+    author('long');
+    write(file, line('é about PAN-8') + line('nothing yet'));
+    expect(await readIssueBrief('PAN-1')).toBeNull();
+
+    // The part that was read is not looked at again, so a change in it is not seen.
+    const read = line('é about PAN-1') + line('nothing yet');
+    write(file, read);
+    expect(await readIssueBrief('PAN-1')).toBeNull();
+    // A line that is still being written is read again when it is whole.
+    const added = line('Take PAN-1 now');
+    write(file, read + added.slice(0, 40));
+    expect(await readIssueBrief('PAN-1')).toBeNull();
+    write(file, read + added);
+    expect(await readIssueBrief('PAN-1')).toMatchObject({ text: 'Take PAN-1 now', source: 'message' });
+  });
+
+  it('reads a transcript from the start when it became shorter', async () => {
+    const file = join(fixture.home, 'transcripts', 'other.jsonl');
+    author('other', [user('a long message about nothing in particular, only to fill the file'), user('x')]);
+    write(file, `${JSON.stringify(user('a long message about nothing in particular, only to fill the file'))}\n`);
+    expect(await readIssueBrief('PAN-1')).toBeNull();
+    write(file, `${JSON.stringify(user('PAN-1'))}\n`);
+    expect(await readIssueBrief('PAN-1')).toMatchObject({ text: 'PAN-1' });
+  });
+
   it('prefers a brief that names the issue, and asks the oldest author first', async () => {
     author('second', [user('PAN-1 second')]);
     authors.rows.reverse();
