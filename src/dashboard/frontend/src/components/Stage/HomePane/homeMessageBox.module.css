@@ -62,6 +62,11 @@
   flex: 1;
 }
 
+/* The shared + and microphone buttons carry a margin; the bar has a gap. */
+.bar > button {
+  margin-right: 0;
+}
+
 .startIssue,
 .send {
   display: inline-flex;

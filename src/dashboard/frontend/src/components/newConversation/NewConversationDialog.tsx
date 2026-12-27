@@ -11,8 +11,11 @@
  * PAN-4918: model and harness follow each other through the pairing rules
  * (`harnessModelPairing.ts`); an automatic change says so under the fields,
  * and Create stays off while the harness cannot run the model.
+ *
+ * PAN-7493: the first message is a full composer (pictures, files, voice, `@`, `$`,
+ * `/`) and a stored draft. Its files go to this machine only.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Folder } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,7 +36,16 @@ import { FallbackModelNotice } from '../chat/FallbackModelNotice';
 import { getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { defaultModelForHarness, harnessForModelPick, modelFitsHarness, orderGroupsForHarness, type PairingContext } from './harnessModelPairing';
+import { ComposerBody } from '../chat/ComposerBody';
+import { ComposerAttachButton, ComposerVoiceButton } from '../chat/ComposerInputButtons';
+import { useImageLightboxStore } from '../chat/ImageLightbox';
+import { textInBox } from '../chat/uploadsBeforeSend';
+import { useFirstMessageComposer, type FirstMessageRequest } from '../chat/useFirstMessageComposer';
+import { saveDraft } from '../../lib/composerDraft';
+import { getConversationAttachments } from '../../lib/composerStore';
 import { rememberFirstMessage } from '../../lib/firstMessage';
+import { forgetFirstMessageDraft } from '../../lib/firstMessageDraft';
+import { handOverComposerCommand } from '../../lib/pendingComposerCommand';
 
 /** D7: match the preset by yaml key, then by display name. */
 function resolvePreset(projects: readonly RegisteredProject[], preset: string | undefined): RegisteredProject | undefined {
@@ -43,6 +55,18 @@ function resolvePreset(projects: readonly RegisteredProject[], preset: string | 
 
 function effortLevelsFor(model: string): readonly string[] {
   return pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT] ?? EFFORT_LEVELS;
+}
+
+/**
+ * PAN-7493 (D-8): the first message is a draft per project the dialog was opened
+ * for. Opened with a given message, it starts from that message each time.
+ */
+function openDraft({ message, projectKey }: NewConversationPreset): string {
+  if (!message) return `new-conversation:${projectKey ?? 'none'}`;
+  const draftKey = 'new-conversation:preset';
+  forgetFirstMessageDraft(draftKey);
+  saveDraft(draftKey, message);
+  return draftKey;
 }
 
 export function NewConversationDialogHost() {
@@ -75,7 +99,7 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
   const [skipClaudeMd, setSkipClaudeMd] = useState(false);
   const [skillOverrides, setSkillOverrides] = useState<Record<string, boolean>>({});
   const [issueId, setIssueId] = useState<string | null>(preset.issueId ?? null);
-  const [message, setMessage] = useState(preset.message ?? '');
+  const [draftKey] = useState(() => openDraft(preset));
   const [machine, setMachine] = useState<MachineChoice>(THIS_MACHINE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +120,7 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
   const harnessLabelId = useId();
   const effortLabelId = useId();
   const issueLabelId = useId();
-  const messageId = useId();
+  const messageLabelId = useId();
   const bareLabelId = useId();
   const bareDescId = useId();
   const skipMdLabelId = useId();
@@ -186,11 +210,12 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
     if (!next && machine.machine === 'fly') setMachine(THIS_MACHINE);
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!pairFits) return;
+  const elsewhere = machine.machine !== '';
+
+  const create = async (request: FirstMessageRequest) => {
+    // Checked again: a wait for uploads can end after another model or machine was chosen.
+    if (!pairFits || (elsewhere && request.attachments)) return;
     setSubmitting(true);
-    setError(null);
     try {
       const payload = buildNewConversationPayload({
         projectKey,
@@ -203,20 +228,24 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
         skipClaudeMd,
         skillOverrides,
         issueId,
-        message,
+        message: request.message ?? '',
+        attachments: request.attachments,
+        draftId: request.draftId,
       });
       // PAN-4651 D-4651-23: another machine, or Auto, goes through the fleet route.
       let route: string;
-      if (machine.machine === '') {
+      if (!elsewhere) {
         const created = await createConversationWithOptions(payload);
         // PAN-7143: keep the first message in the browser until the transcript has it.
-        rememberFirstMessage(created, { text: message });
+        rememberFirstMessage(created, { text: request.message, attachments: request.attachments });
+        if (request.command !== undefined) handOverComposerCommand(created.name, request.command);
         route = `/conv/${created.id}`;
       } else {
         const created = await createFleetConversation(payload, machine.machine, parseNeedsInput(machine.needs));
         if (created.reason) toast(created.reason);
         route = buildConversationUrl(created.conversation);
       }
+      forgetFirstMessageDraft(draftKey);
       onClose();
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });
       window.history.pushState({}, '', route);
@@ -227,6 +256,33 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
     }
   };
 
+  const composer = useFirstMessageComposer({
+    draftKey,
+    model,
+    harness,
+    projectKey: projectKey ?? undefined,
+    projectLabel: project?.name,
+    busy: submitting,
+    onSubmit: (request) => void create(request),
+  });
+  const { body } = composer;
+  // D-6: the fleet route carries text only.
+  const filesStayHere = elsewhere && composer.fileCount > 0;
+
+  /** Create and Enter in the first message. */
+  const submit = () => {
+    if (composer.sendDisabled || !pairFits) return;
+    setError(null);
+    if (!elsewhere) composer.submit();
+    // Another machine takes the text as typed, also a command.
+    else if (getConversationAttachments(body.storeKey).length === 0) void create({ message: textInBox(draftKey) });
+  };
+
+  // The picture viewer closes on the window, after the dialog has seen the key.
+  const keepOpenBehindPicture = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape' && useImageLightboxStore.getState().image) event.preventDefault();
+  };
+
   const harnessLabel = HARNESS_OPTIONS.find((h) => h.id === harness)?.label ?? harness;
   const footerSummary = [
     model,
@@ -235,17 +291,28 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
     projectKey ?? 'No project',
   ].join(' · ');
 
+  const shownError = error ?? composer.error;
+  const blocked = !pairFits
+    ? `${harnessLabel} can't run ${modelLabelOf(model)}. Pick another model or harness.`
+    : filesStayHere
+      ? 'Attached files stay on this machine. Remove them, or choose This machine.'
+      : null;
+
   return (
     <Modal
       title="New conversation"
       description="These choices apply to this conversation only. Your sidebar defaults stay the same."
       onClose={onClose}
       dismissible={!submitting}
-      onSubmit={submit}
-      pinned={error
-        ? <p role="alert" className={styles.error}>{error}</p>
-        : !pairFits
-          ? <p id={blockedId} role="status" className={styles.blocked} data-component="pair-blocked">{harnessLabel} can't run {modelLabelOf(model)}. Pick another model or harness.</p>
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      onKeyDown={keepOpenBehindPicture}
+      pinned={shownError
+        ? <p role="alert" className={styles.error}>{shownError}</p>
+        : blocked
+          ? <p id={blockedId} role="status" className={styles.blocked} data-component={pairFits ? 'files-blocked' : 'pair-blocked'}>{blocked}</p>
           : (submitting && machine.machine === 'fly' ? <p role="status" className={styles.summary}>Starting a Fly machine. This takes a few minutes.</p> : null)}
       footer={<>
         <p className={styles.summary} data-component="new-conversation-summary">{footerSummary}</p>
@@ -254,8 +321,8 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
           type="submit"
           className={styles.primaryButton}
           aria-label="Create conversation"
-          aria-describedby={!pairFits && !error ? blockedId : undefined}
-          disabled={submitting || !pairFits}
+          aria-describedby={blocked && !shownError ? blockedId : undefined}
+          disabled={composer.sendDisabled || blocked !== null}
         >
           {submitting ? (machine.machine === 'fly' ? 'Starting…' : 'Creating…') : 'Create'}
         </button>
@@ -360,14 +427,32 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
           <span id={issueLabelId} className={styles.label}>Linked issue</span>
           <IssuePickerField value={issueId} onChange={setIssueId} labelId={issueLabelId} />
 
-          <label htmlFor={messageId} className={cn(styles.label, styles.full)}>First message</label>
-          <textarea
-            id={messageId}
-            className={cn(styles.textarea, styles.full)}
-            rows={3}
-            placeholder="Sent as soon as the conversation starts"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
+          <span id={messageLabelId} className={cn(styles.label, styles.full)}>First message</span>
+          <ComposerBody
+            body={body}
+            className={cn(styles.message, styles.full)}
+            attachInputTestId="new-conversation-attach-input"
+            editor={{
+              ...composer.editor,
+              placeholder: 'Sent as soon as the conversation starts',
+              aria: { labelledBy: messageLabelId },
+              onCommandKeyDown: submit,
+            }}
+            canSendWithout={!composer.nothingToSend}
+            onSendWithout={submit}
+            voice={{
+              onSendDirect: (spoken) => {
+                if (!spoken.trim()) return;
+                body.insertVoiceText(spoken);
+                submit();
+              },
+            }}
+            toolbar={(
+              <div className={styles.messageBar}>
+                <ComposerAttachButton body={body} disabled={composer.sendDisabled} />
+                <ComposerVoiceButton body={body} disabled={composer.sendDisabled} />
+              </div>
+            )}
           />
         </div>
       </section>

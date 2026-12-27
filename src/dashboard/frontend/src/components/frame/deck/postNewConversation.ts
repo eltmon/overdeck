@@ -21,9 +21,8 @@ import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
 import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
 import { formatClock } from '../../plan-usage/usageFormat';
 import type { SettingsConfig } from '../../Settings/types';
-import { saveDraft } from '../../../lib/composerDraft';
 import { rememberFirstMessage } from '../../../lib/firstMessage';
-import { writePendingComposerCommand } from '../../../lib/pendingComposerCommand';
+import { handOverComposerCommand } from '../../../lib/pendingComposerCommand';
 
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -97,11 +96,6 @@ export async function postNewConversation(queryClient: QueryClient, request: New
   const conv = await res.json() as Conversation & { attachments?: string[] };
   // PAN-7143: keep the first message in the browser until the transcript has it.
   rememberFirstMessage(conv, { text: request.message, attachments: request.extras?.attachments });
-  // Before the caller opens the conversation: its composer reads the draft once, when it mounts.
-  const command = request.extras?.command;
-  if (command !== undefined) {
-    saveDraft(conv.name, command);
-    writePendingComposerCommand({ conversationName: conv.name, command });
-  }
+  if (request.extras?.command !== undefined) handOverComposerCommand(conv.name, request.extras.command);
   return conv;
 }
