@@ -97,6 +97,19 @@ describe('KeptIssueRows (PAN-7559)', () => {
     expect(after.list(REPO, 'closed')).toMatchObject({ data: [row(1, '2026-12-04T00:00:00Z')], lastFetchedAt: '2026-12-05T00:00:00.000Z' });
   });
 
+  it('keeps an issue that was reopened since the older version saved it', () => {
+    putOldEntry(db, 'github:open:o/a', [row(1)]);
+    putOldEntry(db, 'github:closed:o/a', [row(2), row(3)]);
+    const store = new KeptIssueRows(db);
+    const open = [row(2, '2026-12-09T00:00:00Z'), row(1)];
+    store.save(REPO, { open: { rows: open } }); // a full read saves the open list before it reads the closed one
+    expect(names(new KeptIssueRows(db).list(REPO, 'open')?.data)).toEqual(['A-1', 'A-2']);
+    store.save(REPO, { open: { rows: open }, closed: { rows: [row(3)] } });
+    const after = new KeptIssueRows(db);
+    expect(after.list(REPO, 'open')?.data).toEqual(open);
+    expect(names(after.list(REPO, 'closed')?.data)).toEqual(['A-3']);
+  });
+
   it('drops the combined list and the old poll times once every repository has both lists', () => {
     putOldEntry(db, 'issue-polls', {});
     putOldEntry(db, 'issues', [row(1), { ...row(5), sourceRepo: 'o/b' }]);

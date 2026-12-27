@@ -100,7 +100,8 @@ export class KeptIssueRows {
     const { putRow, deleteRow, putList, deleteOldEntry } = this.#statements;
     this.#db.transaction(() => {
       if (fromOldVersion) this.#deleteRows(repository);
-      for (const state of STATES) {
+      // A list of an older version that was not read now goes first: an issue may have moved out of it, and what was just read must win.
+      for (const state of [...STATES.filter((each) => !read[each]), ...STATES.filter((each) => read[each])]) {
         const answer = read[state];
         const list = answer ? { data: answer.rows, etag: answer.etag, lastFetchedAt } : known[state];
         if (!list || (!answer && !fromOldVersion)) continue;

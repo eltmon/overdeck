@@ -312,6 +312,32 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(ids(await start())).toEqual(['A-1', 'A-5', 'A-8', 'B-2', 'B-8']);
     });
 
+    it('keeps an issue that was reopened while an older version was off for longer than the closed window (PAN-7559)', async () => {
+      useRepos('a');
+      const later = START + 20 * 24 * HOUR;
+      const local = localState(new Map([['o/a', iso(START - HOUR)]]));
+      github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }, { number: 2, state: 'closed', updated_at: iso(START - HOUR) }]);
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      first.stop();
+      const lists = (['open', 'closed'] as const).map((from) => ({ key: `github:${from}:o/a`, list: cache.issueRows.list('o/a', from)! }));
+      cache.issueRows.clear();
+      for (const { key, list } of lists) putOldEntry(cache.db, key, list.data, list.etag, list.lastFetchedAt);
+
+      vi.setSystemTime(later);
+      github.requests = [];
+      github.issues.get('a')![1] = { number: 2, state: 'open', updated_at: iso(later - HOUR) };
+      const second = await start();
+      local.tell('o/a', later - HOUR);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(github.requests.map(({ state }) => state).slice(0, 2)).toEqual(['open', 'closed']); // read in full
+      expect(ids(second)).toEqual(['A-1', 'A-2']);
+      second.stop();
+      const third = await start();
+      expect(ids(third)).toEqual(['A-1', 'A-2']);
+      expect(cache.issueRows.list('o/a', 'open')!.data).toHaveLength(2);
+    });
+
     it('keeps no issue over a restart once they were dropped (PAN-7559)', async () => {
       localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
       const first = await start();
