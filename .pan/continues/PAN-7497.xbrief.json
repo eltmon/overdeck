@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7497",
   "created": "2026-12-27T01:42:22Z",
-  "updated": "2026-12-27T01:42:22Z",
+  "updated": "2026-12-27T02:55:39.502Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,37 +27,48 @@
   ],
   "items": {
     "one-read": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "one-read.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "one-read.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "one-read.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "one-read.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "repository": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "repository.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "repository.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:55:39.502Z"
     }
   }
 }
