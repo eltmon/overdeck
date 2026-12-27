@@ -195,13 +195,13 @@ export function issueIdsWithLiveReviewer(panes: Iterable<BackendPane>): Set<stri
 
 export type ReviewPhaseVerb = 'REVIEW RUNNING' | 'CHANGES REQUESTED' | 'DRAFT PR' | 'PR OUTSIDE PIPELINE' | 'AWAITING REVIEW';
 
-/** PAN-5934: what a review-lane row truthfully says (FR-3 steps 2-6). */
-export function reviewPhaseVerb(derived: DerivedIssueState | undefined, reviewerLive: boolean): ReviewPhaseVerb {
+/** PAN-5934: what a review-lane row truthfully says (FR-3 steps 2-6). Null: the pull request is approved, so nobody awaits a review. */
+export function reviewPhaseVerb(derived: DerivedIssueState | undefined, reviewerLive: boolean): ReviewPhaseVerb | null {
   if (reviewerLive) return 'REVIEW RUNNING';
   if (derived?.state === 'changes-requested') return 'CHANGES REQUESTED';
   if (derived?.pr?.isDraft === true) return 'DRAFT PR';
   if (derived?.prOutsidePipeline) return 'PR OUTSIDE PIPELINE';
-  return 'AWAITING REVIEW';
+  return derived?.pr?.approvedAtHead ? null : 'AWAITING REVIEW';
 }
 
 /** PAN-6067: pane roles that implement an issue. */

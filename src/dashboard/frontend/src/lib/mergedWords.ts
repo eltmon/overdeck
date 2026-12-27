@@ -9,10 +9,8 @@ import type { DerivedCloseOut } from '@overdeck/contracts';
 import { formatSpan } from './issueTimes';
 
 export interface MergedWords {
-  /** "Merged", or that and `next`. */
+  /** "Merged", and what happens next when that is known. */
   text: string;
-  /** Null while it is not known. */
-  next: string | null;
   /** The hover text, and the next step on the issue page. */
   title: string;
   needsYou: boolean;
@@ -46,7 +44,7 @@ function sentences(details: string | undefined, last: string): string {
 
 /** `live`: the running Overdeck has the change, after a wait for its restart. */
 export function mergedWords(closeOut: DerivedCloseOut | undefined, now = Date.now(), live = false): MergedWords {
-  const words = (next: string, title: string, needsYou = false, first = 'Merged'): MergedWords => ({ text: `${first}, ${next}`, next, title, needsYou });
+  const words = (next: string, title: string, needsYou = false, first = 'Merged'): MergedWords => ({ text: `${first}, ${next}`, title, needsYou });
   if (closeOut && !isOverdue(closeOut, now)) {
     switch (closeOut.status) {
       case 'not-live':
@@ -59,5 +57,5 @@ export function mergedWords(closeOut: DerivedCloseOut | undefined, now = Date.no
         return words('close it yourself', sentences(closeOut.details, 'Use Close out in the Actions menu.'));
     }
   }
-  return { text: 'Merged', next: null, title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
+  return { text: 'Merged', title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
 }

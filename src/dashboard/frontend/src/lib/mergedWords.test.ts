@@ -4,7 +4,7 @@ import { closesByItself, mergedWords } from './mergedWords';
 // Local parts, so that the time zone of the machine does not matter.
 const NOW = new Date(2026, 11, 26, 17, 0).getTime();
 const at = (day: number, hour: number, minute: number) => ({ status: 'scheduled' as const, closesAt: new Date(2026, 11, day, hour, minute).toISOString() });
-const UNKNOWN = { text: 'Merged', next: null, title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
+const UNKNOWN = { text: 'Merged', title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
 
 describe('mergedWords (PAN-7452)', () => {
   it('says only Merged while nothing is known', () => {
@@ -14,7 +14,6 @@ describe('mergedWords (PAN-7452)', () => {
   it('says that the change waits for a restart', () => {
     expect(mergedWords({ status: 'not-live', details: 'build 1111' }, NOW)).toEqual({
       text: 'Merged, waits for a restart',
-      next: 'waits for a restart',
       title: 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.',
       needsYou: false,
     });
@@ -32,7 +31,7 @@ describe('mergedWords (PAN-7452)', () => {
     [{ status: 'scheduled' as const }, null],
   ])('%j: %s', (closeOut, next) => {
     expect(mergedWords(closeOut, NOW)).toEqual(next === null ? UNKNOWN : {
-      text: `Merged, ${next}`, next, title: 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', needsYou: false,
+      text: `Merged, ${next}`, title: 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', needsYou: false,
     });
   });
 
@@ -44,7 +43,6 @@ describe('mergedWords (PAN-7452)', () => {
   it('gives the short reason of a hold, and the full one in the title', () => {
     expect(mergedWords({ status: 'held', reason: 'it is parked', details: 'The issue has the label "parked".' }, NOW)).toEqual({
       text: 'Merged, not closed: it is parked',
-      next: 'not closed: it is parked',
       title: 'The issue has the label "parked". Overdeck looks again by itself.',
       needsYou: false,
     });
@@ -55,7 +53,6 @@ describe('mergedWords (PAN-7452)', () => {
   it('says when a person has to close it', () => {
     expect(mergedWords({ status: 'manual', details: 'Automatic close-out is off in Settings.' }, NOW)).toEqual({
       text: 'Merged, close it yourself',
-      next: 'close it yourself',
       title: 'Automatic close-out is off in Settings. Use Close out in the Actions menu.',
       needsYou: false,
     });

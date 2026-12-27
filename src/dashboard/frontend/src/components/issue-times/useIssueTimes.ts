@@ -1,7 +1,7 @@
 /** The words and the times of one issue, read against the shared clock (PAN-7616). Only a component that shows them calls it. */
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { issueStateWords, type IssueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
-import { openWords, stateTime, type StateTime } from '../../lib/issueTimes';
+import { openTime, openWords, stateTime, type StateTime } from '../../lib/issueTimes';
 import { isClosedIssue } from '../../lib/pipeline-state';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
@@ -16,6 +16,8 @@ export interface IssueTimesModel {
   time: StateTime | undefined;
   /** "open 1d 4h". */
   open: string;
+  /** The same without its verb, for a column of times. */
+  openTime: string;
 }
 
 export function useIssueTimes(issueId: string, standing?: IssueStateWordsInput['standing']): IssueTimesModel {
@@ -28,5 +30,6 @@ export function useIssueTimes(issueId: string, standing?: IssueStateWordsInput['
     words: issueStateWords({ derived, issue, standing, now }),
     time: closed ? undefined : stateTime(derived, now),
     open: openWords(issue, closed, now),
+    openTime: openTime(issue, closed, now),
   };
 }

@@ -257,6 +257,7 @@ export function ProjectOverview({
           sort={sort}
           onSort={(key) => setSort((current) => nextIssueSort(current, key))}
           onResetSort={() => setSort(PICKUP_ORDER)}
+          onPickOrder={setSort}
         />
         <PipelineSection
           entries={bucketedFeatures}

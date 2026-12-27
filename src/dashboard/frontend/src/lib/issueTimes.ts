@@ -62,12 +62,19 @@ export function openSince(issue: Pick<Issue, 'createdAt'> | undefined): number |
   return momentOf(issue?.createdAt);
 }
 
-/** "open 1d 4h"; "was open 1d 4h" of a closed issue; "open: not known". */
-export function openWords(issue: Pick<Issue, 'createdAt' | 'completedAt'> | undefined, closed: boolean, now: number): string {
+type OpenedIssue = Pick<Issue, 'createdAt' | 'completedAt'> | undefined;
+
+/** "1d 4h", or "not known": how long the issue is or was open. */
+export function openTime(issue: OpenedIssue, closed: boolean, now: number): string {
   const since = openSince(issue);
   const until = closed ? momentOf(issue?.completedAt) : now;
-  const verb = closed ? 'was open' : 'open';
-  return since === null || until === null ? `${verb}: ${NOT_KNOWN}` : `${verb} ${formatSpan(Math.max(0, until - since))}`;
+  return since === null || until === null ? NOT_KNOWN : formatSpan(Math.max(0, until - since));
+}
+
+/** "open 1d 4h"; "was open 1d 4h" of a closed issue; "open: not known". */
+export function openWords(issue: OpenedIssue, closed: boolean, now: number): string {
+  const time = openTime(issue, closed, now);
+  return `${closed ? 'was open' : 'open'}${time === NOT_KNOWN ? ':' : ''} ${time}`;
 }
 
 const STEPS: readonly IssueStep[] = ['plan', 'start', 'build', 'review', 'tests', 'merge', 'restart', 'closing'];
