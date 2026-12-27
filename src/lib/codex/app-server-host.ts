@@ -22,6 +22,8 @@ import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endp
 import { SubAgentSpawns } from './sub-agent-spawns.js';
 import { readCodexThreadPermissions, type CodexThreadPermissions } from './thread-permissions.js';
 import { parseArgs, readDeveloperInstructions } from './app-server-host-args.js';
+import { approvalDecision, formatPaneValue, isApprovalShortcut, stripControl } from './app-server-host-text.js';
+import { handleSignInHostOp } from './app-server-host-sign-in.js';
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
@@ -58,6 +60,8 @@ interface AppServerHostManager extends EventEmitter {
   /** PAN-5852: read the owner thread with its turns; revert it before one turn (Edit from here). */
   readThread?(threadId?: string): Promise<unknown>;
   revertThread?(beforeTurnId: string): Promise<unknown>;
+  /** PAN-7429: start a turn with empty input, which answers what is already in the thread. */
+  continueThread?(trigger: string, options?: TurnOptions): Promise<unknown>;
   /** PAN-5852 D-22: open the owner thread as a fork of another thread, through one turn. */
   forkThread?(options: ThreadOptions, source: { threadId: string; lastTurnId: string }): Promise<unknown>;
   readSubagentInput?(threadId: string): Promise<{ direct: boolean; activeTurnId?: string }>;
@@ -124,6 +128,8 @@ export class CodexAppServerHost {
   private readonly threadCosts = new Map<string, number>();
   /** Open spawn calls and each sub-agent's model (PAN-4031). */
   private readonly spawns = new SubAgentSpawns(threadId => this.scopeOf(threadId), () => this.threadModel);
+  /** PAN-7429: failed turns this host already continued after a sign-in. */
+  private readonly continuedTurns = new Set<string>();
   /** True once the host itself is stopping the app-server. */
   private stopping = false;
   private exitHandling: Promise<void> = Promise.resolve();
@@ -278,6 +284,7 @@ export class CodexAppServerHost {
       if (name === 'prepare-terminal') return await this.handlePrepareTerminalOp();
       if (name === 'interrupt') return await this.handleInterruptOp();
       if (name === 'revert' || name === 'turn-id') return await handleRewindHostOp(name, body, this.manager, (data) => this.appendEvent('op/revert', data));
+      if (name === 'continue-after-sign-in') return await this.handleContinueAfterSignInOp(body);
       if (name === 'approval') return this.handleApprovalOp(body);
       if (name === 'hooks-review') return await this.hooks.answer(body);
       if (name === 'user-input') return this.handleUserInputOp(body);
@@ -451,6 +458,19 @@ export class CodexAppServerHost {
     await this.appendEvent('op/interrupt', {});
     await this.manager.interruptTurn();
     return { status: 200, body: { ok: true, state: this.manager.getState() as JsonRecord } };
+  }
+
+  private handleContinueAfterSignInOp(op: JsonRecord): Promise<HostOpResult> {
+    const model = typeof op.model === 'string' && op.model ? op.model : this.threadModel;
+    return handleSignInHostOp(op, {
+      manager: this.manager,
+      continued: this.continuedTurns,
+      effort: this.effort,
+      canOpenThread: Boolean(this.options.resumeThreadId && model),
+      openThread: () => this.ensureThread(model ?? '', { strict: true }),
+      rolloutPath: () => this.ownerRolloutPath,
+      recordContinue: (data) => this.appendEvent('op/continue-after-sign-in', data),
+    });
   }
 
   private handleApprovalOp(op: JsonRecord): HostOpResult {
@@ -966,30 +986,6 @@ async function main(): Promise<void> {
   });
   installHostExitHandlers(host);
   await host.start();
-}
-
-function formatPaneValue(value: unknown): string {
-  if (typeof value === 'string') return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
-function stripControl(value: string): string {
-  return value
-    .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
-    .replace(/\x1B\][^\x07]*(?:\x07|\x1B\\)/g, '')
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-}
-
-function isApprovalShortcut(value: string): boolean {
-  return /^(?:y|yes|1|n|no|0)$/i.test(value);
-}
-
-function approvalDecision(value: string): string {
-  return /^(?:y|yes|1)$/i.test(value) ? 'accept' : 'reject';
 }
 
 if (basename(fileURLToPath(import.meta.url)) === basename(process.argv[1] ?? '')) {
