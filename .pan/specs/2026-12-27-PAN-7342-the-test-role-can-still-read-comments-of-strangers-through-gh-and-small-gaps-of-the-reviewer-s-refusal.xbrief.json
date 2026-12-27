@@ -1,0 +1,200 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:42:09Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7342: The test role can still read comments of strangers through gh, and small gaps of the reviewer's refusal",
+    "updated": "2026-12-27T10:45:51.047Z"
+  },
+  "plan": {
+    "id": "pan-7342",
+    "title": "The test role can still read comments of strangers through gh, and small gaps of the reviewer's refusal",
+    "status": "running",
+    "uid": "339d11f3-d14c-451b-b05f-d7b4e8c47519",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T10:42:09Z",
+    "updated": "2026-12-27T10:45:51.047Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7342",
+        "label": "PAN-7342",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7309",
+        "label": "PAN-7309, the reviewer's refusal",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "review",
+      "test-role",
+      "gh-shim",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "The tester's gh returns text that a stranger wrote on GitHub although its verdict can block a merge, and a few commands pass the refusal the reviewer already has.",
+      "Proposal": "Give the test role the reviewer's refusal and name pan review discussion in its prompts, match the missed gh commands, document that titles stay open, and read the newest comments of a long review thread.",
+      "NonGoals": "- Titles are not refused: gh issue view --json title, gh issue list, gh pr list and gh search keep returning them.\n- The text of a pull request itself (gh pr view --json body) stays readable, also from a fork.\n- No change to which accounts pan review discussion trusts, and no support for GitHub Discussions in it.\n- No refusal for other roles: work, ship, plan, strike and conversations keep their gh.\n- The shim does not rewrite ls to list; the repeat limit, the ledger and the other denies do not change.\n- The ways no shim can close (/usr/bin/gh, curl, browser_* tools, glab) stay as documented.\n- No raise in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Titles stay open and are named in docs/AGENT-ISOLATION.md instead of refused.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "gh discussion view, list and ls are refused whole, with any flags.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The session name agent-<issue>-test counts beside the role test.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A thread with more than 50 comments shows its newest 50, not its first one.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "items": [
+      {
+        "id": "tester-refusal",
+        "title": "The tester gets the reviewer's gh refusal, and ls and gh discussion no longer pass it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T10:42:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7342",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/launcher-gh-review-reads.ts",
+            "src/lib/__tests__/launcher-gh-review-reads.test.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "src/lib/__tests__/role-definitions.test.ts",
+            "src/lib/cloister/test-agent-queue.ts",
+            "src/lib/cloister/__tests__/test-agent-queue.test.ts",
+            "roles/test.md",
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            "cli/review-commands.mdx",
+            "sync-sources/skills/github-cli/SKILL.md",
+            "changelog.d/pan-7342.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-gh-review-reads.test.ts src/lib/__tests__/launcher-generator.test.ts src/lib/__tests__/role-definitions.test.ts src/lib/cloister/__tests__/test-agent-queue.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, with a row for each new command and for the test role",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7342.md: extend the reviewer's gh refusal to the test role, match ls and gh discussion, and change the tester's prompts, the docs and the github-cli skill with it."
+        },
+        "items": [
+          {
+            "id": "tester-refusal.ac1",
+            "title": "Given the gh shim of an agent with the role test, or of a session agent-<issue>-test relaunched with the role work, when it runs gh pr view <n> --comments or gh issue view <n>, then it prints the refusal that names pan review discussion on stdout and exits 1; gh pr checks <n> passes, and the shim of a work agent or a swarm slot contains no refusal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tester-refusal.ac2",
+            "title": "Given a reviewer's gh shim, when it runs gh issue ls --json number,body, gh pr ls --json number,comments, gh discussion view, gh discussion list or gh discussion ls, then it refuses with exit 1 and shows no text of GitHub; each command has a row in launcher-gh-review-reads.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tester-refusal.ac3",
+            "title": "gh issue ls --json number,title, gh pr ls --json number, gh discussion view --help, gh discussion comment and gh issue view <n> --json title still return what gh prints, each covered by a row in launcher-gh-review-reads.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tester-refusal.ac4",
+            "title": "roles/test.md and the prompt that buildTestRolePrompt returns name pan review discussion <number> as the way to the text of the pull request and the issue, and roles/test.md contains the rule that missing or unreadable text never means that no UAT is required.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tester-refusal.ac5",
+            "title": "docs/AGENT-ISOLATION.md shows the test role, ls and gh discussion in the section on the refusal and names gh issue view <n> --json title under What stays open; sync-sources/skills/github-cli/SKILL.md shows that a reviewer's or tester's gh refuses its comment, review, timeline and issue-text examples and names pan review discussion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thread-newest",
+        "title": "A long review thread shows its newest comments",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-27T10:42:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7342",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/github-discussion.ts",
+            "src/lib/cloister/__tests__/github-discussion.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/github-discussion.test.ts"
+          ],
+          "expected_outputs": [
+            "github-discussion.test.ts passes, with the test 'reads the newest comments of a long review thread'"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7342.md: ask GitHub for the last 50 comments of each review thread instead of the first 50."
+        },
+        "items": [
+          {
+            "id": "thread-newest.ac1",
+            "title": "When readGithubDiscussion runs, the GraphQL query it sends through gh contains comments(last:50) in reviewThreads and no first: argument.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-newest.ac2",
+            "title": "Given a review thread with a totalCount of 60 and the newest 50 comments, when readGithubDiscussion formats it, then the text shows the newest trusted comment and the header records 10 older one(s) not read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "About 150 lines in 15 files. The count of seven folders comes from one line or paragraph each in the role prompt, the three doc pages, the skill and the changelog, which describe the same refusal and must ship with it.",
+      "canonicalFilename": "2026-12-27-PAN-7342-the-test-role-can-still-read-comments-of-strangers-through-gh-and-small-gaps-of-the-reviewer-s-refusal.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

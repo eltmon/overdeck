@@ -41,11 +41,21 @@ export async function findBuildLauncher(serverPath: string): Promise<string | nu
   return answer !== null && 'ready' in answer ? launcher : null;
 }
 
+/** What the launcher says to the operator, such as the PAN-2804 warning, is on its stderr. */
+function passOn(stderr: unknown): void {
+  if (stderr) process.stderr.write(String(stderr));
+}
+
 /** Rejects with a `StageError`, as a failed start in this process does. */
 export async function startWithBuildLauncher(launcher: string, request: LaunchRequest): Promise<DashboardSpawnHandle> {
   const answer = await execFileAsync(process.execPath, [launcher, JSON.stringify(request)], { timeout: LAUNCH_LIMIT_MS })
-    .then(({ stdout }) => lastLine(stdout), (error: { stdout?: unknown; killed?: boolean; message?: string }) =>
-      lastLine(error.stdout) ?? { error: error.killed ? `no answer within ${LAUNCH_LIMIT_MS / 1_000} s` : String(error.message) });
+    .then(({ stdout, stderr }) => {
+      passOn(stderr);
+      return lastLine(stdout);
+    }, (error: { stdout?: unknown; stderr?: unknown; killed?: boolean; message?: string }) => {
+      passOn(error.stderr);
+      return lastLine(error.stdout) ?? { error: error.killed ? `no answer within ${LAUNCH_LIMIT_MS / 1_000} s` : String(error.message) };
+    });
   if (answer !== null && 'unit' in answer) return systemdServerHandle(answer.unit);
   if (answer !== null && 'pid' in answer) return detachedServerHandle(answer.pid ?? undefined);
   throw new StageError({

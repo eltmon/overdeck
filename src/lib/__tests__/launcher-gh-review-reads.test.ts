@@ -1,6 +1,6 @@
 /**
- * PAN-7309: a reviewer's `gh` shim hands over no text a stranger could have
- * written. The commands are the ones real reviewers ran. A fake `gh` stands for
+ * PAN-7309, PAN-7342: a reviewer's or tester's `gh` shim hands over no text a
+ * stranger could have written. The commands are the ones real reviewers ran. A fake `gh` stands for
  * GitHub and answers with a stranger's comment, so a leak shows in the output.
  */
 import { execFile, execFileSync } from 'node:child_process';
@@ -44,6 +44,7 @@ beforeAll(() => {
   writeFileSync(join(repo, 'state.graphql'), '{repository(owner:"o",name:"r"){pullRequest(number:5){headRefOid}}}');
   shims.review = writeShim('review');
   shims.work = writeShim('work');
+  shims.test = writeShim('test');
 });
 
 afterAll(() => {
@@ -79,6 +80,8 @@ describe('what a reviewer may read with gh (PAN-7309)', () => {
     [`api ${R}/pulls/comments/12`], [`api https://api.github.com/${R}/issues/comments/12`], ['api repos/{owner}/{repo}/commits/abc/comments'],
     [`api ${R}/issues/7109 --jq .body`], [`api ${R}/issues?state=open`], [`api -X GET search/issues -f q=is:open`],
     [`api ${R}/issues/7109/timeline`], [`api ${R}/issues/7109/sub_issues`], [`api ${R}/issues/events`], [`api ${R}/events`],
+    ['issue ls --json number,body'], ['pr ls --json number,comments'],
+    ['discussion view 12'], ['discussion view 12 --comments'], ['discussion list'], ['discussion list --json number,body'], ['discussion ls'],
     ['api graphql -F query=@comments.graphql'], ['api graphql --input comments.graphql'], ['api graphql --input -'],
   ])('refuses gh %s and names the way to the filtered text', async (line) => {
     const { code, stdout } = await gh(line.split(' '));
@@ -104,6 +107,9 @@ describe('what a reviewer may read with gh (PAN-7309)', () => {
     [`api ${R}/pulls/7109 --jq .head.sha`], [`api ${R}/actions/runs/1/jobs?per_page=100`], [`api ${R}/commits/abc/check-runs`],
     [`api ${R}/issues/7109/labels`], [`api ${R}/issues/7109/events`], [`api ${R}/contents/src/comments/issues/5`], [`api ${R}/git/ref/heads/reviews`],
     ['api graphql -F query=@state.graphql'],
+    ['issue ls --json number,title'], ['pr ls --json number'], ['discussion view --help'],
+    // Titles stay open (docs/AGENT-ISOLATION.md): the plain lists print them too.
+    ['issue view 7155 --json title'],
   ])('leaves gh %s alone', async (line) => {
     expect(await gh(line.split(' '))).toEqual({ code: 0, stdout: `${STRANGER}\n` });
   });
@@ -113,12 +119,23 @@ describe('what a reviewer may read with gh (PAN-7309)', () => {
       ['pr', 'comment', '7142', '--body-file', 'review.md'],
       ['api', `${R}/pulls/7142/comments/12/replies`, '-f', 'body=checked'],
       ['api', 'graphql', '-f', 'query=mutation($b:String!){addComment(input:{subjectId:"x",body:$b}){clientMutationId}}', '-f', 'b=hi'],
+      ['discussion', 'comment', '12', '--body', 'hi'],
     ]) expect((await gh(args)).code, args.join(' ')).toBe(0);
   });
 
   // `pan admin specialists done review` runs in the reviewer's shell and reads the pull request's comments itself.
   it("lets Overdeck's own calls through", async () => {
     expect((await gh(['pr', 'view', '7142', '--json', 'comments,reviews'], 'review', { OVERDECK_GH_METERED: '1' })).code).toBe(0);
+  });
+
+  it('refuses the same reads for the tester', async () => {
+    for (const args of [['pr', 'view', '7142', '--comments'], ['issue', 'view', '7109']]) {
+      const { code, stdout } = await gh(args, 'test');
+      expect(stdout, args.join(' ')).not.toContain('STRANGER');
+      expect(stdout, args.join(' ')).toContain('pan review discussion <number>');
+      expect(code, args.join(' ')).toBe(1);
+    }
+    expect(await gh(['pr', 'checks', '7142'], 'test')).toEqual({ code: 0, stdout: `${STRANGER}\n` });
   });
 
   it('changes nothing for a work agent', async () => {
@@ -129,6 +146,7 @@ describe('what a reviewer may read with gh (PAN-7309)', () => {
   it.each<[Role, string, boolean]>([
     ['review', 'agent-pan-7309-review', true], ['review', 'agent-pan-7309-review-security', true],
     ['work', 'agent-pan-7309-review', true], ['work', 'agent-pan-7309-review-security', true], ['work', 'agent-pan-7309', false],
+    ['test', 'agent-pan-7309-test', true], ['work', 'agent-pan-7309-test', true], ['work', 'agent-pan-7309-slot-1', false],
   ])('role %s, session %s: refused is %s', (role, agentId, refused) => {
     const script = generateLauncherScript({
       role, workingDir: repo, baseCommand: 'claude', gitGuardMode: 'default', overdeckEnv: { agentId },

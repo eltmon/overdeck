@@ -1,8 +1,9 @@
 /**
- * PAN-7309: a reviewer's `gh` shim refuses reads that return comments, reviews
- * or issue text, and names `pan review discussion`, which shows the same text
- * filtered by account (`cloister/github-discussion.ts`). On a public repository
- * anyone can write there, and a reviewer's verdict merges code.
+ * PAN-7309, PAN-7342: a reviewer's or tester's `gh` shim refuses reads that
+ * return comments, reviews, discussions or issue text, and names
+ * `pan review discussion`, which shows the same text filtered by account
+ * (`cloister/github-discussion.ts`). On a public repository anyone can write
+ * there, and the verdict of either role decides what merges.
  *
  * Issue text is refused whoever wrote it: the shim cannot tell the author
  * without a request of its own. Titles, and the text of a pull request itself
@@ -21,7 +22,7 @@
  */
 const GH_REVIEW_READS_SH = [
   '_overdeck_gh_refuse_text() {',
-  '  echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"',
+  '  echo "Overdeck does not show a reviewer or a tester GitHub comments, reviews, discussions or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. It does not read GitHub Discussions. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"',
   '  echo "Overdeck refused this gh read. Its output says what to run instead." >&2',
   '  exit 1',
   '}',
@@ -43,8 +44,8 @@ const GH_REVIEW_READS_SH = [
   '    esac',
   '  done',
   '  case "$_overdeck_gh_cmd:$_overdeck_gh_sub" in',
-  '    status:*|project:item-list) _overdeck_gh_refuse_text ;;',
-  '    pr:view|pr:list|pr:status|issue:view|issue:list|issue:status|search:*)',
+  '    status:*|project:item-list|discussion:view|discussion:list|discussion:ls) _overdeck_gh_refuse_text ;;',
+  '    pr:view|pr:list|pr:ls|pr:status|issue:view|issue:list|issue:ls|issue:status|search:*)',
   '      _ogt_fields="$(_overdeck_gh_json_fields "$@")"',
   '      case "$_overdeck_gh_sub:$_ogt_comments" in view:1) _overdeck_gh_refuse_text ;; esac',
   '      case "$_ogt_fields" in *,comments,*|*,reviews,*|*,latestReviews,*) _overdeck_gh_refuse_text ;; esac',
@@ -76,7 +77,7 @@ const GH_REVIEW_READS_SH = [
   'if [ "$OVERDECK_GH_METERED" != "1" ]; then _overdeck_gh_check_review_read "$@"; fi',
 ];
 
-/** The reviewer's text refusal, escaped for the launcher's unquoted heredoc. */
+/** The text refusal, escaped for the launcher's unquoted heredoc. */
 export function ghReviewReadsShimLines(): string[] {
   return GH_REVIEW_READS_SH.map((line) => line.replace(/[\\$]/g, '\\$&'));
 }

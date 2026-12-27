@@ -70,6 +70,18 @@ describe('readGithubDiscussion (PAN-7309)', () => {
     expect(text).toContain('(cut after 20000 characters)');
   });
 
+  it('reads the newest comments of a long review thread', async () => {
+    const nodes = Array.from({ length: 50 }, (_, i) => comment(bot('coderabbitai'), `Thread comment ${i + 11}.`));
+    const item = pull({ reviewThreads: page([{ isResolved: false, path: 'src/a.ts', line: 7, comments: page(nodes, 60) }]) });
+    const gh = vi.fn(async (_args: string[]) => JSON.stringify({ data: { repository: { issueOrPullRequest: item } } }));
+    const text = await read(item, gh);
+    const sent = gh.mock.calls[0]![0].join(' ');
+    expect(sent).toContain('isResolved path line comments(last:50)');
+    expect(sent).not.toContain('first:');
+    expect(text).toContain('Thread comment 60.');
+    expect(text).toContain('10 older one(s) not read');
+  });
+
   it('answers null for a number that does not exist, and throws when it cannot be read', async () => {
     expect(await read(null)).toBeNull();
     expect(await read(null, vi.fn(async () => { throw new Error('GraphQL: Could not resolve to an issue or pull request with the number of 5.'); }))).toBeNull();

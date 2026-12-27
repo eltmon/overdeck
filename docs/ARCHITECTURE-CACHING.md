@@ -44,6 +44,8 @@ SQLite schema:
 | Table | Purpose |
 |-------|---------|
 | `api_cache` | Stores tracker responses with ETags, TTLs, and timestamps |
+| `issue_rows` | One row per GitHub issue, with the list it is in: open or recently closed (`kept-issue-rows.ts`) |
+| `issue_lists` | The ETag and read time of each repository's two lists |
 | `rate_limits` | Tracks per-tracker rate limit remaining/total/reset |
 
 Key methods:
@@ -56,7 +58,8 @@ Key methods:
 | `getEtag(tracker, key)` | Get stored ETag for conditional requests |
 | `shouldBackoff(tracker)` | Check if remaining < 10% of total |
 | `getBackoffMs(tracker, base)` | Calculate adaptive backoff delay |
-| `invalidate(tracker)` | Clear all cache entries for a tracker |
+| `invalidate(tracker)` | Clear all cache entries for a tracker, for GitHub the issue rows too |
+| `issueRows` | Read and save the GitHub issues, row by row |
 
 ### IssueDataService (`src/dashboard/server/services/issue-data-service.ts`)
 
@@ -125,6 +128,7 @@ Switched from `gh` CLI (GraphQL) to `@octokit/rest` (REST API). GitHub REST supp
 - The open issues and the recently closed ones are read in full once (`github-issue-changes.ts`)
 - After that, one request asks for everything that changed since the newest known issue, and the answer is merged into the saved rows
 - The `ETag` of that question makes a repeated one a free `304 Not Modified`
+- `kept-issue-rows.ts` keeps one row per issue in `cache.db`. A refresh writes only the rows that changed, and deletes those that left (PAN-7559)
 - A full read once a day finds issues that were deleted or moved. In low-data mode it waits
 - `updateIssue` returns the update response; label existence is checked once per process (PAN-6442).
 

@@ -27,7 +27,7 @@ const QUERY = 'query($owner:String!,$name:String!,$number:Int!){repository(owner
   + `... on Issue{title state body author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}}} `
   + `... on PullRequest{title state body isCrossRepository author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}} `
   + 'reviews(last:100){totalCount nodes{author{__typename login} body submittedAt state}} '
-  + `reviewThreads(last:100){totalCount nodes{isResolved path line comments(first:50){totalCount nodes{${COMMENT}}}}}}}}}`;
+  + `reviewThreads(last:100){totalCount nodes{isResolved path line comments(last:50){totalCount nodes{${COMMENT}}}}}}}}}`;
 
 interface Page<T> { totalCount: number; nodes: T[] }
 interface Comment { author: ForgeAuthor | null; body: string; createdAt: string }

@@ -6,7 +6,8 @@
  * goes first and starts at once when nothing runs. Past merges, given at the
  * start, run newest first, one start every 5 minutes. In the first 10 minutes
  * nothing is built, because everything else asks GitHub then too; a merge that
- * comes in joins the past ones (PAN-7437). A build that answers `retry` or fails
+ * comes in joins the past ones (PAN-7437). The reads of a past merge wait for
+ * room in the budget for looks (PAN-7573). A build that answers `retry` or fails
  * is tried again after 30 minutes until its merge is 7 days old, when its
  * events are gone.
  *
@@ -25,7 +26,8 @@ export interface MergeRef {
 export type BuildOutcome = 'recorded' | 'skipped' | 'retry';
 
 export interface DeliveryTimelineRecorderDeps {
-  build(merge: MergeRef): Promise<BuildOutcome>;
+  /** `isNew`: the merge has just happened, so its reads belong to it. */
+  build(merge: MergeRef, isNew: boolean): Promise<BuildOutcome>;
   /** Merges without a timeline from before the start. */
   pastMerges(): MergeRef[];
   now?: () => number;
@@ -62,8 +64,8 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
     let outcome: BuildOutcome;
     try {
       // Nothing of the merge waits for it: an event of its own (PAN-7552). Nobody waits for a past one, so its reads are looks.
-      outcome = await (isNew ? withGitHubEvent('after-merge', `${merge.issueId.toUpperCase()} timeline`, () => deps.build(merge))
-        : outsideGitHubEvent(() => deps.build(merge)));
+      outcome = await (isNew ? withGitHubEvent('after-merge', `${merge.issueId.toUpperCase()} timeline`, () => deps.build(merge, true))
+        : outsideGitHubEvent(() => deps.build(merge, false)));
     } catch (error) {
       console.warn(`[delivery-timelines] ${merge.issueId}: ${error instanceof Error ? error.message : String(error)}`);
       outcome = 'retry';

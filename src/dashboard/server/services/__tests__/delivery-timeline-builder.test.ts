@@ -53,6 +53,7 @@ async function build(
   activities: Record<string, TranscriptActivity | null | ((sinceMs: number) => TranscriptActivity)>,
   overrides: Partial<DeliveryTimelineDeps> = {},
   ref = merge,
+  isNew = true,
 ) {
   const rows: DeliveryTimelineRow[] = [];
   const outcome = await buildDeliveryTimeline(ref, {
@@ -73,14 +74,31 @@ async function build(
     },
     readGates: async () => ({ since: 1, entries: [] }),
     record: (row) => { rows.push(row); return true; },
+    forgetCi: () => undefined,
     ...overrides,
-  });
+  }, isNew);
   return { outcome, row: rows[0] };
 }
 const working = { 'agent-work': activity(T0, { model: [[T0, T0 + 10 * MIN]] }) };
 const nullSteps = (row: DeliveryTimelineRow | undefined) => DELIVERY_STEPS.filter((step) => row!.steps[step] === null);
 
 describe('buildDeliveryTimeline', () => {
+  it('says for each read whether the merge is new, and forgets its runs once it is recorded (PAN-7573)', async () => {
+    const said: unknown[] = [];
+    for (const isNew of [true, false]) {
+      await build(working, {
+        findPullRequest: async (_repo, _branch, _at, fresh) => { said.push(fresh); return { number: 10, openedAt: OPENED, mergedAt: MERGED, previousMergedAt: null }; },
+        readCi: async (_repo, _branch, _from, _to, key, fresh) => { said.push(key, fresh); return { running: [], queued: [] }; },
+        forgetCi: (key) => { said.push(`forget ${key}`); },
+      }, merge, isNew);
+    }
+    const key = `${merge.issueId}:${merge.at}`;
+    expect(said).toEqual([true, key, true, `forget ${key}`, false, key, false, `forget ${key}`]);
+    const forgetCi = vi.fn();
+    expect((await build(working, { readCi: async () => { throw new Error('refused'); }, forgetCi })).outcome).toBe('retry');
+    expect(forgetCi).not.toHaveBeenCalled();
+  });
+
   it('records the steps, the phases and the way of a merge', async () => {
     const { outcome, row } = await build({
       'agent-plan': activity(T0 - 30 * MIN, { model: [[T0 - 30 * MIN, T0 - 20 * MIN]] }),

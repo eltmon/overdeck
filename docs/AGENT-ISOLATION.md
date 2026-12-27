@@ -597,10 +597,11 @@ and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` w
 GitHub branch protection holds for every client (`pan doctor` reports it). Nothing equivalent protects a grant label:
 an agent's `gh` runs with the operator's login, so GitHub records the operator as the one who set it.
 
-## What a reviewer cannot read with `gh` (PAN-7309)
+## What a reviewer and a tester cannot read with `gh` (PAN-7309, PAN-7342)
 
-On a public repository anyone can write a comment, and a reviewer's verdict merges code. So the shim of an agent with
-the role `review`, or with a reviewer's session name, refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
+On a public repository anyone can write a comment, and the verdicts of a reviewer and a tester decide what merges. So
+the shim of an agent with the role `review` or `test`, or with a reviewer's session name or the session name
+`agent-<issue>-test`, refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
 `pan review discussion <number>`. The dashboard serves that command (`GET /api/github/discussions/:owner/:repo/:number`,
 `src/lib/cloister/github-discussion.ts`) with the text of trusted accounts only, matched by login and account type:
 
@@ -609,15 +610,16 @@ the role `review`, or with a reviewer's session name, refuses reads that return 
 - CodeRabbit, for its reviews and review threads only.
 
 It says how many texts it left out. The title and text of an issue from any other account are left out too, also when
-the operator is its assignee, because its author can still edit it. The reviewer then judges by the plan's acceptance criteria.
+the operator is its assignee, because its author can still edit it. The agent then judges by the plan's acceptance criteria.
 
-| Refused for a reviewer | Passes |
+| Refused for a reviewer or a tester | Passes |
 | --- | --- |
-| `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` | other `--json` fields, `gh pr checks`, `gh pr diff` |
-| `gh issue view` and `gh pr view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
+| `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` (also `gh pr ls` and `gh issue ls`) | other `--json` fields, `gh pr checks`, `gh pr diff` |
+| `gh issue view` and `gh pr view` without `--json`; `gh issue` (also `gh issue ls`) and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
 | `gh api` GET on comments, reviews, timelines, discussions, issues and event lists | pull requests, commits, checks, runs, files, an issue's labels and events |
 | `gh api graphql` with a `body…` field, or from a file it cannot read | queries without a `body…` field, mutations |
 | `gh status`, `gh project item-list` | |
+| `gh discussion view`, `list` and `ls` | `gh discussion create`, `comment` and `edit`, and `--help` |
 
 - **On stdout.** The refusal is printed there too and exits 1. Reviewers send stderr to `/dev/null`, and an empty
   answer would read as "there are no comments".
@@ -626,8 +628,9 @@ the operator is its assignee, because its author can still edit it. The reviewer
 - **Registered projects only.** The route answers 403 for any other repository, whoever asks: the opener of a pull
   request is trusted only because the repository is the operator's.
 - **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). The `browser_*` tools,
-  which can open a pull request's page. Titles in lists, and the text of a pull request itself (`--json body`), which a
-  stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
+  which can open a pull request's page. Titles, in lists and with `gh issue view <n> --json title`, also those
+  `pan review discussion` leaves out. The text of a pull request itself (`--json body`), which a stranger can write in a
+  pull request from a fork. GitLab: its `glab` has no shim.
 
 ## The `gh` shim's polling limits (PAN-6698)
 

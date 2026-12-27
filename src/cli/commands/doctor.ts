@@ -337,13 +337,13 @@ function countItems(path: string): number {
   }
 }
 
-function getCachedIssueRowsForDoctor(): unknown[] {
+export function getCachedIssueRowsForDoctor(): unknown[] {
   try {
     const cache = new CacheService();
-    return ['github', 'linear', 'rally', 'jira'].flatMap((tracker) => {
+    return [...cache.issueRows.all(), ...['linear', 'rally', 'jira'].flatMap((tracker) => {
       const entry = cache.getStale(tracker, 'issues');
       return Array.isArray(entry?.data) ? entry.data : [];
-    });
+    })];
   } catch {
     return [];
   }
