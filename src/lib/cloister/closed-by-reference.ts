@@ -13,6 +13,12 @@
  * An issue with work of its own is left out: an epic, one that is planned or
  * worked on by its label or its workspace, and one whose own branch delivered
  * the pull request (the label `verifying-on-main` decides there).
+ *
+ * PAN-7496: a repository is searched as a whole about once a day, one of them at a
+ * look, so that they never all come together. In between one
+ * question for all repositories that changed brings the issues that changed since
+ * the last look, and the pull requests that merged since with the issues they
+ * close, because GitHub does not mark such an issue as changed.
  */
 import { existsSync } from 'node:fs';
 
@@ -41,29 +47,49 @@ export const UNANNOUNCED_SEARCH_MS = 6 * 60 * 60_000;
 export const UNKNOWN_CHANGES_WAIT_MS = 15 * 60_000;
 const UNKNOWN_CHANGES_SCAN_MS = 60_000;
 const MAX_PAGES = 5;
+const WHOLE_SEARCH_MS = 24 * 60 * 60_000;
+/** The clock of this machine may be ahead of GitHub's. */
+const OVERLAP_MS = 5 * 60_000;
+const CHANGED_PAGE = 100;
+const MERGED_PAGE = 50;
 const OWN_WORK_LABELS: ReadonlySet<string> = new Set(['verifying-on-main', 'planning', 'in-planning', 'planned', 'in-progress', 'in-review']);
+
+const ISSUE_FRAGMENT = `fragment I on Issue {
+  number state updatedAt repository { nameWithOwner }
+  labels(first: 30) { nodes { name } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
+    nodes { number state mergedAt headRefName repository { nameWithOwner } }
+  }
+}`;
 
 const QUERY = `query($search: String!, $after: String) {
   search(type: ISSUE, first: 100, after: $after, query: $search) {
     pageInfo { hasNextPage endCursor }
-    nodes { ... on Issue {
-      number state updatedAt
-      labels(first: 30) { nodes { name } }
-      closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
-        nodes { number state mergedAt headRefName repository { nameWithOwner } }
-      }
-    } }
+    nodes { ...I }
   }
-}`;
+} ${ISSUE_FRAGMENT}`;
 
 interface IssueNode {
   number: number;
   /** The search index can lag behind an issue that was just closed. */
   state: string;
   updatedAt?: string;
+  repository?: { nameWithOwner: string };
   labels: { nodes: Array<{ name: string }> };
   closedByPullRequestsReferences: { nodes: ClosingPullRequestRef[] };
 }
+
+/** What is known of one repository. */
+interface Search {
+  /** Before the question left (ms). */
+  at: number;
+  /** When all its issues were searched last. */
+  wholeAt: number;
+  mark: RepositoryMark;
+  found: AutoCloseOutCandidate[];
+}
+/** The answer says itself which mark it belongs to. */
+const KEPT = 'search';
 
 export interface ClosedByReferenceDeps {
   repos: () => ReadonlyArray<{ owner: string; repo: string; prefix: string }>;
@@ -72,7 +98,7 @@ export interface ClosedByReferenceDeps {
   /** Moves when an issue changes or a pull request merges. Null while that is not known yet; undefined when nobody will know. */
   changeMark: (repository: string) => RepositoryMark;
   /** The last answers, also over a restart (PAN-7419). */
-  kept: Pick<KeptAnswers<AutoCloseOutCandidate[]>, 'get' | 'set'>;
+  kept: Pick<KeptAnswers<Search>, 'get' | 'set'>;
 }
 
 const defaultDeps: ClosedByReferenceDeps = {
@@ -82,13 +108,13 @@ const defaultDeps: ClosedByReferenceDeps = {
     const path = getIssueWorkspacePath(issueId);
     return path !== null && existsSync(path);
   },
-  kept: new KeptAnswers<AutoCloseOutCandidate[]>('close-out-searches'),
+  kept: new KeptAnswers<Search>('close-out-searches'),
   changeMark: searchMark,
 };
 
 let lastScanAt: number | null = null;
 let firstScanAt: number | null = null;
-const searches = new Map<string, { at: number; mark: RepositoryMark; found: AutoCloseOutCandidate[] }>();
+const searches = new Map<string, Search>();
 
 /** Test seam: forget when the issues were last listed. */
 export function resetClosedByReferenceForTests(): void {
@@ -114,6 +140,34 @@ async function openIssuesWithPullRequests(slug: string, deps: ClosedByReferenceD
   return issues;
 }
 
+interface ChangedRepository {
+  issues?: { pageInfo: { hasNextPage: boolean }; nodes: IssueNode[] } | null;
+  merged?: { nodes: Array<{ updatedAt: string; closingIssuesReferences: { nodes: IssueNode[] } }> } | null;
+}
+
+/**
+ * The issues of each repository that can have become a candidate, or stopped being one, since its last look. Null for a
+ * repository whose changes do not fit on a page: it is searched as a whole.
+ */
+async function changedIssues(due: ReadonlyArray<{ slug: string; since: number }>, gh: ClosedByReferenceDeps['gh']): Promise<Array<IssueNode[] | null>> {
+  const aliases = due.map(({ slug, since }, index) => {
+    const [owner, name] = slug.split('/');
+    return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
+      issues(first: ${CHANGED_PAGE}, filterBy: { since: ${JSON.stringify(new Date(since).toISOString())} }, orderBy: { field: UPDATED_AT, direction: DESC }) { pageInfo { hasNextPage } nodes { ...I } }
+      merged: pullRequests(states: MERGED, first: ${MERGED_PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { updatedAt closingIssuesReferences(first: 10) { nodes { ...I } } } }
+    }`;
+  });
+  const answer = JSON.parse(await gh(['api', 'graphql', '-f', `query=query { ${aliases.join('\n')} } ${ISSUE_FRAGMENT}`]))?.data as Record<string, ChangedRepository | null> | undefined;
+  return due.map(({ slug, since }, index) => {
+    const { issues, merged } = answer?.[`r${index}`] ?? {};
+    if (!issues || !merged || issues.pageInfo.hasNextPage) return null;
+    const oldest = merged.nodes.at(-1);
+    if (merged.nodes.length === MERGED_PAGE && Date.parse(oldest!.updatedAt) >= since) return null;
+    const closing = merged.nodes.filter((pr) => Date.parse(pr.updatedAt) >= since).flatMap((pr) => pr.closingIssuesReferences.nodes);
+    return [...issues.nodes, ...closing].filter((issue) => issue.repository?.nameWithOwner.toLowerCase() === slug.toLowerCase());
+  });
+}
+
 /** An epic, or an issue that is planned or worked on by its label. */
 export function hasWorkOfItsOwn(labels: readonly string[]): boolean {
   return hasEpicLabel([...labels]) || labels.some((label) => OWN_WORK_LABELS.has(label.toLowerCase()));
@@ -129,6 +183,10 @@ function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string):
   return merged.some((ref) => namesIssue.test(ref.headRefName ?? '')) && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
 }
 
+const candidateOf = (issue: IssueNode, prefix: string): AutoCloseOutCandidate => ({
+  issueId: `${prefix}-${issue.number}`, labels: issue.labels.nodes.map(({ name }) => name), ...(issue.updatedAt ? { updatedAt: issue.updatedAt } : {}),
+});
+
 /**
  * The issues, at most once per `CLOSED_BY_REFERENCE_SCAN_MS`; empty in between. A repository without a change is not
  * searched again (PAN-7396). One that fails gives what its last search found.
@@ -138,34 +196,71 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   lastScanAt = now;
   firstScanAt ??= now;
   const deps: ClosedByReferenceDeps = { ...defaultDeps, ...overrides };
-  const candidates: AutoCloseOutCandidate[] = [];
+  const repositories: Array<{ slug: string; prefix: string; mark: RepositoryMark }> = [];
   const seen = new Set<string>();
-  let unreachable = false;
   for (const { owner, repo, prefix } of deps.repos()) {
     const slug = `${owner}/${repo}`;
     if (seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
     const mark = deps.changeMark(slug);
     if (!searches.has(slug)) {
-      const kept = mark ? deps.kept.get(slug, mark) : null;
-      if (kept) searches.set(slug, { at: kept.at, mark, found: kept.value });
+      const kept = mark ? deps.kept.get(slug, KEPT)?.value : undefined;
+      if (kept) searches.set(slug, kept);
       else if (mark === null && now - firstScanAt < UNKNOWN_CHANGES_WAIT_MS) {
         lastScanAt = now - CLOSED_BY_REFERENCE_SCAN_MS + UNKNOWN_CHANGES_SCAN_MS;
         continue;
       }
     }
+    repositories.push({ slug, prefix, mark });
+  }
+
+  const isDue = ({ slug, mark }: { slug: string; mark: RepositoryMark }): boolean => {
     const last = searches.get(slug);
-    const unchanged = last && (mark && last.mark ? mark === last.mark : now - last.at < UNANNOUNCED_SEARCH_MS);
+    return !last || (mark && last.mark ? mark !== last.mark : now - last.at >= UNANNOUNCED_SEARCH_MS);
+  };
+  const note = (slug: string, search: Search) => {
+    searches.set(slug, search);
+    if (search.mark) deps.kept.set(slug, KEPT, search);
+  };
+  let unreachable = false;
+  const failed = (what: string, error: unknown) => {
+    if (trackerGaveNoAnswer(error)) unreachable = true;
+    console.warn(`[deacon-lite] auto close-out could not list the issues of ${what} that merged pull requests close: ${error instanceof Error ? error.message : String(error)}`);
+  };
+
+  // One question for all that changed. Only the one that was searched as a whole the longest ago can be due for that again.
+  const changedOnes = repositories.flatMap(({ slug, prefix, mark }) => {
+    const last = searches.get(slug);
+    return last?.mark && mark && isDue({ slug, mark }) ? [{ slug, prefix, mark, last, since: last.at - OVERLAP_MS }] : [];
+  });
+  const oldest = Math.min(...changedOnes.map(({ last }) => last.wholeAt));
+  const whole = now - oldest >= WHOLE_SEARCH_MS ? changedOnes.find(({ last }) => last.wholeAt === oldest) : undefined;
+  const recent = changedOnes.filter((one) => one !== whole);
+  if (recent.length > 0) {
     try {
-      if (!unchanged && !unreachable) {
-        const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, slug))
-          .map((issue) => ({ issueId: `${prefix}-${issue.number}`, labels: issue.labels.nodes.map(({ name }) => name), ...(issue.updatedAt ? { updatedAt: issue.updatedAt } : {}) }));
-        searches.set(slug, { at: now, mark, found });
-        if (mark) deps.kept.set(slug, mark, found);
+      const answers = await changedIssues(recent, deps.gh);
+      for (const [index, { slug, prefix, mark, last }] of recent.entries()) {
+        const changed = answers[index];
+        if (!changed) continue;
+        const touched = new Map(changed.map((issue) => [`${prefix}-${issue.number}`, issue]));
+        const found = [...last.found.filter(({ issueId }) => !touched.has(issueId)),
+          ...[...touched.values()].filter((issue) => isClosedByAnotherIssue(issue, prefix, slug)).map((issue) => candidateOf(issue, prefix))];
+        note(slug, { at: now, wholeAt: last.wholeAt, mark, found });
       }
     } catch (error) {
-      if (trackerGaveNoAnswer(error)) unreachable = true;
-      console.warn(`[deacon-lite] auto close-out could not list the issues of ${slug} that merged pull requests close: ${error instanceof Error ? error.message : String(error)}`);
+      failed(`${recent.length} repositories`, error);
+    }
+  }
+
+  const candidates: AutoCloseOutCandidate[] = [];
+  for (const { slug, prefix, mark } of repositories) {
+    if (isDue({ slug, mark }) && !unreachable) {
+      try {
+        const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, slug)).map((issue) => candidateOf(issue, prefix));
+        note(slug, { at: now, wholeAt: now, mark, found });
+      } catch (error) {
+        failed(slug, error);
+      }
     }
     candidates.push(...(searches.get(slug)?.found ?? []).filter(({ issueId }) => !deps.hasWorkspace(issueId)));
   }

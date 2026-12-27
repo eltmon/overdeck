@@ -277,7 +277,7 @@ export class StartWorld {
       closedAt: state === 'closed' ? updatedAt : null, url: `https://github.com/${repository}/issues/${number}`, author: { login: 'octo' },
       assignees: { nodes: [] }, labels: { nodes: labels.map((name) => ({ name })) }, comments: { totalCount: 0, nodes: [] },
       closedByPullRequestsReferences: { nodes: pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : [] },
-      timelineItems: { nodes: [] },
+      timelineItems: { nodes: [] }, repository: { nameWithOwner: repository },
     };
   }
 
@@ -299,7 +299,7 @@ export class StartWorld {
   #graphqlRepository(repository: string): GraphqlObject {
     const { prs, head } = this.github.repositories.get(repository)!;
     const connection = (nodes: unknown[], first: unknown) => ({
-      totalCount: nodes.length, nodes: nodes.slice(0, typeof first === 'number' ? first : 100), pageInfo: { hasNextPage: false, endCursor: null },
+      totalCount: nodes.length, nodes: nodes.slice(0, typeof first === 'number' ? first : 100), pageInfo: { hasNextPage: nodes.length > (typeof first === 'number' ? first : 100), endCursor: null },
     });
     const listed = (value: unknown): string[] | null => (value === undefined || value === null ? null : [value].flat().map(String));
     return {
@@ -309,7 +309,8 @@ export class StartWorld {
         const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
         return issue ? this.#graphqlIssue(repository, issue) : null;
       },
-      issues: ({ states, labels, first }) => connection(this.issues.get(repository)!
+      issues: ({ states, labels, first, filterBy }) => connection(this.issues.get(repository)!
+        .filter((issue) => Date.parse(issue.updatedAt) >= Date.parse((filterBy as { since?: string } | undefined)?.since ?? '1970-01-01T00:00:00Z'))
         .filter((issue) => listed(states)?.includes(issue.state.toUpperCase()) ?? true)
         .filter((issue) => listed(labels)?.some((label) => issue.labels.includes(label)) ?? true)
         .map((issue) => this.#graphqlIssue(repository, issue)), first),
