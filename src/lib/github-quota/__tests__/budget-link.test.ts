@@ -53,6 +53,14 @@ describe('the Deacon', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('says that somebody waits, and the server does not refuse that look (PAN-7570)', async () => {
+    const budget = budgetFor(true);
+    const door = deaconBudgetDoor(channelTo(budget).channel, { enforced: true });
+    for (let i = 0; i < 15; i += 1) await door.enter(callOf('background', `7-${i}`));
+    expect(await door.enter({ ...callOf('background', '7-15'), waitedFor: true })).toBeNull();
+    expect(budget.report()).toMatchObject({ automatic: 15, deliberate: 1, refused: 0 });
+  });
+
   it('gets the verdict of the server when the budget is enforced', async () => {
     const budget = budgetFor(true);
     const door = deaconBudgetDoor(channelTo(budget).channel, { enforced: true });

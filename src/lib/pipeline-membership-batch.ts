@@ -13,6 +13,7 @@
  * so it is no answer.
  */
 import { isNoAnswer } from './github-quota/no-answer.js';
+import { asWaitedFor, isDeliberate } from './network/network-call.js';
 import { askMembership, type MembershipGraphql, type RepositoryAnswer } from './pipeline-membership-question.js';
 
 /** GitHub was not asked, because the local state will say it soon, or it answered from before the last change. Never "none". */
@@ -199,7 +200,8 @@ export function createMembershipBatch(deps: MembershipBatchDeps): { ask: AskMemb
         next = question;
         queueMicrotask(() => {
           next = null;
-          void leave(question);
+          // It asks for all repositories, for whoever comes. Somebody's command that needs it first does not make it theirs (PAN-7570).
+          void (isDeliberate() ? asWaitedFor(() => leave(question)) : leave(question));
         });
       }
       const entry = next.get(key) ?? asked(repository, need, true);
