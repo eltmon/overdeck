@@ -3,10 +3,10 @@
  * worker's `read` lane (`runDashboardDbJob('listDeliveryCostRows', …)`).
  *
  * The cost per upper-case issue id and account key inside the window, for the
- * project's issue prefixes. PAN-7371: the day the window starts in is read from
- * `cost_events` (index `cost_ts_idx`), so the start stays exact to the
- * millisecond, and every later day from `cost_issue_day_rollup`. Until that
- * table is filled, all of it is read from `cost_events`: hundreds of thousands
+ * project's issue prefixes. PAN-7371: the days the window starts and ends in are
+ * read from `cost_events` (index `cost_ts_idx`), so both ends stay exact to the
+ * millisecond, and the whole days between them from `cost_issue_day_rollup`.
+ * Until that table is filled, all of it is read from `cost_events`: hundreds of thousands
  * of rows, seconds when the pages are cold. The caller post-filters the issue
  * ids with `resolveProjectFromIssueSync`; the stored `cost` column is the
  * basis, the same as `pan cost issue` (D-6).
@@ -56,15 +56,16 @@ function rawRowsSql(prefixes: readonly string[]): string {
 }
 
 /**
- * The same groups with the days after the first one from the rollup; takes the
- * raw part's values, the first and last day, and the prefix values again. The
- * last day is not cut at `endMs`, which is the time of the read.
+ * The same groups with the whole days between the window's first and last day
+ * from the rollup; takes the raw part's values once for each of those two days,
+ * then the first and last day and the prefix values again.
  */
 function rollupRowsSql(prefixes: readonly string[]): string {
+  const rawPart = `SELECT issueId, NULLIF(accountKey, '') AS accountKey, cost, unpriced, firstTs, lastTs FROM (${rawRowsSql(prefixes)})`;
   return 'SELECT issueId, accountKey, SUM(cost) AS cost, SUM(unpriced) AS unpriced, MIN(firstTs) AS firstTs, MAX(lastTs) AS lastTs FROM ('
-    + `SELECT issueId, NULLIF(accountKey, '') AS accountKey, cost, unpriced, firstTs, lastTs FROM (${rawRowsSql(prefixes)}) `
+    + `${rawPart} UNION ALL ${rawPart} `
     + "UNION ALL SELECT issue_key, NULLIF(account_key, ''), cost, unpriced, first_ts, last_ts "
-    + `FROM cost_issue_day_rollup WHERE day > ? AND day <= ?${prefixClause(prefixes, 'issue_key')}`
+    + `FROM cost_issue_day_rollup WHERE day > ? AND day < ?${prefixClause(prefixes, 'issue_key')}`
     + ') GROUP BY issueId, accountKey';
 }
 
@@ -73,10 +74,13 @@ export function listDeliveryCostRowsJob(query: DeliveryCostRowsQuery, db: Sqlite
   const { prefixes, startMs, endMs } = query;
   const prefixValues = prefixes.flatMap((prefix) => [`${prefix.toUpperCase()}-%`, `${globLiteral(prefix.toUpperCase())}[0-9]*`]);
   const firstDay = Math.floor(startMs / COST_DAY_MS);
+  const lastDay = Math.floor(endMs / COST_DAY_MS);
   const rows = hasCostIssueDayRollup(db)
     ? db.prepare(rollupRowsSql(prefixes)).all<DeliveryCostRow>(
       startMs, Math.min(endMs, (firstDay + 1) * COST_DAY_MS - 1), ...prefixValues,
-      firstDay, Math.floor(endMs / COST_DAY_MS), ...prefixValues,
+      // Empty for a window inside one day, so that nothing counts twice.
+      Math.max(lastDay, firstDay + 1) * COST_DAY_MS, endMs, ...prefixValues,
+      firstDay, lastDay, ...prefixValues,
     )
     : db.prepare(rawRowsSql(prefixes)).all<DeliveryCostRow>(startMs, endMs, ...prefixValues);
   return rows.map((row) => ({
