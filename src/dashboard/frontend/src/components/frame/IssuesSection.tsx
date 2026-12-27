@@ -76,7 +76,7 @@ function NewIssueButton({ projectKey }: { projectKey: string }) {
 
 export function IssuesSection(workspaces: WorkspacesSectionProps) {
   const { selectedProject } = workspaces;
-  const { filter: show, agents } = useProjectLists(selectedProject).issues;
+  const { filter: show, agents, sort } = useProjectLists(selectedProject).issues;
   const { projectsWithSessions, isLoading, sessionTreesLoaded } = useDeckProjects();
   const { selectedProjectData, visibleFeatures, selectedRegisteredProject, membership } = useProjectScope(selectedProject);
   const actions = useIssueSessionActions(selectedProject);
@@ -114,7 +114,8 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
           </div>
           <span className="ml-auto flex shrink-0 items-center">
             {selectedRegisteredProject && <NewIssueButton projectKey={selectedRegisteredProject.key} />}
-            <IssuesFilterMenu selectedProject={selectedProject} filter={agents} onFilterChange={(next) => setIssueFilters(selectedProject, { agents: next })} />
+            <IssuesFilterMenu selectedProject={selectedProject} filter={agents} onFilterChange={(next) => setIssueFilters(selectedProject, { agents: next })}
+              sort={sort} onSortChange={(next) => setIssueFilters(selectedProject, { sort: next })} />
           </span>
         </div>
       )}
@@ -150,6 +151,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                   issueTitles={issueTitles}
                   issueCosts={issueCosts}
                   show={show}
+                  sort={sort}
                   filter={agents}
                   onStopSession={actions.handleStopSession}
                   onViewTerminal={actions.handleViewTerminal}

@@ -109,6 +109,7 @@ import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues 
 import type { StoredMergedPr } from './stored-merged-prs.js';
 import { mergedTicketFacts } from '../lifecycle/ticket-close-out.js';
 import { mergeRefusalFact, stuckMerge } from './derived-merge-refusal.js';
+import { checkNumbers, derivedPr, journalApprovesHead } from './derived-pr-facts.js';
 
 export {
   type GhPrRow,
@@ -467,6 +468,7 @@ export function prFromGhRow(row: GhPrRow): LoadedPr | null {
     headSha: row.headRefOid ?? null,
     ...(row.headRefName ? { headRef: row.headRefName } : {}),
     isDraft: row.isDraft === true,
+    ...(merged ? {} : checkNumbers(row.statusCheckRollup)),
   };
 }
 
@@ -767,7 +769,7 @@ export async function loadIssueStateFacts(
     apiError,
     now,
     ...(branch ? { branch } : {}),
-    ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
+    ...(pr ? { pr: derivedPr(pr, approvedAtEveryHead(issueId, pr, deps.approvalAtHead ?? cachedApprovalAtHead) || journalApprovesHead(journalFolder(issueId, projectPath), pr)) } : {}),
     ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, deps.approvalAtHead ?? cachedApprovalAtHead) } : {}),
     ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
@@ -977,7 +979,7 @@ export async function loadIssueStatesForProject(
       apiError: false,
       now,
       ...(branch ? { branch } : {}),
-      ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
+      ...(pr ? { pr: derivedPr(pr, approvedAtEveryHead(issueId, pr, approvalAtHead) || journalApprovesHead(journalFolder(issueId, projectPath), pr)) } : {}),
       ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, approvalAtHead) } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),

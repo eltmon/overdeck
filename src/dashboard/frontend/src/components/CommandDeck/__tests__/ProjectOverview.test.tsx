@@ -306,7 +306,7 @@ describe('ProjectOverview', () => {
       const onOpenIssue = show();
       expect(rowFor('PAN-2')).toHaveAttribute('data-lane', 'building');
       expect(rowFor('PAN-2')).toHaveTextContent('Building: Fix login');
-      expect(rowFor('PAN-2')).toHaveAttribute('title', 'Fix login is building it.');
+      expect(rowFor('PAN-2')).toHaveAttribute('title', expect.stringMatching(/^Fix login is building it\.\nLast active /));
       const link = within(rowFor('PAN-2')).getByRole('link', { name: 'Fix login' });
       expect(link).toHaveAttribute('href', '/conv/41');
       link.addEventListener('click', (event) => event.preventDefault());
@@ -419,9 +419,9 @@ describe('ProjectOverview', () => {
     expect(inReviewRef.current).toBe(screen.getByRole('region', { name: 'In review lane' }));
   });
 
-  // PAN-5294 G-D8: full-width rows — id, full title, stage tag, who, age; no
+  // PAN-5294 G-D8: full-width rows — id, full title, stage tag, who, time open; no
   // avatar, cost or session columns (per-issue spend moved to the tooltip).
-  it('renders pipeline rows with issue id, full title, stage tag, who and age', () => {
+  it('renders pipeline rows with issue id, full title, stage tag, who and the time open', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-15T12:00:00Z'));
     useDashboardStore.setState({
@@ -433,7 +433,8 @@ describe('ProjectOverview', () => {
           pr: { url: 'https://example.com/pr/5127', number: 5127, reviewState: 'approved', checks: 'green', mergeable: true },
         }),
       },
-    });
+      issuesRaw: [{ id: '1', identifier: 'PAN-1', title: '', status: '', priority: 0, labels: [], url: '', createdAt: '2026-11-13T09:00:00Z', updatedAt: '2026-11-15T11:59:00Z' }],
+    } as Parameters<typeof useDashboardStore.setState>[0]);
     try {
       render(
         <ProjectOverview
@@ -463,8 +464,8 @@ describe('ProjectOverview', () => {
       expect(within(row1).getByText('First issue with a long full title')).toBeInTheDocument();
       expect(within(row1).getByText('Building')).toBeInTheDocument();
       expect(row1.querySelector('[data-cell="status"]')).toHaveTextContent('Building: sonnet-4-6 · 4 of 7 items');
-      expect(within(row1).getByText('1 h')).toBeInTheDocument();
-      expect(row1.getAttribute('title')).toContain('spent $1.25');
+      expect(row1.querySelector('[data-cell="age"]')).toHaveTextContent(/^2d 3h$/);
+      expect(row1.getAttribute('title')).toMatch(/spent \$1\.25\nLast active 1h ago$/);
       expect(row1).not.toHaveTextContent('$1.25');
       expect(row1).not.toHaveTextContent('sessions');
 
@@ -472,7 +473,8 @@ describe('ProjectOverview', () => {
       expect(row2).toHaveAttribute('data-lane', 'review');
       expect(within(row2).getByText('In review')).toBeInTheDocument();
       expect(row2.querySelector('[data-cell="status"]')).toHaveTextContent('In review: PR #5127 · checks green');
-      expect(within(row2).getByText('—')).toBeInTheDocument();
+      expect(row2.querySelector('[data-cell="age"]')).toBeEmptyDOMElement();
+      expect(row2.getAttribute('title')).toMatch(/\nNo recorded activity$/);
       expect(row2.getAttribute('title')).not.toContain('spent');
     } finally {
       vi.useRealTimers();
@@ -588,7 +590,7 @@ describe('ProjectOverview', () => {
 
   // PAN-5294 G-D6/G-D8: the blocked tag is the row's one signal; the stuck
   // reason stays one hover away in the row tooltip.
-  it('shows a blocked tag and the stuck reason in the row tooltip', () => {
+  it('shows a blocked row in its red tone, and the stuck reason in the row tooltip', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': derived({
@@ -612,10 +614,10 @@ describe('ProjectOverview', () => {
       />,
     );
 
-    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
-    expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request');
+    for (const id of ['PAN-1', 'PAN-2']) expect(rowFor(id).querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'stuck');
+    expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request\nNo recorded activity');
     expect(within(rowFor('PAN-2')).getByText('Blocked')).toBeInTheDocument();
-    expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call');
+    expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call\nNo recorded activity');
   });
 
   // PAN-5294 G-D14: per-PR CI problems show in the row's who cell and tag.
@@ -639,8 +641,8 @@ describe('ProjectOverview', () => {
       />,
     );
 
-    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).toHaveTextContent('Blocked: PR #1 · checks failing');
-    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
+    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).toHaveTextContent('In review, a test failed: PR #1 · checks failing');
+    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'stuck');
     expect(screen.queryByRole('region', { name: 'Current CI health' })).not.toBeInTheDocument();
   });
 

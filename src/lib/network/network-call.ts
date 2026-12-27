@@ -76,8 +76,8 @@ export function withDeliberateLane<T>(fn: () => T, since: number = Date.now()): 
 }
 
 /** Somebody asked for this and waits, but no sooner than others: as `withDeliberateLane`, in the lane it has (PAN-7552). */
-export function asAsked<T>(fn: () => T): T {
-  return laneContext.run({ ...laneContext.getStore(), deliberateSince: Date.now() }, fn);
+export function asAsked<T>(fn: () => T, since: number = Date.now()): T {
+  return laneContext.run({ ...laneContext.getStore(), deliberateSince: since }, fn);
 }
 
 /**

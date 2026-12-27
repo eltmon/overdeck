@@ -40,6 +40,18 @@ describe('async yaml config loading', () => {
     expect(loadConfigSync().config.tts.daemonPort).toBe(8787);
   });
 
+  it('loads a github_reader block that still has the removed keys, without an error (PAN-7626)', async () => {
+    writeFileSync(join(testHome, 'config.yaml'), 'github_reader:\n  mode: off\n  essential: true\n  budgets: enforce\n', 'utf8');
+    // The loader reports a bad file here and goes on with the defaults.
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { loadConfigNoMigration, loadConfigSync } = await import('../config-yaml.js');
+
+    expect((await loadConfigNoMigration()).config.githubReader).toStrictEqual({ mode: 'off' });
+    expect(loadConfigSync().config.githubReader).toStrictEqual({ mode: 'off' });
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   it('reads resources.quality_gate_slots from the global config only (PAN-4546)', async () => {
     writeFileSync(join(testHome, 'config.yaml'), 'resources:\n  quality_gate_slots: 1\n', 'utf8');
     writeFileSync(join(projectRoot, '.pan.yaml'), 'resources:\n  quality_gate_slots: 3\n', 'utf8');

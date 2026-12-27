@@ -26,9 +26,11 @@ import styles from '../backlog/list/issueTable.module.css';
 import { ContextMenuRoot, ContextMenuTrigger } from '../shared/ContextMenu';
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { issueMoments, type IssueMoments } from '../../lib/issueTimes';
+import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { useDashboardStore } from '../../lib/store';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import {
-  formatAge,
   groupPipelineEntries,
   lastActivityAt,
   pipelineRowStatus,
@@ -73,7 +75,7 @@ interface LaneRow {
   rank: number | null;
   size: string | null;
   score: number | null;
-  last: number;
+  moments: IssueMoments;
 }
 
 export function PipelineSection({
@@ -93,6 +95,7 @@ export function PipelineSection({
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
+  const issuesRaw = useDashboardStore((state) => state.issuesRaw);
   // The last right-clicked issue stays the menu's owner after the menu
   // closes, so a dialog-backed item's dialog (held in that owner) survives;
   // `menuOpen` only drives the row highlight.
@@ -109,15 +112,17 @@ export function PipelineSection({
         .map((entry) => {
           const node = nodeById.get(entry.feature.issueId.toUpperCase());
           const needsYou = needsYouIssueIds.has(entry.feature.issueId.toUpperCase());
+          const issue = issueByIdentifier(issuesRaw, entry.feature.issueId);
+          const status = pipelineRowStatus(entry, needsYou, options, { issue, now });
           return {
             entry,
             needsYou,
-            status: pipelineRowStatus(entry, needsYou, options),
+            status,
             // An issue in flight has left the line, so it has no number (PAN-6396).
             rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
             score: node?.score ?? null,
-            last: lastActivityAt(entry),
+            moments: issueMoments(entry.feature.issueId, entry.derived, issue ?? entry.feature, status.since),
           };
         });
       if (!isPickupOrder(sort)) {
@@ -128,7 +133,7 @@ export function PipelineSection({
           statusOrder: laneIndex,
           headline: row.status.headline,
           sizeOrder: sizeOrderOf(row.size),
-          ageMs: row.last > 0 ? Math.max(0, now - row.last) : null,
+          moments: row.moments,
           score: row.score,
         });
         rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
@@ -182,10 +187,12 @@ export function PipelineSection({
               <div className={styles.lane}>
                 <b>{group.title}</b> · {group.rows.length}
               </div>
-              {group.rows.map(({ entry, needsYou, status, rank, size, last }) => {
+              {group.rows.map(({ entry, needsYou, status, rank, size }) => {
                 const { feature } = entry;
                 const cost = issueCosts[feature.issueId];
-                const tooltip = cost === undefined ? sublineFor(entry, options) : `${sublineFor(entry, options)} · spent ${formatCost(cost)}`;
+                const last = lastActivityAt(entry);
+                const activity = last > 0 ? `Last active ${formatRelativeTime(new Date(last), new Date(now))}` : 'No recorded activity';
+                const tooltip = `${sublineFor(entry, options)}${cost === undefined ? '' : ` · spent ${formatCost(cost)}`}\n${activity}`;
                 return (
                   <IssueRow
                     key={feature.issueId}
@@ -193,13 +200,12 @@ export function PipelineSection({
                     title={feature.title ?? feature.issueId}
                     rank={rank}
                     size={size}
-                    age={last > 0 ? formatAge(now - last) : '—'}
-                    ageTitle={last > 0 ? `last activity ${formatRelativeTime(new Date(last), new Date(now))}` : 'no recorded activity'}
                     status={status}
                     filter={text}
                     testId="pipeline-row"
                     selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
+                    opened={feature}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,
                       'data-lane': group.key,

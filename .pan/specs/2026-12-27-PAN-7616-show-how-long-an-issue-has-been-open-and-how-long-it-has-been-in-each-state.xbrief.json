@@ -1,0 +1,780 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:40:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7616: how long an issue is open, and how long in each state",
+    "updated": "2026-12-27T16:41:32.250Z"
+  },
+  "plan": {
+    "id": "pan-7616",
+    "title": "Show how long an issue has been open, and how long it has been in each state",
+    "status": "running",
+    "uid": "c0bf0eb9-1762-4cbf-823e-85bddd5b614b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T16:40:54Z",
+    "updated": "2026-12-27T16:41:32.250Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7616",
+        "label": "PAN-7616",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-state",
+      "ux"
+    ],
+    "metadata": {
+      "sizeJustification": "The words and times must be the same on every surface: the issue forbids that a row, the hover card and the page contradict each other. New words on one surface alone would create exactly that, so the surfaces land together. Most files are small edits that call two new shared modules, and about a third are tests.",
+      "canonicalFilename": "2026-12-27-PAN-7616-show-how-long-an-issue-has-been-open-and-how-long-it-has-been-in-each-state.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Issue rows do not say how long an issue is open or how long it waits, \"In review\" hides an approved pull request that waits for its tests, and the hover card calls a merged, still open issue complete.",
+      "Proposal": "The server derives the moments of each step from the pipeline journal it already keeps, and one frontend module turns them into the same words and times on every surface, with a bar and a table on the hover card and the issue page.",
+      "NonGoals": "- No bar in a row, and no columns: options B and C of the mockup.\n- No new request to GitHub, no new HTTP route, no stored status and no backfill of older issues.\n- No setting, flag or environment variable that turns the times on or off.\n- No change to what makes an issue ready, merged or closed, and none to the merge gate.\n- No change to God View, Order books, Analytics or the simple home page beyond the sentence for a merged issue.\n- No start time for a conversation-built issue before its review was requested; it reads \"not known\" until the delivery timeline of its merge gives it.\n- No sort control on the phone.\n- No raised row in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Rows follow option A of the mockup, words without a bar",
+        "rationale": "Operator decision on the issue and in the answer to q-2a9f491c, not a default of the planner"
+      },
+      {
+        "summary": "The derived state picks the step and the journal dates it, except between review and build",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Spans come from the event store, which keeps journal entries for 7 days, joined with the workspace journal",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The end of the tests is the newest completedAt of the check rows, and merge.completed carries it",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A closed issue carries its step times for 24 hours",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Usual is the median of one round per step and project and needs 5 finished rounds",
+        "rationale": "PRD D-7; the issue says: say so when there are too few"
+      },
+      {
+        "summary": "The mark for a long time is the theme strong weight (600 at most), not a heavier bold",
+        "rationale": "PRD D-8; the style guide allows nothing heavier outside display text"
+      },
+      {
+        "summary": "A step \"waited for a start\" is added between planned and built",
+        "rationale": "Without it the state Planned has no time and the share of waiting is wrong"
+      },
+      {
+        "summary": "One issue and one pull request instead of siblings",
+        "rationale": "The issue forbids that row, hover card and page contradict each other, which a part delivery would cause"
+      },
+      {
+        "summary": "The phone gets times, bar and table, but no sort control",
+        "rationale": "The issue names the phone for the times; its list has no controls today"
+      }
+    ],
+    "items": [
+      {
+        "id": "pr-facts",
+        "title": "The derived pull request says approved at head, tests left and when the checks passed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "step-times",
+            "words-left-list"
+          ],
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-pr-facts.ts",
+            "src/lib/overdeck/__tests__/derived-pr-facts.test.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/cloister/__tests__/merge-agent-checks-passed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-pr-facts.test.ts src/lib/cloister/__tests__/merge-agent-checks-passed.test.ts src/lib/overdeck/__tests__/derived-pr-checks-unknown.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7616.md: add derived-pr-facts.ts, use derivedPr at both places of the loader, and write checksPassedAt into the merge.completed entry."
+        },
+        "items": [
+          {
+            "id": "pr-facts.ac1",
+            "title": "Given an open pull request approved at its head with 28 check rows of which 2 are still running, when its state is derived by the single and by the batch loader, then both give pr.approvedAtHead true and pr.checksLeft 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts.ac2",
+            "title": "Given the gate has no answer after a restart and the newest journaled verdict is APPROVED for the present head, when the state is derived, then pr.approvedAtHead is true and the state is in-review, not ready; a later review.approval-carried for the present head gives the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts.ac3",
+            "title": "Given that verdict names an older head, when the state is derived, then pr.approvedAtHead, pr.checksLeft and pr.checksPassedAt are all absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts.ac4",
+            "title": "Given the local GitHub state holds green check rows of the merged branch, when the merge is journaled, then the merge.completed entry carries checksPassedAt equal to the newest completedAt, and without such rows the entry is written without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts.ac5",
+            "title": "Given the finished change, when scripts/lint-file-size.sh runs, then it passes, derived-issue-state.ts has at most 1000 lines, merge-agent.ts at most 984, and the allowlist has no changed row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "step-times",
+        "title": "A derived state carries the spans of its steps and the usual times of its project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "words-left-list",
+            "hover-and-page",
+            "tables",
+            "phone"
+          ],
+          "parallelSafeReason": "No other item that can run at the same time touches these files; the blocks edges order the rest.",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/cloister/issue-steps.ts",
+            "src/lib/cloister/__tests__/issue-steps.test.ts",
+            "src/dashboard/server/services/issue-times.ts",
+            "src/dashboard/server/services/__tests__/issue-times.test.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/issue-steps.test.ts src/dashboard/server/services/__tests__/issue-times.test.ts src/dashboard/server/services/__tests__/close-out-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7616.md: add the pure issue-steps.ts and the service issue-times.ts, wrap the call in issue-data-service.ts and start the service in main.ts."
+        },
+        "items": [
+          {
+            "id": "step-times.ac1",
+            "title": "Given the entries of an issue with two review rounds, when issueSpans runs, then it returns plan, start, build, review, build, review, tests, merge, restart and closing with the moments of the entries, and tests ends at checksPassedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-times.ac2",
+            "title": "Given GitHub still says changes-requested and a later review.requested is journaled, when the state is derived, then the present span is review from the moment of that entry; given the state and the journal disagree in any other way, then the present span has from null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-times.ac3",
+            "title": "Given no checksPassedAt for a merged issue, when issueSpans runs, then tests has includesMerge true, no merge span exists, and usualRounds does not count that span",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-times.ac4",
+            "title": "Given 4 finished rounds of a step in a project, when usual is computed, then that step is absent from times.usual, and with 5 rounds it is their median",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-times.ac5",
+            "title": "Given the service has started, when 100 states are derived, then the event store is read by query once, no GitHub call is made, a journaled review.requested and a planning.started event each call onStep once with their issue, and a failing event read leaves the states as they were",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words-left-list",
+        "title": "The left list says what an issue waits for, how long, and since when it is open, and can be sorted by it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "hover-and-page",
+            "tables",
+            "phone"
+          ],
+          "parallelSafeReason": "No other item that can run at the same time touches these files; the blocks edges order the rest.",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueTimes.ts",
+            "src/dashboard/frontend/src/lib/issueTimes.test.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.test.ts",
+            "src/dashboard/frontend/src/lib/mergedWords.ts",
+            "src/dashboard/frontend/src/lib/mergedWords.test.ts",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/leftLists.ts",
+            "src/dashboard/frontend/src/lib/leftLists.test.ts",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureMetaWords.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesFilterMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.test.ts",
+            "src/dashboard/frontend/src/lib/issueListFacts.ts",
+            "src/dashboard/frontend/src/lib/issueListFacts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueTimes.test.ts src/lib/issueStateWords.test.ts src/lib/mergedWords.test.ts src/lib/leftLists.test.ts src/components/issue-times/IssueStateLine.test.tsx src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx src/components/issue-view/issueNextSteps.test.ts src/lib/issueListFacts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7616.md: add issueTimes.ts, issueStateWords.ts and IssueStateLine.tsx as the one source, use them in the left list, add the Sort group and correct the sentence of a merged issue."
+        },
+        "items": [
+          {
+            "id": "words-left-list.ac1",
+            "title": "Given one derived state for each row of the PRD table \"Words\", when issueStateWords runs, then it returns exactly the words of that row, and the word complete appears for no state but closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-left-list.ac2",
+            "title": "Given an approved issue with 2 tests left, 12 minutes in that step and opened 28 hours ago, when its row renders, then it reads \"Approved, 2 tests left\", \"12m\" and \"open 1d 4h\", and only the words can truncate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-left-list.ac3",
+            "title": "Given a present span whose from is null, when the row renders, then it reads \"not known\" in place of the time and never \"0m\" or \"under 1m\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-left-list.ac4",
+            "title": "Given a present span of 25 minutes and a usual time of 12, when the row renders, then the time has the strong weight and no signal color, and at 23 minutes or without a usual time it has the normal weight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-left-list.ac5",
+            "title": "Given the sort \"Longest in this state\" is chosen and the page is loaded again, when the list renders, then the choice is kept, the issue longest in its step comes first and issues with a time that is not known come last",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hover-and-page",
+        "title": "The hover card and the issue page show the bar of all steps, the page also the table",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-times/IssueTimesBar.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueTimesTable.tsx",
+            "src/dashboard/frontend/src/components/issue-times/issueTimes.module.css",
+            "src/dashboard/frontend/src/components/issue-times/IssueTimes.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-times/IssueTimes.test.tsx src/components/issue-detail/IssuePeek.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-view/IssueHeaderFacts.test.tsx src/components/issue-view/useIssueView.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7616.md: add IssueTimesBar and IssueTimesTable, show them in IssuePeek and in a Time section of IssueDrawerDetails, and take badge and headline from the shared words."
+        },
+        "items": [
+          {
+            "id": "hover-and-page.ac1",
+            "title": "Given a merged issue that is held open, when its hover card shows, then its title is the same text as its row, it does not contain the word complete, and the card has the bar, the time open and the longest step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-and-page.ac2",
+            "title": "Given two review rounds of 6 and 9 minutes and a usual time of 12, when the page renders, then the Reviewed row reads 15m, 2 rounds and 12m",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-and-page.ac3",
+            "title": "Given an issue whose journal starts at review.requested, when the table renders, then Planned and Built read \"not known\" and steps after the present one read \"not yet\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-and-page.ac4",
+            "title": "Given fewer than 5 finished rounds, when the table renders, then the usual column reads \"too few finished issues\", and an issue closed more than 24 hours ago shows \"The step times of this issue are no longer kept.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-and-page.ac5",
+            "title": "Given a bar with plan, tests and a present step, when it renders, then the three segments have different tone classes, each width follows its time, and the accessible label names every step with its time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tables",
+        "title": "Home, Backlog and Work rows show the same words and times and have the three orders",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": false,
+          "parallelSafeReason": "No other item that can run at the same time touches these files; the blocks edges order the rest.",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/components/backlog/list/IssueTableHead.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/backlogRows.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/backlogRows.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/lib/pipeline-state.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/backlog/list/__tests__/IssueRow.test.tsx src/components/backlog/list/__tests__/backlogRows.test.ts src/components/Pipeline/PipelineView.test.tsx src/components/primitives/IssueRow.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7616.md: use the shared words in pipelineRowStatus, give the table row a time slot and an open time, put IssueStateLine on the Work row, and add the orders."
+        },
+        "items": [
+          {
+            "id": "tables.ac1",
+            "title": "Given one approved issue with 2 tests left, when Home, Backlog and Work render it, then all three read \"Approved, 2 tests left\" with the same time in this state and the same time open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tables.ac2",
+            "title": "Given an approved pull request without a running reviewer, when its Work row renders, then no AWAITING REVIEW badge shows; and a merged row has no MERGED badge beside the words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tables.ac3",
+            "title": "Given a lane row on Home, when it renders, then the age cell says how long the issue is open and the tooltip says when it was last active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tables.ac4",
+            "title": "Given \"Longest in this state\", \"Open the longest\" or \"Newest first\" is chosen on Home, Backlog or Work, when the clock moves 10 minutes without a new state, then the rows are in that order inside their lane or phase and the order does not change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone",
+        "title": "The phone shows the words, the times, the bar and the table",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7616",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobilePipeline.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobilePipeline.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/MobilePipeline.test.tsx src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/pan-7616.md: put IssueStateLine on the rows of MobilePipeline, and the words, times, bar and table in MobileIssueSheet."
+        },
+        "items": [
+          {
+            "id": "phone.ac1",
+            "title": "Given an issue that waits for a restart, when the phone list renders, then its row reads \"Merged, waits for a restart\" with the time in this state and the time open, and no longer the time of its last change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone.ac2",
+            "title": "Given the same issue, when its sheet opens, then State reads the same words instead of \"merged\", with the bar and the table of steps under it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "A browser test proves the same words everywhere and that no time is cut, in all themes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7616",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts",
+            "src/dashboard/frontend/tests/pan-7452-merged-words.spec.ts",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts",
+            "docs/screenshots/pan-7616/*.png",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7616-issue-times.spec.ts tests/pan-7452-merged-words.spec.ts tests/pan-7480-left-side.spec.ts tests/pan-4661-mobile-pipeline.spec.ts"
+          ],
+          "expected_outputs": [
+            "all specs pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/pan-7616.md: add the Playwright spec with pictures and adjust the words in the three older specs."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given an isolated dashboard and its own browser context with seeded states, when each state is opened on the row, the hover card and the page, then the three show identical state words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Given a left list of 200 px and a phone of 390 px, when rows with long words render, then the box of each time lies fully inside its row, on one line, and the page has no sideways scroll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given Ledger, Broadsheet and Blueprint in light and dark, when the spec ends, then docs/screenshots/pan-7616/ holds a picture of the list with a hover card and of the page for each of the six looks, and work, wait and present segments have three different computed colors in each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The guides describe the words, the times, the sorting and where they come from",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:40:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7616",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/issue-pipeline.mdx",
+            "features/dashboard-views.mdx",
+            "concepts.mdx",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "CLAUDE.md",
+            "changelog.d/pan-7616.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/pan-7616.md: update the user pages, the developer docs and CLAUDE.md, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/issue-pipeline.mdx, when a reader looks up \"Merged, waits for a restart\", then the page has a row for each merged text of the PRD table, says how usual is computed from at least 5 finished rounds, and what \"not known\" means",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/mission-control.mdx, when a reader looks up the Issues tab and the Home table, then it names the two times of a row, the strong weight for more than twice the usual, the three orders, and the age column as time open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md and docs/PIPELINE-GATES.md, when a developer reads them, then they give the table from entry to step, the 7-day event source, the 24 hours for closed issues and the checksPassedAt field, and no page still says that derived state has no state-entered time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given the old texts \"live after the next restart\" and \"Merged · closes by itself\", when features/issue-pipeline.mdx, features/mission-control.mdx, features/dashboard-views.mdx and docs/ISSUE-VIEW.md are searched, then neither is found, and dashboard-views.mdx names no MERGED badge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pr-facts",
+        "to": "step-times",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts",
+        "to": "words-left-list",
+        "type": "blocks"
+      },
+      {
+        "from": "step-times",
+        "to": "words-left-list",
+        "type": "blocks"
+      },
+      {
+        "from": "words-left-list",
+        "to": "hover-and-page",
+        "type": "blocks"
+      },
+      {
+        "from": "words-left-list",
+        "to": "tables",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-and-page",
+        "to": "phone",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-and-page",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "tables",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "phone",
+        "to": "browser-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

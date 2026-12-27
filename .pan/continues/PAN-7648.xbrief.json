@@ -1,0 +1,164 @@
+{
+  "version": "1",
+  "issueId": "PAN-7648",
+  "created": "2026-12-27T19:34:49Z",
+  "updated": "2026-12-27T19:46:47.568Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The second try is worked out in the budget and not left to the callers, because today every look goes out and nobody asks again. When #7499 switches the limit on, the callers do it themselves, and the same numbers count them.",
+      "recordedAt": "2026-12-27T19:34:49Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A gap ends with the next place of the same caller in the same process: that brings what was missing, or something newer.",
+      "recordedAt": "2026-12-27T19:34:49Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The lead chose which look goes: the tickets of an open order book. The runs of main read at the end of a test run, and the ticket list after a merge, stay as they are and are on the list in the text of the pull request, with their price.",
+      "recordedAt": "2026-12-27T19:34:49Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The numbers of today do not say what enforcing will do, because a look that is held back can lead to fewer or more later ones.",
+      "mitigation": "They are an estimate, and the docs say so. #7499 is decided on three busy starts and a busy hour, not on one."
+    },
+    {
+      "id": "H2",
+      "summary": "Timers for the second try keep the process alive or pile up.",
+      "mitigation": "One timer for the earliest one, unref, and at most one entry for each refused look until its caller had a place."
+    }
+  ],
+  "items": {
+    "places": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "places.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "places.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "places.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "advance": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "advance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "advance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "advance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "gap": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "gap.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "gap.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "gap.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "gap.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "hours": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "hours.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "hours.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "shown": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "shown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "orders": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "orders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "orders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "orders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "test": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T19:46:47.568Z"
+    }
+  }
+}

@@ -307,18 +307,54 @@ Overdeck also closes out merged issues on its own (`close_out.auto`, on by defau
 
 An issue that is not finished stays open, for example because no merged pull request closes it or a pushed branch has commits that are not merged. Overdeck looks at it again when the issue or one of its pull requests changes, and otherwise every 6 hours. So after you delete a leftover branch, the issue can stay open for up to 6 hours. To close it at once, run `pan close <id>` or use **Close Out**: both check everything on the spot.
 
-A merged issue that is still open says what happens next, with the same words in the project tree, on the Pipeline page and at the top of the issue page:
+A merged issue that is still open says what happens next, with the same words on its row in every list, in the hover card, on the phone and at the top of the issue page:
 
 | Text | What it means |
 |---|---|
-| `Merged · live after the next restart` | The running Overdeck does not have the change yet. After it does, the issue closes by itself. |
-| `Merged · closes by itself at 17:44` | Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later. |
-| `Merged · not closed: <reason>` | Something holds the issue. Hover over the text for the full reason; the **Status** section of the issue's **Overview** tab shows it too. The text has the colour of **Needs you** when nothing but a person will move the issue. |
-| `Merged · close it yourself` | Automatic close-out is off, or the issue is not on GitHub. |
+| `Merged, waits for a restart` | The running Overdeck does not have the change yet. After it does, the issue closes by itself. |
+| `Live, closes by itself in 39 min` | The restart is over and the running Overdeck has the change. Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later; from then on the text says `soon`. |
+| `Merged, closes by itself in 39 min` | The same, for a change that did not wait for a restart, or when Overdeck does not know that it did. |
+| `Merged, not closed: <reason>` | Something holds the issue. Hover over the text for the full reason; the **Status** section of the issue's **Overview** tab shows it too. The text has the colour of **Needs you** when nothing but a person will move the issue. |
+| `Merged, close it yourself` | Automatic close-out is off, or the issue is not on GitHub. |
+| `Merged` | Overdeck does not know yet what happens next, for example in the first minute after a start. |
 
-Only `Merged` means that Overdeck does not know yet, for example in the first minute after a start. While the issue closes by itself, the issue page has no **Close Out** button at the top; the **Actions** menu always has it.
+While the issue closes by itself, the issue page has no **Close Out** button at the top; the **Actions** menu always has it.
 
 Once an issue is closed and its branch merged, Overdeck's closed-issue reaper deletes `workspaces/feature-<id>/` and the feature branch, local and remote. Keep nothing you still need inside that workspace once you close the issue.
+
+## How long each step takes
+
+Every issue row says how long the issue is in its present state, when Overdeck knows it, and how long it is open. The hover card and the issue page show all steps: a bar with one part for each stay in a step, and the step that took longest. The issue page and the phone's issue sheet add a table:
+
+| Step | From | To |
+|---|---|---|
+| Planned | the planner starts | the plan is finished |
+| Waited for a start | the plan is finished | a work agent starts |
+| Built | the work agent starts, or a review asks for changes | the review is requested |
+| Reviewed | the review is requested | the verdict |
+| Waited for tests | the approval | the last test of the pull request passes |
+| Waited for the merge | the tests have passed | the merge |
+| Waited for a restart | the merge | the running Overdeck has the change |
+| Waited to close | after the restart, or after the merge when no restart is needed | the issue closes |
+
+On a row the time belongs to the words beside it. Some words name something other than the step, so they count from their own moment:
+
+| Words | The time counts from |
+|---|---|
+| `Waiting: <conversation>` | the last turn of that conversation. When it works on another issue now, the row shows no time |
+| `Stalled: no agent since <date>` | the last known activity |
+| `Ready to close`, a parent on Home | the moment its last part closed. When Overdeck does not know the close date of every part, the row shows no time |
+| `Building: <conversation>` and `Planning` | the begin of that step. When the issue is still in another step, the row shows no time |
+
+**Longest in this state** sorts by the time that the row shows. A row without one comes last.
+
+An issue can be in a step more than once, for example when a review asks for changes. The table adds these stays together and counts the finished ones as **rounds**.
+
+**Usual** is the median time of one round in this project. It comes from merged issues of the last 7 days, and a step needs at least 5 finished rounds. With fewer the table says `too few finished issues`. When the present step takes more than twice its usual time, the time is set in the strong weight, on the rows too. It is a hint to look, not an error.
+
+**`not known`** means that Overdeck has no record of that moment. It never shows a guess or 0. This happens when a step began before Overdeck saw the issue, when a conversation or a later start began the work without a record, when work went around the pipeline (for example a branch that a person pushed), or when Overdeck could not read when the last test ended. A row leaves out the time in the present state then. The hover card, the issue page and the phone's issue sheet name it, and say that Overdeck did not record when the step began. The time the issue is open comes from the tracker, so it is known also then. When the time to build is not known, the sentence above the bar says so and names no share of waiting.
+
+The steps of a closed issue stay for 24 hours after it closed. Later the page says `The step times of this issue are no longer kept.`
 
 ## Watch an issue: pan show and the pipeline journal
 

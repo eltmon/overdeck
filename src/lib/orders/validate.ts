@@ -434,7 +434,12 @@ export function validateBookForStart(
     ids.add(item.issue.toUpperCase());
     item.prereqs.forEach((prereq) => ids.add(prereq.toUpperCase()));
   }
-  const issueState = storeUnavailable ? new Map() : issueLookup([...ids]);
+  const issueState: ReturnType<OrderIssueLookup> = storeUnavailable ? new Map() : issueLookup([...ids]);
+
+  // PAN-7627: a closed issue leaves nothing to fix, so no check below looks at it. Only one
+  // closed without its work gets a finding, `issue-abandoned`.
+  const closedIssues = new Set([...issueState.values()].filter((state) => !state.open).map((state) => state.issue.toUpperCase()));
+  const openItems = book.items.filter((item) => !closedIssues.has(item.issue.toUpperCase()));
 
   const bookIssues = new Set(book.items.map((item) => item.issue.toUpperCase()));
   let coveredByTracker = new Set<string>();
@@ -444,7 +449,7 @@ export function validateBookForStart(
       const issue = item.issue.toUpperCase();
       if (!issueState.has(issue)) unresolvedIds.add(issue);
     }
-    for (const item of book.items) {
+    for (const item of openItems) {
       for (const rawPrereq of item.prereqs) {
         const prereq = rawPrereq.toUpperCase();
         if (!bookIssues.has(prereq) && !issueState.has(prereq)) unresolvedIds.add(prereq);
@@ -461,7 +466,7 @@ export function validateBookForStart(
   // PAN-6944: an issue whose pinned home is unreadable gets `home-unresolved` instead.
   if (sources) {
     const homeRefs = orderHomeRefs(pinnedHomes);
-    const runnable = book.items
+    const runnable = openItems
       .map((item) => item.issue.toUpperCase())
       .filter((issue) => !pinnedHomes.has(issue) || homeRefs.has(issue));
     warns.push(...foreignProjectFindings(runnable, sources, homeRefs));
@@ -471,15 +476,15 @@ export function validateBookForStart(
     for (const item of book.items) {
       const issue = item.issue.toUpperCase();
       const state = issueState.get(issue);
-      // A landed issue is normal in a queued or active book; only a draft is
-      // still being assembled, so only a draft is blocked by a closed issue.
-      if (state && !state.open && book.status !== 'draft') continue;
-      if (!state?.open) {
+      if (!state) {
         if (coveredByTracker.has(issue)) continue;
-        blocks.push({
-          code: 'issue-not-open',
+        blocks.push({ code: 'issue-not-open', issue, message: unresolvedIssueMessage(issue, sources) });
+      } else if (state.abandoned) {
+        // A block outside a draft would stop books that start today.
+        (book.status === 'draft' ? blocks : warns).push({
+          code: 'issue-abandoned',
           issue,
-          message: state ? `${issue} is not open` : unresolvedIssueMessage(issue, sources),
+          message: `${issue} was closed without its work being done. Remove it from the book, or reopen it.`,
         });
       }
     }
@@ -490,24 +495,24 @@ export function validateBookForStart(
     if (other.id === book.id || other.status === 'complete') continue;
     for (const item of other.items) {
       const issue = item.issue.toUpperCase();
-      if (!ids.has(issue) || !book.items.some((candidate) => candidate.issue.toUpperCase() === issue)) continue;
+      if (!ids.has(issue) || !openItems.some((candidate) => candidate.issue.toUpperCase() === issue)) continue;
       blocks.push({
         code: 'duplicate-membership',
         issue,
-        message: `${issue} already belongs to non-complete order book ${other.id}`,
+        message: `${issue} is also in the book "${other.name}". Remove it from one of them.`,
       });
     }
   }
 
   if (!storeUnavailable) {
-    for (const item of book.items) {
+    for (const item of openItems) {
       for (const rawPrereq of item.prereqs) {
         const prereq = rawPrereq.toUpperCase();
         if (!bookIssues.has(prereq) && !issueState.has(prereq) && !coveredByTracker.has(prereq)) {
           blocks.push({
             code: 'unresolved-prerequisite',
             issue: item.issue,
-            message: `${item.issue} prerequisite ${prereq} could not be resolved`,
+            message: `${item.issue} waits for ${prereq}, which could not be found. Correct the prerequisites in the options of ${item.issue}.`,
           });
         }
       }
@@ -515,19 +520,25 @@ export function validateBookForStart(
   }
 
   // PAN-6944: ordinary and release edges, across the active books.
-  const cycle = findCycle(book, books);
+  // The input is filtered, not the result: `findCycle` returns only the first cycle, so
+  // dropping one that runs through a landed issue could hide a real one.
+  const withoutClosed = (candidate: OrderBook): OrderBook => ({
+    ...candidate,
+    items: candidate.items.filter((item) => !closedIssues.has(item.issue.toUpperCase())),
+  });
+  const cycle = findCycle(withoutClosed(book), books.map(withoutClosed));
   if (cycle) {
     blocks.push({
       code: 'prerequisite-cycle',
       issue: cycle[0]!,
-      message: `Prerequisite cycle: ${cycle.join(' → ')}`,
+      message: `These issues wait for each other: ${cycle.join(' → ')}. Remove one of these prerequisites.`,
     });
   }
 
   // PAN-6943 D-5: the PRD search reads projects.yaml, never a tracker, so an archived book uses the sources too.
   const prdSources = options.issueSources;
   const hasPrd = options.hasPrd ?? createOrderPrdLookup(stateRoot, prdSources, pinnedHomes);
-  for (const item of book.items) {
+  for (const item of openItems) {
     // PAN-6944: checked apart from `hasPrd`, which is a boolean and cannot say why a home is unreadable.
     const homeFinding = orderHomeFinding(item.issue, pinnedHomes);
     if (homeFinding) {

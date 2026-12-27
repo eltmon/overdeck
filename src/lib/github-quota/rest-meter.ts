@@ -15,7 +15,8 @@ import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
 import { familyForRestPath, opForRestPath } from './family.js';
 
-import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from './github-door.js';
+import type { CallLimit } from './burst-pause.js';
+import { gitHubFetch, gitHubNetworkCall, isWriteMethod, withOnceMore, type GitHubNetworkCallOptions } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import {
   assertGitHubCallAllowed,
@@ -145,12 +146,12 @@ export async function recordRestResponse(input: {
 
 /**
  * App door: resolve the caller (context; with none it records `app-rest`, or
- * throws under a test runner) and check the pause gate before the request. A non-essential caller throws
- * `GitHubQuotaPausedError` while `app:rest` is paused.
+ * throws under a test runner) and check the hourly limit before the request. A non-essential caller throws
+ * `GitHubQuotaPausedError` while that of `app:rest` is used up.
  */
 export function beginAppRestCall(path: string, method?: string): AppRestCall {
   const caller = currentGitHubCaller() ?? unlabelledGitHubCaller('beginAppRestCall', 'app-rest');
-  assertGitHubCallAllowed(caller, 'app', 'rest', Date.now(), familyForRestPath(path));
+  assertGitHubCallAllowed(caller, 'app', 'rest');
   // GitHub does not count `/rate_limit` against the limit it reports.
   return { caller, cost: path.split('?')[0] === '/rate_limit' ? 0 : 1, path, ...(method ? { method } : {}) };
 }
@@ -161,6 +162,11 @@ export interface AppRestCall {
   cost: number;
   path?: string;
   method?: string;
+}
+
+/** The limit of a request with the token of an App installation. */
+export function appLimit(path: string): CallLimit {
+  return { pool: 'app', bucket: 'rest', family: familyForRestPath(path) };
 }
 
 /** A caller that brings no signal still gives its slot back after this. */
@@ -183,9 +189,10 @@ export function appRestLine({ caller, path = '', method }: AppRestCall): LedgerE
 /**
  * PAN-6698: one App installation-token request through the gate and the
  * meter, for the App sites that read the response themselves (the merge
- * `PUT`, commit statuses, check runs). It returns the response unchanged and
- * never throws for a refusal: the refusal is recorded (ledger line and pause)
- * and the site's own handling of the status stays as it was.
+ * `PUT`, commit statuses, check runs). It returns the response unchanged. A
+ * refusal is recorded (ledger line and pause). One for the hourly limit is
+ * returned as well, and the site handles its status. One for a burst throws
+ * `GitHubRateLimitedError`, after one more try (PAN-7625).
  */
 export async function appRestFetch(
   path: string,
@@ -193,17 +200,26 @@ export async function appRestFetch(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
   const call = beginAppRestCall(path, init.method);
+  const write = isWriteMethod(init.method);
+  return withOnceMore({ caller: call.caller, write }, (patience) => sendAppCall(call, path, init, fetchImpl, { caller: call.caller, write, patience }));
+}
+
+async function sendAppCall(
+  call: AppRestCall, path: string, init: RequestInit, fetchImpl: typeof fetch,
+  options: Pick<GitHubNetworkCallOptions, 'caller' | 'write' | 'patience'>,
+): Promise<Response> {
   const response = await gitHubNetworkCall(
-    { caller: call.caller, write: isWriteMethod(init.method), signal: init.signal, ledger: appRestLine(call) },
+    { ...options, signal: init.signal, ledger: appRestLine(call), limit: appLimit(path) },
     () => sendAppRequest(path, init, fetchImpl),
   );
   let errorText: string | undefined;
   if ((response.status === 403 || response.status === 429) && typeof response.clone === 'function') {
     errorText = await response.clone().text().catch(() => undefined);
   }
-  await recordRestResponse({
+  const pause = await recordRestResponse({
     caller: call.caller, pool: 'app', response, errorText, cost: call.cost, path, method: call.method,
   });
+  if (pause?.kind === 'secondary') throw new GitHubRateLimitedError(pause);
   return response;
 }
 
@@ -213,14 +229,14 @@ export async function appRestFetch(
  * spend the App's JWT limit, not an installation's hourly budget, so they are
  * recorded at cost 0 and are never gated. Never throws.
  */
-export function recordAppAuthCall(path: string, response: MeteredResponse, method?: string): void {
+export function recordAppAuthCall(path: string, response: MeteredResponse, method?: string, cost = 0): void {
   try {
     queueLedgerEntry({
       kind: 'call',
       caller: currentGitHubCaller() ?? 'app-rest',
       pool: 'app',
       bucket: 'rest',
-      cost: 0,
+      cost,
       estimated: false,
       outcome: response.ok ? 'ok' : 'error',
       family: 'core',
@@ -232,22 +248,23 @@ export function recordAppAuthCall(path: string, response: MeteredResponse, metho
   }
 }
 
-/** PAN-6698: `fetch` one App JWT request and record it with `recordAppAuthCall`. */
+/** PAN-6698: `fetch` one App JWT request and record it with `recordAppAuthCall`. `cost`: 1 for a list that needs the token of an installation. */
 export async function appAuthFetch(
   path: string,
   init: RequestInit = {},
   fetchImpl: typeof fetch = fetch,
+  cost = 0,
 ): Promise<Response> {
   // Every App JWT request reads: also the POST that mints an installation token changes nothing.
   const caller = currentGitHubCaller() ?? 'app-rest';
   const ledger: LedgerEntryInput = {
-    kind: 'call', caller, pool: 'app', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok', family: 'core', op: opForRestPath(init.method, path),
+    kind: 'call', caller, pool: 'app', bucket: 'rest', cost, estimated: false, outcome: 'ok', family: 'core', op: opForRestPath(init.method, path),
   };
   const response = await gitHubNetworkCall(
     { caller, write: false, signal: init.signal, ledger },
     () => sendAppRequest(path, init, fetchImpl),
   );
-  recordAppAuthCall(path, response, init.method);
+  recordAppAuthCall(path, response, init.method, cost);
   return response;
 }
 

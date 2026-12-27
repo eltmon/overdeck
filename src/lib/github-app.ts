@@ -26,7 +26,7 @@ import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-creden
 import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { gitHubFetch, isWriteMethod } from './github-quota/github-door.js';
-import { appAuthFetch, appRestFetch, appRestLine, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
+import { appAuthFetch, appLimit, appRestFetch, appRestLine, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
 import { withNetworkLane } from './network/network-call.js';
 import { runGh } from './github-quota/run-gh.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
@@ -270,7 +270,7 @@ async function githubApiWithToken<T>(
 
     const data = response.status === 204 ? undefined as T : await response.json() as T;
     return { data, headers: response.headers, status: response.status };
-  }, { caller: quotaCall.caller, ledger: appRestLine(quotaCall) });
+  }, { caller: quotaCall.caller, ledger: appRestLine(quotaCall), limit: appLimit(path) });
 }
 
 /** The token a write needs is fetched ahead of background work too, or low-data mode would drop the write (PAN-7396). */
@@ -548,7 +548,10 @@ export async function createIssueWithApp(
   return { number: issue.number, url: issue.html_url };
 }
 
-/** Merge a pull request through the GitHub App. */
+/**
+ * Merge a pull request through the GitHub App. It does not wait for the end of a burst pause: what the caller has read of
+ * the pull request would be old by then. The error says so (`isBurstPause`), and the caller reads again (PAN-7625).
+ */
 export async function mergePullRequestWithApp(
   owner: string,
   repo: string,
@@ -588,7 +591,7 @@ export async function mergePullRequestWithApp(
     const text = await response.text();
     forgetRefusedInstallationToken(token, response.status, text);
     throw new Error(`GitHub merge failed: ${response.status} ${text}`);
-  });
+  }, { caller: 'merge', limit: appLimit(path), inPause: 'stop' });
 }
 
 /** An App slug as GitHub issues it: lower-case letters, digits and dashes. */
@@ -759,7 +762,7 @@ export async function reportCommitStatus(
       forgetRefusedInstallationToken(token, response.status, text);
       console.warn(`[github-app] Failed to report status: ${response.status} ${text}`);
     }
-  });
+  }, { caller: 'review', limit: appLimit(path) });
 }
 
 /**

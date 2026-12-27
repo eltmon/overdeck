@@ -6,6 +6,7 @@
  * names those failures and retries an operation through them with backoff.
  */
 
+import { isBurstPause } from './github-quota/pause-gate.js';
 import { GitLabRateLimitedError } from './gitlab-quota/gate.js';
 
 /**
@@ -45,7 +46,8 @@ export async function retryTransientForgeOp<T>(
     } catch (err) {
       const delayMs = delaysMs[attempt];
       // PAN-5824: a GitLab pause says when to ask again; `waitForGitLab` waits for it, a short retry cannot.
-      if (delayMs === undefined || err instanceof GitLabRateLimitedError || !isTransientForgeError(err)) throw err;
+      // PAN-7625: a call to GitHub has waited for the end of a pause already.
+      if (delayMs === undefined || err instanceof GitLabRateLimitedError || isBurstPause(err) || !isTransientForgeError(err)) throw err;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }

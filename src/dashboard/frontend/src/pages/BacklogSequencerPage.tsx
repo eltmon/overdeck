@@ -12,7 +12,7 @@ import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
 import { writePickupLabels } from '../components/backlog/list/BacklogPickupMenuItems';
-import { BACKLOG_ORDERS, PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
+import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
 import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
 import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
 import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components/backlog/list/useProjectBacklog';
@@ -226,7 +226,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
         sort={sort}
         onSort={(key) => setSort(nextIssueSort(sort, key))}
         onResetSort={() => setSort(PICKUP_ORDER)}
-        orders={{ list: BACKLOG_ORDERS, onPick: setSort }}
+        onPickOrder={setSort}
       >
         {ranked && (
           <select className={styles.filter} aria-label="Show" value={condition} onChange={(event) => setCondition(event.target.value as Condition)}>

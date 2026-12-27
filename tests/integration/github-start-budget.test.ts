@@ -18,63 +18,29 @@
  * it in `scripts/github-start-ceilings.txt` to the highest of 5 runs. It cannot be raised: `lint-ratchet-audit.sh`
  * refuses that. If a test fails because your change asks more, make it ask less.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { GitHubStartReport } from '@overdeck/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { assertSeparateModules, runAs, SimulatedProcess } from './github-start-modules.js';
-import { MINUTE, startDeacon, startServer, StartWorld, type ReceivedRequest } from './github-start-world.js';
+import { closeWorld, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 type LifeName = 'cold' | 'quiet' | 'changed';
-interface MeasuredLife { report: GitHubStartReport; received: ReceivedRequest[] }
 
 const CEILINGS_FILE = new URL('../../scripts/github-start-ceilings.txt', import.meta.url);
-const DOWN_FOR = 10 * MINUTE;
 
-let root: string;
 let world: StartWorld;
 const lives = {} as Record<LifeName, MeasuredLife>;
 
-async function live(): Promise<MeasuredLife> {
-  const [one, two] = [new SimulatedProcess('server'), new SimulatedProcess('deacon')];
-  await assertSeparateModules(one, two);
-  const server = await runAs(one, () => startServer(world));
-  const deacon = await runAs(two, () => startDeacon(world, server));
-  await world.pass(5 * MINUTE, () => server.load() + deacon.load());
-  await runAs(two, () => deacon.stop());
-  await runAs(one, () => server.stop());
-  // What still waits ends with its process. This also sets the clock back, so it is set again.
-  const now = Date.now();
-  vi.clearAllTimers();
-  vi.setSystemTime(now + DOWN_FOR);
-  return { report: server.report(), received: world.takeReceived() };
-}
-
 beforeAll(async () => {
-  for (const name of ['log', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
-  root = mkdtempSync(join(tmpdir(), 'github-start-'));
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-  world = new StartWorld(root);
-  await world.build();
-  const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
-  vi.doMock('../../src/lib/network/wire-count.js', () => shared);
-  lives.cold = await live();
-  lives.quiet = await live();
+  world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-')));
+  lives.cold = await runLife(world);
+  lives.quiet = await runLife(world);
   world.change();
-  lives.changed = await live();
+  lives.changed = await runLife(world);
 }, 120_000);
 
-afterAll(async () => {
-  await world.close();
-  vi.doUnmock('../../src/lib/network/wire-count.js');
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  rmSync(root, { recursive: true, force: true });
-});
+afterAll(() => closeWorld(world));
 
 /** Looks, work and writes: what Overdeck sent on its own. */
 const sentBy = ({ automatic, work = 0, writes }: { automatic: number; work?: number; writes: number }): number => automatic + work + writes;

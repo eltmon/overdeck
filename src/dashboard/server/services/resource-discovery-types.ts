@@ -69,6 +69,8 @@ export interface ResourceAllocatedIssue {
   childCount?: number;
   completedCount?: number;
   inProgressCount?: number;
+  /** PAN-7647: when the tracker got the issue. A kept list from before this field has none. */
+  createdAt?: string;
   /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. */
   epic?: EpicProgress;
   /** Derived issue state (FR-6); null when it could not be read. */

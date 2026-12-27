@@ -797,7 +797,7 @@ After 45 minutes of the same reason a person hears of it, and the tries go on.
 | Reason | Who tries again |
 | --- | --- |
 | GitHub does not answer: no network, a timeout, a 5xx | the door, every 5 minutes |
-| GitHub's rate limit, or Overdeck's own pause for it | the same |
+| GitHub's rate limit, or Overdeck's own pause for it. The merge has already waited up to 60 seconds for the end of a pause and looked at the pull request again (PAN-7625, [GitHub state](GITHUB-STATE.md#when-github-asks-for-a-pause-pan-7625)) | the same |
 | GitHub still works out whether it can merge, or `main` moved | the same |
 | The same, in the reads before a merge starts | the queue, and the row of an automatic merge |
 | Checks still run or have not started | the queue and the row, within their limits (see "Waiting for CI") |

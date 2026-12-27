@@ -5,14 +5,15 @@
  * the same state badge the project tree row shows and the same spend total
  * the cockpit header shows.
  */
-import type { SessionNode } from '@overdeck/contracts';
+import type { DerivedIssueState, SessionNode } from '@overdeck/contracts';
 
 import { cn } from '../../lib/utils';
-import { useDerivedIssueState } from '../../lib/store';
 import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
 import { badgeLabelParts, resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
 import { useIssueStanding } from '../CommandDeck/useIssueStanding';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { StateTimeText } from '../issue-times/StateTimeText';
+import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { Money } from '../shared/Money';
 import { ticketStatusText } from '../../lib/ticketStatus';
 
@@ -24,9 +25,12 @@ const TONE_CLASS: Record<FeatureStateTone, string> = {
   outcome: 'badge-bg-success badge-border-success text-success-foreground',
 };
 
+/** PAN-7616: in these states the badge has the words of the rows, and the time in the state. */
+const WORDS_STATES: ReadonlySet<DerivedIssueState['state']> = new Set(['in-review', 'changes-requested', 'ready', 'merged']);
+
 /** The issue's derived state as a badge: the same resolver the project tree row uses. */
 export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: string; agents: readonly SessionAgent[]; trackerStatus?: string | null }) {
-  const derived = useDerivedIssueState(issueId);
+  const { derived, words, time } = useIssueTimes(issueId);
   const standing = useIssueStanding(issueId);
   // PAN-7130: "working" needs a live agent; a running work agent counts,
   // the same as the Status section's workRunning check.
@@ -46,20 +50,23 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
   });
   if (!badge) return null;
   const [text, name] = badgeLabelParts(badge);
+  const says = derived && WORDS_STATES.has(derived.state) ? words : null;
   return (
     <>
       <span
         data-testid="drawer-state-badge"
         data-state={badge.key}
-        title={badge.title}
-        className={cn('inline-flex h-[20px] shrink-0 items-center whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
+        title={says ? says.title ?? says.text : badge.title}
+        className={cn('inline-flex h-[20px] min-w-0 max-w-full items-center gap-[6px] whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
       >
         {badge.link ? (
           <span>
             {text}
             <a href={badge.link.href} title={badge.link.text} className="underline underline-offset-2">{name}</a>
           </span>
-        ) : badge.label}
+        ) : <span className="min-w-0 truncate">{says?.text ?? badge.label}</span>}
+        {says && time && ' '}
+        {says && time && <span className="shrink-0 tabular-nums"><StateTimeText time={time} /></span>}
       </span>
       {derived?.ticket && (
         <span

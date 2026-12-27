@@ -1,0 +1,236 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:46:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7626: Two GitHub settings do nothing, and the Flywheel's list of throttles is always empty",
+    "updated": "2026-12-27T16:50:53.281Z"
+  },
+  "plan": {
+    "id": "pan-7626",
+    "title": "Two GitHub settings do nothing, and the Flywheel's list of throttles is always empty",
+    "status": "running",
+    "uid": "238ce849-b59e-4371-a041-e03b88ede15d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T16:46:05Z",
+    "updated": "2026-12-27T16:50:53.281Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7626",
+        "label": "PAN-7626",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "flywheel",
+      "config",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Two github_reader settings and the github.throttles list in the Flywheel status do nothing, and the Flywheel page itself does not say when GitHub asked for a pause.",
+      "Proposal": "Remove the settings and the list, and show a short pause statement with its end time in the Flywheel page header, from the same store value as the banner.",
+      "NonGoals": "- No hourly shares per caller, no low-water pause and no wait for essential callers; PAN-7625 decides on these.\n- No change to github_reader.mode, to .github.pauses or to .github.mainCi.\n- No migration, rewrite or warning for a config file that still has the old keys.\n- No change to the texts, the placement or the behavior of GitHubRateLimitBanner; it stays on every page, the Flywheel page included.\n- No change to how pauses are recorded, how long they last or how often they are published.\n- No pause item in the Flywheel health strip, and no new route, event or poll.\n- No edits to the historical plans of PAN-6698 and PAN-7396 under .pan/ or to published changelog entries.\n- No edits to src/lib/github-quota/pause-gate.ts or packages/contracts/src/github-quota.ts: PAN-7625 changes them at the same time. Its new optional field on a pause (whether GitHub said the length) is not used here."
+    },
+    "autoDecisions": [
+      {
+        "summary": "github.throttles is removed instead of filled.",
+        "rationale": "PRD D-1. The issue allows either."
+      },
+      {
+        "summary": "Old github_reader keys are ignored without a warning.",
+        "rationale": "PRD D-2. The issue asks only that such a file starts without an error."
+      },
+      {
+        "summary": "The pause statement goes in the Flywheel page header, not in the health strip that PAN-6698 FR-22 named.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The banner stays on the Flywheel page, and the page's own statement is worded differently.",
+        "rationale": "PRD D-3 and D-7. This is the plain reading of 'use the same source, and do not show the same sentence twice'."
+      },
+      {
+        "summary": "The page hides a pause whose end has passed; the banner keeps its present behavior.",
+        "rationale": "PRD D-6."
+      }
+    ],
+    "items": [
+      {
+        "id": "remove-dead-github-fields",
+        "title": "Remove github_reader.essential, github_reader.budgets and github.throttles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:46:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-state/config.ts",
+            "src/lib/github-state/__tests__/config.test.ts",
+            "src/lib/__tests__/config-yaml-async.test.ts",
+            "packages/contracts/src/flywheel-derived.ts",
+            "src/lib/flywheel/derive-status.ts",
+            "tests/unit/lib/flywheel/derive-status.test.ts",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-7626.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/config.test.ts src/lib/__tests__/config-yaml-async.test.ts tests/unit/lib/flywheel/derive-status.test.ts packages/contracts/src/flywheel-derived.test.ts",
+            "! grep -nE 'essential|budgets' src/lib/github-state/config.ts",
+            "! git grep -n throttles -- packages/contracts/src/flywheel-derived.ts src/lib/flywheel tests/unit/lib/flywheel docs/FLYWHEEL.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "config.test.ts, config-yaml-async.test.ts, derive-status.test.ts and flywheel-derived.test.ts pass",
+            "both searches print nothing and exit 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7626.md: remove the two settings and the always-empty throttles list from the code, the types, the tests and the docs."
+        },
+        "items": [
+          {
+            "id": "remove-dead-github-fields.ac1",
+            "title": "Given a ~/.overdeck/config.yaml whose github_reader block has mode: off, essential: true and budgets: enforce, when loadConfigNoMigration() and loadConfigSync() load it, then neither throws or logs an error and config.githubReader equals exactly { mode: 'off' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-dead-github-fields.ac2",
+            "title": "Given a config without a github_reader block, config.githubReader defaults to exactly { mode: 'serve' }, and src/lib/github-state/config.ts contains neither essential nor budgets in its types, its default or its fold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-dead-github-fields.ac3",
+            "title": "deriveFlywheelStatus (the object that pan flywheel status --json prints) returns a github object with exactly the keys pauses and mainCi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-dead-github-fields.ac4",
+            "title": "Given the real pause file, github.pauses returns [] when there was no refusal, returns the secondary pause with its family while a 60-second burst pause runs, and returns [] after that pause has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-dead-github-fields.ac5",
+            "title": "docs/FLYWHEEL.md no longer contains .github.throttles and shows that .github.pauses includes burst pauses as kind secondary with the endpoint family they cover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-page-github-pause",
+        "title": "Show on the Flywheel page when GitHub asked for a pause and when it ends",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:46:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/gitHubPause.ts",
+            "src/dashboard/frontend/src/components/GitHubRateLimitBanner.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelGitHubPause.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelGitHubPause.test.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "docs/FLYWHEEL.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7626.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/FlywheelGitHubPause.test.tsx src/pages/__tests__/FlywheelPage.test.tsx src/components/__tests__/GitHubRateLimitBanner.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "FlywheelGitHubPause.test.tsx, FlywheelPage.test.tsx and the unedited GitHubRateLimitBanner.test.tsx pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7626.md: add a short pause statement to the Flywheel page header, read from the same store value and chosen by the same helper as the banner."
+        },
+        "items": [
+          {
+            "id": "flywheel-page-github-pause.ac1",
+            "title": "Given an active pause in the store, the Flywheel page header shows 'GitHub asked for a pause, which ends at HH:MM' (local time), or 'GitHub asked for a pause on <family> calls, which ends at HH:MM' when the pause covers one endpoint family",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-page-github-pause.ac2",
+            "title": "Given the banner and the Flywheel page rendered together during a pause, the document contains the banner's sentence once and the page's differently worded text once, and both name the same end time, also when several pauses are active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-page-github-pause.ac3",
+            "title": "The page renders no pause text when there is no quota snapshot, when the snapshot has no pause, when a github_quota.changed event empties the pauses, and when the pause's end time has passed while the store still holds it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-page-github-pause.ac4",
+            "title": "The pause text shows on the Status, State, Report and Stats tabs, and also when GET /api/flywheel/status fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-page-github-pause.ac5",
+            "title": "features/flywheel.mdx (section Header) and docs/FLYWHEEL.md (table of derived facts) each contain the pause text, and docs/FLYWHEEL.md records that its source is the same as the banner's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "remove-dead-github-fields",
+        "to": "flywheel-page-github-pause",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 200 changed lines in 15 files. The count of 7 subsystems comes from removing one status field through its contract, writer, test and doc, plus one small page component with its docs and changelog entry. Sibling issues would edit the same docs/FLYWHEEL.md and changelog file, and the issue asks for all three parts together.",
+      "canonicalFilename": "2026-12-27-PAN-7626-two-github-settings-do-nothing-and-the-flywheel-s-list-of-throttles-is-always-empty.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

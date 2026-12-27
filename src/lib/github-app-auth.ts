@@ -54,16 +54,17 @@ export class GitHubRequestTimeoutError extends Error {
  * The limit starts when the request is sent, so its end tells the breaker that
  * GitHub did not answer. `operation` starts with the HTTP method, which says
  * whether the request is a write; `write` overrides it. A stack ends at the limit,
- * so who asked is remembered for the ledger line (PAN-7476).
+ * so who asked is remembered for the ledger line (PAN-7476). With a `limit` the
+ * call first waits for the end of a burst pause, outside of `timeoutMs` (PAN-7625).
  */
 export async function withGitHubTimeout<T>(
   operation: string,
   run: (signal: AbortSignal) => Promise<T>,
-  options: { timeoutMs?: number; write?: boolean; caller?: GitHubNetworkCallOptions['caller']; ledger?: GitHubNetworkCallOptions['ledger'] } = {},
+  options: { timeoutMs?: number; write?: boolean } & Pick<GitHubNetworkCallOptions, 'caller' | 'ledger' | 'limit' | 'inPause'> = {},
 ): Promise<T> {
-  const { timeoutMs = GITHUB_API_TIMEOUT_MS, write = isWriteMethod(operation.split(' ')[0]), caller, ledger } = options;
+  const { timeoutMs = GITHUB_API_TIMEOUT_MS, write = isWriteMethod(operation.split(' ')[0]), caller, ledger, limit, inPause } = options;
   return rememberCallers(() => gitHubNetworkCall(
-    { caller, ledger, write, waitLimitMs: timeoutMs },
+    { caller, ledger, write, waitLimitMs: timeoutMs, limit, inPause },
     () => withRequestLimit(operation, timeoutMs, run, () => new GitHubRequestTimeoutError(operation, timeoutMs)),
   ));
 }

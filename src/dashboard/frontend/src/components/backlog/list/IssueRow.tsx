@@ -1,13 +1,16 @@
 /**
  * PAN-6397 FR-3: one row of the shared issue table, for a lane row or a
- * backlog row. Rank, id, title, status (dot, headline, rest, at most one
- * action), size, age and a ⋯ button. A click, Enter or Space opens the issue;
+ * backlog row. Rank, id, title, status (dot, headline, rest, the time in this
+ * state, at most one action), size, the time open and a ⋯ button. A click, Enter or Space opens the issue;
  * a right-click or ⋯ opens the one context menu of the table (the ⋯ button
  * dispatches a `contextmenu` event on the row, so the surrounding Radix
- * `ContextMenuRoot` opens the same menu a right-click does). Props only.
+ * `ContextMenuRoot` opens the same menu a right-click does). Props only, but
+ * the two times read the store and the clock themselves (PAN-7616).
  */
-import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { useId, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import type { Opened } from '../../../lib/issueTimes';
+import { IssueOpenTime, IssueStateTime } from '../../issue-times/IssueCellTimes';
 import type { RowAction, RowStatus } from './rowStatus';
 import { RowStatusRest } from './RowStatusRest';
 import styles from './issueTable.module.css';
@@ -17,14 +20,14 @@ export interface IssueRowProps {
   title: string;
   rank: number | null;
   size: string | null;
-  age: string;
-  ageTitle: string;
   status: RowStatus;
   filter: string;
   testId: 'pipeline-row' | 'backlog-row';
   dataAttrs?: Record<string, string>;
-  /** The row's hover tooltip (lane rows: the subline and the spend). */
+  /** The row's hover tooltip (lane rows: the subline, the spend and the last activity). */
   tooltip?: string;
+  /** The row of the list, for the open time while the store has no such issue (PAN-7647). */
+  opened?: Opened;
   /** The page's side panel shows this issue. */
   selected?: boolean;
   onOpen: (issueId: string) => void;
@@ -55,10 +58,11 @@ export function highlightMatch(text: string, filter: string): ReactNode {
 }
 
 export function IssueRow({
-  issueId, title, rank, size, age, ageTitle, status, filter, testId, dataAttrs, tooltip, selected, onOpen, onAction, onContextMenuOpen,
+  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, selected, onOpen, onAction, onContextMenuOpen,
 }: IssueRowProps) {
   const sentence = `${status.headline}${status.rest}`;
   const action = onAction ? status.action : undefined;
+  const timesId = useId();
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -86,6 +90,7 @@ export function IssueRow({
       role="button"
       tabIndex={0}
       aria-label={`${issueId} ${title}: ${sentence}`}
+      aria-describedby={`${timesId}-state ${timesId}-open`}
       title={tooltip}
       aria-current={selected ? 'true' : undefined}
       data-testid={testId}
@@ -101,6 +106,7 @@ export function IssueRow({
       <span className={styles.status} data-tone={status.tone} data-cell="status" title={sentence}>
         <span aria-hidden className={styles.dot} />
         <span className={styles.statusText}><b>{status.headline}</b><RowStatusRest status={status} /></span>
+        <span id={`${timesId}-state`} className={styles.stateTime}><IssueStateTime issueId={issueId} since={status.since} /></span>
         {action && (
           <button
             type="button"
@@ -113,7 +119,7 @@ export function IssueRow({
         )}
       </span>
       <span className={`${styles.num} ${styles.right} ${styles.sizeCell}`} data-cell="size">{size ?? '–'}</span>
-      <span className={`${styles.num} ${styles.right} ${styles.ageCell}`} data-cell="age" title={ageTitle}>{age}</span>
+      <span className={`${styles.num} ${styles.right} ${styles.ageCell}`} data-cell="age" id={`${timesId}-open`}><IssueOpenTime issueId={issueId} opened={opened} /></span>
       <button
         type="button"
         aria-label={`Actions for ${issueId}`}

@@ -11,7 +11,7 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import type { ProjectScanGap } from './projectScan';
-import type { ProjectFeature } from './ProjectTree/ProjectNode';
+import type { ProjectFeature } from './ProjectTree/feature-types';
 
 /** Sentinel deck key for the "No project" bucket — conversations/terminals not
  * under any registered project (PAN-1561). */

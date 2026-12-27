@@ -153,6 +153,20 @@ describe('IssueDrawerDetails', () => {
     expect(screen.queryByTestId('drawer-details-acceptance')).toBeNull();
   });
 
+  it('has a Time section with the bar and the table under Status (PAN-7616)', () => {
+    const now = Date.parse('2026-05-22T00:00:00.000Z'); // The mocked clock.
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', times: { spans: [{ step: 'build', from: now - 3_600_000, to: now - 600_000 }, { step: 'review', from: now - 600_000 }] } } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const time = screen.getByTestId('drawer-details-time');
+    expect(within(time).getByRole('heading', { name: 'Time' })).toBeInTheDocument();
+    expect(within(time).getByTestId('issue-times-summary')).toHaveTextContent('Worked on for 1h 0m, 0% of it waiting. Longest: built, 50m.');
+    expect(within(time).getByRole('img')).toBeInTheDocument();
+    expect(within(time).getByRole('row', { name: /^Reviewed \(now\) 10m/ })).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-details-status').nextElementSibling).toBe(time);
+  });
+
   it('the Status section shows only what comes next; the headline is in the header (PAN-6327)', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'changes-requested' } },
@@ -160,7 +174,7 @@ describe('IssueDrawerDetails', () => {
     renderDetails();
     const status = screen.getByTestId('drawer-details-status');
     expect(status).toHaveTextContent('The crew is addressing them, then review runs again.');
-    expect(status).not.toHaveTextContent('The reviewer asked for changes');
+    expect(status).not.toHaveTextContent('Changes requested');
     expect(within(status).queryByTestId('status-narrative')).toBeNull();
   });
 

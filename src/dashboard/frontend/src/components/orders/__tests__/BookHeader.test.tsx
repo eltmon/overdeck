@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { toast } from 'sonner';
 
+import { useDashboardStore } from '../../../lib/store';
+import type { DerivedIssueState } from '../../../types';
 import { BookHeader } from '../BookHeader';
 import type { OrderBookView } from '../types';
 
@@ -38,7 +40,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('BookHeader', () => {
   it('disables Queue book while the draft has blocking findings', () => {
     render(<BookHeader
-      book={book({ status: 'draft', phase: 'draft', queuePosition: null, validation: { blocks: [{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 is not open' }], warns: [] } })}
+      book={book({ status: 'draft', phase: 'draft', queuePosition: null, validation: { blocks: [{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 could not be found.' }], warns: [] } })}
       flywheelRunning
     />);
     const queue = screen.getByRole('button', { name: 'Queue book' });
@@ -46,6 +48,78 @@ describe('BookHeader', () => {
     expect(queue).toHaveAttribute('title', 'Fix the problems below first');
     expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(screen.getByText('Nothing starts from a draft. Queue it when the list is right.')).toBeInTheDocument();
+  });
+
+  describe('what is left of a draft (PAN-7627)', () => {
+    const howToStart = 'Nothing starts from a draft. Queue it when the list is right.';
+    const block = { code: 'issue-abandoned', issue: 'PAN-1', message: 'PAN-1 was closed without its work being done.' };
+
+    function draft(facts: string, blocks: Array<typeof block> = []): OrderBookView {
+      // One letter per issue: l landed, p parked, a abandoned, o open.
+      const progress = [...facts].map((fact, index) => ({
+        issue: `PAN-${index + 1}`, closed: fact === 'l' || fact === 'a', parked: fact === 'p', terminal: fact !== 'o',
+        ...(fact === 'a' ? { abandoned: true } : {}),
+      }));
+      return book({
+        status: 'draft', phase: 'draft', queuePosition: null, validation: { blocks, warns: [] },
+        items: progress.map(({ issue }, index) => ({ issue, lane: 'A', order: index + 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator' })),
+        progress: { total: facts.length, landed: [...facts].filter((fact) => fact === 'l').length, drained: !facts.includes('o'), items: progress },
+      });
+    }
+    const queueButton = () => screen.queryByRole('button', { name: 'Queue book' });
+
+    afterEach(() => useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as never));
+
+    it('a finished draft shows Finished and Archive in place of Queue book', async () => {
+      const fetchMock = stubFetch();
+      render(<BookHeader book={draft('lllllllll')} flywheelRunning />);
+      expect(screen.getByText('Finished')).toHaveClass('text-success-foreground');
+      expect(screen.getByText('All 9 landed. Nothing left to start.')).toBeInTheDocument();
+      expect(queueButton()).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+      await waitFor(() => expect(lastBody(fetchMock)).toEqual({ status: 'complete' }));
+    });
+
+    it('a finished draft with a parked issue does not say that all landed', () => {
+      render(<BookHeader book={draft('llp')} flywheelRunning />);
+      expect(screen.getByText('Finished')).toBeInTheDocument();
+      expect(screen.getByText('2 of 3 landed. Nothing left to start.')).toBeInTheDocument();
+    });
+
+    it('a partly finished draft says what is left and can be queued', () => {
+      render(<BookHeader book={draft('lllllooo')} flywheelRunning />);
+      expect(screen.getByText('Draft')).toBeInTheDocument();
+      expect(screen.getByText(`3 of 8 still to do. ${howToStart}`)).toBeInTheDocument();
+      expect(queueButton()).toBeEnabled();
+    });
+
+    it('an untouched draft keeps its text', () => {
+      render(<BookHeader book={draft('oo')} flywheelRunning />);
+      expect(screen.getByText(howToStart)).toBeInTheDocument();
+      expect(queueButton()).toBeEnabled();
+    });
+
+    it('a problem wins over finished', () => {
+      const { rerender } = render(<BookHeader book={draft('all', [block])} flywheelRunning />);
+      expect(screen.getByText('Draft')).toBeInTheDocument();
+      expect(screen.getByText('2 of 3 landed. Nothing left to start.')).toBeInTheDocument();
+      expect(queueButton()).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+
+      rerender(<BookHeader book={draft('alo', [block])} flywheelRunning />);
+      expect(screen.getByText('1 of 3 still to do.')).toBeInTheDocument();
+    });
+
+    it('counts a merged issue that is still open in the tracker as landed', () => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-2': { issueId: 'PAN-2', state: 'merged' } as DerivedIssueState } } as never);
+      render(<BookHeader book={draft('lo')} flywheelRunning />);
+      expect(screen.getByText('All 2 landed. Nothing left to start.')).toBeInTheDocument();
+    });
+
+    it('a finished queued book does not say that every issue landed when one was abandoned', () => {
+      render(<BookHeader book={{ ...draft('la'), status: 'ready', phase: 'queued', finished: true }} flywheelRunning />);
+      expect(screen.getByText('1 of 2 landed. Nothing left to start. The Flywheel skips this book. Archive it to tidy the list.')).toBeInTheDocument();
+    });
   });
 
   it('shows the actions for each phase', async () => {

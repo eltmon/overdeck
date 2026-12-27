@@ -7,8 +7,10 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 
+import type { BookWork } from '../../../../../lib/orders/book-work.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import { useDashboardStore } from '../../lib/store';
+import { bookWorkOf } from './itemStatus';
 import { errorMessage } from './orderBookApi';
 import type { OrderBookView } from './types';
 
@@ -25,21 +27,25 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-export function bookMetaLine(book: OrderBookView): string {
-  const total = book.progress.total;
+export function bookMetaLine(book: OrderBookView, work: BookWork): string {
+  const { total, remaining } = work;
+  const landed = `${work.landed} of ${total} landed`;
+  const finished = `Finished · ${work.landed === total ? `all ${total} landed` : landed}`;
   if (book.phase === 'draft') {
     const fix = book.validation?.blocks.length ?? 0;
-    return `Draft · ${plural(book.items.length, 'issue')}${fix > 0 ? ` · ${fix} to fix` : ''}`;
+    if (total > 0 && remaining === 0 && fix === 0) return finished;
+    const left = remaining === total ? plural(total, 'issue') : remaining === 0 ? landed : `${remaining} of ${total} still to do`;
+    return `Draft · ${left}${fix > 0 ? ` · ${fix} to fix` : ''}`;
   }
-  if (book.phase === 'archived') return `${book.progress.landed} of ${total} landed`;
-  if (book.finished) return `Finished · all ${total} landed`;
+  if (book.phase === 'archived') return landed;
+  if (book.finished) return finished;
   if (book.phase === 'queued') return `Queued · ${plural(book.items.length, 'issue')}`;
-  return `${book.progress.landed} of ${total} landed${book.settings.posture === 'drain' ? ' · paused' : ''}`;
+  return `${landed}${book.settings.posture === 'drain' ? ' · paused' : ''}`;
 }
 
-function ProgressBar({ book, inProgress }: { book: OrderBookView; inProgress: number }) {
-  const total = book.progress.total;
-  const landedPct = total > 0 ? (book.progress.landed / total) * 100 : 0;
+function ProgressBar({ work, inProgress }: { work: BookWork; inProgress: number }) {
+  const { total, landed } = work;
+  const landedPct = total > 0 ? (landed / total) * 100 : 0;
   const progressPct = total > 0 ? (inProgress / total) * 100 : 0;
   return (
     <span className="mt-1.5 flex h-1 w-full overflow-hidden rounded-sm bg-muted" aria-hidden="true">
@@ -88,6 +94,7 @@ export function BookList({ books, selectedId, onSelect, onCreate, creating, onCr
 
   const row = (book: OrderBookView) => {
     const selected = book.id === selectedId;
+    const work = bookWorkOf(book, derivedById);
     const showBar = book.phase === 'active' || (book.finished && book.phase !== 'archived');
     return (
       <button
@@ -104,8 +111,8 @@ export function BookList({ books, selectedId, onSelect, onCreate, creating, onCr
             <span className="shrink-0 font-mono text-[11px] text-faint-foreground">#{book.queuePosition}</span>
           )}
         </span>
-        <span className="mt-0.5 block text-[11px] text-muted-foreground">{bookMetaLine(book)}</span>
-        {showBar && <ProgressBar book={book} inProgress={inProgressOf(book)} />}
+        <span className="mt-0.5 block text-[11px] text-muted-foreground">{bookMetaLine(book, work)}</span>
+        {showBar && <ProgressBar work={work} inProgress={inProgressOf(book)} />}
       </button>
     );
   };

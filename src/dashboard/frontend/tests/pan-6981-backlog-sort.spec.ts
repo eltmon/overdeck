@@ -1,6 +1,6 @@
 /**
  * PAN-6981: the Backlog page's Sort menu and its unranked rows, in a real
- * browser: "Newest issue first" at 1440x900 in light and dark, and every order
+ * browser: "Newest first" at 1440x900 in light and dark, and every order
  * of the menu at 1440x900 and on a phone (PAN-6396).
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
@@ -54,7 +54,7 @@ const SEQUENCE_RESPONSE = {
 
 /** Every order of the menu. An issue without a rank has no size and no score, so it comes last there, newest first. */
 const ORDERS: ReadonlyArray<[value: string, label: string, issues: number[]]> = [
-  ['newest', 'Newest issue first', [6980, 6950, 6908, 6905, 6900]],
+  ['newest', 'Newest first', [6980, 6950, 6908, 6905, 6900]],
   ['oldest', 'Oldest issue first', [6900, 6905, 6908, 6950, 6980]],
   ['title', 'Title', [6905, 6980, 6908, 6900, 6950]],
   ['size', 'Size', [6905, 6908, 6900, 6980, 6950]],
@@ -96,7 +96,7 @@ async function openBacklog(browser: Browser, scheme: 'light' | 'dark', viewport 
 
 test.describe('PAN-6981 Backlog sort', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    test(`Newest issue first puts the newest unranked issue on top, in ${scheme}`, async ({ browser }) => {
+    test(`Newest first puts the newest unranked issue on top, in ${scheme}`, async ({ browser }) => {
       const { context, page } = await openBacklog(browser, scheme);
 
       await page.getByTestId('backlog-sort-select').selectOption('newest');

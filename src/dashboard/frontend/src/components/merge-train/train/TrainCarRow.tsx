@@ -32,6 +32,7 @@ import {
   readyAgo,
   retryCarConfirm,
 } from './trainCopy';
+import { useBusyText } from '../../../lib/useBusyText';
 import { deleteJson, useInvalidateBoard, useNow, type LiveMergeRun } from './useMergeTrainBoard';
 
 export interface TrainCarRowProps {
@@ -84,6 +85,9 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Merge failed'),
   });
 
+  const mergeLabel = useBusyText(merge.isPending, merge.isPending ? 'Merging…' : 'Merge');
+  const retryLabel = useBusyText(retry.isPending, retry.isPending ? 'Retrying…' : 'Retry');
+
   const onMerge = async () => {
     const copy = car.liveBatch ? mergeAloneConfirm(car.issueId, car.liveBatch) : mergeCarConfirm(car.issueId, projectName);
     if (await confirm(copy)) merge.mutate();
@@ -102,13 +106,13 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
   } else if (car.state === 'failed') {
     action = (
       <button type="button" className={ACTION_CLASS} disabled={retry.isPending} onClick={() => void onRetry()} data-testid={`car-retry-${car.issueId}`}>
-        {retry.isPending ? 'Retrying…' : 'Retry'}
+        {retryLabel}
       </button>
     );
   } else if (mergeEnabled && (car.state === 'ready' || car.state === 'held')) {
     action = (
       <button type="button" className={ACTION_CLASS} disabled={merge.isPending} onClick={() => void onMerge()} data-testid={`car-merge-${car.issueId}`}>
-        {merge.isPending ? 'Merging…' : 'Merge'}
+        {mergeLabel}
       </button>
     );
   }

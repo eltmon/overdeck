@@ -255,13 +255,13 @@ describe('buildIssueViewModel', () => {
     expect(model.narrative.nextAction).toBe('nothing — the tracker closes the ticket');
   });
 
-  it('renders the same now/next text as before when there is no ticket field', () => {
+  it('says of a merged issue without a ticket what the issue lists say (PAN-7616)', () => {
     const model = buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined,
       makeDerived('merged', { pr: GREEN_PR }),
       undefined, undefined, undefined, {},
     );
-    expect(model.narrative.now).toBe('Merged — ready to close out');
+    expect(model.narrative.now).toBe('Merged');
     expect(model.narrative.nextAction).toBe('merged — close out');
   });
 

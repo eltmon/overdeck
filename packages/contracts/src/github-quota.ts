@@ -43,9 +43,10 @@ export type GitHubQuotaCaller = typeof GitHubQuotaCaller.Type
 
 /**
  * Read-model pollers and user-interface reads whose data can be stale for
- * minutes without harm. Only these callers are skipped while a pause is
- * active; every other caller (merge, verdict recording, tracker writes,
- * agents) is essential and never paused.
+ * minutes without harm. Only these callers are skipped while the hourly limit
+ * is used up; every other caller (merge, verdict recording, tracker writes,
+ * agents) is essential and never paused. In a burst pause the kind of the call
+ * decides instead, not its caller (PAN-7625, `github-quota/burst-pause.ts`).
  */
 export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new Set<GitHubQuotaCaller>([
   "pipeline-membership",
@@ -129,8 +130,22 @@ export const GitHubQuotaPause = Schema.Struct({
   since: Schema.String,
   /** ISO time the pause ends. */
   until: Schema.String,
+  /** PAN-7625: GitHub itself said when a burst pause ends. Absent: the end is Overdeck's guess. */
+  exact: Schema.optional(Schema.Boolean),
 })
 export type GitHubQuotaPause = typeof GitHubQuotaPause.Type
+
+/** The shortest pause GitHub asks for when it names no time. */
+export const SHORTEST_BURST_PAUSE_MS = 60_000
+
+/**
+ * PAN-7625: when a call that waits for the end of a burst pause goes on (epoch ms). Without a word of GitHub about the
+ * end, that is one minute after the refusal. The longer guesses are for looks: a merge would stand for 15 minutes because of one.
+ */
+export function waitingCallsGoOnAt(pause: Pick<GitHubQuotaPause, "until" | "since" | "exact">): number {
+  const until = Date.parse(pause.until)
+  return pause.exact ? until : Math.min(until, Date.parse(pause.since) + SHORTEST_BURST_PAUSE_MS)
+}
 
 /** PAN-6698: one caller's metered usage in one endpoint family over the last hour. */
 export const GitHubQuotaFamilyUsage = Schema.Struct({

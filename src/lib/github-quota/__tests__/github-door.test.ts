@@ -8,6 +8,7 @@ import { gitLabCall, _resetGitLabGateForTests } from '../../gitlab-quota/gate.js
 import { hostReachability, resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
 import { NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane } from '../../network/network-call.js';
+import { resetWriteTurnsForTests } from '../write-turn.js';
 import { RequestTimeLimitError } from '../../time-limit.js';
 import { GitHubRequestTimeoutError, withGitHubTimeout } from '../../github-app-auth.js';
 import { withGitHubCaller } from '../caller-context.js';
@@ -28,6 +29,7 @@ beforeEach(async () => {
   resetBreakersForTests();
   resetDataModeForTests();
   resetNetworkCallsForTests();
+  resetWriteTurnsForTests();
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -130,7 +132,8 @@ describe('a process that keeps its connections (PAN-7439)', () => {
   it('counts gh processes apart: four of them hold up no request', async () => {
     const exec = vi.fn(never);
     for (let i = 0; i < 5; i += 1) void runGh(['pr', 'create'], { caller: 'merge', exec }).catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(0);
+    // Writes start one second apart (PAN-7625).
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(exec).toHaveBeenCalledTimes(4);
     await expect(gitHubNetworkCall({ caller: 'pr-cache', write: false }, async () => 'sent')).resolves.toBe('sent');
   });

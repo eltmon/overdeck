@@ -83,6 +83,37 @@ export interface GitHubStartReport {
   /** A `gh` did not say how many requests it sent. */
   estimated: boolean
   callers: GitHubStartCaller[]
+  /** Absent in a line of an older server (PAN-7648). */
+  looks?: GitHubLooks
+}
+
+/**
+ * PAN-7648: the looks of the start, or of one hour after it. While the limit only counts, `made` and the gaps are what it
+ * would do: a refused look is tried once more at the time it was told.
+ */
+export interface GitHubLooks {
+  startedAt: number
+  /** Null while the period runs. */
+  endedAt: number | null
+  /** Requests of looks. Trying again is the same look. */
+  wanted: number
+  /** Those that had a place. */
+  made: number
+  /** Looks that found no place at first. */
+  refused: number
+  /** The longest time from a refusal to the next place of the same caller. */
+  longestGapMs: number
+  /** Whose that was; null without a gap. */
+  longestGapCaller: string | null
+  callers: GitHubLooksCaller[]
+}
+
+export interface GitHubLooksCaller {
+  caller: string
+  from: "server" | "deacon"
+  wanted: number
+  refused: number
+  longestGapMs: number
 }
 
 export interface GitHubStartCaller {
@@ -106,6 +137,8 @@ export interface NetworkStatus {
   held: HeldStart | null
   /** What this start asked GitHub. Absent from an older server; null in a peer dashboard. */
   gitHubStart?: GitHubStartReport | null
+  /** The last full hour after the start, or the running one while there is none. Null in the start and in a peer dashboard (PAN-7648). */
+  gitHubHour?: GitHubLooks | null
 }
 
 /** `POST /api/network/resume-held`: 202 with this, or 409 `{ error, code: "nothing-held" }`. */

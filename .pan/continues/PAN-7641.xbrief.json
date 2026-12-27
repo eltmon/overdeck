@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "issueId": "PAN-7641",
+  "created": "2026-12-27T18:31:00Z",
+  "updated": "2026-12-27T18:35:01.215Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The re-check could find a workflow that the visible checks do not show yet. Its checks become visible when it starts, so the visible ones change and the watch is confirmed again.",
+      "recordedAt": "2026-12-27T18:31:00Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Both callers get the rule, because the sweep would else ask every minute for a pull request outside the local state.",
+      "recordedAt": "2026-12-27T18:31:00Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A message is lost because a watch counts as told for too long.",
+      "mitigation": "Told is read from what is stored: any other visible state replaces it. Tests go through red and through pending."
+    }
+  ],
+  "items": {
+    "told": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "told.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "told.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "told.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "told.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "told.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:35:01.215Z"
+    }
+  }
+}

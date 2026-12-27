@@ -1,0 +1,92 @@
+{
+  "version": "1",
+  "issueId": "PAN-7625",
+  "created": "2026-12-27T17:14:22.601Z",
+  "updated": "2026-12-27T17:28:24.274Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T17:28Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T17:28:24.274Z"
+    }
+  ],
+  "items": {
+    "door": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T17:28:24Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7625\n\n# Review — PAN-7625\n## Verdict: CHANGES REQUESTED — In a guessed burst pause longer than one minute the merge is never sent after its wait, against D-3, FR-1 and FR-6\n\n## Context\n- Run ID: agent-pan-7625-review-0fb92ced\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7625/.pan/review/agent-pan-7625-review-0fb92ced/context.json\n- Branch / workspace: feature/pan-7625, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7625 (PR #7633)\n- HEAD reviewed: 0fb92ced10cdd431e3b48442f8fd65357a97b978\n- Base / prior cycle SHA: merge base 9f1b22866559bb63a65e7c3745d2b2c69dff03c0 / none\n- CodeRabbit, Semgrep, author replies: none in the manifest\n\n## Blocking Findings\n### [correctness] A merge is held for the whole guess, up to 15 minutes, not for one minute — `src/lib/github-quota/github-door.ts:174`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (D-3, FR-1, FR-6, `merge.ac1`)\n- Trigger and changed-code connection: GitHub names no `retry-after`, and it is not the first refusal of the streak. Each refusal doubles the guess (`secondaryPauseUntil`), so a few calls refused together already give 2, 4 or 8 minutes. `mergePullRequestWithApp` passes `inPause: 'stop'` (`src/lib/github-app.ts`). The door turns that into `waits = false`, and `stoppedBy(limit, false)` in `src/lib/github-quota/burst-pause.ts` holds a call that does not wait until `pause.until`: the rule for looks.\n- Expected: D-3, \"A guessed pause holds an important call until one minute after the last refusal\". The comment on `waitingCallsGoOnAt` in `packages/contracts/src/github-quota.ts` gives the reason: \"a merge would stand for 15 minutes because of one\".\n- Observed: the read in the loop of `src/lib/forge.ts` waits one minute and goes out. The merge request right after it is stopped by the same pause. The loop reads once more at once, the merge is stopped again, `pausedBefore` is set, and the merge fails.\n- Impact: every other important call goes on after a minute, but the merge does not. The tries of PAN-7580 repeat it every 5 minutes and meet the same stop until the guess ends. Nothing is lost, but the main case of this issue is delayed by up to 15 minutes. The button names the one-minute end, and then the merge fails with a later time.\n- Evidence: isolated runtime probe with the harness of `forge-burst-pause.test.ts` (real loop, App calls and door; fake GitHub and clock).\n  - Three refusals without a time, then a merge: read at 60 s, no merge request at all, error \"GitHub asked for a pause until 12:25 (secondary rate limit on core calls)\".\n  - Merge refused as the second of a streak: merge at 0 s, read at 60 s, no second merge request, same kind of error.\n  - Merge refused as the first of a streak (a guess of exactly 60 s): works. The committed tests only use `retry-after`, so they miss this.\n  - Limit: production frequency of refusals without `retry-after` was not measured.\n- Fix: separate \"how long the pause holds this call\" from \"does this call wait\". With `inPause: 'stop'` the door should judge the pause by `waitingCallsGoOnAt`, as for an important call, and throw instead of waiting. This applies to the check in `passBurstPause` and to the one before sending. Add merge tests with a guess of more than one minute: a pause that exists before the merge, and a merge that is refused as the second of a streak.\n\n## Non-blocking Findings\n### [correctness] A refused ticket read is not sent once more — `src/dashboard/server/services/github-client.ts:185`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4, D-4)\n- `withOnceMore` decides whether the call waits outside `inTicketEvent`. There the read is a look, so a refusal is not repeated. The door inside the event sees the same read as work and would let it wait.\n- Evidence: probe with a first answer of 403 and `retry-after: 3`. `getIssue` ends as `RateLimited` after 1 request. The same call inside an outer event succeeds after 2, and so does `addLabel`.\n- Impact: a status change whose first read is refused fails, as it did before this PR. That is why it does not block.\n- Fix: open the ticket event around `withOnceMore`. Add this client to the \"each door\" tests, which leave it out.\n\n### [ux] The text on a busy button does not check that the pause concerns it — `src/dashboard/frontend/src/lib/useBusyText.ts:6`\n- Severity: ?\n- Any burst pause of any identity and family changes the text, also for actions in `IssueActionMenu` that do not ask GitHub. The sentence stays true, but it can suggest a wrong cause. FR-8 does not ask for more.\n\n### [performance] Several rounds of waiting inside `retryTransientForgeOp` — `src/lib/forge-transient.ts:37`\n- Severity: ?\n- Its three attempts are three calls for the door, so each can wait up to 60 s. Static trace only; no caller was shown to run into a limit because of it.\n\n### [performance] Each refusal and each call that starts to wait rebuilds the quota snapshot — `src/dashboard/server/services/github-quota.ts:63`\n- Severity: ?\n- The rebuild reads up to two ledger files synchronously (about 300 KB each on this machine). A burst of calls gives as many rebuilds. Bounded; joining them would be enough. Not measured.\n\n### [style] Two statements on one line\n- Severity: ?\n- `AwaitingMergePage.tsx:679` and `BatchCard.tsx:139` have `});  const … = useBusyText(…)` on one line, followed by two empty lines.\n\n## Coverage\n### Dimensions\n- Correctness: door, wait, write turn, retry, merge loop, pause file, every door that passes `limit`, and callers of functions that now throw. `postVerificationCheckRun` catches; the statuses in `merge-ops.ts` are inside a try. A pause that begins before the turn frees the breaker turn and the write turn. Token minting is not a write, so it takes no write turn.\n- Security: no new input, credential, route or permission. The new messages contain only a time and a family of calls. No finding.\n- Performance: no new polling, stream or request; one more request for each refused call. See the two notes above.\n- Requirements and UX: see the matrix.\n\n### Changed files\n| Files | Result |\n|---|---|\n| `src/lib/github-quota/github-door.ts`, `burst-pause.ts`; `src/lib/github-app.ts`, `src/lib/forge.ts`; `packages/contracts/src/github-quota.ts` | reviewed; blocking finding |\n| `src/dashboard/server/services/github-client.ts` | reviewed; ticket read finding |\n| `src/lib/github-app-auth.ts`, `src/lib/call-site.ts`; in `src/lib/github-quota/`: `gh-api-fetch.ts`, `github-rest.ts`, `graphql-partial.ts`, `graphql-write.ts`, `octokit-meter.ts`, `pause-gate.ts`, `rest-meter.ts`, `run-gh.ts`, `write-turn.ts` | reviewed; no finding |\n| `src/dashboard/server/github-socket-agents.ts`, `services/uat-promote-members.ts` | reviewed; no finding |\n| `src/dashboard/server/services/github-quota.ts` | reviewed; note |\n| `useBusyText.ts`, `AwaitingMergePage.tsx`, `BatchCard.tsx`, `IssueActionGroupedBody.tsx`, `IssueActionMenu.tsx` | reviewed; notes |\n| `MergeButton.tsx`, `TrainCarRow.tsx`, `SimpleIssuePage.tsx`, `SimpleReadySection.tsx` | reviewed; no finding |\n| 12 test files and `tests/helpers/pass-time.ts` | reviewed; missing cases named above |\n| `docs/GITHUB-STATE.md`, `docs/MERGE-WORKFLOW.md`, `changelog.d/pan-7625.md` | reviewed; they describe the intended behavior, which the merge does not have yet |\n| `.pan/drafts/pan-7625.md`, `.pan/specs/…PAN-7625….xbrief.json`, `.pan/continues/PAN-7625.xbrief.json` | reviewed as requirements and task state |\n\n### Acceptance criteria\n| Criterion | Result | Evidence |\n|---|---|---|\n| door.ac1: 3 s pause, sent once, look not sent | met | `burst-pause.test.ts`, \"who waits\" |\n| door.ac2: 90 s pause, error with its end, no request | met | same file, \"how long\" |\n| door.ac3: different start times, none for a caller that left | met | same file, \"after the pause\" |\n| door.ac4: one more try, none for a gh write of several requests | met for the tested doors | same file; the ticket read fails it, see above |\n| door.ac5: outer call waits, no limit reached | met | same file, \"a call inside another one\" |\n| writes.ac1: one second apart, a read does not wait | met | `write-turn.test.ts` |\n| writes.ac2: a person's write is next | met | `write-turn.test.ts` |\n| merge.ac1: read again before the next merge request | unmet for a guess over 60 s | met with `retry-after`; probe above |\n| merge.ac2: reason in the group rate-limit | met | `forge-burst-pause.test.ts` |\n| merge.ac3: verdict saved for the replay | met | test shows the reason is transient; `src/cli/commands/specialists/done.ts:334` then calls `deferReviewVerdict` (static trace) |\n| pages.ac1: text with the end, nothing without a pause | met | `busy-button-pause.test.tsx` (tests the hook; its use in the buttons by reading) |\n| pages.ac2: snapshot published at once | met | `github-quota.test.ts` |\n\nNon-goals: kept. No setting, no change to the hourly limit or GitLab, no Needs-you entry, no new stream or page timer, and `network-call.ts`, the banner and the Flywheel page are unchanged.\n\n## Verification\n- 10 changed test files of the root suite: 220 tests passed.\n- `busy-button-pause.test.tsx`: 5 tests passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- Isolated probes outside the source tree for the two correctness findings; no tracked file changed.\n- `tests/unit/lib/github-app-exchange.test.ts` and `tests/unit/dashboard/server/routes/issue-pr.test.ts`: read, not run.\n- CI, looked at once: `dist` and `integrations` passed; tests, lint and build were pending, so they are unverified. The type-check was left to the verification gate. The full suite was not run.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7625/.pan/review/agent-pan-7625-review-0fb92ced/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7625 -m \"Fixed review issues\"`"
+    }
+  ]
+}

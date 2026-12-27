@@ -28,7 +28,7 @@ import {
   type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
-import { mergedWords } from '../../lib/mergedWords';
+import { compareIssueTimes, ISSUE_TIME_ORDERS, issueMoments, type IssueTimeOrder } from '../../lib/issueTimes';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { useVirtualList } from '../../lib/useVirtualList';
@@ -43,6 +43,7 @@ import { Money } from '../shared/Money';
 import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
+import { IssueStateLine } from '../issue-times/IssueStateLine';
 
 // 'todo' (raw backlog) is intentionally excluded from the rendered phases — only
 // Definition-of-Ready issues surface, in the 'ready' lane (PAN-1966). Backlog is
@@ -79,6 +80,8 @@ type PipelineFilterState = {
   phase: PipelineIssuePhase | 'all';
   blocked: boolean;
   noPr: boolean;
+  /** The order inside each phase; null is by priority. */
+  order: IssueTimeOrder | null;
 };
 
 function priorityForIssue(priority: number): IssueRowPriority {
@@ -89,9 +92,13 @@ function agentSub(agent: Agent) {
   return [agent.model, agent.status].filter(Boolean).join(' · ');
 }
 
+function orderOf(value: string | null): IssueTimeOrder | null {
+  return ISSUE_TIME_ORDERS.find(([order]) => order === value)?.[0] ?? null;
+}
+
 function readFilterState(): PipelineFilterState {
   if (typeof window === 'undefined') {
-    return { phase: 'all', blocked: false, noPr: false };
+    return { phase: 'all', blocked: false, noPr: false, order: null };
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -102,6 +109,7 @@ function readFilterState(): PipelineFilterState {
     phase,
     blocked: params.has('blocked'),
     noPr: params.has('noPr'),
+    order: orderOf(params.get('sort')),
   };
 }
 
@@ -125,6 +133,12 @@ function replaceFilterUrl(filter: PipelineFilterState) {
     url.searchParams.set('noPr', '1');
   } else {
     url.searchParams.delete('noPr');
+  }
+
+  if (filter.order) {
+    url.searchParams.set('sort', filter.order);
+  } else {
+    url.searchParams.delete('sort');
   }
 
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
@@ -165,9 +179,10 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED' | 'CLOSED'> = {
+/** A merged row has no badge: its words say that, and what happens next (PAN-7616). */
+const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'CLOSED' | null> = {
   'ready-to-merge': 'READY TO MERGE',
-  merged: 'MERGED',
+  merged: null,
   closed: 'CLOSED',
 };
 
@@ -179,37 +194,20 @@ const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED' | 'CLOSED'> 
  * to its 'merged' default, asserting a merge that has not happened
  * — so these forced rows get the review verb (or a blocked verb) instead.
  */
-function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerLive: boolean): 'MERGE BLOCKED' | 'CI BLOCKED' | ReviewPhaseVerb {
+function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerLive: boolean): 'MERGE BLOCKED' | 'CI BLOCKED' | ReviewPhaseVerb | null {
   if (derived?.pr?.mergeable === false) return 'MERGE BLOCKED';
   if (derived?.pr?.checks === 'red') return 'CI BLOCKED';
   return reviewPhaseVerb(derived, reviewerLive);
 }
 
-/** PAN-7452: the badge of a merged issue, and what happens next to it when that is known. */
-function MergedBadge({ closeOut, now }: { closeOut: DerivedIssueState['closeOut']; now: Date }) {
-  const { next, title, needsYou } = mergedWords(closeOut, now.getTime());
-  return (
-    <span className="inline-flex max-w-full items-center gap-[8px]" title={title}>
-      <VerbBadge variant={SHIP_BADGE.merged} />
-      {next && (
-        <span className={`max-w-[260px] truncate text-[11px] leading-[1.35] ${needsYou ? 'text-state-needs-you' : 'text-muted-foreground'}`}>{next}</span>
-      )}
-    </span>
-  );
-}
-
-function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts, now: Date) {
+function verbForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
   if (phase === 'ship') {
-    if (isBlockedFromMerge(derived) || isOpenMergeRequest(derived)) {
-      return <VerbBadge variant={shipFilterForcedBadge(derived, reviewerLive)} />;
-    }
-    const status = shipRowStatus(derived, issue);
-    return status === 'merged' ? <MergedBadge closeOut={derived?.closeOut} now={now} /> : <VerbBadge variant={SHIP_BADGE[status]} />;
+    if (isBlockedFromMerge(derived) || isOpenMergeRequest(derived)) return shipFilterForcedBadge(derived, reviewerLive);
+    return SHIP_BADGE[shipRowStatus(derived, issue)];
   }
-  if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
-  if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
-  if (phase === 'ready') return <VerbBadge variant="READY" />;
-  return <VerbBadge variant="QUEUED FOR PLAN" />;
+  if (phase === 'review') return reviewPhaseVerb(derived, reviewerLive);
+  if (phase === 'work' || phase === 'plan') return agentPhaseVerb(phase, agentFacts);
+  return phase === 'ready' ? 'READY' : 'QUEUED FOR PLAN';
 }
 
 type PipelineViewProps = {
@@ -249,7 +247,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, issue, derived, reviewerLive, agentFacts, now);
+  const verb = hasActualPendingQuestion(agent) ? 'INPUT' : verbForPhase(phase, issue, derived, reviewerLive, agentFacts);
 
   return (
     <IssueRow
@@ -259,7 +257,8 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       title={issue.title}
       project={issue.project ? { name: issue.project.name } : undefined}
       labels={issue.labels.slice(0, 3)}
-      verbBadge={verbBadge}
+      verbBadge={verb && <VerbBadge variant={verb} />}
+      stateLine={<IssueStateLine issueId={issue.identifier} className="mr-[6px] leading-[1.35]" />}
       agent={agent ? { name: agent.id, sub: agentSub(agent) } : undefined}
       ledger={ledger}
       assignee={issue.assignee ? { name: issue.assignee.name } : undefined}
@@ -356,8 +355,10 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
       groups[phase].push(issue);
     }
 
+    const { order } = filter;
+    const moments = (issue: Issue) => issueMoments(issue.identifier, derivedForIssue(derivedByIssueId, issue), issue);
     for (const phase of PHASES) {
-      groups[phase].sort(comparePipelineIssues);
+      groups[phase].sort(order ? (a, b) => compareIssueTimes(order, moments(a), moments(b)) : comparePipelineIssues);
     }
 
     return groups;
@@ -557,6 +558,19 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
             </button>
           ))}
         </div>
+        <label className="flex items-center gap-[6px] text-[11px] font-medium text-muted-foreground">
+          Sort
+          <select
+            data-testid="work-sort-select"
+            aria-label="Sort issues"
+            value={filter.order ?? 'priority'}
+            onChange={(event) => updateFilter({ ...filter, order: orderOf(event.target.value) })}
+            className="h-[28px] rounded-[var(--radius-sm)] border border-border bg-card px-[6px] text-[11px] text-foreground"
+          >
+            <option value="priority">Priority</option>
+            {ISSUE_TIME_ORDERS.map(([order, label]) => <option key={order} value={order}>{label}</option>)}
+          </select>
+        </label>
         <div className="ml-auto flex items-center gap-[6px]" aria-label="Pipeline merge modifiers">
           <button
             type="button"

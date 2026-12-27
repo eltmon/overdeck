@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useDashboardStore } from '../../../lib/store';
+import type { DerivedIssueState } from '../../../types';
 import { BookList } from '../BookList';
 import type { OrderBookView } from '../types';
 
@@ -10,11 +12,14 @@ function book(id: string, overrides: Partial<OrderBookView> = {}, issueCount = 2
   const items = Array.from({ length: issueCount }, (_, index) => ({
     issue: `PAN-${id.length * 100 + index}`, lane: 'A' as const, order: index + 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator',
   }));
+  const { landed } = overrides.progress ?? { landed: 0 };
+  const progressItems = items.map((item, index) => ({ issue: item.issue, closed: index < landed, parked: false, terminal: index < landed }));
+  const { progress, ...rest } = overrides;
   return {
     id, name: `Book ${id}`, status: 'ready', phase: 'queued', queuePosition: 2, finished: false,
     settings: { laneAConcurrency: 2, posture: 'open' }, items, createdAt: at, updatedAt: at,
-    progress: { total: items.length, landed: 0, drained: false },
-    ...overrides,
+    progress: { total: items.length, landed: 0, drained: false, items: progressItems, ...progress },
+    ...rest,
   };
 }
 
@@ -77,5 +82,39 @@ describe('BookList', () => {
     expect(row('queued').getByText('#2')).toBeInTheDocument();
     expect(row('done').getByText('Finished · all 3 landed')).toBeInTheDocument();
     expect(row('draft').getByText('Draft · 1 issue · 2 to fix')).toBeInTheDocument();
+  });
+
+  describe('what is left of a book (PAN-7627)', () => {
+    const facts = (landed: number, total: number, last: { parked?: boolean; abandoned?: boolean } = {}) => {
+      const items = book('x', {}, total).items.map((item, index) => {
+        const isLast = index === total - 1 && (last.parked || last.abandoned);
+        const closed = isLast ? last.abandoned === true : index < landed;
+        return { issue: item.issue, closed, parked: isLast ? last.parked === true : false, terminal: closed || last.parked === true, ...(isLast && last.abandoned ? { abandoned: true } : {}) };
+      });
+      return { total, landed, drained: false, items };
+    };
+    const draft = { status: 'draft', phase: 'draft', queuePosition: null } as const;
+    const block = { blocks: [{ code: 'issue-abandoned', issue: 'PAN-1', message: 'm' }], warns: [] };
+
+    afterEach(() => useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as never));
+
+    it.each([
+      ['a finished draft', { ...draft, progress: facts(9, 9) }, 9, 'Finished · all 9 landed'],
+      ['a finished draft with a parked issue', { ...draft, progress: facts(8, 9, { parked: true }) }, 9, 'Finished · 8 of 9 landed'],
+      ['a partly finished draft', { ...draft, progress: facts(5, 8) }, 8, 'Draft · 3 of 8 still to do'],
+      ['a partly finished draft with a problem', { ...draft, validation: block, progress: facts(2, 4, { abandoned: true }) }, 4, 'Draft · 1 of 4 still to do · 1 to fix'],
+      ['a draft with only a problem left', { ...draft, validation: block, progress: facts(3, 4, { abandoned: true }) }, 4, 'Draft · 3 of 4 landed · 1 to fix'],
+      ['an untouched draft', { ...draft, progress: facts(0, 4) }, 4, 'Draft · 4 issues'],
+      ['a finished queued book with an abandoned issue', { finished: true, queuePosition: null, progress: facts(2, 3, { abandoned: true }) }, 3, 'Finished · 2 of 3 landed'],
+    ])('%s', (_name, overrides, count, text) => {
+      renderList([book('x', overrides, count)]);
+      expect(screen.getByText(text)).toBeInTheDocument();
+    });
+
+    it('counts a merged issue that is still open in the tracker as landed', () => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-101': { issueId: 'PAN-101', state: 'merged' } as DerivedIssueState } } as never);
+      renderList([book('x', { ...draft, progress: facts(1, 2) })]);
+      expect(screen.getByText('Finished · all 2 landed')).toBeInTheDocument();
+    });
   });
 });

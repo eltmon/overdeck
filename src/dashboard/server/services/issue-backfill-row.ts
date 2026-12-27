@@ -45,6 +45,8 @@ export function formatBackfilledIssue(issue: TrackerIssue, identifier: string) {
     ...(issue.rawState ? { rawTrackerState: issue.rawState } : { statusIsSynthesized: true as const }),
     canonicalStatus,
     state: canonicalStatus,
+    // PAN-7627: the tracker's own close reason, as `gitHubIssueRow` carries it for polled rows.
+    ...(issue.state === 'closed' && issue.canonicalState === 'canceled' ? { closedWithoutWork: true as const } : {}),
     priority: issue.priority ?? (
       labelNames.some((l) => l.includes('priority') && l.includes('high')) ? 2 :
       labelNames.some((l) => l.includes('priority') && l.includes('urgent')) ? 1 :

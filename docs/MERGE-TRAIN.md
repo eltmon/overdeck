@@ -646,9 +646,9 @@ in-flight reads alike: the issue-policy write and the project override write
 **Blockers** (`merge-blocker-types.ts`): `failing_checks` (with the failing
 check names), `merge_conflict`, `not_mergeable`, `draft_pr`,
 `changes_requested`, and `unresolved_conversations`. Unresolved review
-threads are one GraphQL read per GitHub repo (`unresolved-threads.ts`), cached
-two minutes; a failed read returns nothing and the other five types still
-show. On GitLab, `detailed_merge_status: discussions_not_resolved` counts as
+threads are one GraphQL question for all GitHub repos (`unresolved-threads.ts`).
+They are kept over a restart and read again after a change; without an answer
+the last counts stay and the other five types still show. On GitLab, `detailed_merge_status: discussions_not_resolved` counts as
 one thread. `GET /api/merge-train/merge-blockers` keeps its three
 forge-native types.
 

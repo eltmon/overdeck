@@ -40,6 +40,8 @@ export interface PullRequestWatchBaseline {
   checks: PrChecksState;
   reviewState: PrReviewState;
   mergeable: boolean | null;
+  /** The commit that `checks` were told or confirmed about (PAN-7643). Missing while they run, and in a file from before. */
+  headSha?: string;
 }
 
 export interface PullRequestWatch extends PullRequestWatchOwner {
@@ -74,7 +76,7 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 function isBaseline(value: unknown): value is PullRequestWatchBaseline {
   if (typeof value !== 'object' || value === null) return false;
   const b = value as Record<string, unknown>;
-  return isText(b.state) && isText(b.checks) && isText(b.reviewState) && (b.mergeable === null || typeof b.mergeable === 'boolean');
+  return isText(b.state) && isText(b.checks) && isText(b.reviewState) && (b.mergeable === null || typeof b.mergeable === 'boolean') && (b.headSha === undefined || isText(b.headSha));
 }
 
 function isWatch(value: unknown): value is PullRequestWatch {

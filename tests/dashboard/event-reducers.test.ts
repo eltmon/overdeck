@@ -372,6 +372,38 @@ describe('applyEvent — project CI events', () => {
   })
 })
 
+describe('the last known CI from before a start (PAN-7660)', () => {
+  const payload = (headSha: string, observedAt: string, more: object = {}) => ({ projectKey: 'overdeck', repo: 'eltmon/overdeck', branch: 'main', headSha, suites: { 1: { status: 'completed', conclusion: 'success' } }, observedAt, ...more })
+  const head = (state: ReadModelState, headSha: string, observedAt: string, more: object = {}) =>
+    applyEvent(state, { type: 'project.ci_head_observed', sequence: state.sequence + 1, timestamp: ts(), payload: payload(headSha, observedAt, more) } as never)
+  const suite = (state: ReadModelState, headSha: string, observedAt: string, authoritativeHead?: boolean) =>
+    applyEvent(state, { type: 'project.ci_suite_observed', sequence: state.sequence + 1, timestamp: ts(), payload: {
+      projectKey: 'overdeck', repo: 'eltmon/overdeck', branch: 'main', headSha, suiteId: '9', status: 'queued', conclusion: null, observedAt, ...(authoritativeHead === undefined ? {} : { authoritativeHead }) } } as never)
+  const [EARLY, LATE] = ['2026-08-04T07:00:00.000Z', '2026-08-04T09:00:00.000Z']
+  const last = () => head(makeState({ ciByProjectKey: {} }), 'sha-old', LATE, { lastKnown: true })
+
+  it('is shown while nothing else is known, and never replaces anything', () => {
+    expect(last().ciByProjectKey.overdeck).toMatchObject({ headSha: 'sha-old', lastKnown: true, updatedAt: LATE })
+    expect(head(last(), 'sha-other', LATE, { lastKnown: true }).ciByProjectKey.overdeck!.headSha).toBe('sha-old')
+    const real = head(makeState({ ciByProjectKey: {} }), 'sha-a', EARLY)
+    expect(head(real, 'sha-old', LATE, { lastKnown: true }).ciByProjectKey).toBe(real.ciByProjectKey)
+  })
+
+  it('gives way to whatever GitHub says now, also with an older time', () => {
+    const observed = head(last(), 'sha-a', EARLY).ciByProjectKey.overdeck!
+    expect(observed.headSha).toBe('sha-a')
+    expect(observed).not.toHaveProperty('lastKnown')
+    // The same commit too: a suite of now does not go into the old record.
+    expect(suite(last(), 'sha-old', EARLY, true).ciByProjectKey.overdeck).toEqual({
+      projectKey: 'overdeck', repo: 'eltmon/overdeck', branch: 'main', headSha: 'sha-old', suites: { 9: { status: 'queued', conclusion: null, htmlUrl: undefined, observedAt: EARLY } }, updatedAt: EARLY,
+    })
+  })
+
+  it('stays when a suite of a commit arrives that is not known to be the CI head', () => {
+    expect(suite(last(), 'sha-b', LATE).ciByProjectKey.overdeck).toMatchObject({ headSha: 'sha-old', lastKnown: true })
+  })
+})
+
 describe('deriveProjectCi', () => {
   it('reports failure before in-progress when any suite has failed', () => {
     const result = deriveProjectCi({

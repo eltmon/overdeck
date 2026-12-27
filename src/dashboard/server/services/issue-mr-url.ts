@@ -3,11 +3,15 @@
  * asks again every few seconds, so the answer comes from what is already known:
  * the derived issue state, then the local GitHub state (PAN-7396). GitHub is
  * asked only when neither can say, and not again until what is known changes.
+ *
+ * PAN-7637: after a start the open tabs ask before the local state knows anything.
+ * They wait for its first answer, 10 seconds at most, and then look at it again.
  */
 import { locateIssuePr } from '../../../lib/cloister/pr-facts-preview.js';
 import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
+import { firstAnswer } from '../../../lib/network/first-answer.js';
 
 /** How long an answer of GitHub stands while nothing changes. */
 export const MR_URL_LOOK_MS = 30 * 60_000;
@@ -34,9 +38,14 @@ async function askGitHub(issueId: string, workspacePath: string): Promise<string
 export async function readIssueMrUrl(issueId: string, workspacePath: string, deps: IssueMrUrlDeps = {}): Promise<string | null> {
   const derived = await (deps.derivedUrl ?? derivedUrl)(issueId).catch(() => null);
   if (derived) return derived;
-  const located = locateIssuePr(issueId);
-  if (located?.kind === 'found') return `https://github.com/${located.repository}/pull/${located.pr.key.number}`;
   const key = issueId.toUpperCase();
+  let located = locateIssuePr(issueId);
+  const first = located?.kind === 'unknown' ? firstAnswer('api.github.com') : null;
+  if (first) {
+    if (!(await first).came) return answers.get(key) ?? null;
+    located = locateIssuePr(issueId);
+  }
+  if (located?.kind === 'found') return `https://github.com/${located.repository}/pull/${located.pr.key.number}`;
   const known = located?.kind ?? 'no-local-state';
   if (!looks.due(key, known)) return answers.get(key) ?? null;
   const url = await (deps.askGitHub ?? askGitHub)(issueId, workspacePath).catch(() => null);

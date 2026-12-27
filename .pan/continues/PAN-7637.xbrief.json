@@ -1,0 +1,116 @@
+{
+  "version": "1",
+  "issueId": "PAN-7637",
+  "created": "2026-12-27T17:55:04Z",
+  "updated": "2026-12-27T18:04:11.064Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "An empty list is never the picture when the read model starts: the service loads its kept rows only after that. In an install without any ticket the first poll makes the picture, so nothing changes there.",
+      "recordedAt": "2026-12-27T17:55:04Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The wait for the first answer is the one the door has anyway, so a page waits no longer than today.",
+      "recordedAt": "2026-12-27T17:55:04Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Expected: 15 to 16 looks in place of 32 in a start like that of 12:42:48. Over all counted starts the range stays at 9 to 21.",
+      "recordedAt": "2026-12-27T17:55:04Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A closed ticket that was opened again while Overdeck was down is taken for closed.",
+      "mitigation": "It is in the list of open ones, which is brought up to date from the changes since. A known closed number counts only while that list lacks it."
+    },
+    {
+      "id": "H2",
+      "summary": "The new test is slow or depends on the computer.",
+      "mitigation": "It moves the faked clock and waits for work to end, as the start test does, and has two lives in place of three."
+    }
+  ],
+  "items": {
+    "scene": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "scene.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "scene.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "scene.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "scene.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "picture": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "picture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "picture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "picture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "address": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "address.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "address.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "address.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "daily": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "daily.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "daily.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:04:11.063Z"
+    }
+  }
+}

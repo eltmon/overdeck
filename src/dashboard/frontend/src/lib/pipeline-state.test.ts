@@ -233,6 +233,11 @@ describe('reviewPhaseVerb (PAN-5934 FR-3)', () => {
     expect(reviewPhaseVerb(derived('changes-requested', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('CHANGES REQUESTED');
   });
 
+  it('says nothing of changes requested while the next review is on its way (PAN-7616)', () => {
+    expect(reviewPhaseVerb(derived('changes-requested', { times: { spans: [{ step: 'build', from: 1, to: 2 }, { step: 'review', from: 2 }] } }), false)).toBe('AWAITING REVIEW');
+    expect(reviewPhaseVerb(derived('changes-requested', { times: { spans: [{ step: 'review', from: 1, to: 2 }, { step: 'build', from: 2 }] } }), false)).toBe('CHANGES REQUESTED');
+  });
+
   it('DRAFT PR for a draft PR with no reviewer and not changes-requested', () => {
     expect(reviewPhaseVerb(derived('in-review', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('DRAFT PR');
   });

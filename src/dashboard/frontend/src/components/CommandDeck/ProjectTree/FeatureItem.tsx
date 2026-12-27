@@ -25,7 +25,7 @@ import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedC
 import { useDerivedIssueState } from '../../../lib/store';
 import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
-import { badgeLabelParts, resolveFeatureStateBadge } from './featureStateBadge';
+import { resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
 import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
 import { ResourceCluster } from './ResourceCluster';
@@ -42,13 +42,13 @@ import { SessionNode } from './SessionNode';
 import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
-import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
-import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
+import { FeatureStateLabel } from './FeatureStateLabel';
+import { listedState } from './featureRowMeta';
+import { listRowStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
-import rowStyles from './issueRow.module.css';
 import styles from '../styles/command-deck.module.css';
 export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
@@ -635,14 +635,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const prBadgeLink = issuePullRequestBadgeLink(storeDerived?.pr, feature.resourceDetails?.prs);
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
-  const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
-  const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
+  const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
   const needsYou = storeDerived?.attention === 'needs-you';
-  const finished = phase === 'ship' && shipStatus !== 'ready-to-merge';
-  const standing = finished ? null : issueStanding(
-    { feature, derived: storeDerived, phase: bucketFeaturePhase(feature, storeDerived), builder },
-    { agentsPending: agentsPending || !buildersLoaded },
-  );
+  const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -775,10 +770,10 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               <span className={styles.featureCost}><Money usd={cost} mode="compact" /></span>
             )}
           </span>
-          <span className={`${styles.featureMetaLine} ${rowStyles.words}`}>
-            <span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>
-            <span className={styles.featureMetaLine} data-testid="feature-meta-words"><FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals} /></span>
-          </span>
+          <FeatureMetaWords
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
+          />
         </button>
       </ContextMenuTrigger>
       </div>
@@ -834,14 +829,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               )}
             </span>
           ) : stateBadge ? (
-            <span
-              className={`${styles.featureStateBadge} ${styles[`featureStateBadge_${stateBadge.tone}` as keyof typeof styles]}`}
-              data-testid="feature-state"
-              data-state={stateBadge.key}
-              title={stateBadge.key === 'working' && aggregateSessions.length > 0 ? `${stateBadge.title} ${buildActivitySummary(aggregateSessions)}.` : stateBadge.title}
-            >
-              {badgeLabelParts(stateBadge).join('')}
-            </span>
+            <FeatureStateLabel issueId={feature.issueId} badge={stateBadge} standing={standing} needsYou={needsYou} />
           ) : null}
           {isReady && (
             <span data-section="MergeButton"><MergeButton

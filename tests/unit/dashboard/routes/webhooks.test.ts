@@ -19,6 +19,7 @@ import {
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
+import { eventually } from '../../../helpers/eventually.js';
 import { _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
 
 vi.mock('node:fs', () => ({
@@ -41,18 +42,21 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   isTrackedRepository: vi.fn(() => true),
 }));
 
-const { takeIssueEvent, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+const { forgetAppInstallations, takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+  forgetAppInstallations: vi.fn(),
   delegateGitHub: vi.fn(async () => ({ kind: 'done', reason: '' })),
   resetPollCadence: vi.fn(),
   takeIssueEvent: vi.fn(() => false),
+  dropGitHubIssue: vi.fn(() => false),
   handleDeploymentStatus: vi.fn(async () => null),
 }));
 
+vi.mock('../../../../src/lib/github-app-installations.js', () => ({ forgetAppInstallations }));
 vi.mock('../../../../src/dashboard/server/services/factory-github.js', () => ({ delegateGitHub }));
 vi.mock('../../../../src/dashboard/server/services/factory-release.js', () => ({ handleDeploymentStatus }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ resetPollCadence, takeIssueEvent }),
+  getSharedIssueService: () => ({ resetPollCadence, takeIssueEvent, dropGitHubIssue }),
 }));
 
 const mockExistsSync = existsSync as unknown as ReturnType<typeof vi.fn>;
@@ -371,6 +375,42 @@ describe('runWebhookHandler', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  describe('events about the GitHub App itself (PAN-7657)', () => {
+    let number = 0;
+    const send = async (event: string, sign = true) => {
+      const body = JSON.stringify({ action: 'added', installation: { id: 8, account: { login: 'acme' } }, repositories_added: [{ full_name: `acme/new-${number += 1}` }] });
+      const { createHmac } = await import('node:crypto');
+      const response = await Effect.runPromise(runWebhookHandler(body, {
+        'x-github-event': event, 'x-hub-signature-256': `sha256=${createHmac('sha256', sign ? 'test-webhook-secret' : 'another').update(body, 'utf-8').digest('hex')}`,
+      }));
+      if (response.status === 200) await eventually(() => expect(forgetAppInstallations).toHaveBeenCalled());
+      return response.status;
+    };
+    beforeEach(() => { forgetAppInstallations.mockClear(); });
+
+    it.each(['installation', 'installation_repositories'])('%s makes Overdeck forget who has the App', async (event) => {
+      expect(await send(event)).toBe(200);
+      expect(forgetAppInstallations).toHaveBeenCalledTimes(1);
+      expect(handleCheckRun).not.toHaveBeenCalled();
+    });
+
+    it('takes none with a wrong signature, and no other event without a repository', async () => {
+      expect(await send('installation', false)).toBe(401);
+      expect(await send('installation_target')).toBe(403);
+      expect(await send('check_run')).toBe(403);
+      expect(forgetAppInstallations).not.toHaveBeenCalled();
+    });
+
+    it('takes none while no secret is set, also when unsigned ones are allowed for development', async () => {
+      _resetWebhookSecretForTests();
+      mockExistsSync.mockReturnValue(false);
+      expect(await send('installation')).toBe(503);
+      process.env.OVERDECK_DEV_WEBHOOKS = '1';
+      expect(await send('installation')).toBe(403);
+      expect(forgetAppInstallations).not.toHaveBeenCalled();
+    });
+  });
+
   describe('GitHub issue delegation', () => {
     const body = '{ "repository": { "full_name": "acme/web" }, "action": "created" }';
     async function send(event: string, signed = true) {
@@ -447,6 +487,18 @@ describe('runWebhookHandler', () => {
       if (taken) expect(takeIssueEvent).toHaveBeenCalledWith('test-owner/test-repo', more.issue);
       expect(resetPollCadence).toHaveBeenCalledTimes(resets);
       takeIssueEvent.mockReset().mockReturnValue(false);
+    });
+
+    it.each(['deleted', 'transferred'])('takes a ticket out when it is %s, and reads the list only when that cannot be done (PAN-7656)', async (action) => {
+      takeIssueEvent.mockClear();
+      for (const [taken, resets, number] of [[true, 0, 7], [false, 1, 8]] as const) {
+        dropGitHubIssue.mockReset().mockReturnValue(taken);
+        resetPollCadence.mockClear();
+        expect((await send('issues', { action, issue: { number } })).status).toBe(200);
+        expect(dropGitHubIssue).toHaveBeenCalledWith('test-owner/test-repo', number);
+        expect(resetPollCadence).toHaveBeenCalledTimes(resets);
+      }
+      expect(takeIssueEvent).not.toHaveBeenCalled();
     });
 
     it('does not reset the cadence for a check_run event', async () => {

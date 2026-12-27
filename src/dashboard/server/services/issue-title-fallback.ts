@@ -33,7 +33,8 @@ import { ISSUES_PER_REQUEST, readGitHubIssueBatch, type GitHubIssueRef } from '.
 import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/interface.js';
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
-import { changedSince } from '../../../lib/issue-changes.js';
+import { changedSince, onIssueChanges } from '../../../lib/issue-changes.js';
+import { askOnceMore } from '../../../lib/github-quota/second-try.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
@@ -48,6 +49,8 @@ const TITLES_LIMIT_MS = 1_000;
 const LINEAR_ISSUES_PER_REQUEST = 50;
 /** Per-pass cap for trackers whose issues are read one by one (Jira, Rally, GitLab). */
 const MAX_SINGLE_LOOKUPS_PER_PASS = 8;
+/** After a start it takes about 3 seconds until GitHub said what changed. Then what was saved mostly holds (PAN-7648). */
+export const CHANGES_WAIT_MS = 10_000;
 const NO_ANSWER_WAIT = { firstMs: 30_000, maxMs: 5 * 60_000 };
 
 export type IssueLookupFailure = 'not-found' | 'unavailable';
@@ -68,16 +71,21 @@ export function keepLookedUpIssues(store: typeof kept): void {
 const failedLookups = new Map<string, { at: number; until: number; kind: IssueLookupFailure }>();
 /** Issues whose last question got no answer. It never stops the next question. */
 const unanswered = new Set<string>();
+/** Until when questions wait for what changed; null before the first of them. One time for all, so a silent GitHub holds up nothing twice. */
+let changesWaitEnds: number | null = null;
 /** Kept apart by lane: a person's question must not wait behind background ones. */
 const inFlight = { foreground: new Map<string, Promise<Lookups>>(), background: new Map<string, Promise<Lookups>>() };
 /** Trackers that did not answer: no background question before `until`. */
 const holds = new Map<TrackerType, { until: number; failures: number }>();
+/** Issues whose background question the limit for looks refused, for one second try (PAN-7668). */
+const refused = new Set<string>();
 /** The background questions of each tracker, one after the other. */
 const turns = new Map<TrackerType, Promise<unknown>>();
 
 /** Test seam: forget every memo and hold. */
 export function _resetIssueLookupsForTests(): void {
-  for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, turns]) memo.clear();
+  for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, refused, turns]) memo.clear();
+  changesWaitEnds = null;
 }
 
 /**
@@ -176,6 +184,12 @@ function isHeld(type: TrackerType): boolean {
   return Date.now() < (holds.get(type)?.until ?? 0);
 }
 
+async function askRefusedAgain(): Promise<void> {
+  const keys = [...refused];
+  refused.clear();
+  await resolveMissingIssues(keys, { rereadOpen: true });
+}
+
 function hold(type: TrackerType, error: unknown): void {
   const failures = (holds.get(type)?.failures ?? 0) + 1;
   holds.set(type, { failures, until: Math.max(Date.now() + noAnswerBackoffMs(failures, NO_ANSWER_WAIT), askAgainAt(error) ?? 0) });
@@ -183,7 +197,7 @@ function hold(type: TrackerType, error: unknown): void {
 
 /** Ask one tracker, request after request. Stops at the first one that gets no answer. */
 async function askTracker(type: TrackerType, questions: readonly Question[], lane: NetworkLane, results: Lookups): Promise<void> {
-  for (const { keys, ask } of questions) {
+  for (const [index, { keys, ask }] of questions.entries()) {
     // A person's question goes out also while the tracker counts as silent.
     if (lane !== 'foreground' && isHeld(type)) return;
     try {
@@ -191,7 +205,12 @@ async function askTracker(type: TrackerType, questions: readonly Question[], lan
       holds.delete(type);
     } catch (error) {
       if (trackerGaveNoAnswer(error)) {
-        hold(type, error);
+        const again = lane === 'foreground' ? null : askOnceMore('the lookup of tickets', error, askRefusedAgain);
+        if (again === null) hold(type, error);
+        else {
+          holds.set(type, { failures: 0, until: again });
+          for (const key of questions.slice(index).flatMap((question) => question.keys)) refused.add(key);
+        }
         return;
       }
       console.warn(`[issue-lookup] ${type}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
@@ -269,6 +288,31 @@ function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boole
   return stale ? null : memo.issue;
 }
 
+/** Issues that were saved before the start, while nobody knows whether they changed since. */
+const unsureOf = (keys: readonly string[]): string[] => keys.filter((key) => {
+  const saved = kept?.get(key, KEPT)?.value;
+  return saved !== undefined && changedOnGitHub(key, saved) === null;
+});
+
+/** Waits until that is known, but only right after a start, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
+async function untilChangesAreKnown(keys: readonly string[]): Promise<void> {
+  const state = gitHubLocalState();
+  if (!state || unsureOf(keys).length === 0) return;
+  changesWaitEnds ??= Date.now() + CHANGES_WAIT_MS;
+  const waitMs = changesWaitEnds - Date.now();
+  if (waitMs <= 0) return;
+  let stops: Array<() => void> = [];
+  let timer: NodeJS.Timeout | undefined;
+  await new Promise<void>((resolve) => {
+    const check = () => { if (unsureOf(keys).length === 0) resolve(); };
+    // The list of changes says it, or the pulse: that nothing changed since the last list (PAN-7653).
+    stops = [onIssueChanges(check), state.onChange(check)];
+    timer = setTimeout(resolve, waitMs);
+  });
+  for (const stop of stops) stop();
+  clearTimeout(timer);
+}
+
 /** For somebody who opens the issue, "not found" ages like any failure: it may have been created since. */
 function freshFailure(key: string, lane: NetworkLane = 'background'): IssueLookupFailure | null {
   const failed = failedLookups.get(key);
@@ -292,6 +336,7 @@ export async function resolveMissingIssues(issueIds: readonly string[], options:
   const lane = options.lane ?? 'background';
   const keys = [...new Set(issueIds.map((id) => id.toUpperCase()))];
   const readOptions = { rereadOpen: options.rereadOpen, withBody: lane === 'foreground' && keys.length === 1 };
+  if (lane !== 'foreground') await untilChangesAreKnown(keys);
   const asked = lane === 'foreground' ? inFlight.foreground : inFlight.background;
   const found = new Map<string, Issue>();
   const wanted: string[] = [];

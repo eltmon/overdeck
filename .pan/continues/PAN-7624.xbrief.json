@@ -1,0 +1,120 @@
+{
+  "version": "1",
+  "issueId": "PAN-7624",
+  "created": "2026-12-27T16:57:19.350Z",
+  "updated": "2026-12-27T17:27:17.528Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T17:27Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T17:27:17.528Z"
+    }
+  ],
+  "items": {
+    "shared-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T16:57:19.350Z",
+      "doneAt": "2026-12-27T16:58:48.236Z"
+    },
+    "shared-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:58:48.236Z"
+    },
+    "shared-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:58:48.236Z"
+    },
+    "event-looks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T16:58:49.188Z",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "last-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T17:03:25.734Z",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "last-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "last-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "last-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "last-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "last-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:05:41.421Z"
+    },
+    "hand-over": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T17:05:42.020Z",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    },
+    "hand-over.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    },
+    "hand-over.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    },
+    "hand-over.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    },
+    "hand-over.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    },
+    "hand-over.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:07:02.357Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T17:27:17Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7624\n\n# Review — PAN-7624\n## Verdict: CHANGES REQUESTED — a new watch on an already green PR gets a false \"checks passed (was pending)\" about a minute later\n## Context\n- Run ID: agent-pan-7624-review-7fad601f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7624/.pan/review/agent-pan-7624-review-7fad601f/context.json\n- Branch / workspace: feature/pan-7624, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7624 (PR #7632)\n- HEAD reviewed: 7fad601f79ed9781c3c5db98d671d2c4e17d996e\n- Base / prior cycle SHA: origin/main / none (first cycle, no author replies)\n\n## Blocking Findings\n### [correctness] A watch created on a green PR is told \"checks passed (was pending)\" though nothing changed — `src/dashboard/server/services/pull-request-watch-looks.ts:119`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4 \"One change gives one message\"; non-goal \"No change ... to which changes are told\")\n- Trigger and changed-code connection:\n  1. `handlePullRequestWatchCreate` reads the PR with `gh pr view` and confirms it through the shared confirmer (`readPullRequestSnapshotNow`). The stored baseline is `checks: 'green'`, so the watch counts as told.\n  2. New in this PR: `self-pull-requests.ts:121` then calls `lookAtWatchesSoon()`. The first look sees green and waits `WATCH_GREEN_SETTLE_MS` (5 s). The second look has no `askedAt` for this PR, so `isAskedNow` returns true at line 119 and the last check is made.\n  3. That is about 5 to 8 s after the confirmation of step 1. `pr-checks-confirm.ts` compares `JSON.stringify` of the rows. `gh pr view` rows and `rowFromLocal` rows differ in shape (`__typename`, `workflowName`, `detailsUrl`; advisory checks are absent from the local ones). So it is \"another question\" inside `CONFIRM_SPACING_MS` (10 s), and the confirmer answers `pending` without asking GitHub.\n  4. `confirmWatchedChecks` stores that `pending` for the told watch, and `notify` writes it as the baseline. The retry 60 s later reads green, and the agent gets the message.\n- Expected / observed / impact: expected no message. Observed \"[Overdeck] o/r#42: checks passed (was pending)\" 66 s after creation. It wakes an agent with a transition that never happened. Other agents that already watch the PR share the key, so their baselines are reset and they get it too. Watching a green PR to hear of its review or merge is an ordinary use.\n- Regression: before this PR the same reset needed the minute sweep to fall within 10 s of the creation, by chance. The look at creation plus the 5 s wait now puts the check inside that window nearly every time.\n- Evidence: runtime reproduction with the real looks, confirmer, notifier and watch store, a fixed local state, and a fake GitHub that always answers green in 300 ms per request:\n  ```\n  0.5s GitHub asked repos/o/r/actions/runs\n  1.1s watch created, baseline {\"state\":\"open\",\"checks\":\"green\",...}\n  6.1s baseline checks now pending          (GitHub was not asked)\n  66.1s GitHub asked repos/o/r/actions/runs\n  66.7s MESSAGE [Overdeck] o/r#42: checks passed (was pending). https://github.com/o/r/pull/42\n  ```\n  Limits: the link step of the route was left out (it only adds time before the look). The PR must be held with its checks read, which is so for pipeline branches and followed PRs. If creation takes longer than about 4 s after the confirmer's read started, the check falls outside the window and the defect does not show.\n- Fix: do not let an answer that GitHub was not asked for move a told watch from green to pending. Two ways: let the confirmer say \"not asked yet\" apart from `pending`, and keep `green` for a told watch on that answer; or count the confirmation made at creation as this PR's last check (seed `askedAt` when the new baseline is green). Making only the row shapes equal is not enough, because the local rows leave advisory checks out. Add a test that creates a watch on a green PR with the real `createChecksConfirmer`. The present tests inject a `confirmChecks` without spacing, so they cannot see this.\n\n## Non-blocking Findings\n### [correctness] A second watcher that is not told resets one that is — `src/dashboard/server/services/pull-request-watch-looks.ts:121`\n- Severity: ~ ; implementation defect, in_pr_scope. Static trace, not reproduced.\n- `told` is true only when every watcher was told. When agent A was told and agent B joins with a `pending` baseline less than 60 s after the last check, the look stores `pending` for the whole PR. A is then told \"checks passed\" a second time. B gets such a baseline when its creation read falls within 10 s of A's confirmation (same row difference as above). Fix it together with the blocker: `pending` should reach only watches that were not told.\n\n### [performance] A last check or a slow delivery holds the news of all other watched PRs — `src/dashboard/server/services/pull-request-watch-looks.ts:171`\n- Severity: ? ; one look covers all watches, so a confirmation holds other PRs' messages for up to 5 s, and `notify` awaits deliveries one by one. The plan chose this (D-1), and it is still far faster than the old minute.\n\n### [correctness] \"About 6 seconds after the last check\" can be a minute — `configuration/mcp.mdx:243`\n- Severity: ? ; when a `wait_pull_request` confirmed the same PR less than 10 s earlier, the look gets `pending` for the same reason as the blocker, and asks again after 60 s. Bounded by the old pace.\n\nCodeRabbit posted no findings on this commit (its check is neutral). `pan review discussion` left out one text of an account Overdeck does not trust.\n\n## Coverage\nChanged files:\n| File | Result |\n|---|---|\n| `services/pull-request-watch-looks.ts` | reviewed: timer, overlap, context, subscriptions, stop, failure path; blocker and advisories above |\n| `services/pull-request-sync-service.ts` | reviewed: `watchedSnapshot` keeps the old rules, held keys filtered before and after the last check, epic pass still reads `ctx.rows` or the local state |\n| `services/pull-request-watch-notifier.ts` | reviewed: export and comments only |\n| `services/pr-sync-local.ts` | reviewed: `gitHubLocalState()` hides restored answers, so saved data is not \"held\" |\n| `services/conversation-sweeps.ts` | reviewed: started at `main.ts:457` for the primary only, after the state provider at `main.ts:274`; stopped at 666 |\n| `routes/self-pull-requests.ts` | reviewed: auth and limits unchanged; its look triggers the blocker |\n| four test files | reviewed: no existing test line removed; the real confirmer is not covered |\n| `docs/*`, `configuration/mcp.mdx`, `changelog.d/pan-7624.md` | reviewed: match the code except as noted |\n| `.pan/continues`, `.pan/drafts`, `.pan/specs` | draft read as the requirement source; the two JSON files are planning artifacts, not reviewed line by line |\n\nDimensions:\n- Correctness: one blocker, two advisories.\n- Security: no new input, route or permission. Tokens are still checked at each notify. No finding.\n- Performance: looks read memory and one small file; at most 50 watches; no blocking I/O. One advisory.\n- Requirements/UX: table below. No UI change.\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1 cut-off last check sends no second message | met | sync-service test \"a last check that is cut off sends no second message\" |\n| 2 \"PR watch pass\" tests unchanged and green | met | diff removes no line; file passes |\n| 3 failed check told within 1 s, no request | met | looks test |\n| 4 lost announcement 5 min, lost webhook after the pulse | met | two looks tests |\n| 5 each change once, one message per second | met as worded | two looks tests; FR-4 behind it is broken by the blocker |\n| 6 merge while down, first answer early or late | met | two \"after a start\" tests |\n| 7 watch without an active token removed | met | looks test |\n| 8 passed for 2 s, no last check | met | looks test |\n| 9 one last check, asked for, one message | met | looks test |\n| 10 pending asked again after 60 s, not earlier | met | looks test |\n| 11 asked-for webhook, told watch: not asked for | met | looks test |\n| 12 \"(was red)\" | met | looks test |\n| 13 sweep passes only the PR not held | met | sync-service test |\n| 14 `github_reader.mode` off | met | static: provider withdrawn, `isHeldLocally` false; existing sweep tests run without a provider |\n| 15 start/stop with the sweeps, no peer | met | conversation-sweeps test; `main.ts:457` |\n| 16 new watch asks for a look, duplicate does not | met | route test; the look it asks for causes the blocker |\n| 17 docs and changelog | met | text present; `lint:docs` passes |\n\nNon-goals: `reader.ts` and the file-size allowlist are unchanged, and there is no flag or setting. \"No change to which changes are told\" is broken by the blocker.\n\n## Verification\n- `npx vitest run` on the four touched test files: 96 passed.\n- Probe for the blocker: `/home/eltmon/.overdeck/tmp/claude-1000/s/176050685354/scratchpad/probe/probe.mts`, with its own OVERDECK_HOME; output above.\n- `npm run lint:effect-diagnostics`: passed, none new (217 known). `lint:docs`, `lint:circular`, `scripts/lint-file-size.sh`: passed.\n- Typecheck: reused the verification gate's pass on 7fad601f.\n- CI at 7fad601f: looked at once; test, lint and build jobs pending, none failed. Unverified.\n- Not run: the full suite (CI runs it), and a live dashboard check.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7624/.pan/review/agent-pan-7624-review-7fad601f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7624 -m \"Fixed review issues\"`"
+    }
+  ]
+}

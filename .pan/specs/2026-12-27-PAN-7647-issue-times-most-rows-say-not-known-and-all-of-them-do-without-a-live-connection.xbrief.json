@@ -1,0 +1,455 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T19:32:37.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7647: Issue times: most rows say \"not known\", and all of them do without a live connection",
+    "updated": "2026-12-27T19:32:59.912Z"
+  },
+  "plan": {
+    "id": "pan-7647",
+    "title": "Issue times: most rows say \"not known\", and all of them do without a live connection",
+    "status": "running",
+    "uid": "9eca71b9-5af8-4553-8fd5-7e13be80b673",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T19:32:37.000Z",
+    "updated": "2026-12-27T19:32:59.912Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7647",
+        "label": "PAN-7647",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "issue-times",
+      "dashboard",
+      "issue-lists"
+    ],
+    "metadata": {
+      "sizeJustification": "One hook, one line component and one sort key feed every issue list. A change of what they print touches each surface by a line or two; split into sibling issues, the lists would disagree with each other and with the hover card between the merges. About 650 changed lines in all.",
+      "canonicalFilename": "2026-12-27-PAN-7647-issue-times-most-rows-say-not-known-and-all-of-them-do-without-a-live-connection.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Most issue rows say \"not known\" because old issues have no recorded begin of their state, and without a live connection every row says so of its open time too.",
+      "Proposal": "Rows leave out what is not known, the HTTP list brings the open date, and planned issues, waiting conversations and finished parents count from a moment that local data already holds.",
+      "NonGoals": "- No new HTTP route, no request to GitHub, no stored status, no setting or flag\n- No open date on GET /api/backlog/sequence: a Backlog row shows its open time once the snapshot has the issue, and an empty place before that\n- No fetch of /api/issues as a fallback for the rows\n- No derived state on the rows of /api/issues/resource-allocated; before the first state arrives, the words stay as they are today\n- No guessed begin: not from a file time, a branch, a tracker update or a spec whose status changed after finalize\n- No waiting or stalled words on the Work and phone rows, which have none today\n- No change to the steps, the usual times, the bar's tones or the rule for the strong weight\n- No repair of old journals or old specs, and no new journal entry\n- No change to what the snapshot cache keeps or drops"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The HTTP list of the left column and Home carries the open date, instead of a second read of the issue list",
+        "rationale": "PRD D-1. The issue asks that the open time comes from the issue list whatever the live connection does; the list that brings the row is the cheapest one."
+      },
+      {
+        "summary": "A planned issue counts from plan.updated only for a proposed spec with sequence 2 or more",
+        "rationale": "PRD D-2. For any other status the field holds another moment, and the issue asks for an honest start or none."
+      },
+      {
+        "summary": "Waiting conversations and finished parents get their moment, because it is already in the lists the page holds",
+        "rationale": "PRD D-4 and D-5. The issue allows leaving them out when the data is not cheap; here neither needs a new read."
+      },
+      {
+        "summary": "A parent without close dates for all listed children shows no time",
+        "rationale": "PRD D-5. The newest known date could be older than the real last one."
+      },
+      {
+        "summary": "The card and the page speak of the present step, not of the words",
+        "rationale": "PRD WI-2. They show the steps, and a card can name a waiting conversation while the step is a wait for a start."
+      },
+      {
+        "summary": "\"No layout jump\" is proven by comparing the same list with and without the store's issues",
+        "rationale": "PRD WI-4. Both states are deterministic that way, and a mocked live connection adds nothing."
+      }
+    ],
+    "items": [
+      {
+        "id": "planned-since-plan",
+        "title": "A planned issue counts from the moment its plan was finalized",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T19:32:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/derived-spec-exists.ts",
+            "src/lib/overdeck/__tests__/derived-spec-exists.test.ts",
+            "src/dashboard/server/services/issue-times.ts",
+            "src/dashboard/server/services/__tests__/issue-times.test.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-spec-exists.test.ts src/dashboard/server/services/__tests__/issue-times.test.ts"
+          ],
+          "expected_outputs": [
+            "derived-spec-exists.test.ts and issue-times.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7647.md: read the finalize moment from the issue's own spec, and only when the present step is a wait for a start without a begin."
+        },
+        "items": [
+          {
+            "id": "planned-since-plan.ac1",
+            "title": "Given a planned issue whose journal has no planning.finalized entry, when its spec is `proposed` with sequence 2 or more, then addIssueTimes returns a last span `start` whose `from` equals `plan.updated` of that spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-since-plan.ac2",
+            "title": "Given a spec that is `cancelled`, `running` or `approved`, or has sequence 1, or cannot be read, then planFinalizedAt returns null and the span keeps `from: null`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-since-plan.ac3",
+            "title": "Given a spec in the workspace and another in the main checkout, then planFinalizedAt returns the moment of the workspace's one, and returns the new moment after that file changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-since-plan.ac4",
+            "title": "Given an issue in any state but `planned`, or a planned one with a journal entry, then addIssueTimes reads no spec file and preserves the span; a lookup that throws for one issue preserves the times of the others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-since-plan.ac5",
+            "title": "The section \"Issue times\" of docs/DASHBOARD-ARCHITECTURE.md names the spec as third source and states when `plan.updated` counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rows-omit-unknown",
+        "title": "Rows leave out an unknown time and take their open time from their own list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:32:37.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7647",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueTimes.ts",
+            "src/dashboard/frontend/src/lib/issueTimes.test.ts",
+            "src/dashboard/frontend/src/components/issue-times/useIssueTimes.ts",
+            "src/dashboard/frontend/src/components/issue-times/StateTimeText.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueCellTimes.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueTimes.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueTimes.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/issueTimes.module.css",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureMetaWords.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/feature-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/services/resource-discovery-types.ts",
+            "src/dashboard/server/services/resource-discovery-shared.ts",
+            "src/dashboard/server/services/resource-first-list.ts",
+            "tests/unit/dashboard/server/services/resource-discovery.test.ts",
+            "tests/unit/dashboard/server/services/resource-first-list.test.ts",
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts",
+            "features/mission-control.mdx",
+            "features/issue-pipeline.mdx",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/issueTimes.test.ts src/components/issue-times/IssueStateLine.test.tsx src/components/issue-times/IssueTimes.test.tsx src/components/issue-view/IssueHeaderFacts.test.tsx src/components/mobile/__tests__/MobileIssueSheet.test.tsx src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "npx vitest run tests/unit/dashboard/server/services/resource-discovery.test.ts tests/unit/dashboard/server/services/resource-first-list.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Its predecessors in the edges are the only items that touch the same files.",
+          "foundationFor": [
+            "time-follows-words",
+            "browser-proof"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7647.md: put the open date on the HTTP list, let rows leave out what is not known, and let the card, the page and the phone sheet say it once with the reason."
+        },
+        "items": [
+          {
+            "id": "rows-omit-unknown.ac1",
+            "title": "Given an issue whose present step has no known begin, then its row in the left list, Home, Backlog, Work and the phone list, and the badge of the issue header, show the words and no `not known`; the left list's line renders `Planned, not started · open 264d 5h`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-omit-unknown.ac2",
+            "title": "Given a store without issues, when the list has `createdAt`, then the rows of the left list and of Home render their open time, and \"Open the longest\" returns the same order as with the store filled; a row without any date renders nothing in that place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-omit-unknown.ac3",
+            "title": "GET /api/issues/resource-allocated returns `createdAt` for each issue that the issue service holds, from the first list as from the full scan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-omit-unknown.ac4",
+            "title": "Given a present step without a begin, then the hover card, the issue page and the phone's issue sheet each show \"not known\" for it exactly once, with a sentence that Overdeck did not record when it began",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-omit-unknown.ac5",
+            "title": "features/mission-control.mdx no longer contains the sentence that an unknown time reads `not known` on a row; it, features/issue-pipeline.mdx and docs/ISSUE-VIEW.md each say that a row leaves the time out and that the hover card and the issue page name it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "time-follows-words",
+        "title": "The time beside the words belongs to the words, and the sort follows it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T19:32:37.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueBuilders.ts",
+            "src/dashboard/frontend/src/lib/issueBuilders.test.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.test.ts",
+            "src/dashboard/frontend/src/lib/issueTimes.ts",
+            "src/dashboard/frontend/src/components/issue-times/useIssueTimes.ts",
+            "src/dashboard/frontend/src/components/issue-times/IssueCellTimes.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/issueStanding.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/feature-types.ts",
+            "src/dashboard/frontend/src/components/backlog/list/rowStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/server/services/epic-progress.ts",
+            "src/dashboard/server/services/__tests__/epic-progress.test.ts",
+            "features/issue-pipeline.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/issueStateWords.test.ts src/lib/issueBuilders.test.ts src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-progress.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "parallelSafeReason": "Its predecessors in the edges are the only items that touch the same files."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7647.md: give a waiting conversation, a stalled issue and a finished parent the begin of their own words, and sort by the same moment."
+        },
+        "items": [
+          {
+            "id": "time-follows-words.ac1",
+            "title": "Given an issue whose conversation waits, then its row shows the time since `lastActivityAt` of that conversation; when that conversation works on another issue now, the row shows no time in the state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "time-follows-words.ac2",
+            "title": "Given a parent whose listed children all closed with a known date, then its Home row `Ready to close: 3 of 3 done` shows the time since the newest of these dates; with one unknown date, or when only GitHub's count names the children, it shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "time-follows-words.ac3",
+            "title": "Given words that come from a standing while the present step is another one, then the row never renders the time of that step; an issue in review preserves the time of its review",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "time-follows-words.ac4",
+            "title": "Given the sort \"Longest in this state\", then the left list and the lanes of Home return the rows in the order of the times they show, and every row without one comes last",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "time-follows-words.ac5",
+            "title": "features/issue-pipeline.mdx contains, under the table of steps, the moment from which a waiting conversation (its last turn), a stalled issue (its last activity) and a parent ready to close (its last closed part) count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Browser proof and pictures on a list of many old issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T19:32:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7647-issue-times-old-list.spec.ts",
+            "docs/screenshots/pan-7647/*.png",
+            "changelog.d/pan-7647.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7647-issue-times-old-list.spec.ts tests/pan-7616-issue-times.spec.ts"
+          ],
+          "expected_outputs": [
+            "both Playwright specs pass and the pictures are written"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7647.md: open the same list with the full cache, with a cache without issues and without a cache, compare the rows, and take the pictures."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given the same list opened with the full snapshot cache and with one whose issues were dropped, then the spec returns equal texts and equal boxes for every row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Given no cache and a closed `/ws/rpc`, then every row renders the same open time as with the cache, rows without a time in the state preserve their height, and no row contains `not known`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Each old planned issue renders its words and its open time on one line at the default width, and at 200 px no line begins with the dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "docs/screenshots/pan-7647/ shows the left list at the default width and at 200 px, in light and dark, Home, and the phone at 390 px, each with old, working and merged issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "changelog.d/pan-7647.md states under Improved that rows leave out an unknown time and under Fixed that the open time shows without a live connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rows-omit-unknown",
+        "to": "time-follows-words",
+        "type": "blocks"
+      },
+      {
+        "from": "planned-since-plan",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "time-follows-words",
+        "to": "browser-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

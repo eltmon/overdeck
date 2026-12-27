@@ -3,7 +3,6 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import type { IssueBuilder } from '../../../lib/issueBuilders';
 import {
-  formatAge,
   groupPipelineEntries,
   homeLaneFor,
   homeStageTag,
@@ -13,6 +12,7 @@ import {
   issueStanding,
   laneByIssue,
   lastActivityAt,
+  listRowStanding,
   pipelineChipFor,
   pipelineRowStatus,
   sublineFor,
@@ -443,14 +443,14 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     const WAITS = { kind: 'waiting', hint: 'Fix login waits for an answer.' } as const;
     const LEFT = { kind: 'waiting', hint: 'Fix login works on PAN-2 now.' } as const;
     it.each([
-      ['works on it', () => ({ ...started(48), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it never had an agent', () => ({ ...started(48, { sessions: [] }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it is only planned', () => ({ ...started(48), ...fixLogin(), derived: derivedState('planned'), phase: 'plan' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it is in the backlog', () => ({ ...started(48), ...fixLogin(), derived: derivedState('backlog'), phase: 'todo' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
-      ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, WAITS.hint, 'waiting'],
-      ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, LEFT.hint, 'waiting'],
+      ['works on it', () => ({ ...started(48), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it never had an agent', () => ({ ...started(48, { sessions: [] }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it is only planned', () => ({ ...started(48), ...fixLogin(), derived: derivedState('planned'), phase: 'plan' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it is in the backlog', () => ({ ...started(48), ...fixLogin(), derived: derivedState('backlog'), phase: 'todo' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
+      ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, WAITS.hint, 'waiting'],
+      ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, LEFT.hint, 'waiting'],
       ['ended an hour ago', () => started(1), 'building', { tone: 'wait', headline: 'Building', rest: ': no agent working' }, 'started, but no agent is working on it', 'unattended'],
-      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent since Dec 22' }, 'It was started, but no agent or conversation works on it.', 'stalled'],
+      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent since Dec 22', since: Date.parse('2026-12-22T12:00:00') }, 'It was started, but no agent or conversation works on it.', 'stalled'],
       ['works on it beside its own agent', () => ({ ...started(48, { agentStatus: 'idle', taskTotals: { total: 7, closed: 4, inProgress: 1, lastUpdated: null } }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5 · 4 of 7 items' }, 'writing code', 'building'],
       ['works on it beside a live pane of its own', () => ({ ...started(48, {}, { agentLive: true }), ...fixLogin(WAITS) }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5' }, 'writing code', 'building'],
     ] as const)('says so when the conversation %s (PAN-7562)', (_name, build, lane, status, hover, backlogLane) => {
@@ -482,7 +482,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       ])('calls it Stalled with the date of a commit %s', (_name, at, words) => {
         const entry = committed(at);
         expect(laneOf(entry)).toBe('stalled');
-        expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'wait', headline: 'Stalled', rest: `: ${words}` });
+        expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'wait', headline: 'Stalled', rest: `: ${words}`, since: at ? Date.parse(at) : null });
         expect(issueStanding(entry)).toMatchObject({ kind: 'stalled', text: `Stalled: ${words}` });
       });
 
@@ -514,6 +514,36 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(issueStanding({ ...started(48, { sessions: [], epic: { childTotal: 3, childDone: 1 } }), ...fixLogin() })).toBeNull();
       expect(issueStanding(started(1))).toBeNull();
       expect(issueStanding(started(48), { agentsPending: true })).toBeNull();
+    });
+
+    it('counts from the moment of its words, not from another step (PAN-7647)', () => {
+      const since = (entry: Parameters<typeof pipelineRowStatus>[0], needsYou = false) => pipelineRowStatus(entry, needsYou).since;
+      const step = (name: 'start' | 'build') => ({ times: { spans: [{ step: name, from: 1 }] } });
+      const planned = { ...started(48, {}, step('start')), derived: derivedState('planned', step('start')), phase: 'plan' as const };
+      expect(since({ ...planned, ...fixLogin({ ...WAITS, sinceMs: 5 }) })).toBe(5);
+      expect(since({ ...planned, ...fixLogin(LEFT) })).toBeNull();
+      expect(since({ ...planned, ...fixLogin() })).toBeNull();
+      expect(since({ ...started(48, {}, step('build')), ...fixLogin() })).toBeUndefined();
+      // An agent of its own, and the words "Needs you", say nothing of another moment.
+      expect(since({ ...started(48, { agentStatus: 'idle' }), ...fixLogin({ ...WAITS, sinceMs: 5 }) })).toBeUndefined();
+      expect(since({ ...planned, ...fixLogin({ ...WAITS, sinceMs: 5 }) }, true)).toBeUndefined();
+    });
+
+    it('gives a row of the left list its standing, but not a finished one, nor while the agents load (PAN-7647)', () => {
+      const { feature, derived } = started(48);
+      const waits = fixLogin(WAITS).builder;
+      expect(listRowStanding(feature, derived, undefined, waits, false)).toMatchObject({ kind: 'waiting', text: 'Waiting: Fix login' });
+      expect(listRowStanding(feature, derived, undefined, waits, true)).toBeNull();
+      expect(listRowStanding(feature, derivedState('merged'), undefined, waits, false)).toBeNull();
+    });
+
+    it('says that a planner works on an issue whose state does not say so yet (PAN-7616)', () => {
+      const planner = (presence: string) => ({ sessions: [{ type: 'planning', sessionId: 'p', model: 'claude-sonnet-5', presence }] as unknown as ProjectFeature['sessions'] });
+      const entry = (state: 'planned' | 'backlog' | 'in-review', presence: string) => ({ ...started(1, planner(presence)), derived: derivedState(state) });
+      for (const state of ['planned', 'backlog'] as const) expect(issueStanding(entry(state, 'active'))).toMatchObject({ kind: 'planning', text: 'Planning' });
+      expect(homeWhoFor(entry('planned', 'idle'))).toBe(homeWhoFor({ ...entry('planned', 'idle'), derived: derivedState('working', { plan: 'planning' }) }));
+      expect(issueStanding(entry('planned', 'ended'))?.kind).not.toBe('planning');
+      expect(issueStanding(entry('in-review', 'active'))).toBeNull();
     });
 
     it('leaves a backlog issue in the backlog while a conversation that is only linked to it waits', () => {
@@ -723,6 +753,15 @@ describe('parent ticket row words (PAN-6922 WI-5)', () => {
     const entry = { feature: makeFeature({ epic: { childTotal: 27, childDone: 27 } }), derived: undefined, phase: 'parent' as const };
     expect(homeStageTag(entry, false)).toMatchObject({ key: 'ready-to-close', label: 'ready to close' });
     expect(homeWhoFor(entry)).toBe('27 of 27 done');
+  });
+
+  it('counts a parent that is ready to close from its last closed part, and no other parent (PAN-7647)', () => {
+    const since = (epic: ProjectFeature['epic']) => pipelineRowStatus({
+      feature: makeFeature({ epic }), derived: derivedState('working', { times: { spans: [{ step: 'build', from: 1 }] } }), phase: 'parent' as const,
+    }, false).since;
+    expect(since({ childTotal: 3, childDone: 3, lastChildClosedAt: '2026-12-20T08:00:00Z' })).toBe(Date.parse('2026-12-20T08:00:00Z'));
+    expect(since({ childTotal: 3, childDone: 3 })).toBeNull();
+    expect(since({ childTotal: 3, childDone: 2 })).toBeNull();
   });
 
   it('parent-row-words.ac2: a partially closed quiet epic shows parent ticket and N of M done; unknown children show no agent', () => {
@@ -989,36 +1028,35 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
     };
     const status = pipelineRowStatus(entry, false);
     expect(status.rest).toBe(': PR #7 · checks failing');
-    expect(status.headline).toBe('Blocked');
+    expect(status).toMatchObject({ tone: 'stuck', headline: 'In review, a test failed' });
+  });
+
+  it.each([
+    ['in-review', { approvedAtHead: true, checksLeft: 2, checks: 'pending' }, 'review', 'live', 'Approved, 2 tests left'],
+    ['in-review', { approvedAtHead: true, checks: 'red' }, 'review', 'stuck', 'Approved, a test failed'],
+    ['changes-requested', { checks: 'green' }, 'review', 'live', 'Changes requested'],
+    ['ready', { checks: 'green' }, 'ship', 'done', 'Approved, waits for the merge'],
+  ] as const)('%s with %j uses the words of the other surfaces (PAN-7616)', (state, pr, phase, tone, headline) => {
+    const entry = { feature: makeFeature(), derived: derivedState(state, { pr: { url: 'u', number: 7, reviewState: 'none', mergeable: true, ...pr } }), phase };
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone, headline });
+    expect(pipelineRowStatus(entry, true)).toMatchObject({ tone: 'need', headline: 'Needs you' });
+  });
+
+  it('a blocked entry without a pull request stays Blocked', () => {
+    const entry = { feature: makeFeature({ agentStatus: 'failed' }), derived: derivedState('in-review'), phase: 'review' as const };
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'stuck', headline: 'Blocked' });
   });
 
   it('a building entry is live and a ready entry is done', () => {
     const building = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running' }), derivedState('working')), false);
     expect(building).toMatchObject({ tone: 'live', headline: 'Building' });
     const ready = pipelineRowStatus({ feature: makeFeature(), derived: derivedState('ready'), phase: 'ship' }, false);
-    expect(ready).toMatchObject({ tone: 'done', headline: 'Ready' });
+    expect(ready).toMatchObject({ tone: 'done', headline: 'Approved, waits for the merge' });
   });
 
   it('a stalled-looking entry reads Loading while agents are pending', () => {
     const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }));
     expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'wait', headline: 'Stalled', rest: ': no agent' });
     expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Loading', rest: ': reading agent state' });
-  });
-});
-
-describe('formatAge (PAN-5294 G-D7)', () => {
-  const MINUTE = 60 * 1000;
-  const HOUR = 60 * MINUTE;
-
-  it('uses minutes under an hour, hours under 48 hours and days after', () => {
-    expect(formatAge(59 * MINUTE)).toBe('59 m');
-    expect(formatAge(47 * HOUR)).toBe('47 h');
-    expect(formatAge(48 * HOUR)).toBe('2 d');
-  });
-
-  it('shows a dash for an unknown time', () => {
-    expect(formatAge(undefined)).toBe('—');
-    expect(formatAge(0)).toBe('—');
-    expect(formatAge(Number.NaN)).toBe('—');
   });
 });

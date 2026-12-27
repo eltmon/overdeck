@@ -32,6 +32,11 @@ export function resetUnlistedPullRequests(): void {
   unlisted.clear();
 }
 
+/** Whether the local state has it. The minute sweep then leaves its watch to `pull-request-watch-looks.ts` (PAN-7624). */
+export function isHeldLocally(key: PullRequestKey): boolean {
+  return key.host === GITHUB && Boolean(gitHubLocalState()?.pullRequest(key.repository, key.number));
+}
+
 /** A stored closed PR that the local state does not hold, though it knows all open ones, is still closed (PAN-7420). */
 export function staysClosed(key: PullRequestKey, stored: Pick<PullRequestSnapshot, 'state'> | null): boolean {
   if (stored?.state !== 'closed' || key.host !== GITHUB) return false;

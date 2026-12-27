@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../../lib/store';
@@ -111,7 +111,7 @@ describe('MobileIssueSheet', () => {
 
     expect(screen.getByRole('heading', { name: 'Fix the thing' })).toBeInTheDocument();
     expect(screen.getByText('Review')).toBeInTheDocument();
-    expect(screen.getByText('in-review')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateIn review\s*Open \d+d \d+h\. The times of its steps are not known\.$/);
     const prLink = screen.getByRole('link', { name: '#12' });
     expect(prLink).toHaveAttribute('href', 'https://example.com/pr/12');
     expect(prLink.closest('dd')).toHaveTextContent('#12 · Open · Approved');
@@ -154,6 +154,27 @@ describe('MobileIssueSheet', () => {
     expect(screen.getByTestId('issue-title-skeleton')).toBeInTheDocument();
   });
 
+  it('State says what the issue waits for, with the bar and the table of its steps (PAN-7616)', () => {
+    const now = Date.now();
+    useDashboardStore.setState({
+      issuesRaw: [issue({ identifier: 'PAN-30', createdAt: new Date(now - 28 * 3_600_000).toISOString() })],
+      derivedIssueStateByIssueId: {
+        'PAN-30': {
+          issueId: 'PAN-30', state: 'merged', closeOut: { status: 'not-live' },
+          times: { spans: [{ step: 'build', from: now - 4 * 3_600_000, to: now - 187 * 60_000 }, { step: 'restart', from: now - 187 * 60_000 }] },
+        },
+      } satisfies Record<string, DerivedIssueState>,
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderSheet('PAN-30');
+
+    const state = screen.getByTestId('mobile-issue-state');
+    expect(state).toHaveTextContent(/^StateMerged, waits for a restart 3h 7m\s*Open 1d 4h\./);
+    expect(within(state).getByRole('img')).toBeInTheDocument();
+    expect(within(state).getByTestId('issue-times-table')).toHaveTextContent('Waited for a restart');
+    expect(screen.queryByText('merged')).toBeNull();
+  });
+
   it('renders the fetched title and D-4661-10 fields for an id absent from issuesRaw', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       issue({ identifier: 'PAN-20', title: 'Fetched issue', project: { id: 'pan', name: 'Overdeck', color: '#fff' } }),
@@ -168,7 +189,8 @@ describe('MobileIssueSheet', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Fetched issue' })).toBeInTheDocument());
     expect(screen.getByText('Overdeck')).toBeInTheDocument();
-    expect(screen.getByText('working')).toBeInTheDocument();
+    // The time open comes from the fetched record.
+    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateBuilding\s*Open \d+d/);
   });
 
   it('renders the Needs you mark only when the issue needs the operator', () => {
@@ -226,7 +248,7 @@ describe('MobileIssueSheet', () => {
 
     expect(await screen.findByText('not found on tracker')).toBeInTheDocument();
     expect(screen.getByText('Work')).toBeInTheDocument();
-    expect(screen.getByText('working')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateBuilding/);
   });
 
   it('renders the live directory agent as "Live" over a stopped store agent', async () => {

@@ -134,7 +134,7 @@ export function trackerFindings(issueIds: readonly string[], sources: OrderIssue
 
 /** M-6 to M-8. */
 export function unresolvedIssueMessage(issueId: string, sources: OrderIssueSources | undefined): string {
-  const fallback = `${issueId} could not be resolved as an open issue`;
+  const fallback = `${issueId} could not be found. Correct the number or remove it from the book.`;
   if (!sources) return fallback;
   const tracker = sources.trackerOf(issueId);
   if (tracker.status !== 'connected') return fallback;
@@ -142,9 +142,8 @@ export function unresolvedIssueMessage(issueId: string, sources: OrderIssueSourc
   const label = TRACKER_LABEL[tracker.tracker];
   const failure = sources.lookupFailure(issueId);
   if (failure === 'not-found') {
-    return tracker.project
-      ? `${label} did not return ${issueId}. Project ${tracker.project.name} reads its issues from ${label}. Check the ID and the ${label} credentials, or change the project's tracker if its issues live somewhere else.`
-      : `${label} did not return ${issueId}. Check the ID and the ${label} credentials.`;
+    const check = tracker.project ? `the tracker of project ${tracker.project.name}` : `the ${label} credentials`;
+    return `${issueId} was not found in ${label}. Correct the number or remove it from the book. If other issues are missing too, check ${check}.`;
   }
   if (failure === 'unavailable') {
     return tracker.project
@@ -235,13 +234,14 @@ const ADDED_WARNING_CODES = new Set<OrderBookFindingCode>([
   'issue-store-unavailable',
   'tracker-not-connected',
   'issue-not-open',
+  'issue-abandoned',
   'foreign-project',
 ]);
 
 /**
  * The findings an add reports: about one of `issueIds`, or about the issue service itself.
- * `closedIssueIds` are the book's closed issues (PAN-6935): validation is silent about a closed
- * issue outside a draft, because it has landed, but an issue that is closed when it is added is a mistake to name.
+ * `closedIssueIds` are the book's closed issues (PAN-6935): validation is silent about a landed
+ * issue, but an issue that is closed when it is added is a mistake to name.
  */
 export function addedIssueWarnings(
   validation: Pick<OrderBookValidationResult, 'blocks' | 'warns'>,
@@ -254,7 +254,7 @@ export function addedIssueWarnings(
     if (finding.code === 'issue-store-unavailable') return true;
     return (finding.issues ?? [finding.issue]).some((issue) => wanted.has(issue.toUpperCase()));
   });
-  const reported = new Set(findings.filter((finding) => finding.code === 'issue-not-open').map((finding) => finding.issue.toUpperCase()));
+  const reported = new Set(findings.filter((finding) => finding.code === 'issue-not-open' || finding.code === 'issue-abandoned').map((finding) => finding.issue.toUpperCase()));
   const closed = closedIssueIds.map((id) => id.toUpperCase()).filter((id) => wanted.has(id) && !reported.has(id));
-  return [...findings, ...closed.map((issue): OrderBookFinding => ({ code: 'issue-not-open', issue, message: `${issue} is not open` }))];
+  return [...findings, ...closed.map((issue): OrderBookFinding => ({ code: 'issue-not-open', issue, message: `${issue} is already closed, so nothing will start for it.` }))];
 }

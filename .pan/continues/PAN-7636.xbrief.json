@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "issueId": "PAN-7636",
+  "created": "2026-12-27T17:57:13.905Z",
+  "updated": "2026-12-27T17:57:13.905Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "exact-end": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "exact-end.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "exact-end.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "exact-end.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "other-findings": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "other-findings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "other-findings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    },
+    "other-findings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:57:13.905Z"
+    }
+  }
+}

@@ -11,7 +11,7 @@ import { Command, InvalidArgumentError } from 'commander';
 import type { SequenceNode } from '../../lib/backlog/types.js';
 import { addedIssueWarnings } from '../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../lib/orders/brief.js';
-import { backlogCandidates, listBooks, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
+import { listBooks, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
 import type { OrderBookFinding } from '../../lib/orders/types.js';
 import { assertNoReleaseCycle, assertOrderItemLists, proposedBook } from '../../lib/orders/validate.js';
 import { renameBook, setItemRequirements, setSettings } from '../../lib/orders/writer.js';
@@ -212,11 +212,6 @@ export async function runOrdersPreview(bookId: string, deps: OrdersCommandDeps =
   return previewBrief(await requireBook(panDirFor(deps), bookId));
 }
 
-export function runOrdersCandidates(limit: number, deps: OrdersCommandDeps = {}): SequenceNode[] {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('--limit must be an integer from 1 to 100');
-  return backlogCandidates(panDirFor(deps), limit);
-}
-
 /** D8: resolves the project key on the CLI side (the same rule as every other verb) and always sends it. */
 function resolveCheckProjectKey(deps: OrdersCheckDeps): string {
   if (deps.projectKey !== undefined) return deps.projectKey;
@@ -230,33 +225,71 @@ function resolveCheckProjectKey(deps: OrdersCheckDeps): string {
 /** PAN-6935: the read route waits at most 3 s for tracker lookups, so 15 s means the dashboard is stuck. */
 const ORDERS_CHECK_TIMEOUT_MS = 15_000;
 
-export async function runOrdersCheck(
-  bookId: string,
-  deps: OrdersCheckDeps = {},
-): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[]; closed: readonly string[] }> {
+/** One GET to the running dashboard, scoped to the project, that fails with a text a person can act on. */
+async function readDashboard<T>(path: string, deps: OrdersCheckDeps, timeoutMs: number): Promise<T> {
   const projectKey = resolveCheckProjectKey(deps);
   const call = deps.callDashboard ?? callDashboard;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ORDERS_CHECK_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await call(
-      `/api/orders/${encodeURIComponent(bookId)}?project=${encodeURIComponent(projectKey)}`,
+      `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(projectKey)}`,
       { method: 'GET', signal: controller.signal },
     );
     if (!response.ok) throw new Error(await errorText(response));
-    const body = await response.json() as {
-      validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
-      progress?: { items?: Array<{ issue: string; closed: boolean }> };
-    };
-    const closed = (body.progress?.items ?? []).filter((item) => item.closed).map((item) => item.issue);
-    return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [], closed };
+    return await response.json() as T;
   } catch (error) {
-    if (controller.signal.aborted) throw new Error(`The dashboard did not answer within ${ORDERS_CHECK_TIMEOUT_MS / 1000} seconds.`);
+    if (controller.signal.aborted) throw new Error(`The dashboard did not answer within ${timeoutMs / 1000} seconds.`);
     if (isDashboardUnreachable(error)) throw new Error('The dashboard is not reachable. Start it with pan up, then retry.');
     throw error;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function runOrdersCheck(
+  bookId: string,
+  deps: OrdersCheckDeps = {},
+): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[]; closed: readonly string[] }> {
+  const body = await readDashboard<{
+    validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
+    progress?: { items?: Array<{ issue: string; closed: boolean }> };
+  }>(`/api/orders/${encodeURIComponent(bookId)}`, deps, ORDERS_CHECK_TIMEOUT_MS);
+  const closed = (body.progress?.items ?? []).filter((item) => item.closed).map((item) => item.issue);
+  return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [], closed };
+}
+
+/** `pan orders show` prints the book from its file, so it waits only this long for the words about it. */
+const ORDERS_WORK_TIMEOUT_MS = 3_000;
+
+/**
+ * PAN-7627: what the order book page says about the book, one line per fact: what is left to do,
+ * then each problem to fix. Never throws: without a dashboard, one line says that this is missing.
+ */
+export async function runOrdersWorkLines(bookId: string, deps: OrdersCheckDeps = {}): Promise<string[]> {
+  try {
+    const { work, validation } = await readDashboard<{
+      work?: { sentence: string | null };
+      validation?: { blocks?: OrderBookFinding[] };
+    }>(`/api/orders/${encodeURIComponent(bookId)}`, deps, ORDERS_WORK_TIMEOUT_MS);
+    const toFix = (validation?.blocks ?? []).map((block) => `To fix: ${block.issue} ${block.message}`);
+    return work?.sentence ? [work.sentence, ...toFix] : toFix;
+  } catch {
+    return ['The dashboard did not answer, so what is left to do is not shown.'];
+  }
+}
+
+/** PAN-7627: asks the dashboard, because only it knows which backlog issues are open and which ones somebody works on. */
+export async function runOrdersCandidates(
+  limit: number,
+  deps: OrdersCheckDeps = {},
+): Promise<Array<SequenceNode & { position: number }>> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('--limit must be an integer from 1 to 100');
+  const answer = await readDashboard<{ candidates?: Array<SequenceNode & { position: number }>; loading?: boolean }>(
+    `/api/orders/backlog-candidates?limit=${limit}`, deps, ORDERS_CHECK_TIMEOUT_MS,
+  );
+  if (answer.loading) throw new Error('Overdeck is still loading the issues. Try again in a few seconds.');
+  return answer.candidates ?? [];
 }
 
 /**
@@ -353,12 +386,12 @@ export function registerOrdersEditCommands(orders: Command): void {
     .option('--limit <n>', 'Max candidates to print (1-100); default 10', parseCandidatesLimit)
     .option('--project <key>', 'Resolve the backlog sequence in another registered project')
     .action((options: { limit?: number; project?: string }) => commandAction(async () => {
-      const candidates = runOrdersCandidates(options.limit ?? 10, { projectKey: options.project });
+      const candidates = await runOrdersCandidates(options.limit ?? 10, { projectKey: options.project });
       if (candidates.length === 0) {
         console.log('No backlog candidates.');
         return;
       }
-      for (const candidate of candidates) console.log(`${candidate.rank}  ${candidate.issue}  ${candidate.why}`);
+      for (const candidate of candidates) console.log(`${candidate.position}  ${candidate.issue}  ${candidate.why}`);
     }));
 
   orders

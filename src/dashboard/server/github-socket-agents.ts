@@ -89,7 +89,9 @@ function record(question: Question, answer: GitHubAnswer): void {
 /** Sends it. A person or an agent waits for it, so the budget never refuses it. */
 async function askGitHub(question: Question): Promise<GitHubAnswer> {
   const { method, path, headers, body, token } = question;
-  const answer = await withinTurnLimit((signal, atTurn) => withDeliberateLane(() => gitHubNetworkCall({ caller: 'agent', write: false, signal }, async () => {
+  const graphql = path === '/graphql';
+  const limit = { pool: 'user' as const, bucket: graphql ? 'graphql' as const : 'rest' as const, family: graphql ? 'graphql' as const : familyForRestPath(path) };
+  const answer = await withinTurnLimit((signal, atTurn) => withDeliberateLane(() => gitHubNetworkCall({ caller: 'agent', write: false, signal, limit }, async () => {
     atTurn();
     return wholeAnswer(await gitHubFetch(fetch, `https://${GITHUB_API_HOST}${path}`, {
       // `gh` follows a redirect itself.

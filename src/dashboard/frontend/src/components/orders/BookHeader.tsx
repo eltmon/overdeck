@@ -8,7 +8,10 @@ import { useRef, useState, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { bookWorkSentence, type BookWork } from '../../../../../lib/orders/book-work.js';
+import { useDashboardStore } from '../../lib/store';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { bookWorkOf } from './itemStatus';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
 import type { OrderBookView } from './types';
 
@@ -35,7 +38,13 @@ const TAG_CLASSES: Record<Tone, string> = {
 const BUTTON = 'rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50';
 const PRIMARY = 'rounded-md border border-primary bg-primary px-2.5 py-1.5 text-xs text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
 
-function phaseTag(book: OrderBookView): { label: string; tone: Tone } {
+/** A draft with nothing left to start and nothing to fix. A problem wins: it has to be seen first (PAN-7627). */
+function isFinishedDraft(book: OrderBookView, work: BookWork): boolean {
+  return book.phase === 'draft' && work.total > 0 && work.remaining === 0 && !book.validation?.blocks.length;
+}
+
+function phaseTag(book: OrderBookView, work: BookWork): { label: string; tone: Tone } {
+  if (isFinishedDraft(book, work)) return { label: 'Finished', tone: 'success' };
   if (book.phase === 'draft') return { label: 'Draft', tone: 'neutral' };
   if (book.phase === 'archived') return { label: 'Archived', tone: 'neutral' };
   if (book.finished) return { label: 'Finished', tone: 'success' };
@@ -45,11 +54,20 @@ function phaseTag(book: OrderBookView): { label: string; tone: Tone } {
     : { label: 'Active', tone: 'info' };
 }
 
-function phaseSentence(book: OrderBookView, activeBookName: string | null | undefined, flywheelRunning: boolean): ReactNode {
-  if (book.phase === 'draft') return 'Nothing starts from a draft. Queue it when the list is right.';
+function draftSentence(book: OrderBookView, work: BookWork): string {
+  const howToStart = 'Nothing starts from a draft. Queue it when the list is right.';
+  const left = work.remaining < work.total ? bookWorkSentence(work) : null;
+  if (!left) return howToStart;
+  return work.remaining === 0 || book.validation?.blocks.length ? left : `${left} ${howToStart}`;
+}
+
+function phaseSentence(book: OrderBookView, work: BookWork, activeBookName: string | null | undefined, flywheelRunning: boolean): ReactNode {
+  if (book.phase === 'draft') return draftSentence(book, work);
   if (book.phase === 'archived') return 'Kept for the record. Its issues are free to join another book.';
   if (book.finished) {
-    return book.phase === 'queued' ? 'Every issue has landed. The Flywheel skips this book. Archive it to tidy the list.' : null;
+    if (book.phase !== 'queued') return null;
+    const landed = work.landed < work.total ? bookWorkSentence(work) : 'Every issue has landed.';
+    return `${landed} The Flywheel skips this book. Archive it to tidy the list.`;
   }
   if (book.phase === 'queued') {
     return `Waits behind "${activeBookName ?? 'the active book'}". It becomes active when the books ahead of it finish, are archived, or are moved back to draft.`;
@@ -59,6 +77,7 @@ function phaseSentence(book: OrderBookView, activeBookName: string | null | unde
 }
 
 export function BookHeader({ book, project, onBookChange, onError, activeBookName, flywheelRunning, onAddIssues, onStarted }: BookHeaderProps) {
+  const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(book.name);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -115,15 +134,20 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
     if (await patch({ settings: { posture: 'drain', postureReason: pauseReason.trim() || PAUSE_DEFAULT_REASON } })) setPausing(false);
   };
 
-  const tag = phaseTag(book);
-  const sentence = phaseSentence(book, activeBookName, flywheelRunning);
+  const work = bookWorkOf(book, derivedById);
+  const tag = phaseTag(book, work);
+  const sentence = phaseSentence(book, work, activeBookName, flywheelRunning);
   const blocked = (book.validation?.blocks.length ?? 0) > 0;
   const paused = book.settings.posture === 'drain';
   const addIssues = <button type="button" className={BUTTON} onClick={onAddIssues}>+ Add issues</button>;
   const moveToDraft = <button type="button" className={BUTTON} disabled={busy} onClick={() => void patch({ status: 'draft' })}>Move back to draft</button>;
 
+  const archive = <button type="button" className={PRIMARY} disabled={busy} onClick={() => void patch({ status: 'complete' })}>Archive</button>;
+
   let actions: ReactNode;
-  if (book.phase === 'draft') {
+  if (isFinishedDraft(book, work)) {
+    actions = <>{archive}{addIssues}</>;
+  } else if (book.phase === 'draft') {
     actions = <>
       <button type="button" className={PRIMARY} disabled={busy || blocked} title={blocked ? 'Fix the problems below first' : undefined} onClick={() => void patch({ status: 'ready' })}>Queue book</button>
       {addIssues}
@@ -131,9 +155,7 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
   } else if (book.phase === 'archived') {
     actions = <button type="button" className={BUTTON} disabled={busy} onClick={() => void patch({ status: 'draft' })}>Restore as draft</button>;
   } else if (book.finished) {
-    actions = book.phase === 'queued'
-      ? <button type="button" className={PRIMARY} disabled={busy} onClick={() => void patch({ status: 'complete' })}>Archive</button>
-      : addIssues;
+    actions = book.phase === 'queued' ? archive : addIssues;
   } else if (book.phase === 'queued') {
     actions = <>{moveToDraft}{addIssues}</>;
   } else {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIssueSources, OrderProjectRef } from '../../../../src/lib/orders/issue-sources.js';
+import type { OrderIssueState } from '../../../../src/lib/orders/types.js';
 import { ensureOrderIssueStore } from '../../../../src/lib/orders/resolver.js';
 import { createOrderPrdLookup, validateBookForStart } from '../../../../src/lib/orders/validate.js';
 import { getSharedIssueService } from '../../../../src/dashboard/server/services/issue-service-singleton.js';
@@ -186,7 +187,7 @@ describe('order book start validation', () => {
     expect(storeStatus).not.toHaveBeenCalled();
   });
 
-  it('reports closed issues, cross-book duplicates, unresolved prerequisites, cycles, and missing Lane B PRDs', () => {
+  it('reports unknown issues, cross-book duplicates, unresolved prerequisites, cycles, and missing Lane B PRDs', () => {
     const root = fixtureRoot();
     writeOtherBook(root, book([item('PAN-1', 'A')], '2026-07-17-other'));
     const value: OrderBook = {
@@ -198,7 +199,6 @@ describe('order book start validation', () => {
       status: 'draft',
     };
     const issueLookup = () => new Map([
-      ['PAN-1', { issue: 'PAN-1', open: false, parked: false }],
       ['PAN-2', { issue: 'PAN-2', open: true, parked: false }],
       ['PAN-3', { issue: 'PAN-3', open: true, parked: false }],
     ]);
@@ -214,12 +214,85 @@ describe('order book start validation', () => {
     expect(result.warns).toEqual([]);
   });
 
-  it('a closed issue blocks a draft book', () => {
-    const root = fixtureRoot();
-    const value: OrderBook = { ...book([item('PAN-1', 'A')]), status: 'draft' };
-    const issueLookup = () => new Map([['PAN-1', { issue: 'PAN-1', open: false, parked: false }]]);
-    const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true });
-    expect(result.blocks).toContainEqual(expect.objectContaining({ code: 'issue-not-open', issue: 'PAN-1' }));
+  describe('PAN-7627: findings only for what a person must fix', () => {
+    const lookupOf = (...states: OrderIssueState[]) => () => new Map(states.map((state) => [state.issue, state]));
+    const landed = (issue: string): OrderIssueState => ({ issue, open: false, parked: false });
+    const open = (issue: string): OrderIssueState => ({ issue, open: true, parked: false });
+    const draft = (items: OrderBook['items']): OrderBook => ({ ...book(items), status: 'draft' });
+
+    it('a landed issue gives a draft no finding', () => {
+      const root = fixtureRoot();
+      // It also sits in another book, waits for an unknown issue and closes a circle with PAN-2.
+      writeOtherBook(root, book([item('PAN-1', 'A')], '2026-07-17-other'));
+      const value = draft([item('PAN-1', 'A', ['PAN-2', 'PAN-404']), item('PAN-2', 'A', ['PAN-1'])]);
+
+      expect(validateBookForStart(root, value, { issueLookup: lookupOf(landed('PAN-1'), landed('PAN-2')), hasPrd: () => true }))
+        .toEqual({ blocks: [], warns: [] });
+    });
+
+    it('a landed lane B issue without a PRD gives no finding', () => {
+      const root = fixtureRoot();
+      const value = draft([item('PAN-1', 'B'), { ...item('PAN-2', 'B'), planAtPickup: true }]);
+
+      expect(validateBookForStart(root, value, { issueLookup: lookupOf(landed('PAN-1'), landed('PAN-2')), hasPrd: () => false }))
+        .toEqual({ blocks: [], warns: [] });
+    });
+
+    it('an abandoned issue blocks a draft and warns in a ready or running book', () => {
+      const root = fixtureRoot();
+      const finding = {
+        code: 'issue-abandoned',
+        issue: 'PAN-5',
+        message: 'PAN-5 was closed without its work being done. Remove it from the book, or reopen it.',
+      };
+      const options = { issueLookup: lookupOf({ ...landed('PAN-5'), abandoned: true }), hasPrd: () => false };
+      const items = [item('PAN-5', 'B')];
+
+      expect(validateBookForStart(root, draft(items), options)).toEqual({ blocks: [finding], warns: [] });
+      for (const status of ['ready', 'running'] as const) {
+        expect(validateBookForStart(root, { ...book(items), status }, options)).toEqual({ blocks: [], warns: [finding] });
+      }
+    });
+
+    it('each text says what to do', () => {
+      const root = fixtureRoot();
+      writeOtherBook(root, { ...book([item('PAN-5', 'A')], '2026-07-17-other'), name: 'Other book' });
+      const value = draft([item('PAN-5', 'A', ['PAN-404']), item('PAN-6', 'A')]);
+
+      const messages = validateBookForStart(root, value, { issueLookup: lookupOf(open('PAN-5')), hasPrd: () => true })
+        .blocks.map((finding) => finding.message);
+
+      expect(messages).toEqual([
+        'PAN-6 could not be found. Correct the number or remove it from the book.',
+        'PAN-5 is also in the book "Other book". Remove it from one of them.',
+        'PAN-5 waits for PAN-404, which could not be found. Correct the prerequisites in the options of PAN-5.',
+      ]);
+    });
+
+    it('a cycle through a landed issue is no cycle', () => {
+      const root = fixtureRoot();
+      const value = draft([item('PAN-1', 'A', ['PAN-2']), item('PAN-2', 'A', ['PAN-1'])]);
+
+      expect(validateBookForStart(root, value, { issueLookup: lookupOf(landed('PAN-1'), open('PAN-2')), hasPrd: () => true }).blocks)
+        .toEqual([]);
+    });
+
+    it('a second, open cycle is still found', () => {
+      const root = fixtureRoot();
+      const value = draft([
+        item('PAN-8', 'A', ['PAN-9']),
+        item('PAN-9', 'A', ['PAN-8']),
+        item('PAN-1', 'A', ['PAN-2']),
+        item('PAN-2', 'A', ['PAN-1']),
+      ]);
+      const issueLookup = lookupOf(landed('PAN-8'), open('PAN-9'), open('PAN-1'), open('PAN-2'));
+
+      expect(validateBookForStart(root, value, { issueLookup, hasPrd: () => true }).blocks).toEqual([{
+        code: 'prerequisite-cycle',
+        issue: 'PAN-1',
+        message: 'These issues wait for each other: PAN-1 → PAN-2 → PAN-1. Remove one of these prerequisites.',
+      }]);
+    });
   });
 
   it('a closed issue does not block a ready book', () => {
@@ -241,7 +314,7 @@ describe('order book start validation', () => {
     expect(result.blocks).toContainEqual({
       code: 'issue-not-open',
       issue: 'PAN-404',
-      message: 'PAN-404 could not be resolved as an open issue',
+      message: 'PAN-404 could not be found. Correct the number or remove it from the book.',
     });
   });
 

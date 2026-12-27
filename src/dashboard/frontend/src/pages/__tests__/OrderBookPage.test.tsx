@@ -28,6 +28,8 @@ interface FixtureBook {
   /** Issue -> its prereqs. */
   prereqs?: Record<string, string[]>;
   finished?: boolean;
+  /** Closed without their work being done. */
+  abandoned?: string[];
   validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
 }
 
@@ -63,7 +65,11 @@ function withPhases(books: FixtureBook[]): OrderBookView[] {
         total: issues.length,
         landed: book.finished ? issues.length : 0,
         drained: book.finished ?? false,
-        items: issues.map((issue) => ({ issue, closed: book.finished ?? false, parked: false, terminal: book.finished ?? false })),
+        items: issues.map((issue) => {
+          const abandoned = book.abandoned?.includes(issue) ?? false;
+          const closed = abandoned || (book.finished ?? false);
+          return { issue, closed, parked: false, terminal: closed, ...(abandoned ? { abandoned } : {}) };
+        }),
       },
       validation: book.validation ?? { blocks: [], warns: [] },
     };
@@ -200,6 +206,33 @@ describe('OrderBookPage', () => {
 
     fireEvent.click(within(header()).getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(patchBodies(fetchMock, 'done')).toEqual([{ status: 'complete' }]));
+  });
+
+  describe('issues closed without their work (PAN-7627)', () => {
+    const finding = { code: 'issue-abandoned', issue: 'PAN-2', message: 'PAN-2 was closed without its work being done. Remove it from the book, or reopen it.' };
+
+    it('a draft lists the issue with a Remove button', async () => {
+      const removed = vi.fn();
+      const books: FixtureBook[] = [{ id: 'draft', name: 'Draft book', status: 'draft', issues: ['PAN-1', 'PAN-2'], abandoned: ['PAN-2'], validation: { blocks: [finding], warns: [] } }];
+      fakeServer(books, { override: (url, init) => {
+        if (init?.method !== 'DELETE') return undefined;
+        removed(url);
+        return Response.json(withPhases(books)[0]);
+      } });
+      render(<OrderBookPage />);
+
+      const line = (await screen.findByText(finding.message)).closest('li')!;
+      expect(within(header()).getByRole('button', { name: 'Queue book' })).toBeDisabled();
+      fireEvent.click(within(line).getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(removed).toHaveBeenCalledWith('/api/orders/draft/items/PAN-2'));
+    });
+
+    it('an active book names it in the progress line and does not count it as waiting', async () => {
+      fakeServer([{ id: 'active', name: 'Active book', status: 'ready', issues: ['PAN-1', 'PAN-2', 'PAN-3'], abandoned: ['PAN-2'], validation: { blocks: [], warns: [finding] } }]);
+      render(<OrderBookPage />);
+
+      expect(await screen.findByText('0 of 3 landed · 2 waiting · 1 closed, not done')).toBeInTheDocument();
+    });
   });
 
   it('restores an archived book as a draft', async () => {
@@ -415,7 +448,7 @@ describe('OrderBookPage', () => {
         name: 'Draft book',
         status: 'draft',
         validation: {
-          blocks: [{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 could not be resolved as an open issue' }],
+          blocks: [{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 could not be found. Correct the number or remove it from the book.' }],
           warns: [{ code: 'foreign-project', issue: 'MYN-1', message: 'MYN-1 belongs to project MYN, not Overdeck. Its work runs in MYN.' }],
         },
       }];

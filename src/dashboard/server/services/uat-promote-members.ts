@@ -34,6 +34,7 @@ import { listReadyIssuesForProject } from './derived-issue-state.js';
 import { memberReviewedHeadsRefusal } from './uat-reviewed-heads.js';
 import { gitHubOnlyContributions, gitHubOnlyMemberRefusal } from './uat-promote-github-members.js';
 import { openReviewFor, sameCommit, type DepartureEvidenceDeps, type DepartureRepo } from './uat-departure-evidence.js';
+import { burstPauseNotice } from '../../../lib/github-quota/pause-gate.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { spanningExclusion } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
@@ -51,7 +52,11 @@ export interface MemberState { eligible: boolean; reason?: string }
 async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`the forge reads did not answer within ${Math.round(ms / 1000)} s`)), ms);
+    timer = setTimeout(() => {
+      const pause = burstPauseNotice();
+      // The pause can have nothing to do with these reads, so it is told beside the reason, not as the reason (PAN-7636).
+      reject(new Error(`the forge reads did not answer within ${Math.round(ms / 1000)} s${pause ? `; meanwhile, ${pause}` : ''}`));
+    }, ms);
   });
   try {
     return await Promise.race([work, deadline]);

@@ -13,6 +13,7 @@ import {
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
 import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
+import { askOnceMore } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 
@@ -170,6 +171,8 @@ export async function fillProjectCiObservation(
     ciHead?: string;
     /** Whether anything about the branch's CI changed since the read began. */
     moved?: () => boolean;
+    /** Why there is no observation. */
+    onError?: (error: unknown) => void;
   } = {},
 ): Promise<HeadObservation | null> {
   const repo = project.config.github_repo;
@@ -218,7 +221,8 @@ export async function fillProjectCiObservation(
       suites,
       observedAt,
     };
-  } catch {
+  } catch (error) {
+    deps.onError?.(error);
     return null;
   }
 }
@@ -235,6 +239,7 @@ export async function fillAllProjectCi(
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
+    onError?: (projectKey: string, error: unknown) => void;
   } = {},
 ): Promise<number> {
   const append = deps.append ?? appendDomainEventAsync;
@@ -268,6 +273,7 @@ export async function fillAllProjectCi(
     } satisfies HeadObservation : await fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
+      onError: (error) => deps.onError?.(project.key, error),
       ...(ciHead ? { ciHead } : {}),
       ...(branch ? {
         workflows: workflowsMark(branch),
@@ -297,7 +303,9 @@ export async function fillAllProjectCi(
 export function startProjectCiRefill(
   intervalMs: number,
   deps: {
-    fill?: () => Promise<number>;
+    fill?: (projects?: Project[]) => Promise<number>;
+    ghApi?: ProjectCiGhApi;
+    projects?: () => Project[];
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
@@ -312,29 +320,41 @@ export function startProjectCiRefill(
   } = {},
 ): ReturnType<typeof setInterval> {
   const state = createProjectCiFillState(deps.kept);
-  const fill = deps.fill ?? (() => fillAllProjectCi({ state, ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}) }));
+  const listProjects = deps.projects ?? listProjectsSync;
+  /** Those that the limit for looks refused. They are filled once more at the time that it named (PAN-7668). */
+  const refused = new Set<string>();
+  const onError = (projectKey: string, error: unknown): void => {
+    if (askOnceMore('the CI of main', error, fillRefused) !== null) refused.add(projectKey);
+  };
+  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
-  let running = false;
+  let running: Promise<void> | null = null;
 
-  const run = (): void => {
-    if (running) return;
-    running = true;
-    void fill()
+  const run = (projects?: Project[]): Promise<void> => {
+    running ??= fill(projects)
+      .then(() => undefined)
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         warn(`[overdeck] Project CI fill failed: ${message}`);
       })
       .finally(() => {
-        running = false;
+        running = null;
       });
+    return running;
   };
+  async function fillRefused(): Promise<void> {
+    await running;
+    const projects = listProjects().filter(({ key }) => refused.has(key));
+    refused.clear();
+    await run(projects);
+  }
 
   if (deps.initialDelayMs && deps.initialDelayMs > 0) {
-    setTimeout(run, deps.initialDelayMs).unref?.();
+    setTimeout(() => void run(), deps.initialDelayMs).unref?.();
   } else {
-    run();
+    void run();
   }
-  const timer = (deps.setIntervalFn ?? setInterval)(run, intervalMs);
+  const timer = (deps.setIntervalFn ?? setInterval)(() => void run(), intervalMs);
   timer.unref();
   return timer;
 }

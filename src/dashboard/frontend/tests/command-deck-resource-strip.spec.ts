@@ -278,7 +278,7 @@ test.describe('Command Deck resource strip', () => {
     // the row is present and keep the default timeout).
     await expect(pan862Row).toBeVisible({ timeout: 20_000 });
     await expect(pan777Row).toBeVisible();
-    await expect(pan777Item.locator('[class*="featureStateBadge"]').getByText('Closed', { exact: true })).toBeVisible();
+    await expect(pan777Item.getByTestId('issue-state-words')).toHaveText('Closed');
 
     // PAN-4201: resource chips are icon-only — the fact lives in title/aria-label,
     // not visible text. No workspace/branch/tmux/xBRIEF/tasks/docker chip shows

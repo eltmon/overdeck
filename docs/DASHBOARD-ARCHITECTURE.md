@@ -1128,7 +1128,9 @@ door that does not exist; a real record read door would be a separate change.
   mergedAt/state guess (`snapshotFromGhRow`'s `previous` parameter). A
   due GitHub link no listing covered gets one `gh pr view` (the fallback), and 3
   consecutive failed reads skip that repository for 15 min. The last-read times
-  and failure counts are in memory only. A change emits the in-memory
+  and failure counts are in memory only. The watches of `watch_pull_request` are compared
+  when the local GitHub state changes (`services/pull-request-watch-looks.ts`, PAN-7624);
+  the sweep compares only those whose PR that state does not hold. A change of a link emits the in-memory
   `conversation.pull_requests_changed` event, which bumps `conversationsListRevision`.
   `GET /api/conversations` rows carry `pullRequest` (the effective link from
   `resolveEffectivePullRequest`) and `pullRequestCount`, read with one SQL query per
@@ -3628,16 +3630,19 @@ running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it. The Ship lane verb comes from
+server-only and the frontend never imports it. `reviewPhaseVerb` is null for a
+pull request that is approved at its head, and a second review (`isInReviewAgain`)
+is no `CHANGES REQUESTED` (PAN-7616). The Ship lane verb comes from
 `shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
 membership → merged, derived `ready` → ready to merge, derived
 `closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. What a merged row says after "Merged"
-comes from `mergedWords` (`lib/mergedWords.ts`, PAN-7452), which reads
-`DerivedIssueState.closeOut`; the issue header (`StatusNarrative.tsx`) uses it
-too, and `issueNextSteps` leaves its Close out button away while
+disagree about a ship-lane row's status. A merged row has no verb. The words of every row, the hover card, the
+phone and the issue header come from `issueStateWords`
+(`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
+`mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
+`DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
 `closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
 display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
@@ -6431,6 +6436,66 @@ fact measures of attempts whose first in-window activity precedes it are null (u
 
 No pipeline, merge or review code reads `delivery_facts`; it is never pipeline state.
 
+### Issue times (PAN-7616)
+
+`DerivedIssueState.times` says when an issue was in which step: `spans` (oldest first, `{ step, from, to?,
+includesMerge? }`, epoch ms; `from: null` is not known, no `to` is the present step) and `usual` (ms for each step).
+Only moments go over the wire, so a state changes when a step changes and not with the clock; the browser subtracts
+(`lib/issueTimes.ts`).
+
+**Source.** `services/issue-times.ts` reads the `pipeline.journal`, `planning.started` and `issue.statusChanged` events
+from the event store once at the start, and `getEventStore().subscribe` keeps that list in memory. The store keeps them for
+7 days, also after a workspace is deleted. The workspace's own journal (`readPipelineJournal`) adds older steps and what a CLI
+process wrote while the server was down. For a merged or closed issue whose first build
+is not known, its `delivery_timelines` row gives the begin. There is no request to GitHub, no HTTP route and no stored status. `addIssueTimes` runs where the states are
+derived (`issue-data-service.ts`) and never throws. Without a begin of the present step a row shows the words alone, and the
+hover card and the issue page say `not known`.
+
+**The third source is the issue's own spec** (PAN-7647, `planFinalizedAt`, `src/lib/overdeck/derived-spec-exists.ts`). It is
+read only for a planned issue whose `start` has no entry, from the first of these places that has one: the local plan store,
+the workspace, the main checkout. `plan.updated` counts as the moment the plan was finalized only while `plan.status` is
+`proposed` and `plan.sequence` is 2 or more. `pan plan finalize` stamps it and raises the sequence, but every later status
+stamps it again, and at sequence 1 the planning agent typed the time by hand. The answer is kept until the file changes.
+
+**Entry to step** (`issueSpans`, `src/lib/cloister/issue-steps.ts`, pure). Entries are sorted by time, and one that names the
+open step changes nothing.
+
+| Entry | Opens | Only when |
+| --- | --- | --- |
+| `planning.started` (event) | `plan` | nothing or `start` is open |
+| `planning.finalized` | `start` | nothing or `plan` is open |
+| `handoff.started` | `build` | nothing, `plan` or `start` is open |
+| `review.requested` | `review` | not merged |
+| `review.verdict` | `tests` when approved, `build` when changes are requested | not merged |
+| `review.approval-carried` | `tests` | not merged |
+| `merge.completed`, the first | `restart` | always |
+| `close-out.deploy-observed` | `closing` | `restart` is open |
+| `issue.statusChanged` to `done` (event) | nothing, ends the last step | always; not for a ticket whose status the tracker owns |
+| `reopen.reset` | nothing, drops all steps | always |
+
+**A start that nobody wrote down.** `handoff.started` comes only from the automatic start after planning. An issue that is
+planned inline, built by a conversation or started later has none. So a review, a verdict or a merge drops a `plan` or
+`start` that is still open instead of ending it there: the build would else be shown as a wait. A verdict or a carried
+approval without a request before it puts a `review` with `from: null` in front. The table then says `not known` for the
+wait and the build, also when a later round of building has its time, and the sentence names no share of waiting.
+
+`verification.failed` changes no step: the pull request stays in review while the agent repairs it. `tests` ends and `merge`
+begins at `checksPassedAt`, the newest `completedAt` of the head's check rows. The `merge.completed` entry carries it, because
+the rows are gone soon after the merge. Without it `tests` runs on to the merge with `includesMerge: true`. An issue that
+closed without `close-out.deploy-observed` had no restart to wait for, so its `restart` becomes `closing`.
+
+**The derived state picks the present step, the journal dates it.** Where they disagree the state wins and the present step
+has `from: null`. One exception: in `in-review` and `changes-requested` the journal says whether the review or the agent has
+the next move, because GitHub keeps "changes requested" through the whole second review.
+
+**Usual** (`usualRounds`) is the median of one finished round, for each project, from the merged issues in the list. A step
+needs at least 5 rounds (`USUAL_MIN_ROUNDS`); a round with a missing moment or `includesMerge` does not count. It is computed
+at most once an hour. **A closed issue** carries its steps for 24 hours (`CLOSED_TIMES_KEPT_MS`), so that a week of closed
+issues does not grow the snapshot.
+
+An open, approved pull request also has `pr.approvedAtHead`, `pr.checksLeft` and `pr.checksPassedAt`
+(`src/lib/overdeck/derived-pr-facts.ts`). They are for display only: `ready` is decided by the gate's own approval.
+
 **`delivery_timelines`** (PAN-7338, `overdeck.db`, `src/lib/cloister/delivery-timelines.ts`) holds one
 row per merged pull request: where its time went between the start and the merge. The DDL is in
 `src/lib/overdeck/delivery-timelines-schema.ts`, applied by the top-up loop in `infra.ts`. Columns: `id`,
@@ -6472,7 +6537,8 @@ The timeline starts at the first author record after the previous merge of the i
 several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and
 the steps are counted from `opened_at`. An unreadable plan, work or strike agent that started before the
 pull request opened still makes the way `pipeline`; an unreadable work or strike agent makes
-`work_started_at` NULL.
+`work_started_at` NULL. Issue rows read `started_at`, `work_started_at` and `opened_at` of a merged issue, for display only
+([Issue times](#issue-times-pan-7616)).
 Readers exist for Claude Code and Codex transcripts (`src/lib/cloister/transcript-activity.ts`, on the
 database worker's `long` lane). A model gap over 10 minutes is no model time.
 
@@ -6814,8 +6880,8 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 | `Stage/HomePane/home.module.css` | The page container, header band, metadata line, facts and tool row, with every breakpoint. |
 | `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. On Home an issue here opens the issue drawer; a detached Home window posts `issue-drawer` to the dashboard. |
 | `CommandDeck/PipelineSection.tsx` | One card with a lane bar and rows per lane. |
-| `CommandDeck/PipelineRow.tsx` | One row: id, title, tag, who, age; stuck reason and spend in the tooltip. |
-| `CommandDeck/pipeline-helpers.ts` | `bucketFeaturePhase`, `groupPipelineEntries`, `homeLaneFor`, `homeStageTag`, `homeWhoFor`, `formatAge`. |
+| `CommandDeck/PipelineRow.tsx` | One row: id, title, tag, who, time in the state, age (time open); stuck reason, spend and last activity in the tooltip. |
+| `CommandDeck/pipeline-helpers.ts` | `bucketFeaturePhase`, `groupPipelineEntries`, `homeLaneFor`, `homeStageTag`, `homeWhoFor`. |
 
 **Data sources.** Every number comes from a shared source, so Home never disagrees with the rest of the frame:
 
@@ -6826,13 +6892,13 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. The age cell is the time the issue is open and the status cell ends with the time in the present state ([Issue times](#issue-times-pan-7616)); last activity is in the row's hover text.
 
 **The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `laneByIssue` gives such rows as `conversation` and `waiting`. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
 
 **Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count), `workspace` (it ran `pan workspace create` for the issue in the last 30 days and the workspace is not archived, PAN-7582; this names it before its first commit) or `issue` (the issue link). A commit counts for every issue whose branch holds it; when two issues get the same time from one commit, the issue whose newest branch holds fewer commits comes first, which is the base of a stack. A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
 
-An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
+An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. `lastChildClosedAt` is the newest close date of the listed children (PAN-7647); it is absent unless all are closed, each has a row with `completedAt` (the poller keeps closed issues for about two weeks), and the body's list is the one that counts. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
 
 ### Start an issue (PAN-6887)
 

@@ -12,10 +12,13 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
   return { ...actual, getInstallationAccessToken: getInstallationAccessTokenMock };
 });
 
+import { eventually } from '../../helpers/eventually.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
+import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
   appCoversRepo,
+  forgetAppInstallations,
   getRepoInstallationToken,
   repoFromApiPath,
   resetRepoInstallationCache,
@@ -34,7 +37,7 @@ describe('repo installation lookup (PAN-5153)', () => {
   let home: string;
   const fetchImpl = vi.fn();
   let installations: unknown[] = [];
-  const isListing = (url: string) => url.includes('/app/installations');
+  const isListing = (url: string) => url.includes('/app/installations') || url.includes('/installation/repositories');
 
   function deps(overrides: Partial<RepoInstallationDeps> = {}): RepoInstallationDeps {
     return {
@@ -48,7 +51,7 @@ describe('repo installation lookup (PAN-5153)', () => {
 
   function respondWith(status: number, body: unknown = {}): void {
     fetchImpl.mockImplementation(async (url: string) => isListing(url)
-      ? new Response(JSON.stringify(installations), { status: 200 })
+      ? new Response(JSON.stringify(url.includes('/installation/repositories') ? { repositories: [] } : installations), { status: 200 })
       : new Response(JSON.stringify(body), { status }));
   }
 
@@ -167,10 +170,235 @@ describe('repo installation lookup (PAN-5153)', () => {
     ];
     const ids = await Promise.all(['a', 'b', 'c'].map((repo) => resolveRepoInstallationId('octo', repo, deps())));
     expect(ids).toEqual(['7', '7', '7']);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // The installations, and the repositories of the one that has selected ones.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
     await expect(resolveRepoInstallationId('picky', 'x', deps())).resolves.toBeNull();
     await expect(resolveRepoInstallationId('paused', 'x', deps())).resolves.toBeNull();
     expect(repoRequests()).toHaveLength(2);
+  });
+
+  describe('an App with selected repositories (PAN-7657)', () => {
+    const HOURS_6 = 6 * 60 * 60_000;
+    const names = Array.from({ length: 10 }, (_, index) => `r${index}`);
+    let selected: string[];
+    /** Installations that GitHub finds for a repository by itself, as with an account that was renamed. */
+    let alone: Record<string, number>;
+    let listStatus: number;
+    const paths = () => fetchImpl.mock.calls.map(([url]) => new URL(String(url)).pathname);
+    const lookUpAll = () => Promise.all([...names, 'mine'].map((repo) => resolveRepoInstallationId('picky', repo, deps())));
+
+    beforeEach(() => {
+      installations = [{ id: 8, account: { login: 'picky' }, repository_selection: 'selected' }];
+      selected = ['picky/Mine'];
+      alone = {};
+      listStatus = 200;
+      fetchImpl.mockImplementation(async (address: string, init: RequestInit) => {
+        const url = new URL(address);
+        const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+        if (url.pathname === '/app/installations') return answer(200, installations);
+        if (url.pathname === '/installation/repositories') {
+          expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-8');
+          const page = Number(url.searchParams.get('page'));
+          return answer(listStatus, { total_count: selected.length, repositories: selected.slice((page - 1) * 100, page * 100).map((full_name) => ({ full_name })) });
+        }
+        const id = alone[url.pathname];
+        return id ? answer(200, { id }) : answer(404, {});
+      });
+    });
+
+    it('asks for each repository once, and after that two questions for all, every 6 hours', async () => {
+      expect((await lookUpAll()).filter(Boolean)).toEqual(['8']);
+      expect(paths().filter((path) => path.startsWith('/repos/'))).toHaveLength(10);
+      for (let round = 1; round <= 3; round += 1) {
+        fetchImpl.mockClear();
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        expect((await lookUpAll()).filter(Boolean)).toEqual(['8']);
+        expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+        // `pan doctor` still names them.
+        await eventually(() => expect(readAppMissingRepos()).toHaveLength(10), { advanceFakeTimers: false });
+      }
+    });
+
+    it('finds the App on a repository that got it without a message, after 6 hours', async () => {
+      await lookUpAll();
+      selected.push('picky/r3');
+      await vi.advanceTimersByTimeAsync(HOURS_6 - 1_000);
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBe('8');
+    });
+
+    it('never says "not installed" for longer than 6 hours after the lists were read', async () => {
+      await lookUpAll();
+      await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+      await resolveRepoInstallationId('picky', 'r1', deps());
+      // Hours later another repository asks: it gets what is left of the 6 hours, not new ones.
+      await vi.advanceTimersByTimeAsync(5 * 60 * 60_000);
+      await resolveRepoInstallationId('picky', 'r3', deps());
+      selected.push('picky/r3');
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBe('8');
+    });
+
+    it('asks for the repository of a renamed account by itself, and again when the lists changed', async () => {
+      await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBeNull();
+      alone['/repos/old-name/app/installation'] = 9;
+      await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+      await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBeNull();
+      selected.push('new-name/app');
+      await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+      await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('9');
+    });
+
+    it('asks nothing of it in the first 10 minutes of the server, and everything after them', async () => {
+      await lookUpAll();
+      const uptime = vi.spyOn(process, 'uptime').mockReturnValue(60);
+      setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+      try {
+        // Off for a night and a day: the lists and every answer have run out.
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        selected.push('picky/r3');
+        fetchImpl.mockClear();
+        expect((await lookUpAll()).filter(Boolean)).toEqual(['8']);
+        expect(paths()).toEqual([]);
+        // One that nobody knows yet is asked about at once.
+        await resolveRepoInstallationId('picky', 'new', deps());
+        expect(paths().length).toBeGreaterThan(0);
+        uptime.mockReturnValue(600);
+        expect((await lookUpAll()).filter(Boolean)).toEqual(['8', '8']);
+      } finally {
+        setGitHubBudgetDoor(null);
+      }
+    });
+
+    describe('in a start, when two answers of different age are there', () => {
+      const inStart = async <R>(run: () => Promise<R>): Promise<R> => {
+        const uptime = vi.spyOn(process, 'uptime').mockReturnValue(60);
+        setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+        fetchImpl.mockClear();
+        try {
+          return await run();
+        } finally {
+          setGitHubBudgetDoor(null);
+          uptime.mockRestore();
+        }
+      };
+      const r3 = () => resolveRepoInstallationId('picky', 'r3', deps());
+
+      it.each([0, 3 * 24 * 60])('the App that a list found counts, and not the "not installed" from before it, %i minutes later', async (minutes) => {
+        await lookUpAll();
+        selected.push('picky/r3');
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        await expect(r3()).resolves.toBe('8');
+        await vi.advanceTimersByTimeAsync(minutes * 60_000);
+        await expect(inStart(r3)).resolves.toBe('8');
+        expect(paths()).toEqual([]);
+      });
+
+      it('the same when a list that another repository asked for found it, for an account with all repositories, and for a single answer', async () => {
+        await lookUpAll();
+        await expect(resolveRepoInstallationId('octo', 'web', deps())).resolves.toBeNull();
+        selected.push('picky/r3');
+        installations.push({ id: 7, account: { login: 'octo' }, repository_selection: 'all' });
+        alone['/repos/picky/r4/installation'] = 9;
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        await expect(resolveRepoInstallationId('picky', 'r4', deps())).resolves.toBe('9');
+        await vi.advanceTimersByTimeAsync(2 * 24 * 60 * 60_000);
+        await expect(inStart(async () => [await r3(), await resolveRepoInstallationId('octo', 'web', deps()), await resolveRepoInstallationId('picky', 'r4', deps())])).resolves.toEqual(['8', '7', '9']);
+        expect(readAppMissingRepos().map(({ repo }) => repo)).not.toContain('picky/r3');
+      });
+
+      it('"not installed" counts when it is the newer one', async () => {
+        await lookUpAll();
+        selected = [];
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        await expect(resolveRepoInstallationId('picky', 'mine', deps())).resolves.toBeNull();
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        await expect(inStart(() => resolveRepoInstallationId('picky', 'mine', deps()))).resolves.toBeNull();
+      });
+
+      it('of two installations the one that was known last counts', async () => {
+        alone['/repos/octo/web/installation'] = 5;
+        await expect(resolveRepoInstallationId('octo', 'web', deps())).resolves.toBe('5');
+        installations.push({ id: 7, account: { login: 'octo' }, repository_selection: 'all' });
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        await expect(resolveRepoInstallationId('octo', 'web', deps())).resolves.toBe('7');
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        await expect(inStart(() => resolveRepoInstallationId('octo', 'web', deps()))).resolves.toBe('7');
+      });
+    });
+
+    it('without an answer for the list of repositories the first list and the single questions still count, and the list is tried again soon', async () => {
+      installations.push({ id: 7, account: { login: 'octo' }, repository_selection: 'all' });
+      const answered = fetchImpl.getMockImplementation()!;
+      let isSilent = true;
+      fetchImpl.mockImplementation(async (address: string, init: RequestInit) => {
+        if (isSilent && address.includes('/installation/repositories')) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+        return answered(address, init);
+      });
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBeNull();
+      await expect(resolveRepoInstallationId('octo', 'web', deps())).resolves.toBe('7');
+      expect(paths()).toContain('/repos/picky/r3/installation');
+      isSilent = false;
+      resetBreakersForTests();
+      fetchImpl.mockClear();
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      await expect(resolveRepoInstallationId('picky', 'mine', deps())).resolves.toBe('8');
+      expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+    });
+
+    it.each(['/repos/picky/r3/', '/installation/repositories'])('an answer from before a message of GitHub is not kept: %s', async (late) => {
+      let release!: () => void;
+      const answered = fetchImpl.getMockImplementation()!;
+      fetchImpl.mockImplementation(async (address: string, init: RequestInit) => {
+        const answer = await answered(address, init);
+        if (address.includes(late)) await new Promise<void>((resolve) => { release = resolve; });
+        return answer;
+      });
+      const before = resolveRepoInstallationId('picky', 'r3', deps());
+      await eventually(() => expect(release).toBeDefined(), { advanceFakeTimers: false });
+      selected.push('picky/r3');
+      forgetAppInstallations();
+      fetchImpl.mockImplementation(answered);
+      release();
+      await before;
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBe('8');
+    });
+
+    it('reads every page of the list', async () => {
+      selected = Array.from({ length: 150 }, (_, index) => `picky/s${index}`);
+      await expect(resolveRepoInstallationId('picky', 's149', deps())).resolves.toBe('8');
+      expect(paths()).toEqual(['/app/installations', '/installation/repositories', '/installation/repositories']);
+    });
+
+    it('asks for each repository as before when the list is refused, and takes nothing for not installed', async () => {
+      await lookUpAll();
+      listStatus = 403;
+      installations.push({ id: 7, account: { login: 'Octo' }, repository_selection: 'all' });
+      alone['/repos/picky/r3/installation'] = 8;
+      await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBe('8');
+      await expect(resolveRepoInstallationId('picky', 'r4', deps())).resolves.toBeNull();
+      // The other list still counts, and the known repository of this one too.
+      await expect(resolveRepoInstallationId('octo', 'any', deps())).resolves.toBe('7');
+      await expect(resolveRepoInstallationId('picky', 'mine', deps())).resolves.toBe('8');
+      expect(paths().filter((path) => path.startsWith('/repos/picky/r4/'))).toHaveLength(2);
+    });
+
+    it('a repository that the App lost is no longer covered once the lists are read again', async () => {
+      await lookUpAll();
+      selected = ['picky/r1'];
+      await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+      await expect(resolveRepoInstallationId('picky', 'r1', deps())).resolves.toBe('8');
+      await expect(resolveRepoInstallationId('picky', 'mine', deps())).resolves.toBeNull();
+    });
+
+    it('knows at once what GitHub tells', async () => {
+      await lookUpAll();
+      selected.push('picky/r3');
+      forgetAppInstallations();
+      await expect(resolveRepoInstallationId('picky', 'r3', deps())).resolves.toBe('8');
+    });
   });
 
   it('answers from disk in a new process, but not for another App', async () => {

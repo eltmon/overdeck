@@ -1,0 +1,167 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T18:31:00Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7641: A watch that was told its checks passed asks GitHub for them again"
+  },
+  "plan": {
+    "id": "pan-7641",
+    "title": "A watch that was told its checks passed asks GitHub for them again",
+    "status": "running",
+    "uid": "996a92c7-4053-442e-9a98-a29d1310de2c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T18:31:00Z",
+    "updated": "2026-12-27T18:31:00Z",
+    "references": [
+      {
+        "uri": "pan-76417641",
+        "label": "PAN-7641",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76417436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The look at the watched pull requests (PAN-7624) makes the last check before \"checks passed\" also when everybody who watches was told already. That is 2 requests after each start for each such pull request, and again when its visible checks change while they stay passed. No message comes of it.",
+      "Proposal": "When all who watch a pull request were told that its checks passed, and the visible checks still say so, nothing is asked. As soon as the visible checks say something else, that is stored as before, nobody counts as told any more, and the next pass is confirmed and told.",
+      "NonGoals": "- When and how a message is sent does not change for whoever was not told.\n- The start test and its other causes are #7464.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "told",
+        "title": "Nothing is asked for a watch that was told",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:31:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7641",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-watch-looks.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pull-request-watch-looks.ts: isAskedNow says no for a told watch whose visible checks passed. pull-request-sync-service.ts: confirmWatchedChecks, which the minute sweep uses too, leaves such a watch as it is. Two tests that expected the second question change with it, and say why."
+        },
+        "items": [
+          {
+            "id": "told.ac1",
+            "title": "Given a watch that was told its checks passed, when the server starts, when the pull request is edited or when another check passes, then GitHub is not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac2",
+            "title": "Given a told watch, when a new commit turns red and then green, then two messages are sent, one for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac3",
+            "title": "Given a told watch, when a new commit goes from pending to green without a red, then one message is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac4",
+            "title": "Given a second watcher who was not told, when the checks still pass, then GitHub is asked once and only the second one gets the message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac5",
+            "title": "Given the minute sweep and a told watch, when it runs, then it makes no last check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:31:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7641",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7641.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at the look at the watched pull requests. changelog.d."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the last check of a watch, then it says that nothing is asked once everybody was told",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given the changelog entry, when a release is made, then it says that watched pull requests with passed checks cost nothing after a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "told",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@ import { useIssueStanding } from '../../CommandDeck/useIssueStanding'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
 import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
-import { mergedWords } from '../../../lib/mergedWords'
+import { issueStateWords } from '../../../lib/issueStateWords'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
@@ -40,6 +40,16 @@ export interface NarrativeModel {
   needsYou: boolean
 }
 
+const CREW_FIXES = 'The crew fixes the checks before anything ships.'
+/** What follows the review states whose words alone decide it. */
+const REVIEW_NEXT: Record<string, string> = {
+  'Changes requested': 'The crew is addressing them, then review runs again.',
+  'In review again': 'If it passes, it lines up to ship.',
+  'Approved, a test failed': CREW_FIXES,
+  'Approved, conflicts with main': 'It can merge after the conflict is gone.',
+  'Approved, waits for the merge': 'Its tests passed. The merge comes next.',
+}
+
 /** Pure narrative derivation — exported for tests. */
 export function deriveNarrative(args: {
   hasPlan: boolean
@@ -61,11 +71,13 @@ export function deriveNarrative(args: {
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
 
   // Nobody works on it, so "Nothing needs you yet" would be wrong: somebody has to answer it or go on with it.
-  const waitsFor = workRunning || !standing || standing.kind === 'building' ? null
+  const waitsFor = workRunning || !standing || standing.kind === 'building' || standing.kind === 'planning' ? null
     : standing.kind === 'waiting' ? standing.title : 'Start an agent or a conversation to go on.'
   const waitingModel = (words: string, reason: string): NarrativeModel =>
     ({ headline: words, next: asked ? `${reason} A question is waiting for you.` : reason, needsYou: asked })
 
+  // PAN-7616: from the review on, the headline has the words of the issue lists.
+  const words = issueStateWords({ derived: issue, now: now ?? Date.now() })
   let headline: string
   let next: string
   let needsYou = false
@@ -82,14 +94,12 @@ export function deriveNarrative(args: {
     }
     return { headline: 'Closed', next: 'This issue is closed. Nothing needs you.', needsYou: false }
   } else if (issue?.state === 'merged') {
-    // PAN-7452: when the issue closes, or what holds it, in the words of the issue lists.
-    const words = mergedWords(issue.closeOut, now)
     // PAN-7108: a kept ticket's own status, not the issue's — Overdeck never
     // writes it, so this sub-case returns its exact text, skipping the
     // generic "Nothing needs you yet." suffix below.
     if (issue.ticket) {
       return {
-        headline: issue.closeOut ? words.text : 'Shipped — this change is on main',
+        headline: words.text,
         next: issue.ticket.closedOut
           ? `The ticket is ${ticketStatusText(issue.ticket)}. Nothing needs you.`
           : `The ticket is ${ticketStatusText(issue.ticket)}. Close out cleans up the workspace and leaves the ticket alone.`,
@@ -99,7 +109,7 @@ export function deriveNarrative(args: {
     return {
       headline: words.text,
       next: `${words.title}${asked ? ' A question is waiting for you.' : ''}`,
-      needsYou: words.needsYou || asked,
+      needsYou: words.needsYou === true || asked,
     }
   } else if (issue?.mergedSlice && !workRunning && issue.state !== 'working') {
     // PAN-5279: an open epic between slices. One slice is on main; the epic is not.
@@ -109,34 +119,36 @@ export function deriveNarrative(args: {
     next = 'This epic ships in slices; the next slice starts when it’s picked up.'
   } else if (issue?.operatorPush) {
     // PAN-7128: push_policy is operator; the next move is the operator's push or pull request.
-    headline = { push: 'Ready, waiting for your push', 'pull-request': 'Pushed, waiting for the pull request', 'nothing-to-push': 'Finished, nothing to push' }[issue.operatorPush.status]
+    headline = words.text
     next = issue.operatorPush.fix
     needsYou = true
   } else if (issue?.state === 'ready') {
-    headline = 'Ready to ship — everything passed'
+    headline = words.text
     next = 'Waiting on you: press Merge when you want it on main.'
     needsYou = true
   } else if (issue?.state === 'changes-requested') {
-    headline = 'The reviewer asked for changes'
-    next = 'The crew is addressing them, then review runs again.'
+    headline = words.text
+    next = REVIEW_NEXT[words.text] ?? REVIEW_NEXT['Changes requested']!
   } else if (unknown) {
     return { headline: '', next: '', needsYou: asked }
-  } else if (ciFailing) {
-    headline = `Automated checks are failing (${summary!.passed}/${summary!.total} passing)`
-    if (waitsFor) return waitingModel(headline, waitsFor)
-    next = 'The crew fixes the checks before anything ships.'
   } else if (issue?.state === 'in-review' && issue.prOutsidePipeline) {
     // PAN-6824: the PR is open, but no pipeline workspace ever picked it up.
-    headline = issue.prOutsidePipeline.workingConversation
-      ? 'A conversation is still working on this'
-      : 'The pull request is open, but review never started'
+    headline = words.text
     next = issue.prOutsidePipeline.workingConversation
       ? 'Review starts after the conversation finishes and requests it.'
       : 'Waiting on you: request a review to start it.'
     needsYou = !issue.prOutsidePipeline.workingConversation
   } else if (issue?.state === 'in-review') {
-    headline = 'The reviewer is checking the finished work'
-    next = 'If it passes, it lines up to ship.'
+    headline = words.text
+    if (ciFailing && waitsFor) return waitingModel(headline, waitsFor)
+    next = ciFailing ? CREW_FIXES : REVIEW_NEXT[headline] ?? (issue.pr?.approvedAtHead ? 'It can merge when its last checks pass.' : 'If it passes, it lines up to ship.')
+  } else if (ciFailing) {
+    headline = `Automated checks are failing (${summary!.passed}/${summary!.total} passing)`
+    if (waitsFor) return waitingModel(headline, waitsFor)
+    next = CREW_FIXES
+  } else if (standing?.kind === 'planning' && !workRunning) {
+    headline = standing.text
+    next = 'A plan gets written before any code.'
   } else if (standing && !workRunning) {
     headline = standing.text
     if (waitsFor) return waitingModel(headline, waitsFor)

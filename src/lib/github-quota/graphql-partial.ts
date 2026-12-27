@@ -11,7 +11,8 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { withRequestLimit } from '../time-limit.js';
 import { classifyGitHubRefusal } from './classify.js';
-import { gitHubFetch, gitHubNetworkCall } from './github-door.js';
+import type { Patience } from './burst-pause.js';
+import { gitHubFetch, gitHubNetworkCall, withOnceMore } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 import { rateLimitHeaderFields } from './rest-meter.js';
@@ -67,13 +68,22 @@ export async function githubGraphqlPartial<T>(
 ): Promise<GitHubGraphqlPartial<T>> {
   const { caller, signal } = options;
   if (CHANGES_SOMETHING.test(query.replace(/#.*$/gm, ''))) throw new Error('githubGraphqlPartial only reads');
-  assertGitHubCallAllowed(caller, LINE.pool, LINE.bucket, Date.now(), LINE.family);
+  assertGitHubCallAllowed(caller, LINE.pool, LINE.bucket);
   const token = await (deps.userToken ?? getGhUserToken)();
   if (token === null) throw new Error('GitHub GraphQL: no gh login');
+  return withOnceMore({ caller, write: false }, (patience) => sendGraphqlRead<T>({ query, variables, token, caller, signal, patience }, deps));
+}
+
+async function sendGraphqlRead<T>(
+  { query, variables, token, caller, signal, patience }: {
+    query: string; variables: Record<string, unknown>; token: string; caller: GitHubQuotaCaller; signal: AbortSignal | undefined; patience: Patience;
+  },
+  deps: GitHubGraphqlDeps,
+): Promise<GitHubGraphqlPartial<T>> {
 
   const line: LedgerEntryInput = { ...LINE, kind: 'call', caller, cost: 1, estimated: true, outcome: 'ok' };
   const { response, text } = await gitHubNetworkCall(
-    { caller, write: false, waitLimitMs: GRAPHQL_TIMEOUT_MS, signal, ledger: line },
+    { caller, write: false, waitLimitMs: GRAPHQL_TIMEOUT_MS, signal, ledger: line, limit: LINE, patience },
     () => withRequestLimit('GitHub GraphQL', GRAPHQL_TIMEOUT_MS, async (limit) => {
       const answer = await gitHubFetch(deps.fetchImpl ?? fetch, GRAPHQL_URL, {
         method: 'POST',

@@ -118,6 +118,8 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
         open: !issueIsClosed(issue),
         labels: labelNames(issue),
         title: typeof issue.title === 'string' ? issue.title : '',
+        // `canonicalStatus`, not `status`: a canceled GitHub row shows the status `Todo`.
+        closedWithoutWork: issue.closedWithoutWork === true || issue.canonicalStatus === 'canceled',
       }));
     }
   } catch {
@@ -329,7 +331,7 @@ function closedIssueSpans(issueId: string): boolean {
 }
 
 /** How one book item or prerequisite stands, from its tracker state (see {@link orderIssueLanding}). */
-export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete' | 'merged'>;
+export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete' | 'merged' | 'abandoned'>;
 
 /**
  * The one landing rule for book progress and external prerequisites.
@@ -345,6 +347,9 @@ export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' 
  * PAN-7353: an open issue with a `true` verdict in `landings` is `merged`. It
  * releases its dependents ({@link releasesDependents}) and is still neither
  * closed nor terminal, so the book does not drain earlier.
+ *
+ * PAN-7627: `abandoned` only marks a closed issue whose work was not done. It
+ * stays closed and terminal, so it still releases its dependents.
  */
 export function orderIssueLanding(
   issueId: string,
@@ -357,7 +362,13 @@ export function orderIssueLanding(
     return { closed: false, parked, terminal: false, incomplete: true };
   }
   const merged = state?.open === true && landings?.get(issueId.toUpperCase()) === true;
-  return { closed, parked, terminal: closed || parked, ...(merged ? { merged: true as const } : {}) };
+  return {
+    closed,
+    parked,
+    terminal: closed || parked,
+    ...(merged ? { merged: true as const } : {}),
+    ...(closed && state?.abandoned ? { abandoned: true as const } : {}),
+  };
 }
 
 /** PAN-7353: whether a prerequisite in this state lets its dependents start. */
@@ -515,7 +526,7 @@ export function computeBookProgress(
   return {
     bookId: book.id,
     total: items.length,
-    landed: items.filter((item) => item.closed).length,
+    landed: items.filter((item) => item.closed && !item.abandoned).length,
     items,
     drained: items.every((item) => item.terminal),
   };

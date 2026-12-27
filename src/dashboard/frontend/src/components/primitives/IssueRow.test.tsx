@@ -32,6 +32,12 @@ function renderIssueRow(priority: IssueRowPriority = 'high') {
 }
 
 describe('IssueRow', () => {
+  it('shows the state line before the project and the labels (PAN-7616)', () => {
+    render(<IssueRow issueId="PAN-9" phase="review" priority="low" title="T" project={{ name: 'Overdeck' }} labels={['bug']} stateLine={<i>Approved</i>} />);
+    const line = screen.getByText('Approved');
+    expect(line.parentElement).toHaveTextContent(/^Approved\s*Overdeck\s*bug$/);
+  });
+
   it('renders the pipeline layout with phase glyph, verb badge, taxonomy labels, ledger, and avatar', () => {
     const { onOpen, row } = renderIssueRow();
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exchangeManifestCode } from '../../../src/lib/github-app-exchange.js';
+import { resetWriteTurnsForTests } from '../../../src/lib/github-quota/write-turn.js';
 
 const CODE = 'one-time-code-123';
 const KEY = ['-----BEGIN', 'RSA PRIVATE KEY-----\nfake-key-text\n'].join(' ');
@@ -18,7 +19,7 @@ const fetchOf = (...answers: Array<() => Response>) => {
   return mock as typeof mock & typeof fetch;
 };
 
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => { vi.useFakeTimers(); resetWriteTurnsForTests(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('exchangeManifestCode', () => {

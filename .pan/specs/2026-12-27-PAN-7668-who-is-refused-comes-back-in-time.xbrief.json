@@ -1,0 +1,360 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T22:31:16Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7668: Whoever the GitHub limit refuses has to come back in time"
+  },
+  "plan": {
+    "id": "pan-7668",
+    "title": "Whoever the GitHub limit refuses has to come back in time",
+    "status": "running",
+    "uid": "dc9e105c-c1c9-453c-9079-3e55ccf75ee0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T22:31:16Z",
+    "updated": "2026-12-27T22:31:16Z",
+    "references": [
+      {
+        "uri": "pan-76687668",
+        "label": "PAN-7668",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76687436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The limit of 20 looks in the first 5 minutes, and 12 a minute after them, only counts. Three busy starts and a busy hour show that Overdeck stays within it. Tried with the limit on: the everyday starts hold, but the review threads come back after 90 seconds, because they ask again in their own rhythm. With fewer places the CI of the projects (180 to 210 s), the pipeline lists (239 s), the check before an automatic merge (105 s) and the old tickets of an order book (289 s) come back late too, and an approval was not known at the end of the start.",
+      "Proposal": "The limit still only counts. A look that it refuses is made again by its caller at the time that the refusal named, up to 5 seconds later so that not all come at once, and only once. What a person or an agent asked for is never refused, also when it meets a look that is under way.",
+      "NonGoals": "- The limit is not switched on: that is #7499.\n- The numbers 20 and 12 do not change.\n- No second try after the second refusal: it waits for its next turn, and the report says so.\n- No banner, no message and no entry in Needs you."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "again",
+        "title": "Who was refused asks once more at the named time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:31:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7668",
+          "files_scope": [
+            "src/lib/github-quota/second-try.ts",
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/budget-link.ts",
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/dashboard/server/services/pipeline-membership.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/lib/cloister/__tests__/unresolved-threads.test.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "src/lib/github-quota/__tests__/second-try.test.ts",
+            "tests/unit/dashboard/pipeline-membership-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/unresolved-threads.test.ts src/lib/cloister/__tests__/pull-request-looks.test.ts src/lib/overdeck/__tests__/project-ci-fill.test.ts src/lib/github-quota/__tests__/budget.test.ts src/lib/github-quota/__tests__/second-try.test.ts tests/unit/dashboard/pipeline-membership-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The callers keep the time of the refusal in place of their own rhythm: src/lib/cloister/unresolved-threads.ts (askGitHub gives the time back, the counts are due then), src/lib/cloister/pr-facts-preview.ts (an unfinished look keeps its time in place of PREVIEW_RETRY_MS), src/lib/overdeck/project-ci-fill.ts (one more fill at that time), src/dashboard/server/services/pipeline-membership.ts (the refused projects are gathered once more, and no page asks before), src/dashboard/server/services/issue-title-fallback.ts (one more question for a background lookup). A leaf src/lib/github-quota/second-try.ts gives the time with its spread, and null for a refusal that was the second one. src/lib/github-quota/budget.ts tells each waiting caller a time of its own, because one place comes back at a time."
+        },
+        "items": [
+          {
+            "id": "again.ac1",
+            "title": "Given each of the five callers, when the limit refuses it, then it asks once at the named time, at most 5 seconds later, and what it shows meanwhile is the last known state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "again.ac2",
+            "title": "Given a second refusal, when it comes, then the caller waits for its next turn and asks no third time before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "again.ac3",
+            "title": "Given 10 looks that were refused for the same time, when it comes, then they do not leave in the same second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "again.ac4",
+            "title": "Given a caller that waits for its second try, when an event for the same thing arrives, then it is taken over at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approval",
+        "title": "An approval does not wait for a look",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:31:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7668",
+          "files_scope": [
+            "src/lib/github-state/reducers.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/__tests__/reducers.test.ts",
+            "src/dashboard/server/services/__tests__/github-state-approval.test.ts",
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reducers.test.ts src/dashboard/server/services/__tests__/github-state-approval.test.ts tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The message of an approval still sets nothing: GitHub says what it means. reducers.ts pull_request_review: when it is a submitted approval of the head commit by somebody with write rights (author_association OWNER, MEMBER or COLLABORATOR), wantReviews says that a merge waits. The next pulse of the repository, at most 60 seconds away, is then one that the limit does not refuse (reader.ts askSoon). When a person waits for the review it goes at once. Overdeck's own App counts too: GitHub calls it a contributor, so it is known by its name. Every other review event asks soon, as today. The live read before a merge stays and decides."
+        },
+        "items": [
+          {
+            "id": "approval.ac1",
+            "title": "Given a start whose places are used up, when an approval of the head commit by a member arrives, then the pull request is approved in the merge train within 60 seconds, with no look more than today, and at once when a person waits for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval.ac2",
+            "title": "Given an approval by a stranger or by somebody without write rights, when it arrives, then it passes no limit, and the pull request is approved only when GitHub says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval.ac3",
+            "title": "Given a dismissed approval, or one of an older commit, when it arrives, then the pull request does not count as approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval.ac4",
+            "title": "Given a repository that needs two approvals, when the first one arrives, then the pull request does not count as approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval.ac5",
+            "title": "Given an approval whose message was lost, when the next pulse comes, then it is known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "person",
+        "title": "What a person asked for is never refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:31:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7668",
+          "files_scope": [
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/lib/flywheel/substrate-issues.ts",
+            "src/dashboard/server/services/__tests__/merge-train-board-person.test.ts",
+            "src/lib/cloister/__tests__/unresolved-threads.test.ts",
+            "tests/unit/lib/flywheel/substrate-issue-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board-person.test.ts src/lib/cloister/__tests__/unresolved-threads.test.ts tests/unit/lib/flywheel/substrate-issue-list.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Three places where an opened page shares the request of an open tab: boardCache in merge-train-board.ts, reading in unresolved-threads.ts, running in substrate-issues.ts. The page asks once itself, as a deliberate read, when the shared one was refused."
+        },
+        "items": [
+          {
+            "id": "person.ac1",
+            "title": "Given each of the three places, when a person opens the page while the look of a tab is refused, then the page has a fresh answer and GitHub got one question for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "person.ac2",
+            "title": "Given the same without a person, when the look is refused, then no question follows before its time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-checks",
+        "title": "A refused question for the first checks is asked together again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:31:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7668",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts #readFirstChecks: the commits of a refused question leave #alone again."
+        },
+        "items": [
+          {
+            "id": "first-checks.ac1",
+            "title": "Given 20 commits whose question is refused, when its time comes, then one question asks for all of them and not 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-checks.ac2",
+            "title": "Given 20 commits whose question fails at GitHub, when they are due again, then each is read alone as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scarce",
+        "title": "A start with too few places loses nothing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:31:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7668",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-world.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-open-tabs.test.ts: one more life with the limit on and 13 places, for 7 minutes. changelog.d and docs/GITHUB-STATE.md at The budget."
+        },
+        "items": [
+          {
+            "id": "scarce.ac1",
+            "title": "Given a start with 13 places and a merge, when 7 minutes are over, then every message is taken over, the merge train is right and everybody was told",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scarce.ac2",
+            "title": "Given each caller in it, when it was refused, then its gap ends at most 10 seconds after the named time when a place is free",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "again",
+        "to": "approval",
+        "type": "blocks"
+      },
+      {
+        "from": "approval",
+        "to": "person",
+        "type": "blocks"
+      },
+      {
+        "from": "person",
+        "to": "first-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "first-checks",
+        "to": "scarce",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule in every place that asks GitHub by itself: five callers, three pages and the reader, each with a small change and its own test. More than half of the files are tests. Split, each part would leave some callers that come back late, and the start with 13 places, which proves the rule as a whole, could not pass."
+    }
+  }
+}

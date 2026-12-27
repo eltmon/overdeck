@@ -310,7 +310,7 @@ export async function postMergeLifecycle(
           type: 'merge.completed',
           issueId: issueId.toUpperCase(),
           source: 'post-merge-lifecycle',
-          data: { reason: mergeVerification.reason, ...(sourceBranch ? { sourceBranch } : {}) },
+          data: { reason: mergeVerification.reason, ...(sourceBranch ? { sourceBranch } : {}), ...(await import('../overdeck/derived-pr-facts.js')).mergedChecksPassedAt(projectPath, sourceBranch ?? `feature/${issueId.toLowerCase()}`) },
         });
         // PAN-5218: advisory review findings the work agent never settled become a follow-up
         // issue. Never awaited: the merge has already happened, and nothing here may hold it.

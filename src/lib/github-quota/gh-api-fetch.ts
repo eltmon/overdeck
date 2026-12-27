@@ -16,6 +16,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { isCertificateFailure } from '../network/failure.js';
 import { withRequestLimit } from '../time-limit.js';
+import type { CallLimit, Patience } from './burst-pause.js';
 import { GITHUB_API_HOST, gitHubFetch, gitHubNetworkCall } from './github-door.js';
 import { forgetGhUserToken, getGhUserToken } from './user-token.js';
 
@@ -135,9 +136,9 @@ function noConnection(cause: unknown): Error {
 interface Page { response: Response; text: string; bytes: number; tookMs: number }
 
 /** One page in one slot, or null when only `gh` can ask. */
-function sendPage(request: GhApiRequest, url: string, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller }, fetchImpl: typeof fetch): Promise<Page | null> {
+function sendPage(request: GhApiRequest, url: string, token: string, limits: GhReadOptions, fetchImpl: typeof fetch): Promise<Page | null> {
   const { body } = request;
-  return gitHubNetworkCall({ caller: limits.caller, write: false, waitLimitMs: limits.timeout }, () => withRequestLimit('gh api', limits.timeout, async (signal) => {
+  return gitHubNetworkCall({ caller: limits.caller, write: false, waitLimitMs: limits.timeout, limit: limits.limit, patience: limits.patience }, () => withRequestLimit('gh api', limits.timeout, async (signal) => {
     const startedAt = Date.now();
     try {
       const response = await gitHubFetch(fetchImpl, url, {
@@ -197,7 +198,7 @@ async function send(request: GhApiRequest, token: string, limits: GhReadOptions,
   return text;
 }
 
-export interface GhReadOptions { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void }
+export interface GhReadOptions { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void; limit?: CallLimit; patience?: Patience }
 /** The answer's text, or null when `gh` must ask. */
 export type GhSend = (request: GhApiRequest) => Promise<string | null>;
 

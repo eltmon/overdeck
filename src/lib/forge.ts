@@ -14,6 +14,7 @@ import {
 } from './github-app.js';
 import { appCoversRepo } from './github-app-installations.js';
 import { retryTransientForgeOp } from './forge-transient.js';
+import { isBurstPause } from './github-quota/pause-gate.js';
 import { runGh } from './github-quota/run-gh.js';
 import { watchRepository } from './github-state/repository-watch.js';
 import { gitLabCall, GitLabRateLimitedError } from './gitlab-quota/gate.js';
@@ -553,6 +554,7 @@ const githubForgeAdapter: ForgeAdapter = {
 
     // PAN-7396: read when the repository changed, else once a minute, and once more at the end.
     const watch = watchRepository(`${ref.owner}/${ref.repo}`);
+    let pausedBefore = false;
     try {
       for (let last = false; ; last = Date.now() >= deadline) {
         const state = await getPullRequestState(ref.owner, ref.repo, ref.number);
@@ -592,6 +594,12 @@ const githubForgeAdapter: ForgeAdapter = {
         } catch (err: any) {
           const message = String(err?.message || err);
           console.error(`[forge] mergePullRequestWithApp: threw for ${ref.number}: ${message}`);
+          // PAN-7625: the read above waits for the end of the pause, and then says what is true after it. A second pause
+          // is told to whoever asked for the merge, which is then tried again (`merge-retry.ts`).
+          if (!pausedBefore && isBurstPause(err)) {
+            pausedBefore = true;
+            continue;
+          }
           if (
             message.includes('405') ||
             message.includes('409') ||

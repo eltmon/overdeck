@@ -1333,6 +1333,18 @@ describe('resource-discovery epic progress (PAN-6922)', () => {
     github_repo: 'eltmon/overdeck',
   };
 
+  it('sends the date the tracker got the issue, preserved through sanitize (PAN-7647)', async () => {
+    mocks.issueService.getIssues.mockReturnValue([
+      { identifier: 'PAN-1', title: 'Old', state: 'open', source: 'github', completedAt: null, createdAt: '2026-04-07T07:00:00Z' },
+    ]);
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-1')]);
+
+    await refreshResourceAllocatedProjects([project]);
+
+    expect(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()))
+      .toMatchObject([{ issueId: 'PAN-1', createdAt: '2026-04-07T07:00:00Z' }]);
+  });
+
   it('epic-progress-wire.ac1: sends childTotal/childDone for an epic, preserved through sanitize', async () => {
     mocks.issueService.getIssues.mockReturnValue([
       { identifier: 'PAN-1', title: 'Parent ticket', state: 'open', source: 'github', completedAt: null, labels: ['epic'], description: '- #2 closed child\n- #3 open child' },

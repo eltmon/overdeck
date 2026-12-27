@@ -107,6 +107,15 @@ describe('BookIssueList', () => {
     expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
   });
 
+  it('keeps an issue closed without its work outside the landed group (PAN-7627)', () => {
+    const value = book();
+    const progress = value.progress.items!.map((entry) => (entry.issue === 'PAN-11' ? { ...entry, abandoned: true } : entry));
+    render(<BookIssueList book={{ ...value, progress: { ...value.progress, items: progress } }} />);
+    const row = document.querySelector('[data-issue="PAN-11"]') as HTMLElement;
+    expect(within(row).getByText('Closed, not done')).toHaveClass('text-warning-foreground');
+    expect(screen.getByRole('button', { name: '▸ Show 4 landed' })).toBeInTheDocument();
+  });
+
   it('collapses landed rows behind Show n landed', () => {
     render(<BookIssueList book={book()} />);
     expect(document.querySelector('[data-issue="PAN-11"]')).toBeNull();

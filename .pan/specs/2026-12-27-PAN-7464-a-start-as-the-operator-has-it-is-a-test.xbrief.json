@@ -1,0 +1,317 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T18:22:40Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7464: A start as the operator has it is a test, with every look by name and 20 as the ceiling"
+  },
+  "plan": {
+    "id": "pan-7464",
+    "title": "A start as the operator has it is a test, with every look by name and 20 as the ceiling",
+    "status": "running",
+    "uid": "042ce8dd-5046-4acf-8f3e-41e9c880d948",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T18:22:40Z",
+    "updated": "2026-12-27T18:22:40Z",
+    "references": [
+      {
+        "uri": "pan-74647464",
+        "label": "PAN-7464",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-74647436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "On 2026-12-27 each restart showed a new cause of looks on the running dashboard: closed tickets, statistics, rows of the project tree. github-start-open-tabs.test.ts (PAN-7637) has 7 looks where the real start of 12:42 would still have about 15. The made-up GitHub sends no messages, and only two pages are open. A world that lacks something passes for that reason alone.",
+      "Proposal": "The world gets the messages that GitHub sends in the first 5 minutes, through the real receiver, with a merge in minute 1. The merge train board and a watched pull request are open too. The looks are counted by the names that the real log uses, at most 20. The causes of the 8 logged starts of that day stand in a list, and the test fails when one of them is neither seen nor named with a reason.",
+      "NonGoals": "- No repair of what the test finds: when it has more than 20 looks, the causes are reported first, and there is no pull request before a decision.\n- The kept ticket states that one question discards are a ticket of their own.\n- No live count. The limit stays off (#7499).\n- The quiet and the changed start of github-start-budget.test.ts and their ceilings stay as they are.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "messages",
+        "title": "GitHub sends its messages, and one pull request is merged in minute 1",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:22:40Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7464",
+          "files_scope": [
+            "tests/integration/github-start-events.ts",
+            "tests/integration/github-start-world.ts",
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-events.ts, new: builds the payloads from the made-up GitHub, changes that world at the same moment, and hands each signed body to runWebhookHandler of routes/webhooks.ts. By time: a label on a ticket before the first answer; a merge at 60 s with its push, the end of its ticket and the start and end of the test run on main; a pull request whose tests end one after the other; an approval; a new commit."
+        },
+        "items": [
+          {
+            "id": "messages.ac1",
+            "title": "Given a start, when the messages of its first 5 minutes arrive, then the real receiver accepts each, and none ends as a failed dispatch in the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages.ac2",
+            "title": "Given the merge in minute 1, when the start is over, then the local state has the pull request as merged and its ticket as closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages.ac3",
+            "title": "Given the label, the approval and the new commit, when the start is over, then the local state and the ticket list have each of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tabs",
+        "title": "The merge train board and a watched pull request are open",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:22:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7464",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-world.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "openTabs in github-start-open-tabs.test.ts also reads getMergeTrainBoard every 15 seconds, and the first life adds a watch of an open pull request for a conversation."
+        },
+        "items": [
+          {
+            "id": "tabs.ac1",
+            "title": "Given an open merge train board, when the server starts, then the board lists the open pull requests of the first repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tabs.ac2",
+            "title": "Given a conversation that watches a pull request, when the tests of it end, then the conversation is told once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count",
+        "title": "Every wanted look is counted by name, and there are at most 20",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:22:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7464",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The names come from the log that the server and its Deacon write in the world's home, in the form of the real one. The report counts what the limit would refuse as sent, so its automatic ones are all wanted looks. The text of a failure has one line for each cause: how often, in which second, and who asked."
+        },
+        "items": [
+          {
+            "id": "count.ac1",
+            "title": "Given the start with messages and tabs, when its wanted looks are counted, then there are at most 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac2",
+            "title": "Given one look more than allowed, when the test fails, then its text names each cause with its count and its seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac3",
+            "title": "Given the log and the report of the start, when both are compared, then no look lacks a name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "causes",
+        "title": "A cause of a real start is seen in the test, or named with a reason",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:22:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7464",
+          "files_scope": [
+            "tests/integration/github-start-causes.ts",
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-causes.ts, new: the causes of the 8 logged starts of 2026-12-27 from the table on the ticket, by its caller and one function. Each has the range of the real starts and says that the test shows it, or why it does not."
+        },
+        "items": [
+          {
+            "id": "causes.ac1",
+            "title": "Given the list, when the start is over, then each cause that it calls shown was seen at least as often as in the quietest of the 8 starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "causes.ac2",
+            "title": "Given a cause that is not shown, when the list is read, then it has a reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "causes.ac3",
+            "title": "Given a look of the test whose cause is not in the list, when the test runs, then it fails and names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:22:40Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7464",
+          "files_scope": [
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at the test of a start: what this one shows, and what to do when it finds a cause that is not in the list. Nothing changes for a user, so there is no changelog entry."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a change adds a look to a start, then a reader finds which test fails and where the list of causes is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given a live start with a cause that the list lacks, when a reader follows the docs, then they say how to add it and how to get its name from the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "messages",
+        "to": "tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "tabs",
+        "to": "count",
+        "type": "blocks"
+      },
+      {
+        "from": "count",
+        "to": "causes",
+        "type": "blocks"
+      },
+      {
+        "from": "causes",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

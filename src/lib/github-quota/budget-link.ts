@@ -6,7 +6,7 @@
  * is enforced, a look of the Deacon waits up to 5 seconds, and is refused without an answer. Everything else goes out
  * without waiting.
  */
-import { GITHUB_QUOTA_CALLERS, type GitHubStartReport } from '@overdeck/contracts';
+import { GITHUB_QUOTA_CALLERS, type GitHubLooks, type GitHubStartReport } from '@overdeck/contracts';
 
 import { startWireCount, type WireTally } from '../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type BudgetDoor, type CallClass } from './budget.js';
@@ -123,15 +123,20 @@ export function serverStartReport(): GitHubStartReport | null {
   return serverStart?.report() ?? null;
 }
 
-/** For the shutdown, once the Deacon has ended: a start that was not 5 minutes old gets its line now. */
+/** The looks of the last full hour after the start, else of the running one; null in the start and without a budget (PAN-7648). */
+export function serverHourReport(): GitHubLooks | null {
+  return serverStart?.hour() ?? null;
+}
+
+/** For the shutdown, once the Deacon has ended: a start or an hour that is not over gets its line now. */
 export async function finishServerStart(): Promise<void> {
   await serverStart?.finish();
 }
 
 /** For the dashboard server, before anything can ask GitHub. The start counts from the start of the process. Returns the stop function. */
-export function startServerGitHubBudget(options: { isPeerDashboard: boolean; startedAt?: number }): () => void {
+export function startServerGitHubBudget(options: { isPeerDashboard: boolean; startedAt?: number; enforced?: boolean; places?: number }): () => void {
   if (options.isPeerDashboard) return () => undefined;
-  const budget = new GitHubBudget({ startedAt: options.startedAt ?? Math.round(Date.now() - process.uptime() * 1_000) });
+  const budget = new GitHubBudget({ ...options, startedAt: options.startedAt ?? Math.round(Date.now() - process.uptime() * 1_000) });
   serverBudget = budget;
   serverStart = recordStart(budget);
   setGitHubBudgetDoor(budget);
@@ -145,8 +150,8 @@ export function startServerGitHubBudget(options: { isPeerDashboard: boolean; sta
 }
 
 /** For the Deacon, before anything can ask GitHub. */
-export function startDeaconGitHubBudget(channel: ParentChannel = parentChannel()): void {
-  setGitHubBudgetDoor(deaconBudgetDoor(channel));
+export function startDeaconGitHubBudget(channel: ParentChannel = parentChannel(), options: { enforced?: boolean } = {}): void {
+  setGitHubBudgetDoor(deaconBudgetDoor(channel, options));
   startWireCount(GITHUB_API_HOST, (what) => { channel.send({ type: 'github-budget-sent', call: null, sent: one(what) }); });
 }
 

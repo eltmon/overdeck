@@ -68,9 +68,9 @@ describe('the first 5 minutes', () => {
   it('says when asking again may help', () => {
     const budget = budgetFor(true);
     askTimes(budget, 'pulse', 20);
-    // After 5:00 a place comes back every 5 s; background reads leave one to the pulse.
+    // After 5:00 a place comes back every 5 s. The first is for the pulse, and background reads leave it one more.
     expect(budget.enter(callOf('pulse'))).toBe(START + 5 * MINUTE + 5_000);
-    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 10_000);
+    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 15_000);
   });
 
   it('records 3 places for 3 pages and none for a call that sent nothing; pages of work take none', () => {
@@ -86,6 +86,239 @@ describe('the first 5 minutes', () => {
     settle('write', 40);
     expect(budget.report()).toMatchObject({ automatic: 3, work: 40, writes: 40, connections: 3 });
     expect(askTimes(budget, 'pulse', 20)).toBe(17);
+  });
+});
+
+describe('the places of the start (PAN-7648)', () => {
+  const at = (minute: number, second = 0) => START + minute * MINUTE + second * 1_000;
+
+  it('keep one for the pulse for each minute still to come, and a refused look is told when the next one is free', () => {
+    const budget = budgetFor(true);
+    vi.setSystemTime(at(0, 10));
+    expect(askTimes(budget, 'background', 15)).toBe(15);
+    expect(budget.enter(callOf('background'))).toBe(at(1));
+    for (const minute of [1, 2, 3, 4]) {
+      vi.setSystemTime(at(minute) - 1);
+      expect(ask(budget, 'background')).toBe(false);
+      vi.setSystemTime(at(minute));
+      expect(budget.freePlaces()).toBe(1);
+      expect(askTimes(budget, 'background', 2)).toBe(1);
+    }
+    // The last one is for the pulse. After the start a background look finds a place 15 seconds later, also when a pulse was first.
+    expect(budget.enter(callOf('background'))).toBe(at(5, 15));
+    expect(askTimes(budget, 'pulse', 2)).toBe(1);
+    expect(budget.report().automatic).toBe(20);
+  });
+
+  it('each caller that waits is told a time of its own, and finds a place then, also with a pulse in each minute (PAN-7668)', () => {
+    const budget = budgetFor(true);
+    vi.setSystemTime(at(3, 10));
+    askTimes(budget, 'pulse', 17);
+    expect(ask(budget, 'background', 'close-out')).toBe(true);
+    const callers: GitHubQuotaCaller[] = ['close-out', 'pr-facts', 'ci-repair', 'ui', 'issue-poller'];
+    const told = callers.map((caller) => budget.enter(callOf('background', caller))!);
+    expect(told).toEqual([at(4), at(5, 15), at(5, 20), at(5, 25), at(5, 30)]);
+    // Who asks again before its time keeps it, and the pulse does not wait behind them.
+    expect(budget.enter(callOf('background', 'ui'))).toBe(told[3]);
+    vi.setSystemTime(at(5, 5));
+    expect(ask(budget, 'pulse')).toBe(true);
+    for (const [index, caller] of callers.entries()) {
+      vi.setSystemTime(Math.max(told[index]!, at(5, 5)));
+      if (index > 0) expect([caller, ask(budget, 'background', caller)]).toEqual([caller, true]);
+    }
+  });
+
+  it('a pulse in each minute has its place, whatever background looks take', () => {
+    const budget = budgetFor(true);
+    for (const minute of [0, 1, 2, 3, 4]) {
+      vi.setSystemTime(at(minute, 5));
+      askTimes(budget, 'background', 30);
+      vi.setSystemTime(at(minute, 50));
+      expect(ask(budget, 'pulse')).toBe(true);
+    }
+    expect(budget.report().automatic).toBe(20);
+  });
+
+  it.each([[13, 7, 40], [0, 12, 65], [20, 0, 5], [19, 1, 10]])('%i used: %i are handed over at once, and the next one comes after %i seconds', (used, handedOver, next) => {
+    const budget = budgetFor(true);
+    askTimes(budget, 'pulse', used);
+    vi.setSystemTime(at(5));
+    expect(askTimes(budget, 'pulse', 20)).toBe(handedOver);
+    vi.setSystemTime(at(5, next) - 1);
+    expect(ask(budget, 'pulse')).toBe(false);
+    vi.setSystemTime(at(5, next));
+    expect(askTimes(budget, 'pulse', 2)).toBe(1);
+  });
+
+  it.each([0, 7, 13, 20])('after a start that used %i there are never more than 12 in minute six', (used) => {
+    const budget = budgetFor(true);
+    askTimes(budget, 'pulse', used);
+    let looks = 0;
+    for (let second = 0; second < 60; second += 1) {
+      vi.setSystemTime(at(5, second));
+      looks += askTimes(budget, 'pulse', 3);
+    }
+    expect(looks).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('how long a look is missing (PAN-7648)', () => {
+  /** In minute one, with all places of background looks taken. */
+  async function full(): Promise<GitHubBudget> {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    askTimes(budget, 'background', 15);
+    return budget;
+  }
+  const looks = (budget: GitHubBudget, period = 0) => budget.looks(period)!;
+
+  it('a refused look that finds a place at the time it was told is wanted, made and refused once', async () => {
+    const budget = await full();
+    ask(budget, 'background', 'pr-facts');
+    expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1 });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(looks(budget)).toMatchObject({ wanted: 16, made: 16, refused: 1, longestGapMs: 40_000, longestGapCaller: 'pr-facts' });
+    // It has the place of the second minute now.
+    expect(ask(budget, 'background')).toBe(false);
+    expect(looks(budget).callers.find(({ caller }) => caller === 'pr-facts')).toEqual({ caller: 'pr-facts', from: 'server', wanted: 1, refused: 1, longestGapMs: 40_000 });
+  });
+
+  it('one that is refused twice is missing until the next place of its caller, and was not made', async () => {
+    const budget = await full();
+    ask(budget, 'background', 'pr-facts');
+    await vi.advanceTimersByTimeAsync(39_000);
+    // More pulses than one in a minute take the place that comes free.
+    ask(budget, 'pulse');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(looks(budget)).toMatchObject({ made: 16, longestGapCaller: 'pr-facts' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    // Still missing: the gap reaches until now.
+    expect(looks(budget)).toMatchObject({ made: 16, longestGapMs: 100_000, longestGapCaller: 'pr-facts' });
+    expect(ask(budget, 'background', 'pr-facts')).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(looks(budget)).toMatchObject({ wanted: 18, made: 17, refused: 1, longestGapMs: 100_000 });
+  });
+
+  it('a refused look that sent nothing was none: neither wanted nor refused nor missing (PAN-7653)', async () => {
+    const budget = await full();
+    const call = (id: string): BudgetCall => ({ id, caller: 'pr-facts', class: 'background', from: 'server' });
+    budget.enter(call('1-901'));
+    budget.enter(call('1-902'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    budget.settle(call('1-901'), { requests: 0, connections: 0, estimated: false });
+    // The other one is still missing.
+    expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1, longestGapMs: 10_000 });
+    budget.settle(call('1-902'), { requests: 0, connections: 0, estimated: false });
+    // Close-out made 15 looks before, so a gap of it would show.
+    const another: BudgetCall = { ...call('1-905'), caller: 'close-out' };
+    budget.enter(another);
+    budget.settle(another, { requests: 0, connections: 0, estimated: false });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(looks(budget)).toMatchObject({ wanted: 15, made: 15, refused: 0, longestGapMs: 0, longestGapCaller: null });
+    expect(budget.report().refused).toBe(0);
+  });
+
+  it('a refused look that sent its request stays refused and missing (PAN-7653)', async () => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-903', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    budget.settle(call, { requests: 1, connections: 1, estimated: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(looks(budget)).toMatchObject({ wanted: 16, refused: 1, longestGapMs: 5_000 });
+    expect(budget.report().refused).toBe(1);
+  });
+
+  it.each([[0, { wanted: 16, made: 16, refused: 0 }], [3, { wanted: 19, made: 16, refused: 1 }]])('a refused look whose caller had a place meanwhile was still not made, with %i requests (PAN-7653)', async (requests, expected) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-904', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    expect(ask(budget, 'pulse', 'pr-facts')).toBe(true);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    expect(looks(budget)).toMatchObject(expected);
+  });
+
+  it.each([[0, { wanted: 15, made: 15, refused: 0 }], [3, { wanted: 18, made: 18, refused: 1 }]])('a refused look that found its place at the second try was made, with %i requests (PAN-7653)', async (requests, expected) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-906', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    await vi.advanceTimersByTimeAsync(40_000);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    expect(looks(budget)).toMatchObject(expected);
+  });
+
+  it.each([[0, 20 - 15], [1, 20 - 16], [3, 20 - 18]])('a look with a place from its second try gives back or takes what it really sent: %i requests (PAN-7653)', async (requests, left) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-907', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    await vi.advanceTimersByTimeAsync(40_000);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    // The pulse may take every place that is left.
+    expect(askTimes(budget, 'pulse', 10)).toBe(left);
+  });
+
+  it('a look of the start with a place from after it settles there (PAN-7653)', async () => {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(290_000);
+    askTimes(budget, 'pulse', 20);
+    const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'pulse', from: 'server' };
+    budget.enter(call);
+    // The start used every place, so the first one is there 5 seconds after it, and this look has it.
+    await vi.advanceTimersByTimeAsync(15_000);
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(askTimes(budget, 'pulse', 3)).toBe(1);
+  });
+
+  it('a place of the start does not come back after it (PAN-7653)', async () => {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(290_000);
+    const call: BudgetCall = { id: '1-909', caller: 'pr-facts', class: 'pulse', from: 'server' };
+    budget.enter(call);
+    askTimes(budget, 'pulse', 19);
+    await vi.advanceTimersByTimeAsync(11_000);
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(ask(budget, 'pulse')).toBe(false);
+  });
+
+  it('a look that needs several requests is wanted and made as often', () => {
+    const budget = budgetFor(false);
+    const call = callOf('background');
+    budget.enter(call);
+    budget.settle(call, sent(3));
+    expect(looks(budget)).toMatchObject({ wanted: 3, made: 3, refused: 0, longestGapMs: 0, longestGapCaller: null });
+  });
+
+  it('what somebody asked for, a write and a piece of work change none of the numbers', async () => {
+    const budget = await full();
+    const before = looks(budget);
+    for (const kind of ['work', 'write', 'deliberate'] as const) askTimes(budget, kind, 30);
+    expect(looks(budget)).toEqual(before);
+  });
+
+  it('each hour after the start has its own numbers, and a gap belongs to the period of its refusal', async () => {
+    const budget = budgetFor(false);
+    askTimes(budget, 'pulse', 20);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE - 2_000);
+    ask(budget, 'pulse', 'github-state');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(looks(budget, 0)).toMatchObject({ startedAt: START, endedAt: START + 5 * MINUTE, wanted: 21, made: 21, refused: 1, longestGapMs: 7_000 });
+    expect(looks(budget, 1)).toMatchObject({ startedAt: START + 5 * MINUTE, endedAt: null, wanted: 0, refused: 0 });
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    ask(budget, 'pulse');
+    expect(budget.period()).toBe(2);
+    expect(looks(budget, 1)).toMatchObject({ endedAt: START + 65 * MINUTE, wanted: 0 });
+    expect(looks(budget, 2)).toMatchObject({ startedAt: START + 65 * MINUTE, endedAt: null, wanted: 1, made: 1 });
+    expect(budget.looks(3)).toBeNull();
+  });
+
+  it('while the limit acts, a refused look is wanted and not made, and nothing is tried for the caller', async () => {
+    const budget = budgetFor(true);
+    askTimes(budget, 'background', 16);
+    expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1 });
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(looks(budget)).toMatchObject({ made: 15, longestGapMs: 70_000 });
+    // The caller asks again, and that ends the gap.
+    expect(ask(budget, 'background')).toBe(true);
+    expect(looks(budget)).toMatchObject({ longestGapMs: 70_000, made: 16 });
   });
 });
 
@@ -193,7 +426,8 @@ describe('the places that are free (PAN-7573)', () => {
     look(START);
     expect(budget.freePlaces(START)).toBe(14);
     const after = START + 5 * MINUTE;
-    expect(budget.freePlaces(after)).toBe(0);
+    // 19 were not used, and 12 of them are an advance on minute six. One is for the pulse.
+    expect(budget.freePlaces(after)).toBe(11);
     expect(budget.freePlaces(after + 5 * MINUTE)).toBe(11);
     look(after + 5 * MINUTE);
     expect(budget.freePlaces(after + 5 * MINUTE)).toBe(10);

@@ -12,7 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 
-import type { Agent } from '../../types';
+import type { Agent, Issue } from '../../types';
 import { cn } from '../../lib/utils';
 import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
 import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
@@ -38,6 +38,8 @@ import { DeftGatesPanel } from '../deft/DeftGatesPanel';
 import { DeftReviewCyclePanel } from '../deft/DeftReviewCyclePanel';
 import { DeftDeliveryChip } from '../deft/DeftBadges';
 import { deriveShip } from '../issue-view/derivations';
+import { IssueTimes } from '../issue-times/IssueTimes';
+import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
@@ -177,6 +179,17 @@ function PipelineStepRow({ phase, state, skippedReason, agent, pane, now, cost, 
   );
 }
 
+/** A component of its own, so that the clock renders this section alone. */
+function TimeSection({ issueId, issue }: { issueId: string; issue: Issue | null }) {
+  const model = useIssueTimes(issueId, null, issue);
+  return (
+    <section data-section="IssueTimes" data-testid="drawer-details-time">
+      <h3 className={HEADING_CLASS}>Time</h3>
+      <IssueTimes model={model} table />
+    </section>
+  );
+}
+
 export function IssueDrawerDetails({
   issueId,
   agents,
@@ -235,6 +248,8 @@ export function IssueDrawerDetails({
           {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
           <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} part="next" />
         </section>
+
+        <TimeSection issueId={issueId} issue={issue} />
 
         <section data-section="CrewStage" data-testid="drawer-details-pipeline">
           <h3 className={HEADING_CLASS}>Pipeline</h3>

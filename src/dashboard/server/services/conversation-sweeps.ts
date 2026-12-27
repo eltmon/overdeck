@@ -1,20 +1,25 @@
 /**
  * Conversation housekeeping sweeps of the primary dashboard. Each writes
  * overdeck.db, so main.ts starts this only when it is not a peer dashboard.
- * PAN-3822 PR sync, PAN-4640 schedules, PAN-4655 idle-settle, PAN-4927 agent-token sweep,
+ * PAN-3822 PR sync, PAN-7624 looks at the watched PRs, PAN-4640 schedules, PAN-4655 idle-settle, PAN-4927 agent-token sweep,
  * PAN-6497 conversation model backfill (once at boot; never at route-module import).
  */
 import { startPullRequestSyncService, stopPullRequestSyncService } from './pull-request-sync-service.js';
+import { startPullRequestWatchLooks } from './pull-request-watch-looks.js';
 import { startConversationScheduleService, stopConversationScheduleService } from './conversation-schedule-service.js';
 import { startConversationIdleSettleService, stopConversationIdleSettleService } from './conversation-idle-settle-service.js';
 import { startAgentTokenSweep, stopAgentTokenSweep } from './agent-token-sweep.js';
 import { startConversationModelBackfill } from '../../../lib/overdeck/conversation-runtime.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 
+let stopWatchLooks: (() => void) | null = null;
+
 export function startConversationSweeps(): void {
   startConversationModelBackfill(resolveSessionFile);
   startPullRequestSyncService();
   console.log('[pr-sync] started (boot +30s, 60s sweep)');
+  stopWatchLooks ??= startPullRequestWatchLooks();
+  console.log('[pr-watch] started (on change, 5m slow look)');
   startConversationScheduleService();
   console.log('[schedules] started (boot +30s, 60s sweep)');
   if (startConversationIdleSettleService()) console.log('[idle-settle] started (boot +2m, 15m sweep)');
@@ -24,6 +29,8 @@ export function startConversationSweeps(): void {
 
 export function stopConversationSweeps(): void {
   stopPullRequestSyncService();
+  stopWatchLooks?.();
+  stopWatchLooks = null;
   stopConversationScheduleService();
   stopConversationIdleSettleService();
   stopAgentTokenSweep();

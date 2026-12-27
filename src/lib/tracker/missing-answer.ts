@@ -13,7 +13,7 @@ import { NetworkPausedError } from '../network/network-call.js';
 
 const MAX_DEPTH = 6;
 
-function* causesOf(error: unknown): Generator<object> {
+export function* causesOf(error: unknown): Generator<object> {
   let current = error;
   for (let depth = 0; depth < MAX_DEPTH && current !== null && typeof current === 'object'; depth += 1) {
     yield current;
@@ -33,6 +33,12 @@ export function trackerGaveNoAnswer(error: unknown): boolean {
   if (chain.some((link) => askAgainAt(link) !== null && isNoAnswer(link))) return true;
   if (isServerAnswer(error)) return false;
   return chain.some((link) => isTimeLimit(link) || isNoAnswer(link));
+}
+
+/** When to ask again (ms) if Overdeck itself kept this call back, for low-data mode or the limit of its looks. It says nothing about the host. */
+export function ownRefusalUntil(error: unknown): number | null {
+  for (const link of causesOf(error)) if (link instanceof NetworkPausedError && (link.reason === 'low-data' || link.reason === 'budget')) return Date.parse(link.until);
+  return null;
 }
 
 /** When to ask again (ms) if low-data mode alone kept this call back, else null. It says nothing about the host. */

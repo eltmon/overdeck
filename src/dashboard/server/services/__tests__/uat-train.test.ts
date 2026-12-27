@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import {
   startUatTrainReconciler,
   stopUatTrainReconciler,
 } from '../uat-train.js';
+import { recordGitHubRefusal } from '../../../../lib/github-quota/pause-gate.js';
 import type { UatReconcilerDeps } from '../../../../lib/cloister/uat-reconciler.js';
 import type { UatGeneration } from '../../../../lib/overdeck/merge-types.js';
 import type { PromoteResult } from '../../../../lib/cloister/uat-promote.js';
@@ -1084,6 +1086,28 @@ describe('postUatGenerationPromotePayload', () => {
         eligible: false,
         reason: `state could not be read (the forge reads did not answer within ${PROMOTE_MEMBER_READ_DEADLINE_MS / 1000} s)`,
       });
+    });
+
+    it('names a burst pause of GitHub beside the reason, not as the reason (PAN-7636)', async () => {
+      const home = mkdtempSync(join(tmpdir(), 'uat-pause-'));
+      vi.stubEnv('OVERDECK_HOME', home);
+      try {
+        await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'other', refusal: { kind: 'secondary', family: 'search', retryAfterSec: 600 } as never });
+        mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
+        mocks.evaluateIssueMergeGate.mockReturnValue(new Promise(() => {}));
+        let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+        mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+          eligibility = deps.memberEligibility;
+          return { success: false, reason: 'member-not-ready', message: 'x' };
+        });
+        const pending = postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
+        await vi.advanceTimersByTimeAsync(PROMOTE_MEMBER_READ_DEADLINE_MS);
+        await pending;
+        expect(eligibility?.('PAN-1').reason).toMatch(/did not answer within 60 s; meanwhile, GitHub asked for a pause until \d\d:\d\d /);
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(home, { recursive: true, force: true });
+      }
     });
 
     it('a gate read that never answers refuses the member once the deadline passes', async () => {

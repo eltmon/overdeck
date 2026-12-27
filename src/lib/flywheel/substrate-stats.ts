@@ -9,9 +9,8 @@
  *   c2  P0 count       = substrate bugs filed in the window labelled P0
  *
  * `trend` compares the window with the preceding window of equal length. The
- * default issue reader shells `gh issue list` once for both windows (`runGh`,
- * 20 s timeout) and keeps the answer for 1 h per project, and longer while GitHub
- * does not answer (PAN-7396). The merged-PR
+ * tickets come from `substrate-issues.ts`, which keeps them over a restart and
+ * asks GitHub only for those that changed (PAN-7600). The merged-PR
  * reader reads the listing of each of the project's GitHub repos
  * (`readProjectGitHubRows`, PAN-5791: a polyrepo project's member repos, never
  * its wrapper root), capped at 100 closed PRs per repo — a 90-day window on a
@@ -25,25 +24,14 @@ import type {
   FlywheelSubstrateSeverity,
 } from '@overdeck/contracts';
 
-import { runGh } from '../github-quota/run-gh.js';
-import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
+import { listSubstrateIssues as listKeptSubstrateIssues, type SubstrateIssue } from './substrate-issues.js';
 
-const SUBSTRATE_LABEL = 'substrate-improvement';
+export type { SubstrateIssue };
+
 const DEFAULT_STATS_WINDOW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ISSUE_CACHE_TTL_MS = 60 * 60_000;
-/** After a failed read the kept answer is good for this long again. */
-const ISSUE_RETRY_MS = 5 * 60_000;
 /** Below this many merged PRs the rate is noise. */
 const MIN_DENOMINATOR = 5;
-
-export interface SubstrateIssue {
-  number: number;
-  title: string;
-  createdAt: string;
-  closedAt: string | null;
-  labels: readonly string[];
-}
 
 export interface MergedPr {
   number: number;
@@ -95,49 +83,6 @@ function within(iso: string | null | undefined, from: number, to: number): boole
 
 // ─── default readers ─────────────────────────────────────────────────────────
 
-const issueCache = new Map<string, { at: number; since: number; rows: readonly SubstrateIssue[] }>();
-
-interface GhIssueRow {
-  number?: number;
-  title?: string;
-  createdAt?: string;
-  closedAt?: string | null;
-  labels?: Array<{ name?: string }>;
-}
-
-export async function listSubstrateIssuesWithGh(projectPath: string, since: Date): Promise<readonly SubstrateIssue[]> {
-  const cached = issueCache.get(projectPath);
-  if (cached && Date.now() - cached.at < ISSUE_CACHE_TTL_MS && cached.since <= since.getTime()) return cached.rows;
-  let stdout: string;
-  try {
-    ({ stdout } = await runGh([
-      'issue', 'list',
-      '--label', SUBSTRATE_LABEL,
-      '--state', 'all',
-      '--search', `created:>=${since.toISOString().slice(0, 10)}`,
-      '--json', 'number,title,createdAt,closedAt,labels',
-      '--limit', '500',
-    ], { caller: 'ui', cwd: projectPath, timeout: 20_000 }));
-  } catch (error) {
-    if (!cached || cached.since > since.getTime() || !trackerGaveNoAnswer(error)) throw error;
-    issueCache.set(projectPath, { ...cached, at: Date.now() - ISSUE_CACHE_TTL_MS + ISSUE_RETRY_MS });
-    return cached.rows;
-  }
-  const rows = (JSON.parse(stdout || '[]') as GhIssueRow[]).flatMap((row): SubstrateIssue[] => (
-    typeof row.number === 'number' && typeof row.createdAt === 'string'
-      ? [{
-          number: row.number,
-          title: row.title ?? '',
-          createdAt: row.createdAt,
-          closedAt: row.closedAt ?? null,
-          labels: (row.labels ?? []).flatMap((label) => (label.name ? [label.name] : [])),
-        }]
-      : []
-  ));
-  issueCache.set(projectPath, { at: Date.now(), since: since.getTime(), rows });
-  return rows;
-}
-
 async function listMergedPrsFromForge(projectPath: string, since: Date): Promise<readonly MergedPr[]> {
   // PAN-5791: a polyrepo project's root is not a repo; read its GitHub member repos.
   const [{ readProjectGitHubRows }, { readRepoPullRequests }] = await Promise.all([
@@ -162,8 +107,8 @@ export async function computeSubstrateStats(input: ComputeSubstrateStatsInput): 
   const previousSinceMs = sinceMs - windowDays * DAY_MS;
   const previousSince = new Date(previousSinceMs);
 
-  const [issues, prs] = await Promise.all([
-    (input.listSubstrateIssues ?? listSubstrateIssuesWithGh)(input.projectPath, previousSince),
+  const [{ issues, asOf }, prs] = await Promise.all([
+    input.listSubstrateIssues ? input.listSubstrateIssues(input.projectPath, previousSince).then((found) => ({ issues: found, asOf: untilMs })) : listKeptSubstrateIssues(input.projectPath, previousSince),
     (input.listMergedPrs ?? listMergedPrsFromForge)(input.projectPath, previousSince),
   ]);
 
@@ -181,6 +126,7 @@ export async function computeSubstrateStats(input: ComputeSubstrateStatsInput): 
   return {
     window: { days: windowDays, since: new Date(sinceMs).toISOString(), until: until.toISOString() },
     generatedAt: until.toISOString(),
+    issuesAt: new Date(asOf).toISOString(),
     criteria: {
       c1_bugRate: {
         value: rate,

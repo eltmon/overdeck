@@ -85,6 +85,23 @@ describe('epicProgressByIssue', () => {
     expect(result.get('PAN-6933')).toEqual({ childTotal: 0, childDone: 0 });
   });
 
+  describe('the moment the last child closed (PAN-7647)', () => {
+    const closed = (n: number, completedAt: string | null) => githubRow({ identifier: `PAN-${n}`, completedAt });
+    const epic = (over: Partial<EpicSourceRow> = {}) => githubRow({ identifier: 'PAN-9', labels: ['epic'], description: '- #1\n- #2', ...over });
+    const lastOf = (...rows: EpicSourceRow[]) => epicProgressByIssue(rows).get('PAN-9')!.lastChildClosedAt;
+
+    it('is the newest of the close dates when every listed child has one', () => {
+      expect(lastOf(epic(), closed(1, '2026-12-20T08:00:00.500Z'), closed(2, '2026-12-19T08:00:00Z'))).toBe('2026-12-20T08:00:00.500Z');
+    });
+
+    it('is not known with an open child, with a child without a row, without children, and when GitHub names more of them', () => {
+      expect(lastOf(epic(), closed(1, '2026-12-20T08:00:00Z'), closed(2, null))).toBeUndefined();
+      expect(lastOf(epic(), closed(1, '2026-12-20T08:00:00Z'))).toBeUndefined();
+      expect(lastOf(epic({ description: '' }))).toBeUndefined();
+      expect(lastOf(epic({ subIssues: { total: 3, completed: 3 } }), closed(1, '2026-12-20T08:00:00Z'), closed(2, '2026-12-19T08:00:00Z'))).toBeUndefined();
+    });
+  });
+
   it('AC-5: matches the epic label case-insensitively and excludes non-epic rows', () => {
     const rows: EpicSourceRow[] = [
       githubRow({ identifier: 'PAN-1', labels: ['epic'], description: '' }),

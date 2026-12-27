@@ -182,8 +182,6 @@ export function BacklogPanel({
                           title={item.row.title}
                           rank={item.row.rank}
                           size={item.row.size}
-                          age={item.row.age}
-                          ageTitle={item.row.ageTitle}
                           status={item.row.status}
                           filter={text}
                           testId="backlog-row"

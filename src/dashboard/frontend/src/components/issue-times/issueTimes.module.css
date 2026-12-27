@@ -1,0 +1,88 @@
+/*
+ * PAN-7647: a row's line. Each group brings the gap before it as its own padding, and the line starts that much
+ * further left. So the dot in the gap of a group that begins a wrapped line is outside `clip`, and no line starts with it.
+ */
+.clip {
+  display: block;
+  overflow-x: clip; /* not hidden: that would cut the descenders too */
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: -8px;
+}
+
+.group { padding-left: 8px; }
+
+.dotted { position: relative; }
+
+.dotted::before {
+  content: '·';
+  position: absolute;
+  left: 0;
+  width: 8px;
+  text-align: center;
+}
+
+/* PAN-7616: the bar of steps. Work, wait and the present step have three tones; no status color but the blue of a working machine. */
+.bar {
+  display: flex;
+  gap: 1px;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+/* The width follows the time (flex-grow), so a short stay is still seen. */
+.segment {
+  flex: 0 1 0;
+  min-width: 3px;
+}
+
+.work { background: color-mix(in srgb, var(--foreground) 34%, var(--card)); }
+.wait { background: color-mix(in srgb, var(--foreground) 14%, var(--card)); }
+.present { background: var(--muted-foreground); }
+.live { background: var(--activity); }
+
+.pointed {
+  outline: 1px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  padding: 0 12px 4px 0;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: bottom;
+  color: var(--muted-foreground);
+}
+
+.table td {
+  padding: 5px 12px 5px 0;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+
+.table tbody tr:hover td {
+  background: var(--muted);
+}
+
+.time { white-space: nowrap; }
+
+.quiet { color: var(--muted-foreground); }

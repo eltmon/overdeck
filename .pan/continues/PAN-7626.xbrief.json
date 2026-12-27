@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7626",
+  "created": "2026-12-27T16:51:06.364Z",
+  "updated": "2026-12-27T16:53:25.074Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "remove-dead-github-fields": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7626",
+      "claimedAt": "2026-12-27T16:51:06.364Z",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "flywheel-page-github-pause": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7626",
+      "claimedAt": "2026-12-27T16:52:08.995Z",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    },
+    "flywheel-page-github-pause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    },
+    "flywheel-page-github-pause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    },
+    "flywheel-page-github-pause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    },
+    "flywheel-page-github-pause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    },
+    "flywheel-page-github-pause.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:53:25.073Z"
+    }
+  }
+}

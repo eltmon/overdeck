@@ -59,21 +59,21 @@ describe('createMeteredOctokit (PAN-6698)', () => {
     })]);
   });
 
-  it('records a 403 with retry-after as a secondary refusal on the family and rethrows the request error', async () => {
+  it('records a 403 with retry-after as a secondary refusal on the family, and says until when GitHub takes nothing (PAN-7625)', async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse(
-      { message: 'You have exceeded a secondary rate limit.' }, 403, { 'retry-after': '30', 'x-ratelimit-remaining': '4000' },
+      { message: 'You have exceeded a secondary rate limit.' }, 403, { 'retry-after': '90', 'x-ratelimit-remaining': '4000' },
     ));
     const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch, retries: 0 } }, 'cli');
 
     const error = await octokit.issues.createComment({ owner: 'o', repo: 'r', issue_number: 5, body: 'hi' })
       .catch((e: unknown) => e);
 
-    expect((error as { status?: number }).status).toBe(403);
-    expect((error as { name?: string }).name).toBe('HttpError');
+    expect(error).toBeInstanceOf(GitHubQuotaPausedError);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(readActivePause()).toEqual([expect.objectContaining({ pool: 'pat', bucket: 'rest', family: 'core', kind: 'secondary' })]);
     expect(await ledger()).toEqual([expect.objectContaining({
       caller: 'cli', pool: 'pat', outcome: 'secondary_limited', family: 'core',
-      op: 'POST repos/:o/:r/issues/:n/comments', status: 403, retryAfterSec: 30, remaining: 4000,
+      op: 'POST repos/:o/:r/issues/:n/comments', status: 403, retryAfterSec: 90, remaining: 4000,
     })]);
   });
 

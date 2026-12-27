@@ -177,17 +177,18 @@ describe('PipelineView', () => {
     const shipPhase = phaseScope(container, 'ship');
     expect(within(shipPhase).getByText('Merged but still open')).toBeTruthy();
     const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
-    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED');
+    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toBeNull();
+    expect(pan10Row).toHaveTextContent('Merged');
     expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
   });
 
-  it.each<[string, DerivedIssueState['closeOut'], string | null]>([
-    ['not known', undefined, null],
-    ['not live', { status: 'not-live' }, 'live after the next restart'],
-    ['scheduled', { status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'closes by itself at 23:59'],
-    ['held', { status: 'held', reason: 'it is parked', details: 'Full.' }, 'not closed: it is parked'],
-    ['manual', { status: 'manual', details: 'Off.' }, 'close it yourself'],
-  ])('a merged row whose close-out is %s says what happens next beside its badge (PAN-7452)', (_name, closeOut, next) => {
+  it.each<[string, DerivedIssueState['closeOut'], string]>([
+    ['not known', undefined, 'Merged'],
+    ['not live', { status: 'not-live' }, 'Merged, waits for a restart'],
+    ['scheduled', { status: 'scheduled', closesAt: new Date(Date.now() + 90 * 60_000 + 30_000).toISOString() }, 'Merged, closes by itself in 1h 31m'],
+    ['held', { status: 'held', reason: 'it is parked', details: 'Full.' }, 'Merged, not closed: it is parked'],
+    ['manual', { status: 'manual', details: 'Off.' }, 'Merged, close it yourself'],
+  ])('a merged row whose close-out is %s says what happens next in place of a badge (PAN-7452, PAN-7616)', (_name, closeOut, text) => {
     useDashboardStore.setState({
       issuesRaw: [issue({
         identifier: 'PAN-10', title: 'Merged but still open', state: 'in_review',
@@ -199,10 +200,10 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const badge = container.querySelector('[data-issue-id="PAN-10"] [data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'MERGED');
-    expect(badge.nextElementSibling?.textContent ?? null).toBe(next);
-    expect(badge.parentElement).toHaveAttribute('title', expect.stringMatching(/\.$/));
+    expect(container.querySelector('[data-issue-id="PAN-10"] [data-component="verb-badge"]')).toBeNull();
+    const words = screen.getByTestId('issue-state-words');
+    expect(words.textContent).toBe(text);
+    expect(words.firstElementChild).toHaveAttribute('title', expect.stringMatching(/\.$/));
   });
 
   it('excludes open clean-terminal issues before lane derivation and metric counting', () => {
@@ -466,6 +467,18 @@ describe('PipelineView', () => {
       const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
 
       expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
+    });
+
+    it('shows no badge for an approved pull request, unless a reviewer runs (PAN-7616)', () => {
+      const approved = { url: 'https://example.com/pr/5', number: 5, reviewState: 'approved', checks: 'pending', mergeable: true, approvedAtHead: true, checksLeft: 2 } as const;
+      act(() => useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-4': { issueId: 'PAN-4', state: 'in-review', pr: approved }, 'PAN-5': { issueId: 'PAN-5', state: 'in-review', pr: approved } },
+      }));
+      const { container } = renderPipelineView();
+      const badge = (id: string) => container.querySelector(`[data-component="issue-row"][data-issue-id="${id}"] [data-component="verb-badge"]`);
+      expect(badge('PAN-4')).toHaveAttribute('data-variant', 'REVIEW RUNNING');
+      expect(badge('PAN-5')).toBeNull();
+      expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]')).toHaveTextContent('Approved, 2 tests left');
     });
 
     it('renders DRAFT PR, PR OUTSIDE PIPELINE and CHANGES REQUESTED from the derived state', () => {

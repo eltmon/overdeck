@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 import { needsYouItemKey } from '@overdeck/contracts';
@@ -21,6 +21,8 @@ vi.mock('../../components/merge-train/train/MergeTrain', () => ({
   ),
 }));
 
+import { GitHubRateLimitBanner } from '../../components/GitHubRateLimitBanner';
+import { useDashboardStore } from '../../lib/store';
 import { FLYWHEEL_SPLIT_STORAGE_KEY, FlywheelPage } from '../FlywheelPage';
 import { flywheelStatus, renderWithQuery, stubFetch } from '../../components/flywheel/__tests__/fixtures';
 import { consumePendingReveal, requestRevealNeedsYou } from '../../lib/flywheelReveal';
@@ -78,6 +80,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
   });
   afterEach(() => vi.useRealTimers());
   afterEach(() => { vi.unstubAllGlobals(); consumePendingReveal(); });
+  afterEach(() => useDashboardStore.setState({ githubQuota: null }));
 
   it('mounts the merge train in the left rail even when idle (PAN-4199 ac3, PAN-4753 WI-11)', async () => {
     setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
@@ -369,5 +372,64 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     fireEvent.pointerMove(document, { clientX: 900 });
     expect(window.localStorage.getItem(FLYWHEEL_SPLIT_STORAGE_KEY)).toBe('474');
     window.localStorage.removeItem(FLYWHEEL_SPLIT_STORAGE_KEY);
+  });
+
+  // PAN-7626: the page's own statement and the app banner read one store value.
+  const pausedQuota = () => {
+    // From the real clock: the page hides a pause whose end has passed.
+    const until = new Date(Date.now() + 10 * 60_000);
+    const quota = {
+      generatedAt: new Date().toISOString(),
+      login: 'octo-login',
+      callers: [],
+      samples: [],
+      pauses: [{
+        pool: 'user' as const, bucket: 'rest' as const, family: 'actions' as const, kind: 'secondary' as const, caller: 'agent' as const,
+        since: new Date().toISOString(), until: until.toISOString(),
+      }],
+      ownUsageLow: false,
+      unattributed: 0,
+      refusals: { primary: 0, secondary: 1 },
+    };
+    const clock = `${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`;
+    return { quota, clock };
+  };
+
+  it('says when GitHub asked for a pause, beside the banner, and drops it when the pause goes (PAN-7626)', async () => {
+    setup(flywheelStatus());
+    const { quota, clock } = pausedQuota();
+    // A second pause that ends sooner: both must still name the later end.
+    const sooner = { ...quota.pauses[0]!, family: 'search' as const, until: new Date(Date.now() + 2 * 60_000).toISOString() };
+    useDashboardStore.setState({ githubQuota: { ...quota, pauses: [sooner, ...quota.pauses] } });
+    renderWithQuery(<><GitHubRateLimitBanner /><FlywheelPage /></>);
+    await screen.findByTestId('flywheel-run-chip');
+
+    expect(screen.getAllByText(/GitHub secondary rate limit for octo-login on actions calls/)).toHaveLength(1);
+    expect(screen.getByTestId('github-rate-limit-banner')).toHaveTextContent(`paused until ${clock}`);
+    expect(screen.getAllByText(`GitHub asked for a pause on actions calls, which ends at ${clock}`)).toHaveLength(1);
+
+    act(() => {
+      useDashboardStore.getState().applyEvent({
+        type: 'github_quota.changed', sequence: 1_000_000, timestamp: new Date().toISOString(), payload: { ...quota, pauses: [] },
+      });
+    });
+    expect(screen.queryByTestId('github-rate-limit-banner')).toBeNull();
+    expect(screen.queryByTestId('flywheel-github-pause')).toBeNull();
+  });
+
+  it('states the pause on every tab and when the status read fails (PAN-7626)', async () => {
+    setup('unreachable');
+    const { quota, clock } = pausedQuota();
+    useDashboardStore.setState({ githubQuota: quota });
+    renderWithQuery(<FlywheelPage />);
+    expect(await screen.findByText("Can't reach the server — retrying")).toBeInTheDocument();
+    const statement = `GitHub asked for a pause on actions calls, which ends at ${clock}`;
+    expect(screen.getByTestId('flywheel-github-pause')).toHaveTextContent(statement);
+
+    for (const name of ['state', 'report', 'stats']) {
+      fireEvent.click(screen.getByRole('tab', { name }));
+      expect(screen.getByRole('tabpanel', { name: `Flywheel ${name}` })).toBeInTheDocument();
+      expect(screen.getByTestId('flywheel-github-pause')).toHaveTextContent(statement);
+    }
   });
 });

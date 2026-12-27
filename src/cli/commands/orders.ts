@@ -40,7 +40,7 @@ import {
   type ServerOrdersListing,
 } from './orders-shared.js';
 import type { FlywheelRunResult } from './flywheel.js';
-import { registerOrdersEditCommands, runOrdersAddWarnings } from './orders-edit.js';
+import { registerOrdersEditCommands, runOrdersAddWarnings, runOrdersWorkLines } from './orders-edit.js';
 import { registerOrdersAddEpicCommand } from './orders-add-epic.js';
 import { exitCli } from '../exit.js';
 
@@ -415,9 +415,12 @@ export function createOrdersCommand(): Command {
     .command('show <id>')
     .description('Show an order book')
     .option('--project <key>', 'Resolve the order book in another registered project')
-    .option('--json', 'Print JSON (the default)')
+    .option('--json', 'Print only the JSON, without the lines about what is left to do')
     .action((id: string, options: { project?: string; json?: boolean }) => commandAction(async () => {
       console.log(formatBook(await runOrdersShow(id, { projectKey: options.project })));
+      // PAN-7627: stdout stays pure JSON, because agents parse it.
+      if (options.json) return;
+      for (const line of await runOrdersWorkLines(id, { projectKey: options.project })) console.error(line);
     }));
 
   orders

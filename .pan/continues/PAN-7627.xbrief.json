@@ -1,0 +1,153 @@
+{
+  "version": "1",
+  "issueId": "PAN-7627",
+  "created": "2026-12-27T17:00:24.303Z",
+  "updated": "2026-12-27T17:19:57.576Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "closed-without-work": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:00:24.303Z",
+      "doneAt": "2026-12-27T17:02:00.070Z"
+    },
+    "closed-without-work.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:02:00.070Z"
+    },
+    "closed-without-work.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:02:00.070Z"
+    },
+    "closed-without-work.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:02:00.070Z"
+    },
+    "closed-without-work.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:02:00.070Z"
+    },
+    "honest-findings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:02:00.749Z",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "honest-findings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "honest-findings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "honest-findings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "honest-findings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "honest-findings.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:20.669Z"
+    },
+    "page-says-what-is-left": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:03:21.394Z",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "page-says-what-is-left.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "page-says-what-is-left.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "page-says-what-is-left.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "page-says-what-is-left.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "page-says-what-is-left.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "open-suggestions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:11:01.756Z",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "open-suggestions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "open-suggestions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "open-suggestions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "open-suggestions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "open-suggestions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "show-same-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:15:38.522Z",
+      "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "show-same-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "show-same-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "show-same-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "show-same-words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "order-book-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:18:16.331Z",
+      "doneAt": "2026-12-27T17:19:57.575Z"
+    },
+    "order-book-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:19:57.575Z"
+    },
+    "order-book-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:19:57.575Z"
+    },
+    "order-book-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:19:57.575Z"
+    }
+  }
+}

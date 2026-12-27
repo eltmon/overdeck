@@ -3,12 +3,12 @@ import type { PipelineState, SequenceNode } from '../../sequence';
 import type { PickupStage } from '../../pickupStatus';
 import {
   PICKUP_ORDER,
+  BACKLOG_ORDERS,
   buildBacklogRows,
   compareSortable,
   groupCounts,
   matchesFilter,
   nextIssueSort,
-  openedAge,
   regionItems,
   willNotStartCount,
   type BacklogRow,
@@ -18,7 +18,7 @@ import {
 } from '../backlogRows';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
-const DAY = 24 * 60 * 60 * 1000;
+const noMoments = (issueId: string) => ({ issueId, stateSince: null, openSince: null });
 
 const PICKABLE: PipelineState = {
   ready: true, planned: true, parked: false, vetoed: false, blocksMain: false,
@@ -39,10 +39,9 @@ function build(nodes: SequenceNode[], over: Partial<BuildBacklogRowsInput> = {})
     belongs: (id) => id.startsWith('PAN-'),
     exclude: new Set(),
     stageOf: () => 'open',
-    createdAtOf: () => undefined,
+    momentsOf: noMoments,
     autoPickupBacklog: false,
     activeBook: null,
-    now: NOW,
     ...over,
   });
 }
@@ -94,13 +93,11 @@ describe('buildBacklogRows', () => {
     expect(rows[0]?.title).toBe('From the issue list');
   });
 
-  it('falls back to the issue id as the title and shows age from the creation date', () => {
-    const rows = build([node('PAN-31', 1, {}, { title: undefined })], {
-      createdAtOf: () => new Date(NOW - 3 * DAY).toISOString(),
-    });
+  it('falls back to the issue id as the title and carries the moments it is sorted by', () => {
+    const moments = { issueId: 'PAN-31', stateSince: NOW, openSince: NOW - 1 };
+    const rows = build([node('PAN-31', 1, {}, { title: undefined })], { momentsOf: () => moments });
     expect(rows[0]?.title).toBe('PAN-31');
-    expect(rows[0]?.age).toBe('3 d');
-    expect(rows[0]?.ageMs).toBe(3 * DAY);
+    expect(rows[0]?.moments).toBe(moments);
   });
 });
 
@@ -122,9 +119,9 @@ describe('nextIssueSort', () => {
 });
 
 describe('compareSortable', () => {
-  const base: SortableRow = { number: 0, title: '', rank: null, statusOrder: 0, headline: '', sizeOrder: 5, ageMs: null, score: null };
-  const a: SortableRow = { ...base, number: 1, title: 'alpha', rank: 1, statusOrder: 0, headline: 'Starts next', sizeOrder: 0, ageMs: 1000, score: 10 };
-  const b: SortableRow = { ...base, number: 2, title: 'Beta', rank: 2, statusOrder: 3, headline: 'Not released', sizeOrder: 4, ageMs: 5000, score: 90 };
+  const base: SortableRow = { number: 0, title: '', rank: null, statusOrder: 0, headline: '', sizeOrder: 5, moments: noMoments(''), score: null };
+  const a: SortableRow = { ...base, number: 1, title: 'alpha', rank: 1, statusOrder: 0, headline: 'Starts next', sizeOrder: 0, moments: { issueId: 'PAN-1', stateSince: NOW - 9000, openSince: NOW - 1000 }, score: 10 };
+  const b: SortableRow = { ...base, number: 2, title: 'Beta', rank: 2, statusOrder: 3, headline: 'Not released', sizeOrder: 4, moments: { issueId: 'PAN-2', stateSince: NOW - 2000, openSince: NOW - 5000 }, score: 90 };
   const empty: SortableRow = { ...base, number: 3, title: 'gamma', statusOrder: 1, headline: 'Queued' };
 
   const sorted = (key: IssueSortKey, desc: boolean) =>
@@ -148,6 +145,20 @@ describe('compareSortable', () => {
   it('status sorts by group order', () => {
     expect(sorted('status', false)).toEqual([1, 3, 2]);
     expect(sorted('status', true)).toEqual([2, 3, 1]);
+  });
+
+  it.each([
+    ['Longest in this state', [1, 2, 3]],
+    ['Open the longest', [2, 1, 3]],
+    ['Newest first', [3, 2, 1]],
+  ])('the menu has the order "%s" (PAN-7616)', (label, numbers) => {
+    const { sort } = BACKLOG_ORDERS.find((order) => order.label === label)!;
+    expect([empty, b, a].sort((x, y) => compareSortable(x, y, sort)).map((r) => r.number)).toEqual(numbers);
+  });
+
+  it('two issues without a known time: the newer one first, whatever their rank', () => {
+    const [x, y] = [{ ...base, number: 4, rank: 1, moments: noMoments('PAN-4') }, { ...base, number: 9, rank: 2, moments: noMoments('PAN-9') }];
+    for (const key of ['inState', 'age'] as const) expect(compareSortable(x, y, { key, desc: key === 'age' })).toBeGreaterThan(0);
   });
 
   it('ties go by rank, then issue number', () => {
@@ -188,20 +199,6 @@ describe('regionItems, groupCounts and willNotStartCount', () => {
   it('counts rows per group and the rows that will not start', () => {
     expect(groupCounts(rows)).toEqual({ next: 1, queued: 0, waiting: 0, notReleased: 2, needsPlan: 0, held: 1 });
     expect(willNotStartCount(rows)).toBe(2);
-  });
-});
-
-describe('openedAge', () => {
-  const at = (days: number) => new Date(NOW - days * DAY).toISOString();
-
-  it('says today, days under 60, and months from 60 days', () => {
-    expect(openedAge(at(0), NOW)).toEqual({ label: 'today', title: 'Opened 0 days ago' });
-    expect(openedAge(at(59), NOW)).toEqual({ label: '59 d', title: 'Opened 59 days ago' });
-    expect(openedAge(at(60), NOW)).toEqual({ label: '2 mo', title: 'Opened 60 days ago' });
-  });
-
-  it('says – when the date is unknown', () => {
-    expect(openedAge(undefined, NOW)).toEqual({ label: '–', title: 'Opening date unknown' });
   });
 });
 

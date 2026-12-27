@@ -20,6 +20,7 @@ import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useBusyText } from '../../lib/useBusyText';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
 import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { SimpleActivityFeed } from './SimpleActivityFeed';
@@ -37,6 +38,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const openDrawer = useDashboardStore((s) => s.openIssue);
   const closeSimpleIssue = useUiMode((s) => s.closeSimpleIssue);
   const actions = useSimpleActions();
+  const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
   const composerRef = useRef<HTMLInputElement>(null);
   const [composerText, setComposerText] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     if (!label) return null;
     switch (label) {
       case 'Merge to main':
-        return <PrimaryButton tone="success" disabled={busy} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>{label}</PrimaryButton>;
+        return <PrimaryButton tone="success" disabled={busy} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>{mergeLabel}</PrimaryButton>;
       case 'Start work':
         return <PrimaryButton disabled={busy} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>{label}</PrimaryButton>;
       case 'Get it unstuck':

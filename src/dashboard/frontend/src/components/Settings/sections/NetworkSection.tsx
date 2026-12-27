@@ -1,4 +1,4 @@
-import type { GitHubStartReport } from '@overdeck/contracts';
+import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 
 import { useNow } from '../../../hooks/useNow';
 import { clock, useNetworkStatus } from '../../../lib/networkStatus';
@@ -42,6 +42,7 @@ export function NetworkSection({ formData, onSettingsChange }: NetworkSectionPro
         </p>
       )}
       {status?.gitHubStart && <GitHubStart start={status.gitHubStart} />}
+      {status?.gitHubStart && status.gitHubHour && <GitHubHour hour={status.gitHubHour} enforced={status.gitHubStart.enforced} />}
       <p className="text-xs text-muted-foreground px-4 mt-1">
         While Overdeck saves data, it reads GitHub less often and sends no other background requests. If it starts that way, it also
         does not resume agents or rebuild workspaces until you say so. What you do yourself works as usual.
@@ -51,6 +52,59 @@ export function NetworkSection({ formData, onSettingsChange }: NetworkSectionPro
 }
 
 const plural = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;
+
+/** What a part of Overdeck looks for, in words. */
+const LOOKED_FOR: Record<string, string> = {
+  'github-state': 'The state of pull requests',
+  'pr-facts': 'What is known of pull requests',
+  'pr-cache': 'An older pull request',
+  'pr-sync': 'The state of linked pull requests',
+  'ci-repair': 'The state of CI',
+  'pipeline-membership': 'What changed in the pipeline',
+  'issue-poller': 'The list of tickets',
+  'tracker-client': 'A ticket outside the list',
+  'close-out': 'What the close-out looks for',
+  'pr-adoption': 'A pull request that belongs to a ticket',
+  review: 'What a review looks for',
+  merge: 'What a merge looks for',
+  lifecycle: 'What a ticket in work looks for',
+  'ci-feedback': 'The reason why CI failed',
+  ui: 'What an open page shows',
+};
+/** So long a look may wait without a word about it. */
+const LATE_MS = 60_000;
+
+const howLong = (ms: number) => (ms < 2 * 60_000 ? plural(Math.max(1, Math.round(ms / 1_000)), 'second') : plural(Math.round(ms / 60_000), 'minute'));
+
+/** PAN-7648: whether a look had to wait for the limit. While that only counts, whether it would have had to. */
+function Waited({ looks, enforced }: { looks: GitHubLooks; enforced: boolean }) {
+  const { refused, longestGapMs, callers } = looks;
+  if (refused === 0) return <> {enforced ? 'None had to wait.' : 'None would have to wait for the limit.'}</>;
+  const late = callers.filter((row) => row.longestGapMs > LATE_MS);
+  const waited = enforced ? 'had to wait' : 'would have had to wait for the limit, which only counts so far';
+  return (
+    <>
+      {` ${refused} ${waited}, ${howLong(longestGapMs)} at most.`}
+      {late.length > 0 && (
+        <span data-testid="network-github-late" className="text-warning-foreground">
+          {late.map((row) => ` ${LOOKED_FOR[row.caller] ?? 'Something in the background'} ${enforced ? 'was missing' : 'would have been missing'} for ${howLong(row.longestGapMs)}.`).join('')}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** PAN-7648: the looks of the last hour after the start. */
+function GitHubHour({ hour, enforced }: { hour: GitHubLooks; enforced: boolean }) {
+  const now = useNow().getTime();
+  const looks = `${plural(hour.wanted, 'look')} at GitHub.`;
+  return (
+    <p data-testid="network-github-hour" className="text-xs text-muted-foreground px-4 mt-1">
+      {hour.endedAt === null ? `Since ${clock(hour.startedAt, now)}: ${looks}` : `The hour from ${clock(hour.startedAt, now)}: ${looks}`}
+      <Waited looks={hour} enforced={enforced} />
+    </p>
+  );
+}
 
 /** PAN-7438: what the last start of the server and its Deacon asked GitHub. */
 function GitHubStart({ start }: { start: GitHubStartReport }) {
@@ -68,6 +122,7 @@ function GitHubStart({ start }: { start: GitHubStartReport }) {
           ? `This start so far: ${requests}, over ${plural(connections, 'connection')}.`
           : `Last start, ${clock(startedAt, now)}: ${requests}, in ${minutes === 0 ? 'less than a minute' : plural(minutes, 'minute')} and over ${plural(connections, 'connection')}.`}
         {deliberate > 0 && ` ${deliberate} more ${deliberate === 1 ? 'was' : 'were'} for what you or an agent did.`}
+        {start.looks && <Waited looks={start.looks} enforced={start.enforced} />}
       </p>
       {callers.length > 0 && (
         <details className="mt-1">

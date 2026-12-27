@@ -1,29 +1,14 @@
-/**
- * The words on an issue row's second line. A component of its own, so that only
- * these few words follow the clock: "closes by itself at 17:44" must go away when
- * that time is long over (PAN-7452). It uses the 5 s tick that the app shell keeps
- * running anyway.
- */
-import type { DerivedCloseOut } from '@overdeck/contracts';
-import { mergedWords } from '../../../lib/mergedWords';
-import { useSharedTick } from '../../../lib/useSharedTick';
+/** The second line of an issue row in the left list: the issue ID, the state with its times, the model and the progress. */
+import type { ReactNode } from 'react';
+import type { IssueState } from '@overdeck/contracts';
+import type { Opened } from '../../../lib/issueTimes';
+import { IssueStateLine } from '../../issue-times/IssueStateLine';
 import type { IssueStanding } from '../issueStanding';
 import { featureRowMetaParts, type FeatureRowMetaInput } from './featureRowMeta';
+import rowStyles from './issueRow.module.css';
 
-export function FeatureMetaWords({ closeOut, standing, ...row }: Omit<FeatureRowMetaInput, 'merged' | 'standing'> & { closeOut?: DerivedCloseOut; standing?: IssueStanding | null }) {
-  const now = useSharedTick();
-  const merged = mergedWords(closeOut, now.getTime());
-  // The first part is about the close-out or who builds the issue, so it has the full reason as its hover text.
-  const showsMerged = !standing && !row.needsYou && row.phase === 'ship' && row.shipStatus === 'merged';
-  const needsYou = row.needsYou || (showsMerged && merged.needsYou);
-  return featureRowMetaParts({ ...row, merged, standing: standing?.text }).map((part, index) => (
-    <span
-      key={part}
-      className={index === 0 && needsYou ? 'text-state-needs-you' : 'text-muted-foreground'}
-      title={index > 0 || row.needsYou ? undefined : standing?.title ?? (showsMerged ? merged.title : undefined)}
-    >
-      {index > 0 && <span aria-hidden> · </span>}
-      {part}
-    </span>
-  ));
+export function FeatureMetaWords({ issueId, state, opened, needsYou, standing, lead, ...row }: FeatureRowMetaInput & {
+  issueId: string; state: IssueState | undefined; opened: Opened; needsYou: boolean; standing: IssueStanding | null; lead: ReactNode;
+}) {
+  return <IssueStateLine issueId={issueId} state={state} opened={opened} needsYou={needsYou} standing={standing} extra={featureRowMetaParts(row)} lead={lead} className={rowStyles.words} />;
 }

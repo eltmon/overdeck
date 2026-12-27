@@ -52,6 +52,15 @@ describe('IssueStateBadge', () => {
     expect(badge).toHaveClass(toneClass);
   });
 
+  it('has the words of the rows and the time in the state, from the review on (PAN-7616)', () => {
+    const since = (minutes: number) => ({ times: { spans: [{ step: 'tests' as const, from: Date.now() - minutes * 60_000 - 5_000 }], usual: { tests: 5 * 60_000 } } });
+    const pr = { url: 'u', number: 8, reviewState: 'approved', checks: 'pending', mergeable: true, approvedAtHead: true, checksLeft: 2 } as const;
+    seedDerived('in-review', { pr, ...since(12) });
+    renderBadge();
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Approved, 2 tests left 12m');
+    expect(screen.getByTestId('issue-state-time').className).toContain('--thread-strong-weight');
+  });
+
   it('IssueStateBadge shows Planning while a plan agent is live', () => {
     seedDerived('planned');
     renderBadge([{ id: 'planning-pan-1', role: 'plan', status: 'running' }]);
@@ -127,11 +136,12 @@ describe('IssueStateBadge', () => {
     it.each([
       ['an agent of its own', 'working', { agentLive: true }, 'Working'],
       ['a review', 'in-review', {}, 'In review'],
-      ['an approval', 'ready', {}, 'Ready'],
+      ['an approval', 'ready', {}, 'Approved, waits for the merge'],
       ['a merge', 'merged', {}, 'Merged'],
     ] as const)('keeps the badge of an issue with %s', (_name, state, extra, label) => {
       seedDerived(state, extra);
       renderBadge([], { features: [started], conversations: [conversation()] });
+      // From the review on, the badge has the time in the state too. Nobody knows it here, so it is left out.
       expect(badge().textContent).toBe(label);
       expect(screen.queryByRole('link')).toBeNull();
     });

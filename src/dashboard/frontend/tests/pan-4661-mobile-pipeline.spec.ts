@@ -186,6 +186,8 @@ test('lists active issues by phase', async ({ browser }) => {
     await expect(needsYouRow).toContainText('Needs you');
     const shipRow = page.locator('[data-issue-id="PAN-90001"]');
     await expect(shipRow).not.toContainText('Needs you');
+    await expect(shipRow.getByTestId('issue-state-words')).toHaveText('Approved, waits for the merge');
+    await expect(shipRow.getByTestId('issue-open-time')).toHaveText(/^open \d+m$/);
 
     await expectTapTargets(page);
     expect(await page.evaluate(() => [window.innerWidth, window.scrollX])).toEqual([390, 0]);
@@ -195,7 +197,7 @@ test('lists active issues by phase', async ({ browser }) => {
     await needsYouRow.getByText('Needs your review').tap();
     await expect(page).toHaveURL(`${baseUrl}/m/pipeline?issue=PAN-90002`);
     await expect(page.getByRole('heading', { name: 'Needs your review' })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText('in-review')).toBeVisible();
+    await expect(page.getByTestId('mobile-issue-state')).toContainText('In review');
     await expect(page.getByRole('navigation', { name: 'Phone sections' })).toHaveCount(0);
     await expectTapTargets(page);
     await page.screenshot({ path: `${SHOT_DIR}/sheet.png` });

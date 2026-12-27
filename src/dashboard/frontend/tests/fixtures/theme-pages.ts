@@ -179,7 +179,7 @@ const ISSUE = { id: 'PAN-101', title: 'One webhook-fed GitHub reader per machine
 
 /** `openSeededHome`, then PAN-101 with sessions, tasks and history. */
 async function openIssuePage(page: Page, baseUrl: string, mode: Mode, path: string, leftColumn: 'open' | 'collapsed'): Promise<void> {
-  await openSeededHome(page, baseUrl, { theme: mode, needsYou: false, leftColumn, issues: [ISSUE] });
+  await openSeededHome(page, baseUrl, { theme: mode, needsYou: false, leftColumn, issues: [ISSUE], times: true });
   await page.addInitScript(() => localStorage.setItem('overdeck:ui-mode', 'advanced'));
   const session = (type: string, sessionId: string, role?: string) => ({
     type, role, sessionId, tmuxSession: sessionId, model: MODEL, harness: 'claude-code', startedAt: ago(40), duration: null, status: 'running', presence: 'active',
@@ -252,7 +252,7 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
 
 export const THEME_PAGES: readonly ThemePage[] = [
   { id: 'project-home', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
-    await openSeededHome(page, baseUrl, { theme: mode, needsYou: true, leftColumn: 'open', activityFeed: 'open' });
+    await openSeededHome(page, baseUrl, { theme: mode, needsYou: true, leftColumn: 'open', activityFeed: 'open', times: true });
     await delayedSign(page);
   } },
   { id: 'conversations', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
@@ -299,7 +299,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await delayedSign(page);
   } },
   { id: 'narrow', viewport: PHONE, open: async (page, baseUrl, mode) => {
-    await openSeededHome(page, baseUrl, { theme: mode, needsYou: true });
+    await openSeededHome(page, baseUrl, { theme: mode, needsYou: true, times: true });
     await delayedSign(page);
   } },
   { id: 'phone', viewport: PHONE, open: async (page, baseUrl, mode) => {

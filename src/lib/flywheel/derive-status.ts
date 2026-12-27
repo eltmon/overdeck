@@ -863,7 +863,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     // with no conversation or no tick, the workspace census is all there is.
     inFlightSource: conv && lastTick ? 'tick' : 'census',
     orderBook,
-    github: { pauses, throttles: [], mainCi: mainCiStatus(ciState) },
+    github: { pauses, mainCi: mainCiStatus(ciState) },
     projectRoot,
     generatedAt: new Date(now).toISOString(),
   };

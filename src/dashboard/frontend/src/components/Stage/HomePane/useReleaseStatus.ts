@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FORGE_READ_SPACING_MS, readForgeAnswer } from '../../../lib/forgeRead'
+import { useOpening } from '../../../lib/useOpening'
 
 export interface ReleaseWorkflowJob {
   name: string
@@ -43,10 +44,11 @@ export interface ProjectReleaseStatus {
  */
 export function useReleaseStatus(projectKey: string | undefined) {
   const client = useQueryClient()
+  const opening = useOpening(projectKey)
   const queryKey = ['projectReleaseStatus', projectKey]
   return useQuery({
     queryKey,
-    queryFn: async () => readForgeAnswer<ProjectReleaseStatus>(await fetch(`/api/projects/${encodeURIComponent(projectKey!)}/release-status`), () => {
+    queryFn: async () => readForgeAnswer<ProjectReleaseStatus>(await fetch(`/api/projects/${encodeURIComponent(projectKey!)}/release-status`, opening()), () => {
       const known = client.getQueryData<ProjectReleaseStatus>(queryKey)
       return known === undefined || known.error !== undefined
     }),

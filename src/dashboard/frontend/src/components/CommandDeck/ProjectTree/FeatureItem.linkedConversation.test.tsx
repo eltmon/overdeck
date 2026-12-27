@@ -129,28 +129,28 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
     id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active', sessionAlive: true, isWorking: true, issueId: 'PAN-9',
     workedIssues: [{ issueId: 'PAN-821', at: '2026-12-27T08:00:00.000Z', by: 'commits' }], ...over,
   });
-  const words = () => screen.getByTestId('feature-meta-words').textContent;
+  const words = () => screen.getByTestId('issue-state-words').textContent;
   const dot = () => screen.getByTestId('issue-row-dot').dataset.dot;
 
   it.each([
-    ['works on it', {}, 'Building: Fix login', 'working', 'building'],
-    ['is idle', { isWorking: false }, 'Waiting: Fix login', 'rest', 'waiting'],
-  ] as const)('names it when it %s, and links to it once in the expanded row', (_name, over, text, dotState, badge) => {
+    ['works on it', {}, 'Building: Fix login', 'working'],
+    ['is idle', { isWorking: false }, 'Waiting: Fix login', 'rest'],
+  ] as const)('names it when it %s, and links to it once in the expanded row', (_name, over, text, dotState) => {
     renderFeature(<FeatureItem feature={makeFeature([])} isSelected={false} onSelect={() => {}} />, [builder(over)]);
     expect(words()).toBe(text);
     expect(dot()).toBe(dotState);
-    expect(screen.getByTestId('feature-state')).toHaveAttribute('data-state', badge);
+    expect(screen.queryByTestId('feature-state')).toBeNull();
     const links = screen.getAllByRole('link', { name: /Fix login/ });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/conv/41');
   });
 
-  it('cuts a long title in the badge, which must fit the column, and has it in full on hover', () => {
+  it('says a long title once, with the whole text on hover', () => {
     const title = 'Say which conversation builds an issue';
     renderFeature(<FeatureItem feature={makeFeature([])} isSelected={false} onSelect={() => {}} />, [builder({ title })]);
-    expect(screen.getByTestId('feature-state').textContent).toBe('Building: Say which conversation buil…');
-    expect(screen.getByTestId('feature-state')).toHaveAttribute('title', `${title} is building it.`);
     expect(words()).toBe(`Building: ${title}`);
+    expect(screen.getByText(`Building: ${title}`)).toHaveAttribute('title', `${title} is building it.`);
+    expect(screen.queryByTestId('feature-state')).toBeNull();
   });
 
   it('does not list it twice when it is linked to the issue as well', () => {
@@ -162,18 +162,18 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
   it('says since when nobody works on it, but not before the agents are read', () => {
     const feature = { ...makeFeature([]), taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2020-03-05T12:00:00Z' } } as ProjectFeature;
     const first = renderFeature(<FeatureItem feature={feature} isSelected={false} onSelect={() => {}} agentsPending />);
-    expect(words()).toBe('Building · 2 of 4 items');
+    expect(words()).toBe('Building');
     first.unmount();
     renderFeature(<FeatureItem feature={feature} isSelected={false} onSelect={() => {}} />);
-    expect(words()).toBe('Stalled: no agent since Mar 5, 2020 · 2 of 4 items');
-    expect(screen.getByTestId('feature-state')).toHaveTextContent('Stalled: no agent since Mar 5, 2020');
+    expect(words()).toBe('Stalled: no agent since Mar 5, 2020');
+    expect(screen.getByTestId('issue-state-extra')).toHaveTextContent('2 of 4 items');
   });
 
   it('keeps the words of an agent of its own, and of a merged issue', () => {
     const work = { type: 'work', sessionId: 's1', model: 'claude-sonnet-5', startedAt: '2026-12-27T08:00:00Z', presence: 'active', status: 'running', duration: 1 };
     const own = renderFeature(<FeatureItem feature={{ ...makeFeature([]), sessions: [work] } as unknown as ProjectFeature} isSelected={false} onSelect={() => {}} />, [builder()]);
-    expect(words()).toBe('Building · sonnet-5');
-    expect(screen.getByTestId('feature-state')).toHaveTextContent('Working');
+    expect(words()).toBe('Building');
+    expect(screen.queryByTestId('feature-state')).toBeNull();
     own.unmount();
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', state: 'merged' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     const aheadForGood = makeFeature([]);

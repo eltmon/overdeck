@@ -10,6 +10,8 @@ export interface GitHubRestIssue {
   number: number;
   title: string;
   state?: string;
+  /** Why a closed issue was closed: `completed`, `not_planned` or `duplicate`. */
+  state_reason?: string | null;
   body?: string | null;
   user?: GitHubLogin | null;
   assignee?: GitHubLogin | null;
@@ -21,6 +23,8 @@ export interface GitHubRestIssue {
   updated_at: string;
   closed_at: string | null;
 }
+
+const CLOSED_WITHOUT_WORK_REASONS = new Set(['not_planned', 'duplicate']);
 
 export function gitHubIssueRow(issue: GitHubRestIssue, owner: string, repo: string, issuePrefix: string) {
   const labelNames = issue.labels?.map((l) => (typeof l === 'string' ? l : l.name ?? '')) || [];
@@ -43,6 +47,8 @@ export function gitHubIssueRow(issue: GitHubRestIssue, owner: string, repo: stri
             canonicalStatus === 'backlog' ? 'Backlog' : 'Todo',
     canonicalStatus,
     state: canonicalStatus,
+    // PAN-7627: `canonicalStatus` stays `done`, because `canceled` would hide the issue on other pages.
+    ...(issue.state === 'closed' && CLOSED_WITHOUT_WORK_REASONS.has(issue.state_reason ?? '') ? { closedWithoutWork: true as const } : {}),
     priority: labelNames.some((l: string) => l.includes('priority') && l.includes('high')) ? 2 :
               labelNames.some((l: string) => l.includes('priority') && l.includes('urgent')) ? 1 :
               labelNames.some((l: string) => l.includes('priority') && l.includes('low')) ? 4 : 3,

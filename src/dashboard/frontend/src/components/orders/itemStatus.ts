@@ -8,13 +8,14 @@
  */
 import type { OrderBookItem } from '@overdeck/contracts';
 
+import { countBookWork, type BookWork } from '../../../../../lib/orders/book-work.js';
 import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import type { DerivedIssueState } from '../../types';
 import type { OrderBookProgressItemView, OrderBookView } from './types';
 
 export type ItemStatusTone = 'success' | 'warning' | 'info' | 'neutral';
-export type ItemStatusKind = 'landed' | 'parked' | 'review' | 'working' | 'waiting' | 'ready';
+export type ItemStatusKind = 'abandoned' | 'landed' | 'parked' | 'review' | 'working' | 'waiting' | 'ready';
 
 export interface ItemStatus {
   kind: ItemStatusKind;
@@ -26,6 +27,7 @@ type ProgressItem = Required<Pick<OrderBookProgressItemView, 'issue' | 'closed' 
   lane: OrderBookItem['lane'];
   order: number;
   merged?: true;
+  abandoned?: true;
 };
 
 /** Facts about the whole book that every row's status reads. Build once per render. */
@@ -64,6 +66,7 @@ export function orderBookContext(
       parked: value?.parked ?? false,
       terminal: value?.terminal ?? false,
       ...(value?.merged ? { merged: true as const } : {}),
+      ...(value?.abandoned ? { abandoned: true as const } : {}),
     };
   });
   return {
@@ -92,10 +95,21 @@ export function unmetPrerequisites(context: OrderBookContext, item: OrderBookIte
     });
 }
 
-/** An item is landed when its tracker issue is closed or its derived state says so. */
+/** What is left to do in a book, counted from live state, so every number on the page agrees with its rows. */
+export function bookWorkOf(book: OrderBookView, derivedById: Readonly<Record<string, DerivedIssueState>>): BookWork {
+  const progress = new Map(book.progress.items?.map((entry) => [entry.issue.toUpperCase(), entry]));
+  return countBookWork(
+    book.items.map((item) => progress.get(item.issue.toUpperCase()) ?? { issue: item.issue }),
+    (issue) => (derivedById[issue] ?? derivedById[issue.toUpperCase()])?.state,
+  );
+}
+
+/** An item is landed when its tracker issue is closed with its work done, or its derived state says so. */
 export function isLanded(context: OrderBookContext, item: OrderBookItem): boolean {
+  const progress = progressItemFor(context, item.issue);
+  if (progress?.abandoned) return false;
   const state = context.derived.get(item.issue.toUpperCase())?.state;
-  return progressItemFor(context, item.issue)?.closed === true || state === 'merged' || state === 'closed';
+  return progress?.closed === true || state === 'merged' || state === 'closed';
 }
 
 const waiting = (label: string): ItemStatus => ({ kind: 'waiting', label, tone: 'neutral' });
@@ -105,6 +119,8 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
   const progress = progressItemFor(context, item.issue);
   const state = context.derived.get(item.issue.toUpperCase())?.state;
 
+  // First: the derived state of such an issue is `closed`, which would read as landed.
+  if (progress?.abandoned) return { kind: 'abandoned', label: 'Closed, not done', tone: 'warning' };
   if (isLanded(context, item)) return { kind: 'landed', label: 'Landed', tone: 'success' };
   if (progress?.parked) return { kind: 'parked', label: 'Parked', tone: 'neutral' };
   if (state === 'in-review' || state === 'changes-requested' || state === 'ready') {

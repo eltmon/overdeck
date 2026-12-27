@@ -71,6 +71,15 @@ describe('issueBuildersOf (PAN-7562)', () => {
     }
   });
 
+  it('waits since its last turn, and knows no moment for an issue it left or builds (PAN-7647)', () => {
+    const lastActivityAt = '2026-12-27T07:30:00.000Z';
+    const sinceOf = (over: Partial<Conversation>, issueId = 'PAN-1') => issueBuildersOf([row('c', { lastActivityAt, workedIssues: [on('PAN-1'), on('PAN-2')], ...over })])[issueId]!.sinceMs;
+    expect(sinceOf({ isWorking: false })).toBe(Date.parse(lastActivityAt));
+    expect(sinceOf({ isWorking: false, lastActivityAt: null })).toBeUndefined();
+    expect(sinceOf({ isWorking: false }, 'PAN-2')).toBeUndefined();
+    expect(sinceOf({})).toBeUndefined();
+  });
+
   it('prefers who builds, then who waits on this issue, then who left it; among equals the newest', () => {
     const left = row('left', { workedIssues: [on('PAN-9', '2026-12-27T11:00:00.000Z'), on('PAN-1', '2026-12-27T10:00:00.000Z')] });
     const old = row('old', { isWorking: false, workedIssues: [on('PAN-1', '2026-12-27T07:00:00.000Z')] });

@@ -64,7 +64,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   in_review_changes_requested:{ state: 'needs-you', title: 'Problems found', sentence: 'The check found problems that need fixing before this can merge.', primaryAction: 'Tell the agent to fix them', needsYouReason: 'problems' },
   in_review_approved:         { state: 'working', title: 'Almost there', sentence: 'Checks passed — finishing the last automated steps.', primaryAction: null },
   ready_to_merge:             { state: 'ready', title: 'Ready to merge', sentence: 'Done and checked — ready to merge. Nothing merges by itself.', primaryAction: 'Merge to main' },
-  merged:                     { state: 'done', title: 'Merged', sentence: 'Merged to main. This task is complete.', primaryAction: 'See what changed' },
+  merged:                     { state: 'done', title: 'Merged', sentence: 'On main now. The issue is still open.', primaryAction: 'See what changed' },
   done:                       { state: 'done', title: 'Done', sentence: 'This task is complete.', primaryAction: 'See what changed' },
   canceled:                   { state: 'done', title: 'Canceled', sentence: 'This task was canceled.', primaryAction: null },
   generic:                    { state: 'not-started', title: 'Not started', sentence: 'No one has started this yet.', primaryAction: 'Start work' },

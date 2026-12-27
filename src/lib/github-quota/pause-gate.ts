@@ -4,10 +4,12 @@
  * Any process that sees GitHub refuse a call for a rate limit records it here
  * with `recordGitHubRefusal`. That writes `~/.overdeck/github-quota/pause.json`
  * (atomic tmp + rename) with a pause for the refused pool and bucket, sized by
- * the FR-5 rules. Every process checks the file with `assertGitHubCallAllowed`
- * before a metered call: non-essential read-model pollers skip GitHub until
- * the pause ends, while essential callers (merge, verdicts, tracker writes,
- * agents) are never paused. A pause blocks only its exact `(pool, bucket)`,
+ * the FR-5 rules. While the hourly limit is used up, `assertGitHubCallAllowed`
+ * makes non-essential read-model pollers skip GitHub until the pause ends;
+ * essential callers (merge, verdicts, tracker writes, agents) are never paused.
+ * In a burst pause the kind of the call decides, not its caller: a look is not
+ * sent, and every other call waits (PAN-7625, `burst-pause.ts`). A pause blocks
+ * only its exact `(pool, bucket)`,
  * or, for a secondary (burst) limit whose endpoint family is known, only that
  * family of the pool and bucket (PAN-6698 D-7): pause keys are `<pool>:<bucket>`
  * and `<pool>:<bucket>:<family>`.
@@ -26,6 +28,7 @@ import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   NON_ESSENTIAL_GITHUB_CALLERS,
+  SHORTEST_BURST_PAUSE_MS,
   type GitHubQuotaBucket,
   type GitHubQuotaCaller,
   type GitHubQuotaFamily,
@@ -56,7 +59,7 @@ export const PRIMARY_PAUSE_FLOOR_MS = 60_000;
 /** Pause for a primary limit whose cause this token cannot see. */
 export const HIDDEN_PRIMARY_PAUSE_MS = 10 * 60_000;
 /** First secondary pause without `retry-after`; doubles per consecutive refusal. */
-export const SECONDARY_BASE_PAUSE_MS = 60_000;
+export const SECONDARY_BASE_PAUSE_MS = SHORTEST_BURST_PAUSE_MS;
 /** Cap on the doubled secondary pause. */
 export const SECONDARY_MAX_PAUSE_MS = 15 * 60_000;
 /** Secondary refusals further apart than this restart the doubling. */
@@ -83,9 +86,10 @@ function formatLocalTime(ms: number): string {
 }
 
 function pauseMessage(pause: PauseRecord): string {
-  const cause = pause.kind === 'secondary' ? 'secondary rate limit' : 'rate limit';
-  const scope = pause.family === undefined ? '' : ` on ${pause.family} calls`;
-  return `GitHub ${pause.bucket} calls paused until ${formatLocalTime(Date.parse(pause.until))} (${cause}${scope})`;
+  const until = formatLocalTime(Date.parse(pause.until));
+  // Both hold the words "rate limit": what is tried again because of a pause is known by them.
+  if (pause.kind === 'primary') return `GitHub ${pause.bucket} calls paused until ${until} (rate limit)`;
+  return `GitHub asked for a pause until ${until} (secondary rate limit on ${pause.family ?? pause.bucket} calls)`;
 }
 
 /** GitHub refused a call for a rate limit. Never read it as "no data". */
@@ -97,9 +101,11 @@ export class GitHubRateLimitedError extends Error {
   readonly until: string;
   /** PAN-6698: set when the pause covers one endpoint family only. */
   readonly family?: GitHubQuotaFamily;
+  readonly pause: PauseRecord;
 
   constructor(pause: PauseRecord, options?: { cause?: unknown }) {
     super(pauseMessage(pause), options);
+    this.pause = pause;
     this.name = 'GitHubRateLimitedError';
     this.pool = pause.pool;
     this.bucket = pause.bucket;
@@ -128,6 +134,16 @@ export class GitHubQuotaPausedError extends Error {
     this.until = pause.until;
     if (pause.family !== undefined) this.family = pause.family;
   }
+}
+
+/** GitHub refused the call for a burst, or it was not sent because of such a pause (PAN-7625). Some callers wrap what they caught, so the causes count too. */
+export function isBurstPause(error: unknown): boolean {
+  let current = error;
+  for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
+    if (current instanceof GitHubRateLimitedError || current instanceof GitHubQuotaPausedError) return current.kind === 'secondary';
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 /** `<pool>:<bucket>` for a whole-bucket pause, `<pool>:<bucket>:<family>` for one family (D-7). */
@@ -233,19 +249,32 @@ export function activeGitHubPause(
 }
 
 /**
- * Throw `GitHubQuotaPausedError` when `caller` is non-essential and a pause is
- * active on `(pool, bucket)` or on `family` of it. Essential callers always pass.
+ * Throw `GitHubQuotaPausedError` when `caller` is non-essential and the hourly
+ * limit of `(pool, bucket)` is used up. Essential callers always pass. A burst
+ * pause is the matter of the door (`burst-pause.ts`).
  */
 export function assertGitHubCallAllowed(
   caller: GitHubQuotaCaller,
   pool: GitHubQuotaPool,
   bucket: GitHubQuotaBucket,
   nowMs: number = Date.now(),
-  family?: GitHubQuotaFamily,
 ): void {
   if (!NON_ESSENTIAL_GITHUB_CALLERS.has(caller)) return;
-  const pause = activeGitHubPause(pool, bucket, nowMs, family);
-  if (pause) throw new GitHubQuotaPausedError(pause);
+  const pause = activeGitHubPause(pool, bucket, nowMs);
+  if (pause?.kind === 'primary') throw new GitHubQuotaPausedError(pause);
+}
+
+/** PAN-7625: the burst pauses on `(pool, bucket)` and on `family` of it, the one that ends last first. */
+export function activeBurstPauses(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket, family?: GitHubQuotaFamily, nowMs: number = Date.now()): PauseRecord[] {
+  return readActivePause(nowMs)
+    .filter((p) => p.kind === 'secondary' && p.pool === pool && p.bucket === bucket && (p.family === undefined || p.family === family))
+    .sort((a, b) => Date.parse(b.until) - Date.parse(a.until));
+}
+
+/** What to say about the burst pause that ends last, whatever its limit; null without one (PAN-7625). */
+export function burstPauseNotice(nowMs: number = Date.now()): string | null {
+  const [last] = readActivePause(nowMs).filter(({ kind }) => kind === 'secondary').sort((a, b) => Date.parse(b.until) - Date.parse(a.until));
+  return last ? pauseMessage(last) : null;
 }
 
 export interface RecordGitHubRefusalInput {
@@ -348,7 +377,12 @@ export async function recordGitHubRefusal(rawInput: RecordGitHubRefusalInput): P
   const key = pauseKey(pool, bucket, family);
   const existing = next.pauses[key];
   const existingUntil = existing ? Date.parse(existing.until) : Number.NaN;
-  const keepExisting = existing !== undefined && existingUntil > computedUntil;
+  const exact = refusal.kind === 'secondary' && refusal.retryAfterSec !== undefined;
+  // What GitHub says replaces a guess (PAN-7625). A guess replaces what GitHub said only when its minute, which holds every
+  // call, covers that end: else an important call would go before it (PAN-7636).
+  const isGuess = refusal.kind === 'secondary' && !exact;
+  const keepExisting = existing !== undefined && (isGuess && existing.exact ? existingUntil > nowMs + SECONDARY_BASE_PAUSE_MS
+    : existingUntil > computedUntil && !(exact && existing.kind === 'secondary' && !existing.exact));
   const pause: PauseRecord = keepExisting
     ? existing
     : {
@@ -359,6 +393,7 @@ export async function recordGitHubRefusal(rawInput: RecordGitHubRefusalInput): P
         caller,
         since: new Date(nowMs).toISOString(),
         until: new Date(computedUntil).toISOString(),
+        ...(exact ? { exact } : {}),
       };
   next.pauses[key] = pause;
   for (const [k, p] of Object.entries(next.pauses)) {

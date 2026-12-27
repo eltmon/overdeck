@@ -1,11 +1,12 @@
 import type { SessionNode } from '@overdeck/contracts';
-import type { CanonicalState, DerivedIssueState } from '../../types';
-import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipeline-state';
+import type { CanonicalState, DerivedIssueState, Issue } from '../../types';
+import { issueStateWords, standingSince, type IssueStateWordsInput } from '../../lib/issueStateWords';
+import { getPipelineIssuePhase, PHASE_BY_DERIVED_STATE, shipRowStatus, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
 import type { ProjectFeature } from './ProjectTree/feature-types';
 import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
-import { builderStanding, stalledStanding, type IssueStanding } from './issueStanding';
+import { builderStanding, hasActivePlanningSession, PLANNING_STANDING, stalledStanding, type IssueStanding } from './issueStanding';
 
 export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
@@ -516,8 +517,18 @@ export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptio
 export function issueStanding(entry: BucketedFeature, options: LaneOptions = {}): IssueStanding | null {
   if (options.agentsPending) return null;
   if (homeLaneFor(entry) === 'stalled') return stalledStanding(lastActivityAt(entry), Date.now());
+  const state = entry.derived?.state ?? entry.feature.state ?? 'planned';
+  if ((state === 'planned' || state === 'backlog') && hasActivePlanningSession(entry.feature.sessions)) return PLANNING_STANDING;
   const builder = laneBuilder(entry, options);
   return builder ? builderStanding(builder) : null;
+}
+
+/** The standing in the words of a left-list row. The list sorts by it too, so that its order follows the times it shows (PAN-7647). */
+export function listRowStanding(
+  feature: ProjectFeature, derived: DerivedIssueState | undefined, issue: Issue | undefined, builder: IssueBuilder | undefined, agentsPending: boolean,
+): IssueStanding | null {
+  const finished = getPipelineIssuePhase(derived, issue) === 'ship' && shipRowStatus(derived, issue) !== 'ready-to-merge';
+  return finished ? null : issueStanding({ feature, derived, phase: bucketFeaturePhase(feature, derived), builder }, { agentsPending });
 }
 
 export interface HomeStageTag {
@@ -604,7 +615,7 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
     if (isUnchecked(entry)) return 'not checked yet';
     const standing = issueStanding(entry);
-    if (standing) return standing.text.slice(standing.text.indexOf(': ') + 2);
+    if (standing && standing.kind !== 'planning') return standing.text.slice(standing.text.indexOf(': ') + 2);
     if (!isAttended(entry)) return 'no agent working';
   }
 
@@ -632,37 +643,42 @@ function toneForTag(key: HomeStageTag['key']): RowTone {
   return 'wait';
 }
 
+/** From its review on, an issue says what it waits for in the words of every other surface (PAN-7616). */
+const WORDED_STATES: ReadonlySet<DerivedIssueState['state'] | undefined> = new Set(['in-review', 'changes-requested', 'ready', 'merged']);
+const WORDED_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['in-review', 'changes-requested', 'ready']);
+
+const STANDING_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['stalled', 'planning', 'building', 'waiting']);
+
+/** PAN-7647: since when the headline holds, when that is not the begin of the present step. */
+function headlineSince(key: HomeStageTag['key'], { feature, derived }: BucketedFeature, standing: IssueStanding | null): number | null | undefined {
+  if (key === 'parent') return null;
+  if (key === 'ready-to-close') return Date.parse(feature.epic?.lastChildClosedAt ?? '') || null;
+  return standing && STANDING_TAG_KEYS.has(key) ? standingSince(derived, standing) : undefined;
+}
+
 /**
- * PAN-6397 FR-3: a lane row's status in the shared table's words. The tag
- * label becomes the headline (first letter upper-cased), the who cell the
- * rest, and the tag key the tone.
+ * PAN-6397 FR-3: a lane row's status in the shared table's words. The issue's
+ * state words or the tag label (first letter upper-cased) become the headline,
+ * the who cell the rest, and the tag key the tone.
  */
-export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): RowStatus {
+export function pipelineRowStatus(
+  entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}, { issue, now }: Pick<IssueStateWordsInput, 'issue' | 'now'> = { now: Date.now() },
+): RowStatus {
+  const { derived } = entry;
   const tag = homeStageTag(entry, needsYou, options);
   // PAN-7280: the dot of live work needs somebody at work.
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
-  const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
-  const link = issueStanding(entry, options)?.link;
+  const worded = WORDED_STATES.has(derived?.state) && (tag.key === 'blocked' ? derived?.pr !== undefined : WORDED_TAG_KEYS.has(tag.key));
+  const headline = worded ? issueStateWords({ derived, issue, now }).text : tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
+  const standing = issueStanding(entry, options);
+  const since = headlineSince(tag.key, entry, standing);
   return {
     tone: unattended ? 'wait' : toneForTag(tag.key),
     headline,
     rest: `: ${homeWhoFor(entry, options)}`,
-    ...(link ? { link } : {}),
+    ...(standing?.link ? { link: standing.link } : {}),
+    ...(since === undefined ? {} : { since }),
   };
-}
-
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
-
-/**
- * PAN-5294 G-D7 — the Home row age: time since last activity. Unknown or
- * non-positive → '—'; under an hour → minutes; under 48 hours → hours; else days.
- */
-export function formatAge(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms <= 0) return '—';
-  if (ms < HOUR_MS) return `${Math.floor(ms / MINUTE_MS)} m`;
-  if (ms < 48 * HOUR_MS) return `${Math.floor(ms / HOUR_MS)} h`;
-  return `${Math.floor(ms / (24 * HOUR_MS))} d`;
 }
 
 /**

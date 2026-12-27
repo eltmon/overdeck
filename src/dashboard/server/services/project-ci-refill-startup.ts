@@ -1,9 +1,11 @@
 import { startProjectCiRefill } from '../../../lib/overdeck/project-ci-fill.js';
 import { pushedSuites } from './github-wait/commit-ring.js';
-import { readProjectCi } from './github-wait/project-ci-view.js';
+import { lastProjectCi, readProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';
 import { keptCi } from './kept-answers-start.js';
+import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { listProjectsSync } from '../../../lib/projects.js';
 
 let resolveProjectionReady!: () => void;
 let projectionReady = false;
@@ -31,6 +33,19 @@ export function whenEventStoreProjectionReady(): Promise<void> {
 export const PROJECT_CI_REFILL_INITIAL_DELAY_MS = 120_000;
 
 /**
+ * PAN-7660: the read model has no CI after a start. Until GitHub was asked it shows what was known before, marked as such.
+ * Not for a project that has another repository or default branch since.
+ */
+export async function showLastProjectCi(append: typeof appendDomainEventAsync = appendDomainEventAsync, projects = listProjectsSync()): Promise<void> {
+  for (const { key, config } of projects) {
+    const last = lastProjectCi(key);
+    if (!last || last.repo !== config.github_repo || last.branch !== (config.workspace?.default_branch ?? 'main')) continue;
+    const { projectKey, repo, branch, headSha, suites, updatedAt } = last;
+    await append({ type: 'project.ci_head_observed', timestamp: new Date().toISOString(), payload: { projectKey, repo, branch, headSha, suites, observedAt: updatedAt, lastKnown: true } });
+  }
+}
+
+/**
  * Start the periodic project-CI refill once the projection is ready. Returns
  * null, and starts nothing, in a peer dashboard (PAN-3931): a fill polls the
  * forge and appends durable `project.ci_*` events to the event log the peer
@@ -42,10 +57,14 @@ export async function startProjectCiRefillAfterProjectionReady(
     whenReady?: () => Promise<void>;
     start?: typeof startProjectCiRefill;
     isPeer?: () => boolean;
+    showLast?: () => Promise<void>;
   } = {},
 ): Promise<ReturnType<typeof setInterval> | null> {
   if ((deps.isPeer ?? isPeerDashboardProcess)()) return null;
   await (deps.whenReady ?? whenEventStoreProjectionReady)();
+  await (deps.showLast ?? showLastProjectCi)().catch((error: unknown) => {
+    console.warn('[overdeck] The last known CI of the projects could not be shown:', error instanceof Error ? error.message : String(error));
+  });
   return (deps.start ?? startProjectCiRefill)(intervalMs, { initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi() });
 }
 

@@ -48,7 +48,7 @@ import { findProjectByPath } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
-import { readProjectCi } from '../services/github-wait/project-ci-view.js';
+import { readShownProjectCi } from '../services/github-wait/project-ci-view.js';
 import { type CiStateView, githubStateSource } from '../services/github-wait/sources.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
@@ -154,7 +154,7 @@ export function readServerFlywheelHealth(projectRoot: string): Promise<FlywheelH
         const project = resolveProjectForRepo(repo);
         return {
           verdict: (await readServerCi(repo, branch))?.verdict ?? null,
-          record: project ? readProjectCi(project.projectKey) : null,
+          record: project ? readShownProjectCi(project.projectKey) : null,
         };
       },
       trackerTitle: (issueId) => {

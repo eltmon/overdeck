@@ -12,13 +12,16 @@
 
 import { create } from 'zustand';
 import { isLinkFollowed, markLinkFollowed } from './deckHistory';
+import type { IssueTimeOrder } from './issueTimes';
 
+/** `default`: the order of the project list. */
+export type IssueListOrder = 'default' | IssueTimeOrder;
 export type LeftList = 'conversations' | 'issues';
 
 export interface ProjectLists {
   tab: LeftList;
   conversations: { favorites: boolean; scope: 'active' | 'all'; origin: 'mine' | 'agents' | 'all' };
-  issues: { filter: 'open' | 'needs-you' | 'working'; agents: 'all' | 'alive' | 'failed' };
+  issues: { filter: 'open' | 'needs-you' | 'working'; agents: 'all' | 'alive' | 'failed'; sort: IssueListOrder };
 }
 
 interface SavedLists {
@@ -56,7 +59,7 @@ function readDefaults(): ProjectLists {
       scope: oneOf(readItem('overdeck.ui.leftColumnConversationScope'), ['active', 'all'], 'active'),
       origin: oneOf(readItem('overdeck.ui.leftColumnConversationOrigin'), ['mine', 'agents', 'all'], 'mine'),
     },
-    issues: { filter: 'open', agents: 'all' },
+    issues: { filter: 'open', agents: 'all', sort: 'default' },
   };
 }
 
@@ -80,6 +83,7 @@ function readSaved(defaults: ProjectLists): SavedLists {
       issues: {
         filter: oneOf(issues.filter, ['open', 'needs-you', 'working'], 'open'),
         agents: oneOf(issues.agents, ['all', 'alive', 'failed'], 'all'),
+        sort: oneOf(issues.sort, ['default', 'state', 'open', 'newest'], 'default'),
       },
     };
   }

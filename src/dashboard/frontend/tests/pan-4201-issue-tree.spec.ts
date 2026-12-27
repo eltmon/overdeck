@@ -112,12 +112,12 @@ const MOCK_ISSUES: MockIssue[] = [
 
 const EXPECTED_STATE_LABEL: Record<string, string> = {
   'PAN-99001': 'Planning',
-  'PAN-99002': 'Working',
+  'PAN-99002': 'Building',
   'PAN-99003': 'In review',
   'PAN-99004': 'Changes requested',
-  'PAN-99005': 'Ready',
+  'PAN-99005': 'Approved, waits for the merge',
   'PAN-99006': 'Merged',
-  'PAN-99007': 'Backlog',
+  'PAN-99007': 'Not started',
 };
 
 async function mockApi(page: Page) {
@@ -212,7 +212,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText('Allocated')).toHaveCount(0);
       for (const [issueId, label] of Object.entries(EXPECTED_STATE_LABEL)) {
         const row = page.locator(`[data-component="feature-item"][data-issue-id="${issueId}"]`);
-        await expect(row.locator('[data-testid="feature-state"]')).toHaveText(label);
+        await expect(row.locator('[data-testid="issue-state-words"]')).toHaveText(label);
       }
 
       const workingRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99002"]');

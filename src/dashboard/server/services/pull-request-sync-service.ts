@@ -38,7 +38,10 @@
  *      settled with reason `merge` when its override (else
  *      `conversations.auto_settle_on_merge`, default on) allows it. Never
  *      archives; agent conversations are skipped.
- *   7. Watches (PAN-4943): every watched PR's snapshot comes from this pass's
+ *   7. Watches (PAN-4943): only of PRs that the local GitHub state does not
+ *      hold (reader off, another host, finished long ago). The others are looked
+ *      at when they change (`pull-request-watch-looks.ts`, PAN-7624). A watched
+ *      PR's snapshot comes from this pass's
  *      listing or fallback rows, else one `gh pr view` under the same backoff;
  *      the notifier compares it with the watch's own baseline. `green` is
  *      confirmed with the head's workflow runs first (PAN-6339), for at most
@@ -92,9 +95,9 @@ import { finishedEpicKeys } from './epic-finished.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { readSweepFolders, resetSweepFolders, type SweepFolders } from './pr-sync-folders.js';
-import { readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
+import { isHeldLocally, readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
 import { asAsked } from '../../../lib/network/network-call.js';
-import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
+import { listWatchedPullRequestKeys, notifyPullRequestWatches, type WatchedPullRequestSnapshot } from './pull-request-watch-notifier.js';
 
 export const PR_SYNC_BOOT_DELAY_MS = 30_000;
 export const PR_SYNC_INTERVAL_MS = 60_000;
@@ -102,7 +105,7 @@ export const PR_SYNC_INTERVAL_MS = 60_000;
 export const PR_SYNC_SLOW_INTERVAL_MS = 15 * 60_000;
 /** Consecutive failed reads (a project listing, or `gh pr view` per repository) before it is skipped. */
 export const PR_SYNC_FAILURE_THRESHOLD = 3;
-/** How long a sweep holds its watch notices for checks confirmations; an unfinished one is pending until the next sweep. */
+/** How long a sweep or a look holds its watch notices for checks confirmations; an unfinished one is pending until the next. */
 export const WATCH_CONFIRM_BUDGET_MS = 5_000;
 const BRANCH_READ_CONCURRENCY = 8;
 const LOG_PREFIX = '[pr-sync]';
@@ -188,7 +191,7 @@ interface SweepContext {
   /** PR key → conversations whose own link to it was open when the sweep began. */
   readonly openBefore: ReadonlyMap<string, ReadonlySet<string>>;
   /** PAN-4943: PR key → snapshot read this pass, reused by the watch pass so a covered key costs no extra read. */
-  readonly snapshots: Map<string, PullRequestSnapshot>;
+  readonly snapshots: Map<string, WatchedPullRequestSnapshot>;
   /** PR key → the row behind its `snapshots` entry, which the watch pass confirms `green` with. */
   readonly rows: Map<string, GhPrRow>;
   /**
@@ -468,8 +471,8 @@ const readForSweep = (key: PullRequestKey): Promise<PullRequestRead> => readFoll
 
 /** PAN-4943 WI-5: the watch store's keys and notifier, injected so tests can fake both. */
 export interface WatchPassDeps {
-  listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string; told?: boolean }>>;
-  notify: (snapshots: ReadonlyMap<string, PullRequestSnapshot>) => Promise<unknown>;
+  listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string; told?: boolean; toldHead?: string | null }>>;
+  notify: (snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>) => Promise<unknown>;
   confirmChecks?: ConfirmChecks;
 }
 
@@ -478,13 +481,20 @@ const defaultWatchPassDeps: WatchPassDeps = {
   notify: (snapshots) => notifyPullRequestWatches(snapshots),
 };
 
+/** What a watch is compared with. Null while nobody read the checks of an open PR: that they passed, or run again, is no news to send. */
+export function watchedSnapshot(row: GhPrRow, syncedAt: string): WatchedPullRequestSnapshot | null {
+  const snapshot = { ...snapshotFromGhRow(row, syncedAt), headSha: row.headRefOid ?? null };
+  if (row.statusCheckRollup !== undefined) return snapshot;
+  return snapshot.state === 'open' ? null : { ...snapshot, checks: 'pending' };
+}
+
 /** PAN-4943 C-5: an uncovered watched key gets one `gh pr view`, under the same backoff as `refreshUnlistedLinks`. */
 async function runWatchPass(
   ctx: SweepContext,
   readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead>,
   watches: WatchPassDeps,
 ): Promise<void> {
-  const keys = await watches.listKeys();
+  const keys = (await watches.listKeys()).filter((key) => !isHeldLocally(key));
   if (keys.length === 0) return;
   for (const key of keys) {
     const id = keyString(key);
@@ -504,23 +514,24 @@ async function runWatchPass(
       continue;
     }
     repoFailures.delete(repo);
-    const snapshot = snapshotFromGhRow(row, ctx.syncedAt);
-    if (row.statusCheckRollup === undefined) {
-      // Nobody read the checks: that they passed, or run again, is no news to send.
-      if (snapshot.state === 'open') {
-        ctx.snapshots.delete(id);
-        continue;
-      }
-      ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
-      ctx.rows.set(id, row);
+    const snapshot = watchedSnapshot(row, ctx.syncedAt);
+    if (!snapshot) {
+      ctx.snapshots.delete(id);
       continue;
     }
-    lastReadAt.set(id, ctx.now);
+    if (row.statusCheckRollup !== undefined) lastReadAt.set(id, ctx.now);
     ctx.snapshots.set(id, snapshot);
     ctx.rows.set(id, row);
   }
   await confirmWatchedChecks(ctx, keys, watches.confirmChecks ?? confirmChecks);
-  await watches.notify(ctx.snapshots);
+  // Without those the local state got to know meanwhile, and never all of `ctx.snapshots`: the listing's own of a held PR
+  // are older than what its watch was compared with, and nobody confirmed them.
+  const own = new Map<string, WatchedPullRequestSnapshot>();
+  for (const key of keys) {
+    const snapshot = ctx.snapshots.get(keyString(key));
+    if (snapshot && !isHeldLocally(key)) own.set(keyString(key), snapshot);
+  }
+  await watches.notify(own);
 }
 
 /**
@@ -528,18 +539,29 @@ async function runWatchPass(
  * its own PR. A read the budget cuts off goes on (the confirmer bounds and
  * shares its reads), and the next sweep uses its answer.
  */
-async function confirmWatchedChecks(ctx: SweepContext, keys: ReadonlyArray<PullRequestKey & { told?: boolean }>, confirm: ConfirmChecks): Promise<void> {
+export async function confirmWatchedChecks(
+  ctx: Pick<SweepContext, 'snapshots' | 'rows'>,
+  keys: ReadonlyArray<PullRequestKey & { told?: boolean; toldHead?: string | null }>,
+  confirm: ConfirmChecks,
+): Promise<void> {
   const confirmed = Promise.all(keys.map(async (key) => {
     const id = keyString(key);
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
     if (!snapshot || !row) return;
     // Green from the rows alone is not "checks passed".
-    if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
+    if (snapshot.state === 'open' && snapshot.checks === 'green') {
+      ctx.snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
+      // Everybody who watches was told about this commit (PAN-7641). Another one can fail without a check to see (PAN-7643).
+      if (key.toldHead && key.toldHead === row.headRefOid) return;
+    }
     // It asks GitHub only when the visible checks pass: the last check before the message. A conversation asked for that
-    // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561). Whoever was
-    // told already gets no message, and the other reads of a watch are looks.
-    ctx.snapshots.set(id, await (key.told ? confirm(key, row, snapshot) : asAsked(() => confirm(key, row, snapshot))));
+    // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561).
+    // When all were told of an earlier commit nobody waits, and it is a look, as the other reads of a watch.
+    let unread = false;
+    const ask = () => confirm(key, row, snapshot, () => { unread = true; });
+    const answer = await (key.told ? ask() : asAsked(ask));
+    ctx.snapshots.set(id, { ...answer, headSha: row.headRefOid ?? null, ...(unread ? { unconfirmed: true } : {}) });
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<void>((resolve) => { timer = setTimeout(resolve, WATCH_CONFIRM_BUDGET_MS); });

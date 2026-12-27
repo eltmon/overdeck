@@ -142,7 +142,7 @@ const getOrderBook: OverdeckTool = {
 const listOrderBookCandidates: OverdeckTool = {
   name: 'list_order_book_candidates',
   title: 'List order book candidates',
-  description: 'List the top backlog issues that are in no order book.',
+  description: 'List the top open backlog issues that nobody works on and that are in no order book.',
   scope: 'read:state',
   audience: 'any',
   inputSchema: {

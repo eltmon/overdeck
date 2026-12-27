@@ -3,6 +3,7 @@ import { Loader2, GitMerge, CheckCircle } from 'lucide-react';
 import { useAlert, useConfirm } from './DialogProvider';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { useDerivedIssueState } from '../lib/store';
+import { useBusyText } from '../lib/useBusyText';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface MergeButtonProps {
@@ -50,6 +51,8 @@ export function MergeButton({ issueId, variant, onClick }: MergeButtonProps) {
     },
   });
 
+  const label = useBusyText(mergeMutation.isPending, 'Merge');
+
   if (derived?.state !== 'ready') return null;
 
   const handleClick = async (e: React.MouseEvent) => {
@@ -75,7 +78,7 @@ export function MergeButton({ issueId, variant, onClick }: MergeButtonProps) {
         className="flex items-center gap-1 px-2 py-1 text-xs rounded font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {mergeMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />}
-        Merge
+        {label}
       </button>
     );
   }
@@ -89,7 +92,7 @@ export function MergeButton({ issueId, variant, onClick }: MergeButtonProps) {
       title="Merge"
     >
       {mergeMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />}
-      Merge
+      {label}
     </button>
   );
 }

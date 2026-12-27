@@ -44,14 +44,26 @@ describe('FlywheelStatsPanel (PAN-3964 FR-10)', () => {
     expect(within(c1).getByText('Collecting')).toHaveAttribute('data-tone', 'neutral');
   });
 
+  it('says when the tickets were checked only when that is more than an hour ago (PAN-7600)', async () => {
+    let issuesAt = '2026-09-22T23:30:00.000Z';
+    stubFetch((url) => (url.startsWith('/api/flywheel/stats') ? Response.json({ ...stats(), issuesAt }) : undefined));
+    const { unmount } = renderWithQuery(<FlywheelStatsPanel />);
+    expect(await screen.findByText(/^since 2026-08-24$/)).toBeInTheDocument();
+    unmount();
+    issuesAt = '2026-09-22T21:00:00.000Z';
+    renderWithQuery(<FlywheelStatsPanel />);
+    expect(await screen.findByText(/^since 2026-08-24 · tickets checked Sep 2/)).toBeInTheDocument();
+  });
+
   it('refetches with ?window= when the window changes', async () => {
+    const opened = { headers: { 'x-overdeck-opened': '1' } };
     const fetchMock = stubFetch((url) => (url.startsWith('/api/flywheel/stats') ? Response.json(stats()) : undefined));
     renderWithQuery(<FlywheelStatsPanel />);
     await screen.findByRole('region', { name: 'Discovery rate metric' });
-    expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=30');
+    expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=30', opened);
     fireEvent.click(screen.getByRole('button', { name: '7d' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=7'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=7', opened));
     fireEvent.click(screen.getByRole('button', { name: '90d' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=90'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/flywheel/stats?window=90', opened));
   });
 });

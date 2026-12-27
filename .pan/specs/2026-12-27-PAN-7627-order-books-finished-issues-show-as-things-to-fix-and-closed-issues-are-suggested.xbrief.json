@@ -1,0 +1,603 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:59:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7627: Order books: finished issues show as things to fix, and closed issues are suggested",
+    "updated": "2026-12-27T17:00:16.434Z"
+  },
+  "plan": {
+    "id": "pan-7627",
+    "title": "Order books: finished issues show as things to fix, and closed issues are suggested",
+    "status": "running",
+    "uid": "4b5ba38c-5f0d-4c16-812d-28c677dcfb5f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T16:59:42Z",
+    "updated": "2026-12-27T17:00:16.434Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7627",
+        "label": "PAN-7627",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "dashboard",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator report about one page, about 1000 changed lines. The findings, the page and pan orders show share one new fact (closed without work) and one wording module; the suggestions share the same issue state fields, route file and CLI file, so sibling issues would edit the same files at the same time. More than half of the files are tests, docs and pictures.",
+      "canonicalFilename": "2026-12-27-PAN-7627-order-books-finished-issues-show-as-things-to-fix-and-closed-issues-are-suggested.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Order books report finished issues as problems to fix, never say that a draft is finished, and suggest issues that are closed or merged.",
+      "Proposal": "Give findings only for what a person must fix, count and word the remaining work in one shared module, and filter suggestions by the issue state the dashboard already holds.",
+      "NonGoals": "- Do not change what closed, terminal, drained or finished mean, or how dispatch, release prerequisites or the active book are decided.\n- Do not remove finished issues from a book, archive a book automatically, or rewrite any file under .pan/orders/ when something is read.\n- Do not add a request to GitHub or any other tracker, and do not re-sequence the backlog.\n- Do not change canonicalStatus, or how closed issues appear outside order books.\n- Do not look up issues of Linear, Jira or Rally that the poll did not return; a closed one of them can still be suggested until the next sequencing.\n- Do not filter the panel's search; a person who types an ID still finds a running issue.\n- Do not add a problems check to pan orders queue or to PATCH /api/orders/:id.\n- Do not add a setting, environment variable or feature flag.\n- An issue that was closed as completed without any work cannot be recognized; it counts as landed."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An issue closed without its work is a block in a draft and a warning in every other phase.",
+        "rationale": "PRD D-2: a block would stop books that start today."
+      },
+      {
+        "summary": "Closed issues, landed or abandoned, still release their dependents.",
+        "rationale": "PRD D-3: the issue asks for honest words, not a new dispatch rule."
+      },
+      {
+        "summary": "Blocks win over Finished in the header and the list.",
+        "rationale": "PRD D-7: an abandoned issue needs a decision before the book reads as done."
+      },
+      {
+        "summary": "A merged issue that waits for its close-out counts as landed in the words.",
+        "rationale": "PRD D-8: its row already says Landed."
+      },
+      {
+        "summary": "A GitHub issue without a local row is not suggested; an issue of another tracker without a row still is.",
+        "rationale": "PRD D-9: only GitHub is polled for every open issue."
+      },
+      {
+        "summary": "The raw rank stays in the API, and a new position is what people see.",
+        "rationale": "PRD D-10: scripts and MCP clients can read rank."
+      },
+      {
+        "summary": "pan orders candidates needs the dashboard.",
+        "rationale": "PRD D-11: a local answer would be the unfiltered list."
+      },
+      {
+        "summary": "pan orders show prints the words to stderr.",
+        "rationale": "PRD D-12: agents parse its stdout as JSON."
+      },
+      {
+        "summary": "The work stays one issue, not siblings.",
+        "rationale": "The parts edit the same route, type and CLI files, and the operator reported them as one confusing page; see plan.metadata.sizeJustification."
+      },
+      {
+        "summary": "Parked issues are not suggested.",
+        "rationale": "PRD D-13: they never start."
+      }
+    ],
+    "items": [
+      {
+        "id": "closed-without-work",
+        "title": "Tell a finished issue from one closed without its work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7627",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "honest-findings",
+            "page-says-what-is-left",
+            "open-suggestions"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-row.ts",
+            "src/dashboard/server/services/issue-backfill-row.ts",
+            "src/lib/orders/types.ts",
+            "src/lib/orders/merge-landing.ts",
+            "src/lib/orders/resolver.ts",
+            "src/dashboard/server/services/__tests__/closed-without-work.test.ts",
+            "tests/unit/lib/orders/orders-resolver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/closed-without-work.test.ts tests/unit/lib/orders/orders-resolver.test.ts tests/unit/lib/orders/merge-landing.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7627.md: carry GitHub's close reason and the tracker's canceled state through both row builders into the order issue state and the book progress."
+        },
+        "items": [
+          {
+            "id": "closed-without-work.ac1",
+            "title": "Given a closed GitHub issue with state_reason not_planned or duplicate, gitHubIssueRow returns closedWithoutWork: true with canonicalStatus still done; a completed or open issue returns no such field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-without-work.ac2",
+            "title": "Given a closed tracker issue with canonicalState canceled, formatBackfilledIssue returns closedWithoutWork: true and keeps the canonicalStatus it returns today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-without-work.ac3",
+            "title": "Given such an issue in a book, computeBookProgress returns closed: true, terminal: true and abandoned: true for it, leaves it out of landed, and still returns drained: true when every other issue is terminal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-without-work.ac4",
+            "title": "Given the same issue with the closed-out label, computeBookProgress returns it as landed, without abandoned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "honest-findings",
+        "title": "The problems list names only what a person must fix",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7627",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "src/lib/orders/issue-sources.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-validate.test.ts tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/release-validate.test.ts src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "expected_outputs": [
+            "all four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7627.md: landed issues give no finding, abandoned ones get issue-abandoned, and each text says what to do."
+        },
+        "items": [
+          {
+            "id": "honest-findings.ac1",
+            "title": "Given a draft whose issues are all closed with their work done, including a one-at-a-time issue without a PRD, validateBookForStart returns no blocks and no warnings for them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-findings.ac2",
+            "title": "Given an abandoned issue, validateBookForStart returns one issue-abandoned block in a draft, and one issue-abandoned warning and no block in a ready or running book.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-findings.ac3",
+            "title": "validateBookForStart returns these messages: \"PAN-5 could not be found. Correct the number or remove it from the book.\"; \"PAN-5 waits for PAN-404, which could not be found. Correct the prerequisites in the options of PAN-5.\"; \"These issues wait for each other: PAN-1 → PAN-2 → PAN-1. Remove one of these prerequisites.\"; \"PAN-5 is also in the book \\\"Other book\\\". Remove it from one of them.\"; and for an abandoned issue \"PAN-5 was closed without its work being done. Remove it from the book, or reopen it.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-findings.ac4",
+            "title": "Given one circle that runs through a landed issue and a second circle of open issues, validateBookForStart returns a prerequisite-cycle block that names only the second.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-findings.ac5",
+            "title": "Adding a closed issue to a book returns exactly one warning for it: \"PAN-5 is already closed, so nothing will start for it.\", or the abandoned text when it was closed without its work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-says-what-is-left",
+        "title": "The page and the book list say what is left to do",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7627",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/book-work.ts",
+            "src/dashboard/frontend/src/components/orders/itemStatus.ts",
+            "src/dashboard/frontend/src/components/orders/BookHeader.tsx",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "tests/unit/lib/orders/orders-book-work.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookHeader.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookList.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/itemStatus.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-7627-orders-finished.spec.ts",
+            "docs/screenshots/pan-7627/before/*.png",
+            "docs/screenshots/pan-7627/after/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-book-work.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/orders/__tests__/BookHeader.test.tsx src/components/orders/__tests__/BookList.test.tsx src/components/orders/__tests__/itemStatus.test.ts src/components/orders/__tests__/startable-parity.test.ts src/components/orders/__tests__/BookIssueList.test.tsx src/pages/__tests__/OrderBookPage.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7627-orders-finished.spec.ts"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "the Playwright spec passes and writes its pictures"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "parallelSafeReason": "It shares no file with honest-findings, the only item that can run beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7627.md: one pure counting module feeds the header, the book list and the row status."
+        },
+        "items": [
+          {
+            "id": "page-says-what-is-left.ac1",
+            "title": "Given a draft with 9 of 9 issues landed, the header renders the tag Finished, the text \"All 9 landed. Nothing left to start.\" and Archive as its main button with no Queue book button, and the list renders \"Finished · all 9 landed\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-says-what-is-left.ac2",
+            "title": "Given a draft with 5 of 8 issues landed, the header renders \"3 of 8 still to do\" with an enabled Queue book button, and the list renders \"Draft · 3 of 8 still to do\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-says-what-is-left.ac3",
+            "title": "Given a draft with an abandoned issue, its row renders \"Closed, not done\" outside the landed group, the problems box renders its text with a Remove button, and Queue book is disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-says-what-is-left.ac4",
+            "title": "A merged issue that is still open in the tracker counts as landed in the header, the list and its row; an abandoned issue in an active book renders as \"closed, not done\" in the progress line and is not counted as waiting.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-says-what-is-left.ac5",
+            "title": "The Playwright spec, in its own isolated browser and dashboard, writes twelve pictures (finished, partly finished and abandoned draft, light and dark, 1440 px and 390 px); docs/screenshots/pan-7627/before/ holds them from the unchanged build, docs/screenshots/pan-7627/after/ from this branch, and the pull request text shows each pair.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-suggestions",
+        "title": "Suggestions hold only issues that can start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7627",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/candidates.ts",
+            "src/dashboard/server/services/order-issue-states.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/frontend/src/components/orders/AddIssuesPanel.tsx",
+            "src/cli/commands/orders-edit.ts",
+            "src/lib/mcp/tools-orders.ts",
+            "tests/unit/lib/orders/orders-candidates.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/AddIssuesPanel.test.tsx",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-candidates.test.ts src/dashboard/server/routes/__tests__/orders.test.ts tests/unit/cli/orders-edit.test.ts tests/unit/lib/mcp/tools-orders.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/orders/__tests__/AddIssuesPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "all five test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7627.md: filter the backlog by local state before the limit, number what is left, and use the same answer in the panel, the CLI and MCP."
+        },
+        "items": [
+          {
+            "id": "open-suggestions.ac1",
+            "title": "Given a backlog with closed, merged, parked and running issues and a GitHub issue without a local row, GET /api/orders/backlog-candidates returns none of them, and returns limit candidates when that many can start; a Linear issue without a local row is still returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-suggestions.ac2",
+            "title": "Each candidate returns its raw rank and a position of 1, 2, 3 without gaps, and the panel renders \"backlog #1\" for the first one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-suggestions.ac3",
+            "title": "Given an issue store that has not started, the route returns an empty list with loading: true, and the panel renders \"Overdeck is still loading the issues. Try again in a few seconds.\" in place of \"The backlog has nothing left to add.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-suggestions.ac4",
+            "title": "pan orders candidates prints the route's answer by position, and exits 1 with \"The dashboard is not reachable. Start it with pan up, then retry.\" when there is no dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-suggestions.ac5",
+            "title": "Given a project with order books, when GET /api/orders, GET /api/orders/:id and GET /api/orders/backlog-candidates are read, then every file under .pan/orders/ keeps the same bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-same-words",
+        "title": "pan orders show prints the page's words",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7627",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/orders.ts",
+            "src/cli/commands/orders.ts",
+            "src/cli/commands/orders-edit.ts",
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/orders.test.ts tests/unit/cli/orders-edit.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7627.md: the server adds the counted work to each book, and show prints it to stderr after the JSON."
+        },
+        "items": [
+          {
+            "id": "show-same-words.ac1",
+            "title": "GET /api/orders/:id returns work with total, landed, parked, abandoned, remaining and the sentence for a draft with all, some and none of its issues done.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-same-words.ac2",
+            "title": "pan orders show prints parseable JSON alone on stdout, and prints to stderr the same sentence the page renders plus one \"To fix:\" line per block.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-same-words.ac3",
+            "title": "pan orders show --json prints nothing about the work to stderr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-same-words.ac4",
+            "title": "Given a dashboard that is stopped or does not answer within 3 seconds, pan orders show still prints the book, exits 0 and prints \"The dashboard did not answer, so what is left to do is not shown.\" to stderr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order-book-docs",
+        "title": "Docs, skill and changelog describe the new behavior",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:59:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7627",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "cli/pipeline-commands.mdx",
+            "configuration/mcp.mdx",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "changelog.d/pan-7627.md",
+            "images/order-books/finished-draft-light.png",
+            "images/order-books/finished-draft-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7627.md: update the order book page, the CLI and MCP references, the pan-orders skill and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "order-book-docs.ac1",
+            "title": "configuration/order-books.mdx says that a landed issue is never a problem, lists the status Closed, not done, and shows the finished draft with Archive in a light and a dark picture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-docs.ac2",
+            "title": "cli/pipeline-commands.mdx, configuration/mcp.mdx and the pan-orders skill say which issues the candidates leave out; the CLI page and the skill also say that candidates needs the dashboard and that show prints what is left to stderr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-docs.ac3",
+            "title": "changelog.d/pan-7627.md has one Fixed section that names the problems list, the finished draft and the suggestions, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "closed-without-work",
+        "to": "honest-findings",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-without-work",
+        "to": "page-says-what-is-left",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-without-work",
+        "to": "open-suggestions",
+        "type": "blocks"
+      },
+      {
+        "from": "honest-findings",
+        "to": "open-suggestions",
+        "type": "blocks"
+      },
+      {
+        "from": "page-says-what-is-left",
+        "to": "show-same-words",
+        "type": "blocks"
+      },
+      {
+        "from": "open-suggestions",
+        "to": "show-same-words",
+        "type": "blocks"
+      },
+      {
+        "from": "page-says-what-is-left",
+        "to": "order-book-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "show-same-words",
+        "to": "order-book-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

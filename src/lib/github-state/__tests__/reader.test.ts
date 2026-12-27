@@ -5,7 +5,7 @@ import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
 import { hostReachability, resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
 import { firstAnswer, holdForFirstAnswer } from '../../network/first-answer.js';
-import { currentNetworkLane, networkCall, resetNetworkCallsForTests, withNetworkLane } from '../../network/network-call.js';
+import { currentNetworkLane, networkCall, NetworkPausedError, resetNetworkCallsForTests, withNetworkLane } from '../../network/network-call.js';
 import { localStateFrom } from '../local-view.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay, NO_ISSUES, setGitHubLocalState } from '../local-state.js';
 import {
@@ -122,6 +122,18 @@ describe('request budgets (PAN-7396)', () => {
     // 20 PRs, two requests each, once.
     expect(github.count(0, Infinity, 'rest')).toBe(40);
     expect(together()).toEqual([10, 10]);
+    expect(gitHubLocalState()!.openPullRequests('o/r0')!.value.every((pr) => pr.checksRead)).toBe(true);
+  });
+
+  it('a question for many that the limit for looks refused is asked again as one, not as one for each commit (PAN-7668)', async () => {
+    manyRepositories();
+    let refusals = 2;
+    github.fail = (request) => (request.path === 'checks' && refusals-- > 0 ? new NetworkPausedError('api.github.com', 'budget', Date.now() + 40 * SECOND) : null);
+    start();
+    await seed();
+    expect([together(), github.count(0, Infinity, 'rest')]).toEqual([[10, 10], 0]);
+    await pass(45 * SECOND);
+    expect([together(), github.count(0, Infinity, 'rest')]).toEqual([[10, 10, 10, 10], 0]);
     expect(gitHubLocalState()!.openPullRequests('o/r0')!.value.every((pr) => pr.checksRead)).toBe(true);
   });
 

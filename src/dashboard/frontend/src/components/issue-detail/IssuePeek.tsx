@@ -2,8 +2,8 @@
  * PAN-2908 · C-CONVO — the peek (level 1 · glance).
  *
  * Hover any row/card (350ms intent delay) and a quick-look pops up: phase
- * dots, state, the last thing the agent said, review/gate status, and action
- * hints — without navigating or losing your place. Hovering the peek pins it;
+ * dots, state, how long it took so far, the last thing the agent said, and
+ * action hints — without navigating or losing your place. Hovering the peek pins it;
  * Esc or leaving closes. Same data as every other surface (the store), no
  * new fetches.
  */
@@ -14,6 +14,9 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { derivePipelineState } from '../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../lib/simple/phases';
 import { userFacingDisplay } from '../../lib/simple/userFacingState';
+import { useIssueStanding } from '../CommandDeck/useIssueStanding';
+import { IssueTimes } from '../issue-times/IssueTimes';
+import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { PhaseDots } from '../issue-detail/PhaseDots';
 import { cn } from '../../lib/utils';
 
@@ -38,6 +41,8 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
   const derived = useDashboardStore(selectDerivedIssueState(issueId));
   const panes = useDashboardStore(selectBackendPanes(issueId));
   const observations = useDashboardStore(selectMemoryObservations(issueId));
+  // The row's own words, so the card never says something else than the row it belongs to.
+  const times = useIssueTimes(issueId, useIssueStanding(issueId));
 
   const model = useMemo(() => {
     const issue = ((issuesRaw as Issue[]) ?? []).find((i) => i.identifier.toLowerCase() === issueId.toLowerCase());
@@ -52,31 +57,21 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       issueCanonicalState: issue.state ?? issue.status ?? null,
     });
     const rail = phaseRailState(pipelineState, derived?.plan);
-    const display = userFacingDisplay({
-      pipelineState,
-      pendingInput: agents.some((a) => !!a.pendingAskUserQuestion || (a.pendingInputCount ?? 0) > 0),
-      stuck: derived?.attention === 'stuck' || derived?.attention === 'api-error',
-    });
-    return { issue, primary, rail, display };
+    const pendingInput = agents.some((a) => !!a.pendingAskUserQuestion || (a.pendingInputCount ?? 0) > 0);
+    const stuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
+    // The state's words say nothing of a question or of an agent that is stuck.
+    const asks = pendingInput || stuck ? userFacingDisplay({ pipelineState, pendingInput, stuck }).sentence : null;
+    return { issue, primary, rail, asks };
   }, [issuesRaw, agentsById, issueId, derived, panes]);
 
   if (!model) return null;
   const said = lastSaid(observations ?? []);
-  const reviewLine = derived?.state === 'ready'
-    ? 'approved and green — ready to merge'
-    : derived?.state === 'in-review'
-      ? 'being reviewed now'
-      : derived?.state === 'changes-requested'
-        ? 'review requested changes'
-        : derived?.state === 'merged'
-          ? 'merged to main'
-          : null;
 
   return (
     <div
       data-component="issue-peek"
       className="fixed z-[90] w-[380px] overflow-hidden rounded-2xl border border-input bg-popover shadow-2xl"
-      style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 280) }}
+      style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 320) }}
       onMouseEnter={() => onPin(true)}
       onMouseLeave={() => onPin(false)}
     >
@@ -88,16 +83,17 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       <div className="space-y-2 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <PhaseDots rail={model.rail} skippedReason={planSkippedReason(derived?.plan)} />
-          <span className="text-[12px] font-medium">{model.display.title}</span>
+          <span data-testid="issue-peek-state" className="min-w-0 text-[12px] font-medium">{times.words.text}</span>
         </div>
-        <div className="text-[12px] leading-snug text-muted-foreground">{model.display.sentence}</div>
+        {times.words.title && <div className="text-[12px] leading-snug text-muted-foreground">{times.words.title}</div>}
+        {model.asks && <div className="text-[12px] leading-snug text-state-needs-you">{model.asks}</div>}
+        <IssueTimes model={times} />
         {said && (
           <div className="rounded-lg border border-border bg-card px-2.5 py-2 text-[11.5px] leading-snug">
             <span className="mb-0.5 block text-[9.5px] uppercase tracking-wide text-muted-foreground">last said</span>
             {said}
           </div>
         )}
-        {reviewLine && <div className="text-[11px] text-muted-foreground">{reviewLine}</div>}
       </div>
       <div className="flex items-center gap-3 border-t border-border bg-muted/40 px-3.5 py-2 text-[10.5px] text-muted-foreground">
         <span><b className="font-medium text-foreground">click</b> open</span>

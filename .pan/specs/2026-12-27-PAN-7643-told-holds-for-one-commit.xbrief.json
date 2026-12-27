@@ -1,0 +1,223 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T18:44:22Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7643: A told watch misses a new commit whose workflow fails without a visible check"
+  },
+  "plan": {
+    "id": "pan-7643",
+    "title": "A told watch misses a new commit whose workflow fails without a visible check",
+    "status": "running",
+    "uid": "45a30004-62dc-4e5b-a2e0-384a8f2f071c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T18:44:22Z",
+    "updated": "2026-12-27T18:44:22Z",
+    "references": [
+      {
+        "uri": "pan-76437643",
+        "label": "PAN-7643",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76437436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Since #7642 nothing is asked for a watch that was told its checks passed, while the visible checks still say so. \"Told\" names no commit. When a new commit has only visible checks that pass at once, and its CI run ends before it makes a job, the conversation does not hear that the checks failed. The review reproduced it. Older than that: a watcher that is added while a look runs can hear \"passed\" from checks that nobody confirmed.",
+      "Proposal": "The stored baseline of a watch keeps the commit whose passed checks it was told about or that was confirmed since. \"Told\" holds for that commit only, so a new one is confirmed once, as a look. The snapshot of a told watch says that it is not confirmed, so a new watcher stays pending.",
+      "NonGoals": "- An unchanged commit still costs nothing after a start.\n- The texts and the times of the messages do not change.\n- The merge gate and the waits do not read this.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "commit",
+        "title": "Told holds for one commit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:44:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7643",
+          "files_scope": [
+            "src/lib/overdeck/pull-request-watches.ts",
+            "src/dashboard/server/services/pull-request-watch-notifier.ts",
+            "src/dashboard/server/services/pull-request-watch-looks.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-notifier.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts src/dashboard/server/services/__tests__/pull-request-watch-notifier.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pull-request-watches.ts: the baseline has an optional headSha, written with a confirmed pass; a file from before has none. pull-request-watch-notifier.ts: listWatchedPullRequestKeys gives toldHead, the commit that all who watch were told about, in place of told; watchWake stores the commit of a confirmed pass also without a message, and keeps it while an answer is not confirmed. pull-request-watch-looks.ts and confirmWatchedChecks compare it with the head of the row."
+        },
+        "items": [
+          {
+            "id": "commit.ac1",
+            "title": "Given a watch that was told about one commit, when a new one comes whose visible checks pass at once and whose run failed without a job, then the conversation hears once that the checks failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit.ac2",
+            "title": "Given such a new commit whose checks really passed, when it is confirmed, then GitHub is asked once, no message is sent, and after a restart nothing is asked for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit.ac3",
+            "title": "Given a told watch and the same commit, when the server starts or the pull request is edited, then GitHub is not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit.ac4",
+            "title": "Given a watch stored before this change, when the server starts, then its commit is confirmed once without a message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit.ac5",
+            "title": "Given an answer that is cut off for a new commit, when a minute passed, then it is asked for again and no message is sent twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "joins",
+        "title": "One who begins to watch during a look hears nothing unconfirmed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:44:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7643",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-watch-looks.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The snapshot of a told watch goes on as pending and unconfirmed in both places. watchWake keeps green for whoever was told."
+        },
+        "items": [
+          {
+            "id": "joins.ac1",
+            "title": "Given a look at a told watch, when a second watcher is added before it ends, then the second one is not told that the checks passed until they are confirmed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joins.ac2",
+            "title": "Given that look, when it ends, then the first one still counts as told and hears nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T18:44:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7643",
+          "files_scope": [
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7643.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-watch-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/EXTERNAL-EVENT-STREAM.md at When checks passed, docs/GITHUB-STATE.md at the look at watched pull requests, changelog.d."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given both docs, when a reader looks for the last check of a watch, then they say that it is made once for each commit and not again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given the changelog entry, when a release is made, then it names the case that was missed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "commit",
+        "to": "joins",
+        "type": "blocks"
+      },
+      {
+        "from": "joins",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

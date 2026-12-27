@@ -1,8 +1,9 @@
 /**
  * PR watch notifier (PAN-4943 W-PR1, WI-4): compares each watched PR's fresh
  * snapshot with its watch's own baseline, persists the result, then delivers
- * one message per wake. Called once per sweep pass, at the end of
- * `runPullRequestSyncOnce` (WI-5); never its own timer.
+ * one message per wake. Called by the looks that follow a change of the local
+ * GitHub state (`pull-request-watch-looks.ts`, PAN-7624), and by the minute
+ * sweep (`runPullRequestSyncOnce`) for the PRs which that state does not hold.
  *
  * D-6: the new store state is written under the watch store's file lock
  * first; delivery happens afterwards, outside the lock, so a crash between
@@ -34,6 +35,12 @@ export type WatchEvent = 'merged' | 'closed' | 'checks-failed' | 'checks-passed'
 /** D-5: the 11th consecutive review-only wake ends the watch. */
 const MAX_QUIET_WAKES = 10;
 
+/**
+ * `unconfirmed`: its `pending` only says that the last check has no answer from GitHub yet (PAN-7624), or was not made.
+ * `headSha`: the commit that its checks are of.
+ */
+export type WatchedPullRequestSnapshot = PullRequestSnapshot & { unconfirmed?: true; headSha?: string | null };
+
 export interface WatchWakeResult {
   events: WatchEvent[];
   last: PullRequestWatchBaseline;
@@ -60,17 +67,23 @@ function phrase(event: WatchEvent, last: PullRequestWatchBaseline, snapshot: Pul
 }
 
 /** PAN-4943 D-3 to D-5: pure comparison of one watch's baseline with a fresh snapshot. */
-export function watchWake(watch: PullRequestWatch, snapshot: PullRequestSnapshot): WatchWakeResult {
+export function watchWake(watch: PullRequestWatch, seen: WatchedPullRequestSnapshot): WatchWakeResult {
   const last = watch.last;
+  // Whoever was told that the checks passed, or failed, would else be told again.
+  const snapshot = seen.unconfirmed && last.checks !== 'pending' ? { ...seen, checks: last.checks } : seen;
+  // What was told holds for one commit (PAN-7643). What nobody confirmed says nothing about another one.
+  const head = seen.unconfirmed ? last.headSha : seen.headSha ?? last.headSha;
+  const isOtherCommit = last.headSha !== undefined && head !== last.headSha;
   const events: WatchEvent[] = [];
   if (last.state === 'open' && snapshot.state === 'merged') events.push('merged');
   if (last.state === 'open' && snapshot.state === 'closed') events.push('closed');
-  if (snapshot.checks === 'red' && last.checks !== 'red') events.push('checks-failed');
+  if (snapshot.checks === 'red' && (last.checks !== 'red' || isOtherCommit)) events.push('checks-failed');
   if (snapshot.checks === 'green' && last.checks !== 'green') events.push('checks-passed');
   if (snapshot.mergeable === false && last.mergeable !== false) events.push('conflicting');
   if (snapshot.reviewState !== last.reviewState) events.push('review-changed');
 
-  const nextLast = baselineFromSnapshot(snapshot, last);
+  const isOver = snapshot.checks === 'green' || snapshot.checks === 'red';
+  const nextLast: PullRequestWatchBaseline = { ...baselineFromSnapshot(snapshot, last), ...(isOver && head ? { headSha: head } : {}) };
   if (events.length === 0) return { events, last: nextLast, quietWakes: watch.quietWakes, ends: false, text: null };
 
   let quietWakes = watch.quietWakes;
@@ -96,10 +109,12 @@ function baselineUnchanged(watch: PullRequestWatch, wake: WatchWakeResult): bool
     && wake.last.checks === watch.last.checks
     && wake.last.reviewState === watch.last.reviewState
     && wake.last.mergeable === watch.last.mergeable
+    && wake.last.headSha === watch.last.headSha
   );
 }
 
-function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
+/** How the snapshots given to `notifyPullRequestWatches` are keyed. */
+export function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
   return `${watch.host}/${watch.repository}#${watch.number}`;
 }
 
@@ -107,17 +122,30 @@ function ownerKey(owner: PullRequestWatchOwner): string {
   return `${owner.agentKind}:${owner.agentId}`;
 }
 
-/**
- * Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5).
- * `told`: whoever watches it was already told that its checks passed.
- */
-export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string; told: boolean }>> {
-  const watches = await listPullRequestWatches();
-  const byKey = new Map<string, { host: string; repository: string; number: number; url: string; told: boolean }>();
-  for (const watch of watches) {
+/** A watched pull request, for the looks and the minute sweep. */
+export interface WatchedPullRequestKey {
+  host: string;
+  repository: string;
+  number: number;
+  url: string;
+  /** Everybody who watches it was told that its checks passed, of whatever commit. So nobody waits for that message. */
+  told: boolean;
+  /** The one commit they were all told about, or that was confirmed since (PAN-7643); else null. */
+  toldHead: string | null;
+}
+
+/** Distinct PR keys across every stored watch. */
+export async function listWatchedPullRequestKeys(): Promise<WatchedPullRequestKey[]> {
+  const byKey = new Map<string, WatchedPullRequestKey>();
+  for (const watch of await listPullRequestWatches()) {
     const id = keyString(watch);
-    const told = watch.last?.checks === 'green' && (byKey.get(id)?.told ?? true);
-    byKey.set(id, { host: watch.host, repository: watch.repository, number: watch.number, url: byKey.get(id)?.url ?? watch.url, told });
+    const known = byKey.get(id);
+    const isGreen = watch.last?.checks === 'green';
+    const head = isGreen ? watch.last.headSha ?? null : null;
+    byKey.set(id, {
+      host: watch.host, repository: watch.repository, number: watch.number, url: known?.url ?? watch.url,
+      told: isGreen && (known?.told ?? true), toldHead: !known || known.toldHead === head ? head : null,
+    });
   }
   return [...byKey.values()];
 }
@@ -177,9 +205,9 @@ interface PendingDelivery {
   dedupKey: string;
 }
 
-/** One notifier pass: compare, persist, then deliver (D-6). Keyed by the sweep's `host/repository#number` string. */
+/** One notifier pass: compare, persist, then deliver (D-6). Keyed by `keyString`. */
 export async function notifyPullRequestWatches(
-  snapshots: ReadonlyMap<string, PullRequestSnapshot>,
+  snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>,
   deps: WatchNotifierDeps = defaultDeps,
 ): Promise<NotifyPullRequestWatchesResult> {
   if ((await listPullRequestWatches()).length === 0) return { delivered: 0, ended: 0, dropped: 0 };

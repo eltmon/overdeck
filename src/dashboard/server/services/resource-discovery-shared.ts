@@ -21,6 +21,7 @@ export interface TrackerIssueRecord {
   status?: string;
   rawTrackerState?: string;
   source?: string;
+  createdAt?: string;
   totalChildCount?: number;
   completedChildCount?: number;
   inProgressChildCount?: number;

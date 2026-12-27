@@ -2,6 +2,7 @@ import { useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi, redMainRow, redMainWord, type RedMainWord } from '@overdeck/contracts'
+import { projectCiTitle } from '../../../lib/projectCiTitle'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
 import { formatRelativeTime } from '../../../lib/dashboard-utils'
 import { cn } from '../../../lib/utils'
@@ -163,7 +164,7 @@ function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) 
       tone={tone}
       title={quiet
         ? `${record.branch} @ ${quiet.sha.slice(0, 7)} failed. Nobody pushed or opened a pull request in the last week, so Overdeck leaves it alone.`
-        : `${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+        : projectCiTitle(record, ci)}
     >
       {text}
     </CiLink>

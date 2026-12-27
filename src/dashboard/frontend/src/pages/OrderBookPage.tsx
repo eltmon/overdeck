@@ -18,7 +18,7 @@ import { BookHeader } from '../components/orders/BookHeader';
 import { BookIssueList } from '../components/orders/BookIssueList';
 import { usePrereqReasoner } from '../components/orders/usePrereqReasons';
 import { BookList } from '../components/orders/BookList';
-import { orderBookContext, isLanded } from '../components/orders/itemStatus';
+import { bookWorkOf, itemStatus, orderBookContext } from '../components/orders/itemStatus';
 import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
 import type { OrderBookFindingView, OrderBookView } from '../components/orders/types';
@@ -38,7 +38,7 @@ interface RegisteredProject {
 }
 
 const BOOKS_REFETCH_MS = 15_000;
-const REMOVABLE_FINDINGS = new Set(['issue-not-open', 'duplicate-membership']);
+const REMOVABLE_FINDINGS = new Set(['issue-not-open', 'issue-abandoned', 'duplicate-membership']);
 
 function urlParam(name: string): string | null {
   return new URLSearchParams(window.location.search).get(name);
@@ -372,15 +372,14 @@ function BookNotices({ book, onResume, onRemove }: {
 
 function ProgressLine({ book, derivedById }: { book: OrderBookView; derivedById: Parameters<typeof orderBookContext>[1] }) {
   const context = orderBookContext(book, derivedById, false);
-  const landed = book.items.filter((item) => isLanded(context, item)).length;
-  const inProgress = book.items.filter((item) => !isLanded(context, item) && context.inFlight.has(item.issue.toUpperCase())).length;
-  const parked = book.items.filter((item) => !isLanded(context, item) && context.progressItems.find((entry) => entry.issue === item.issue)?.parked).length;
-  const waiting = book.items.length - landed - inProgress - parked;
-  const total = book.items.length;
+  const { total, landed, abandoned, remaining } = bookWorkOf(book, derivedById);
+  const inProgress = book.items.filter((item) => ['working', 'review'].includes(itemStatus(context, item).kind)).length;
+  const waiting = remaining - inProgress;
   const parts = [
     `${landed} of ${total} landed`,
     inProgress > 0 ? `${inProgress} in progress` : '',
     waiting > 0 ? `${waiting} waiting` : '',
+    abandoned > 0 ? `${abandoned} closed, not done` : '',
   ].filter(Boolean);
   return (
     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground" data-section="OrderBookProgress">

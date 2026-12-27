@@ -50,7 +50,7 @@ describe('StatusNarrative parts', () => {
       return shown;
     };
     const held = { status: 'held', reason: 'no merged pull request finishes it', details: '#7 merged without closing it.' };
-    const words = ['Merged · not closed: no merged pull request finishes it', '#7 merged without closing it. Overdeck looks again by itself.'];
+    const words = ['Merged, not closed: no merged pull request finishes it', '#7 merged without closing it. Overdeck looks again by itself.'];
     expect(show({ ...held, needsYou: true })).toEqual([...words, true]);
     expect(show(held)).toEqual([...words, false]);
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith('/activity'))).toEqual([]);
@@ -72,7 +72,7 @@ describe('StatusNarrative parts', () => {
   it('shows the headline for an issue id typed in lower case (PAN-7434)', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderNarrative({ issueId: 'pan-1', workRunning: false });
-    expect(screen.getByTestId('status-narrative')).toHaveTextContent('Ready to ship');
+    expect(screen.getByTestId('status-narrative')).toHaveTextContent('Approved, waits for the merge');
   });
 
   it('part="next" says that it is checking while the state is unknown (PAN-7434)', () => {

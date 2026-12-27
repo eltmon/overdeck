@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-7659",
+  "created": "2026-12-27T20:54:59Z",
+  "updated": "2026-12-27T21:40:15.892Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The question for the changes comes only after a read that an earlier poll began. A read in one go is covered by the mark that was taken before it.",
+      "recordedAt": "2026-12-27T20:54:59Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A read with pages of one moment gives up its check for deleted tickets. The next daily question finds the difference again, and more than 100 tickets with the same second of change are rare enough for that.",
+      "recordedAt": "2026-12-27T20:54:59Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A cut-off read is tried again without a pause.",
+      "mitigation": "The schedule keeps the time that the error or the refusal set (notBefore), and noteChanged does not shorten it."
+    }
+  ],
+  "items": {
+    "goes-on": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "goes-on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "goes-on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "goes-on.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "own-wait": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "own-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "own-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "own-wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "no-drop": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "no-drop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "no-drop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
+    }
+  }
+}

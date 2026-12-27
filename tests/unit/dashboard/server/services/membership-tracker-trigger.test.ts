@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
   enqueueProjectsResourceRefresh: vi.fn(),
   invalidateCachedIssueState: vi.fn(),
+  enableIssueStateCache: vi.fn(),
 }));
 
 vi.mock('../../../../../src/lib/projects.js', () => ({
@@ -23,12 +24,14 @@ vi.mock('../../../../../src/dashboard/server/services/project-resource-refresh-q
 
 vi.mock('../../../../../src/lib/pipeline-membership-gather.js', () => ({
   invalidateCachedIssueState: mocks.invalidateCachedIssueState,
+  enableIssueStateCache: mocks.enableIssueStateCache,
 }));
 
 import {
   noteTrackerIssues,
   resetMembershipTrackerTriggerForTests,
   seedTrackerIssues,
+  watchTrackerIssues,
 } from '../../../../../src/dashboard/server/services/membership-tracker-trigger.js';
 
 const PAN_PROJECT = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'eltmon/overdeck' };
@@ -159,5 +162,32 @@ describe('membership tracker trigger drops the issue-state cache answer for a ch
 
     expect(mocks.invalidateCachedIssueState).not.toHaveBeenCalled();
     expect(mocks.enqueueProjectsResourceRefresh).toHaveBeenCalledWith([MIN_PROJECT], 'tracker:issues-changed');
+  });
+});
+
+describe('a read model that starts before the kept rows are loaded (PAN-7637)', () => {
+  const kept = [{ identifier: 'PAN-7', state: 'closed', labels: [] }, { identifier: 'PAN-8', state: 'open', labels: [] }];
+
+  it('the first loaded rows change nothing, and what the next poll changed does', () => {
+    watchTrackerIssues([]);
+    noteTrackerIssues(kept);
+    expect(mocks.invalidateCachedIssueState).not.toHaveBeenCalled();
+    expect(mocks.enqueueProjectsResourceRefresh).not.toHaveBeenCalled();
+
+    // It changed while Overdeck was down.
+    noteTrackerIssues([kept[0], { identifier: 'PAN-8', state: 'closed', labels: [] }]);
+    expect(mocks.invalidateCachedIssueState.mock.calls).toEqual([['eltmon', 'overdeck', 8]]);
+    expect(mocks.enqueueProjectsResourceRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('rows that are loaded already are the baseline at once', () => {
+    watchTrackerIssues(kept);
+    noteTrackerIssues([kept[1]]);
+    expect(mocks.invalidateCachedIssueState.mock.calls).toEqual([['eltmon', 'overdeck', 7]]);
+  });
+
+  it('lets this process reuse the states of issues', () => {
+    watchTrackerIssues([]);
+    expect(mocks.enableIssueStateCache).toHaveBeenCalledTimes(1);
   });
 });

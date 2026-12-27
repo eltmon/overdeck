@@ -7,8 +7,9 @@
  *   1. resolves the caller (`opts.caller`, else the `withGitHubCaller` context,
  *      else `opts.fallbackCaller`; with none it records `other`, or throws
  *      under a test runner) and the bucket the subcommand spends;
- *   2. checks the pause gate, so a non-essential caller skips GitHub while its
- *      user-pool bucket is paused (throws `GitHubQuotaPausedError`);
+ *   2. checks the hourly limit, so a non-essential caller skips GitHub while
+ *      that of its bucket is used up (throws `GitHubQuotaPausedError`). In a
+ *      burst pause the door holds the call (PAN-7625);
  *   3. execs `gh` asynchronously, in its turn in `networkCall` (PAN-7396);
  *   4. appends one ledger line — a `gh pr list`/`gh issue list` call is priced
  *      per GraphQL page it actually walked (`priceGhListCall`, PAN-4291), every
@@ -38,13 +39,14 @@ import { addToWireTally } from '../network/wire-count.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
-import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
+import { asksAnotherHost, familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { fetchGhApi, parseGhApiRead } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
 import { readGhJson } from './gh-json-read.js';
-import { gitHubNetworkCall } from './github-door.js';
+import type { Patience } from './burst-pause.js';
+import { gitHubNetworkCall, withOnceMore } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
-import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
+import { assertGitHubCallAllowed, GitHubQuotaPausedError, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 import { liftPauseFromHeaders, rateLimitHeaderFields } from './rest-meter.js';
 
 const execFileAsync = promisify(execFile);
@@ -133,11 +135,15 @@ function removeGhTrace(outcome: object, stderr: string, rest: string): void {
   fields.stderr = rest;
 }
 
+/** How many requests a `gh` that failed had sent. */
+const requestsOfFailed = new WeakMap<object, number>();
+
 /** Counts what `gh` sent, from its result or its error, and takes the trace out of it. `answered`: GitHub surely got a request. */
 function noteGhTrace(args: readonly string[], options: GhExecOptions, outcome: unknown, answered: boolean): void {
   try {
     const { stderr } = (outcome ?? {}) as GhExecFailure;
     const { requests, rest } = readGhTrace(typeof stderr === 'string' ? stderr : '');
+    if (outcome instanceof Error) requestsOfFailed.set(outcome, requests);
     if (typeof stderr === 'string' && !ownGhDebug(options.env)) removeGhTrace(outcome as object, stderr, rest);
     // `gh auth token` reads a local file.
     if (args[0] === 'auth' && args[1] === 'token') return;
@@ -240,8 +246,21 @@ interface GhExecFailure {
   stderr?: unknown;
 }
 
+/** A program that writes and sent several requests may have done a part, so it is not run again. */
+function mayRunAgain(args: readonly string[], error: unknown): boolean {
+  const cause = error instanceof GitHubRateLimitedError ? error.cause : undefined;
+  return isGhRead(args) || (typeof cause === 'object' && cause !== null && requestsOfFailed.get(cause) === 1);
+}
+
 /** Exec `gh` through the quota meter and pause gate. */
-export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
+export function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
+  return withOnceMore(
+    { caller: opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller, write: !isGhRead(args), mayRepeat: (error) => mayRunAgain(args, error) },
+    (patience) => runGhOnce(args, opts, patience),
+  );
+}
+
+async function runGhOnce(args: string[], opts: RunGhOptions, patience: Patience): Promise<{ stdout: string }> {
   const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? unlabelledGitHubCaller('runGh', 'other');
   const { bucket, estimated } = classifyGhInvocation(args);
   // A token the caller adds is an App token; one copied from this process's own environment is not.
@@ -250,7 +269,10 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
   const family = familyForGhArgs(args);
   const op = opForGhArgs(args);
-  assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
+  // The pauses are those of github.com (PAN-7636).
+  const elsewhere = asksAnotherHost(args, opts.env?.GH_HOST ?? process.env.GH_HOST);
+  if (!elsewhere) assertGitHubCallAllowed(caller, pool, bucket);
+  const limit = elsewhere ? undefined : { pool, bucket, family };
 
   const waits = NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
   // Only a read waits: the limit's programs start in the spawn helper, and one that dies with it runs again.
@@ -264,11 +286,11 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
 
   let result: { stdout: string };
   try {
-    const limits = { timeout: timeout > 0 ? timeout : READ_LIMIT_MS, maxBuffer, caller, onHeaders };
+    const limits = { timeout: timeout > 0 ? timeout : READ_LIMIT_MS, maxBuffer, caller, onHeaders, limit, patience };
     const answer = answersApiReads && !opts.exec && !opts.env ? await (args[0] === 'api' ? fetchGhApi : readGhJson)(args, limits) : null;
     // `gh auth token` reads a local file.
     const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
-      : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout, program: true }, start);
+      : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout, program: true, limit, patience }, start);
     result = answer !== null ? { stdout: answer } : await run(() => execTraced(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout,
@@ -277,14 +299,14 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
     }, exec));
   } catch (error) {
-    if (error instanceof NetworkPausedError) throw error;
+    if (error instanceof NetworkPausedError || error instanceof GitHubQuotaPausedError) throw error;
     // Classify on stderr, not on the exec message: the message repeats the
     // command line, whose arguments may contain arbitrary text.
     const { message, stderr } = (error ?? {}) as GhExecFailure;
     const refusal = typeof stderr === 'string'
       ? classifyGitHubRefusal({ stderr, family })
       : classifyGitHubRefusal({ message: typeof message === 'string' ? message : String(error), family });
-    if (refusal) {
+    if (refusal && !elsewhere) {
       // `gh` prints the HTTP status in stderr; it is the only response fact an exec exposes.
       const status = typeof stderr === 'string' ? /\bHTTP (\d{3})\b/.exec(stderr)?.[1] : undefined;
       const pause = await recordGitHubRefusal({

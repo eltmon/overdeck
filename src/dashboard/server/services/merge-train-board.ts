@@ -54,6 +54,7 @@ import type {
   TrainStrike,
 } from './merge-train-board-types.js';
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
+import { isDeliberate } from '../../../lib/network/network-call.js';
 import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js';
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
@@ -586,7 +587,8 @@ export async function getMergeTrainBoard(
 ): Promise<MergeTrainBoard> {
   // Several tabs and placements poll the same board; one settled read per
   // key serves them for a few seconds (NFR-6). Injected deps bypass it.
-  if (!deps) return boardCache(options.projectKey ?? '*', async () => readBoard(options, await defaultBoardDeps()));
+  // The page of a person does not share a read of a tab, which the limit for looks may have refused (PAN-7668).
+  if (!deps) return boardCache(`${options.projectKey ?? '*'}${isDeliberate() ? ' asked' : ''}`, async () => readBoard(options, await defaultBoardDeps()));
   return readBoard(options, deps);
 }
 
@@ -729,7 +731,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     listing: (projectPath, forge) => (forge === 'gitlab' ? gitlabListing(projectPath) : githubListing(projectPath)),
     memberRepos: (projectPath, config) => readySet.memberReposForProject(projectPath, config),
     memberFacts: (repo, issueId, row) => readySet.readMemberPrFacts(repo, issueId, row),
-    unresolvedThreads: (repoSlug, projectPath) => threads.listUnresolvedThreadCounts(repoSlug, projectPath),
+    unresolvedThreads: (repoSlug) => threads.listUnresolvedThreadCounts(repoSlug),
     approvalAtHead: (issueId, headSha) => approval.cachedApprovalAtHead(issueId, headSha),
     facts: async (issueId, strikeBranch, headSha) => {
       if (!strikeBranch) {

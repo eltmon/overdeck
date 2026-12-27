@@ -129,7 +129,7 @@ describe('Backlog page: the list (PAN-6396)', () => {
     mount();
     await waitFor(() => expect(row('A-5')).not.toBeNull());
     const menu = screen.getByTestId<HTMLSelectElement>('backlog-sort-select');
-    expect([...menu.options].map((option) => option.textContent)).toEqual(['Pickup order', 'Newest issue first', 'Oldest issue first', 'Title', 'Size', 'Score']);
+    expect([...menu.options].map((option) => option.textContent)).toEqual(['Pickup order', 'Longest in this state', 'Open the longest', 'Newest first', 'Oldest issue first', 'Title', 'Size', 'Score']);
     fireEvent.change(menu, { target: { value: 'score' } });
     // A-1 is in flight. The unranked A-50 has no score, so it comes last.
     expect(screen.getAllByTestId('backlog-row').map((entry) => entry.dataset.issueId)).toEqual(['A-9', 'A-6', 'A-5', 'A-4', 'A-3', 'A-2', 'A-50']);

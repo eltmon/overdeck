@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { FlywheelStats, FlywheelStatsCriterionStatus, FlywheelStatsTrend } from '@overdeck/contracts';
 
 import { StatusBadge, type Tone } from './primitives';
+import { useOpening } from '../../lib/useOpening';
 
 const WINDOWS = [7, 30, 90] as const;
 
@@ -27,8 +28,8 @@ const STATUS_LABEL: Record<FlywheelStatsCriterionStatus, string> = {
 
 const TREND_LABEL: Record<FlywheelStatsTrend, string> = { up: '↗ up', down: '↘ down', flat: '→ flat' };
 
-export async function fetchFlywheelStats(windowDays: number): Promise<FlywheelStats> {
-  const res = await fetch(`/api/flywheel/stats?window=${windowDays}`);
+export async function fetchFlywheelStats(windowDays: number, init?: RequestInit): Promise<FlywheelStats> {
+  const res = await fetch(`/api/flywheel/stats?window=${windowDays}`, init);
   if (!res.ok) throw new Error(`GET /api/flywheel/stats → ${res.status}`);
   const stats = (await res.json()) as FlywheelStats;
   // A 200 carrying something else is a failed read, not data: the panel and
@@ -69,11 +70,18 @@ function StatCard({ label, value, status, trend, dataSufficient, since, detail, 
   );
 }
 
+/** Older numbers say when they were checked. The new ones come with the next refresh. */
+function checkedAt({ issuesAt, generatedAt }: FlywheelStats): string {
+  if (!issuesAt || Date.parse(generatedAt) - Date.parse(issuesAt) < 60 * 60_000) return '';
+  return ` · tickets checked ${new Date(issuesAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+}
+
 export function FlywheelStatsPanel() {
   const [windowDays, setWindowDays] = useState<number>(30);
+  const opening = useOpening(String(windowDays));
   const { data, error, isLoading } = useQuery({
     queryKey: ['flywheel', 'stats', windowDays],
-    queryFn: () => fetchFlywheelStats(windowDays),
+    queryFn: () => fetchFlywheelStats(windowDays, opening()),
     refetchInterval: 60_000,
   });
 
@@ -93,7 +101,7 @@ export function FlywheelStatsPanel() {
             </button>
           ))}
         </div>
-        {data && <span className="text-[11px] text-muted-foreground">since {data.window.since.slice(0, 10)}</span>}
+        {data && <span className="text-[11px] text-muted-foreground">since {data.window.since.slice(0, 10)}{checkedAt(data)}</span>}
       </div>
 
       {isLoading && !data ? (

@@ -1,5 +1,5 @@
 import type { DerivedOperatorPush, DerivedPrOutsidePipeline, DerivedWorkStart, IssueState, PipelineBucket, SessionNode } from '@overdeck/contracts';
-import type { IssueStanding } from '../issueStanding';
+import { hasActivePlanningSession, type IssueStanding } from '../issueStanding';
 
 export type FeatureStateTone = 'rest' | 'machine' | 'specialist' | 'human' | 'outcome';
 
@@ -55,13 +55,6 @@ const STATE_BADGES: Record<IssueState, Omit<FeatureStateBadge, 'key'>> = {
   merged: { label: 'Merged', tone: 'outcome', title: 'The pull request is merged.' },
   closed: { label: 'Closed', tone: 'rest', title: 'The tracker issue is closed.' },
 };
-
-function hasActivePlanningSession(sessions?: readonly SessionNode[]): boolean {
-  if (!sessions) return false;
-  return sessions.some(
-    (session) => session.type === 'planning' && (session.presence === 'active' || session.presence === 'idle'),
-  );
-}
 
 function standingBadge({ kind, text, title, link }: IssueStanding): FeatureStateBadge {
   return { key: kind, label: text, tone: kind === 'building' ? 'machine' : 'rest', title, ...(link ? { link } : {}) };

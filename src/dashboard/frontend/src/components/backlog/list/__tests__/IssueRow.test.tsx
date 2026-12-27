@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useDashboardStore } from '../../../../lib/store';
 import { IssueRow, type IssueRowProps } from '../IssueRow';
 import { IssueTableHead } from '../IssueTableHead';
 import { PICKUP_ORDER } from '../backlogRows';
@@ -10,8 +11,6 @@ function renderRow(over: Partial<IssueRowProps> = {}) {
     title: 'Zone lock reader',
     rank: 3,
     size: 'M',
-    age: '4 d',
-    ageTitle: 'Opened 4 days ago',
     status: { tone: 'need', headline: 'Not released', rest: ': nobody has told it to start', action: 'start' },
     filter: '',
     testId: 'backlog-row',
@@ -32,7 +31,7 @@ describe('IssueRow', () => {
     expect(row.querySelector('[data-cell="id"]')).toHaveTextContent('PAN-42');
     expect(row.querySelector('[data-cell="title"]')).toHaveTextContent('Zone lock reader');
     expect(row.querySelector('[data-cell="status"]')).toHaveTextContent('Not released: nobody has told it to start');
-    expect(row.querySelector('[data-cell="age"]')).toHaveAttribute('title', 'Opened 4 days ago');
+    expect(row.querySelector('[data-cell="age"]')).toBeEmptyDOMElement();
   });
 
   it('wraps the first case-insensitive filter match in the id and the title in <mark>', () => {
@@ -91,6 +90,52 @@ describe('IssueRow', () => {
     expect(props.onOpen).not.toHaveBeenCalled();
   });
 
+  describe('its times (PAN-7616)', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('says how long it is in its state, before the action button, and how long it is open', () => {
+      const now = Date.parse('2026-12-27T12:00:00Z');
+      vi.useFakeTimers({ now });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: now - 125 * 60_000 }], usual: { start: 60_000 } } } },
+        issuesRaw: [{ id: '1', identifier: 'PAN-42', title: 'T', status: 'Todo', priority: 0, labels: [], url: '', createdAt: '2026-12-23T09:00:00Z', updatedAt: '2026-12-26T09:00:00Z' }],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const { row } = renderRow();
+      const time = screen.getByTestId('issue-state-time');
+      expect(time).toHaveTextContent(/^2h 5m$/);
+      expect(time.className).toContain('--thread-strong-weight');
+      expect(time.compareDocumentPosition(screen.getByTestId('row-action-start'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^4d 3h$/);
+      expect(row).toHaveAccessibleDescription('2h 5m 4d 3h');
+    });
+
+    it('shows the time of its words when they have a moment of their own (PAN-7647)', () => {
+      const now = Date.parse('2026-12-27T12:00:00Z');
+      vi.useFakeTimers({ now });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: 0 }] } } }, issuesRaw: [],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const status = { tone: 'wait', headline: 'Waiting', rest: ': Fix login' } as const;
+      renderRow({ status: { ...status, since: now - 5 * 60_000 } });
+      expect(screen.getByTestId('issue-state-time')).toHaveTextContent(/^5m$/);
+      cleanup();
+      renderRow({ status: { ...status, since: null } });
+      expect(screen.queryByTestId('issue-state-time')).toBeNull();
+    });
+
+    it('takes the open time from its list, and leaves out a time in the state that nobody knows (PAN-7647)', () => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-27T12:00:00Z') });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: null }] } } }, issuesRaw: [],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const { row } = renderRow({ opened: { createdAt: '2026-04-07T07:00:00Z' } });
+      expect(screen.queryByTestId('issue-state-time')).toBeNull();
+      expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^264d 5h$/);
+      expect(row).toHaveAccessibleDescription(/^\s*264d 5h$/);
+      expect(row).not.toHaveTextContent('not known');
+    });
+  });
+
   it('shows no action button without onAction', () => {
     renderRow({ onAction: undefined });
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
@@ -104,8 +149,6 @@ function renderRowAgain(over: Partial<IssueRowProps>) {
       title=""
       rank={1}
       size="S"
-      age="today"
-      ageTitle="Opened 0 days ago"
       status={{ tone: 'wait', headline: 'Starts next', rest: ': first in line' }}
       filter=""
       testId="pipeline-row"
@@ -121,7 +164,7 @@ describe('IssueTableHead', () => {
   it('column buttons carry aria-sort and call onSort with their key', () => {
     const onSort = vi.fn();
     render(
-      <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter the pipeline" sort={{ key: 'title', desc: true }} onSort={onSort} onResetSort={vi.fn()} />,
+      <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter the pipeline" sort={{ key: 'title', desc: true }} onSort={onSort} onResetSort={vi.fn()} onPickOrder={vi.fn()} />,
     );
     const header = (key: string) => screen.getByTestId(`issue-sort-${key}`).closest('[role="columnheader"]')!;
     expect(header('title')).toHaveAttribute('aria-sort', 'descending');
@@ -134,18 +177,30 @@ describe('IssueTableHead', () => {
   it('marks the active column ascending, and shows Back to pickup order only for a custom sort', () => {
     const onResetSort = vi.fn();
     const { rerender } = render(
-      <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={onResetSort} />,
+      <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={onResetSort} onPickOrder={vi.fn()} />,
     );
     expect(screen.getByTestId('issue-sort-rank').closest('[role="columnheader"]')).toHaveAttribute('aria-sort', 'ascending');
     expect(screen.queryByText('Back to pickup order')).toBeNull();
-    rerender(<IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={{ key: 'id', desc: false }} onSort={vi.fn()} onResetSort={onResetSort} />);
+    rerender(<IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={{ key: 'id', desc: false }} onSort={vi.fn()} onResetSort={onResetSort} onPickOrder={vi.fn()} />);
     fireEvent.click(screen.getByText('Back to pickup order'));
     expect(onResetSort).toHaveBeenCalled();
   });
 
+  it('offers the three orders by time, and picks one (PAN-7616)', () => {
+    const onPickOrder = vi.fn();
+    render(<IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={vi.fn()} onPickOrder={onPickOrder} />);
+    const menu = screen.getByRole('combobox', { name: 'Sort issues' });
+    for (const [label, sort] of [
+      ['Longest in this state', { key: 'inState', desc: false }], ['Open the longest', { key: 'age', desc: true }], ['Newest first', { key: 'id', desc: true }],
+    ] as const) {
+      fireEvent.change(menu, { target: { value: screen.getByRole<HTMLOptionElement>('option', { name: label }).value } });
+      expect(onPickOrder).toHaveBeenLastCalledWith(sort);
+    }
+  });
+
   it('the filter input reports its text', () => {
     const onFilter = vi.fn();
-    render(<IssueTableHead filter="" onFilter={onFilter} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={vi.fn()} />);
+    render(<IssueTableHead filter="" onFilter={onFilter} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={vi.fn()} onPickOrder={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'zone' } });
     expect(onFilter).toHaveBeenCalledWith('zone');
   });

@@ -12,6 +12,7 @@ import { useQueries, useMutation, useQuery, useQueryClient } from '@tanstack/rea
 import { GitMerge, ExternalLink, Loader2, CheckCircle, ShieldAlert, XCircle, GitPullRequest, ChevronDown, ChevronUp, ThumbsUp, TriangleAlert, Circle, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { capture, captureException } from '../lib/telemetry';
+import { useBusyText } from '../lib/useBusyText';
 import { useDashboardStore, selectAwaitingMerge, selectBlockedFromMerge, selectOpenMergeRequests, selectIssues } from '../lib/store';
 import { useConfirm } from './DialogProvider';
 import { AutoMergeToggle } from './AutoMergeToggle';
@@ -239,6 +240,7 @@ export function AwaitingMergeRow({
   });
 
   const isMerging = mergeMutation.isPending;
+  const mergeLabel = useBusyText(isMerging, isMerging ? 'Merging…' : 'Merge');
   const rebuildFailed = pendingOperation?.type === 'rebuild-stack' && pendingOperation.status === 'failed';
   const stackPending = rebuildMutation.isPending || (pendingOperation?.status === 'running' && ['containerize', 'start', 'rebuild-stack', 'start-stack', 'stop-stack', 'restart-stack', 'reap-workspace'].includes(pendingOperation.type));
   const [uatExpanded, setUatExpanded] = useState(false);
@@ -346,7 +348,7 @@ export function AwaitingMergeRow({
             ) : (
               <GitMerge className="w-3.5 h-3.5" />
             )}
-            {isMerging ? 'Merging��' : 'Merge'}
+            {mergeLabel}
           </button>
         </div>
       </div>
@@ -675,6 +677,7 @@ function OpenMergeRequestRow({
       captureException(err, { action: 'force_merge' }); toast.error(`Force merge failed for ${identifier}`, { description: err.message });
     },
   });
+  const forceMergeLabel = useBusyText(mergeMutation.isPending, 'Force Merge');
 
   const handleApprove = async () => {
     const confirmed = await confirm({
@@ -762,7 +765,7 @@ function OpenMergeRequestRow({
           ) : (
             <GitMerge className="w-3.5 h-3.5" />
           )}
-          Force Merge
+          {forceMergeLabel}
         </button>
       </div>
     </li>

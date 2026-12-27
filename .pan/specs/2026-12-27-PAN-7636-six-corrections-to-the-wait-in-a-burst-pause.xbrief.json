@@ -1,0 +1,169 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T17:52:23Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7636: six corrections to the wait in a burst pause",
+    "updated": "2026-12-27T17:52:24.212Z"
+  },
+  "plan": {
+    "id": "pan-7636",
+    "title": "Six corrections to the wait in a burst pause",
+    "status": "proposed",
+    "uid": "224342af-07db-4443-9ac2-ad8c9dd103ae",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T17:52:23Z",
+    "updated": "2026-12-27T17:52:24.212Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7636",
+        "label": "PAN-7636",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "quota"
+    ],
+    "narratives": {
+      "Problem": "An important call can go out before the end that GitHub named, and four smaller cases around the wait are wrong.",
+      "Proposal": "Look at every pause that applies, keep an exact end, count the wait without the wall clock, and leave other GitHub hosts out.",
+      "NonGoals": "- No pauses for other GitHub hosts\n- No change to the button text\n- No new setting, stream or timer"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "exact-end",
+        "title": "Never send an important call before the end that GitHub named",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T17:52:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7636",
+          "files_scope": [
+            "src/lib/github-quota/pause-gate.ts",
+            "src/lib/github-quota/burst-pause.ts",
+            "src/lib/github-quota/__tests__/burst-pause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/burst-pause.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Look at every pause that applies, keep an exact end, and count the patience without the wall clock."
+        },
+        "items": [
+          {
+            "id": "exact-end.ac1",
+            "title": "Given a guess whose minute is over and an exact pause that still runs, when an important call comes, then tests show it sent after the exact end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-end.ac2",
+            "title": "Given an exact pause of 90 seconds and a later refusal without a time, when an important call comes, then tests show it not sent before the exact end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-end.ac3",
+            "title": "Given a call that waits, when the clock is set back by an hour, then tests show it ended within 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "other-findings",
+        "title": "Correct the retry, the message and the host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T17:52:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7636",
+          "files_scope": [
+            "src/lib/forge-transient.ts",
+            "src/lib/__tests__/forge-burst-pause.test.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/github-quota/family.ts",
+            "tests/unit/lib/github-quota/run-gh.test.ts",
+            "src/dashboard/server/services/uat-promote-members.ts",
+            "src/dashboard/server/services/__tests__/uat-promote-members.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7636.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/forge-burst-pause.test.ts tests/unit/lib/github-quota/run-gh.test.ts src/dashboard/server/services/__tests__/uat-promote-members.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Look at causes, say the time limit always, and leave other hosts out of the pauses of github.com."
+        },
+        "items": [
+          {
+            "id": "other-findings.ac1",
+            "title": "Given a lookup of a pull request in a burst pause, when it fails, then tests show no further request by the short retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-findings.ac2",
+            "title": "Given reads of a batch merge that take too long while GitHub pauses, when the limit ends, then tests show a message with the limit and the pause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-findings.ac3",
+            "title": "Given a gh call to another host, when github.com pauses or that host refuses, then tests show neither holding the other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7636-six-corrections-to-the-wait-in-a-burst-pause.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
