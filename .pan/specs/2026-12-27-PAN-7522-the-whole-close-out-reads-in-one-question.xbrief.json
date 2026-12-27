@@ -1,0 +1,218 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:27:15Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7522: Finding the merge and the warnings of pan close read in the one question of the close-out too"
+  },
+  "plan": {
+    "id": "pan-7522",
+    "title": "Finding the merge and the warnings of pan close read in the one question of the close-out too",
+    "status": "running",
+    "uid": "7341f2e3-0c91-4828-b7b5-084a1c98b612",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T04:27:15Z",
+    "updated": "2026-12-27T04:27:15Z",
+    "references": [
+      {
+        "uri": "pan-75227522",
+        "label": "PAN-7522",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75227436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Held against the ledger, a close-out by the patrol costs 8 requests over its life and not 3: before it is due, the patrol finds its merge with 4. And pan close took 12, because its warnings read the holds the old way with 8, seconds before the close-out asks its one question for the same.",
+      "Proposal": "readMerge takes the one question of PAN-7465 as well, and the holds take its answer when it is younger than 30 seconds. pan close asks the question once, for its warnings, and hands the answer to the close-out.",
+      "NonGoals": "- What the holds, the gate and the last look decide does not change, nor the texts of the warnings.\n- The last look stays a request of its own, right before anything is deleted.\n- Issues that the one question does not cover are read as before: several repositories, GitLab, another tracker.\n- The label step after a merge (7 requests) is not part of this.\n- No new store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "find-merge",
+        "title": "The patrol finds the merge with one request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7522",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "tests/integration/close-out-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/auto-close-out-deps.ts: readMerge asks the one question when oneQuestionAnswers covers the issue, and keeps the answer as the shared facts. readHolds takes shared facts that are younger than 30 seconds instead of asking anew. The local state still ends the look at an open pull request without a request."
+        },
+        "items": [
+          {
+            "id": "find-merge.ac1",
+            "title": "Given a merged issue that is not due yet, when the patrol finds its merge, then 1 request is sent and time, commit and closing pull request are those of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-merge.ac2",
+            "title": "Given an issue that is due when its merge is found, when the patrol closes it out, then 3 requests are sent in all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-merge.ac3",
+            "title": "Given an issue of a member project or on GitLab, when its merge is looked for, then it is read as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-merge.ac4",
+            "title": "Given a question without an answer, when the merge is looked for, then the issue waits as unread, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan-close",
+        "title": "The warnings of pan close and the close-out share one question",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:27:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7522",
+          "files_scope": [
+            "src/cli/commands/close.ts",
+            "src/lib/lifecycle/close-out-warnings.ts",
+            "src/cli/commands/__tests__/close.test.ts",
+            "tests/integration/close-out-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/close.test.ts tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/cli/commands/close.ts reads the facts once when the issue is covered, and gives them to closeOutWarnings (through its readHolds) and to closeOut. When the person took longer than 30 seconds to answer, closeOut asks anew, as it does with every old answer."
+        },
+        "items": [
+          {
+            "id": "pan-close.ac1",
+            "title": "Given an issue with one GitHub repository, when pan close --force runs, then the holds are read from the question that the close-out uses, and the warnings are those of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-close.ac2",
+            "title": "Given a person who confirms after a minute, when the close-out begins, then it asks the question anew",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-close.ac3",
+            "title": "Given an issue that is not covered, or an --abandon or --residue, when pan close runs, then it reads as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the whole life of a close-out",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:27:15Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7522",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7522.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/MERGE-WORKFLOW.md, What a close-out asks GitHub: the search for the merge, pan close, and the look at an evidence branch. changelog.d/pan-7522.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when a reader looks for the requests of a close-out, then all of its life is counted there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "find-merge",
+        "to": "pan-close",
+        "type": "blocks"
+      },
+      {
+        "from": "pan-close",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

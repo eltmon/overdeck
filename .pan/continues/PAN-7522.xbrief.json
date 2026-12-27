@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7522",
+  "created": "2026-12-27T04:27:15Z",
+  "updated": "2026-12-27T04:27:15Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The number of a close-out is counted over its whole life, with the search for the merge (decided by the lead).",
+      "recordedAt": "2026-12-27T04:27:15Z"
+    },
+    {
+      "id": "D2",
+      "summary": "30 seconds is the age that the close-out accepts for its facts already (FACTS_FRESH_MS).",
+      "recordedAt": "2026-12-27T04:27:15Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A close-out could go on with facts from before a change.",
+      "mitigation": "The last look is live and compares with these facts, as today."
+    },
+    {
+      "id": "H2",
+      "summary": "The one question costs more points than a list.",
+      "mitigation": "It takes 3 points at most, and the four requests it replaces took as many."
+    }
+  ],
+  "items": {
+    "find-merge": {
+      "status": "pending"
+    },
+    "find-merge.ac1": {
+      "status": "pending"
+    },
+    "find-merge.ac2": {
+      "status": "pending"
+    },
+    "find-merge.ac3": {
+      "status": "pending"
+    },
+    "find-merge.ac4": {
+      "status": "pending"
+    },
+    "pan-close": {
+      "status": "pending"
+    },
+    "pan-close.ac1": {
+      "status": "pending"
+    },
+    "pan-close.ac2": {
+      "status": "pending"
+    },
+    "pan-close.ac3": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
