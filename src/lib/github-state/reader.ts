@@ -953,6 +953,15 @@ export class GitHubStateReader {
     });
     const reads = await (asked ? asWaitedFor(ask) : ask()).catch((error: unknown) => {
       if (!this.#stopped && !isNoAnswer(error) && !(error instanceof ReadPostponed)) console.warn(`[github-state] the checks of ${due.length} commits could not be read together: ${messageOf(error)}`);
+      if (isOverBudget(error)) {
+        // Nobody asked GitHub. One question for all of them comes when a place is free, not one for each (PAN-7668).
+        const at = Math.max(untilOf(error) ?? 0, Date.now() + SECOND);
+        for (const { state, key, repository, sha } of due) {
+          this.#alone.delete(`${repository}@${sha}`);
+          const task = state.tasks.get(key);
+          if (task) task.at = at;
+        }
+      }
       return due.map(() => null);
     });
     for (const [index, { state, key, number, sha, repository }] of due.entries()) {
