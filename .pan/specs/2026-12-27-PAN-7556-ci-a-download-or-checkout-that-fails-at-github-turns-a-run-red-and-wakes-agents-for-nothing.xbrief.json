@@ -1,0 +1,491 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T08:47:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7556: CI: a download or checkout that fails at GitHub turns a run red and wakes agents for nothing",
+    "updated": "2026-12-27T08:50:09.747Z"
+  },
+  "plan": {
+    "id": "pan-7556",
+    "title": "CI: a download or checkout that fails at GitHub turns a run red and wakes agents for nothing",
+    "status": "proposed",
+    "uid": "57f89a35-90a1-4acf-a8fa-d17c02444c3e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T08:47:25Z",
+    "updated": "2026-12-27T08:50:09.747Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7556",
+        "label": "PAN-7556",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "network"
+    ],
+    "narratives": {
+      "Problem": "A CI job whose download or checkout fails or hangs at GitHub makes the run red, costs 15 to 40 minutes, and wakes an agent although no test failed.",
+      "Proposal": "Take tools from a cache with retry and checksum, stop and retry a silent checkout, let the job name a network failure of its setup, and let the relay run such jobs again once.",
+      "NonGoals": "- A failure of a test, build, type check or lint is never retried, held back or run again by this.\n- No rerun on main: services/red-main.ts already runs its failed jobs again once.\n- No sha256 check of what a vendor action downloads itself (setup-bun, setup-node, setup-java, setup-python, setup-flyctl, setup-wsl).\n- No retry around the installs inside the bare-host, npx-replace and Windows smokes: those installs are what they test.\n- \"Set up job\" failures, where GitHub cannot load an action before any step runs, do not get the line.\n- No setup line for the Gradle and Robolectric downloads of mobile-android: they need the synced app, and keep their cache and second try.\n- No setup line in workflows without a pull_request trigger (release, pages, windows-smoke, socat-build, image build).\n- No rerun for a pull request without a work agent, unless its test gate is red: the relay does not act on such a head today either.\n- No new permission for the GitHub App, no setting and no feature flag.\n- Agents that wait through pan pr wait or wait_pull_request still see the red check itself."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The relay runs failed setups again; the issue only allows it",
+        "rationale": "Without it the agent still wakes, which is half of the title. PRD D-7, D-8."
+      },
+      {
+        "summary": "The step list of the job decides, not the log text",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Git's own low-speed limit instead of a second checkout step",
+        "rationale": "PRD D-1; probed against a silent server."
+      },
+      {
+        "summary": "Bun is pinned at 1.5.0 in .bun-version, without an own checksum",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Tools that retry by themselves (pip, npm -g, apt) are listed exceptions with a reason",
+        "rationale": "PRD table of downloads. They run in jobs that seldom run or have the tool already."
+      },
+      {
+        "summary": "The setup line stands only in the five pull-request workflows",
+        "rationale": "Only their failures reach an agent through the relay."
+      }
+    ],
+    "items": [
+      {
+        "id": "cached-downloads",
+        "title": "ripgrep and Chromium come from a cache, are tried again and are checked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T08:47:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7556",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/actions/ripgrep/action.yml",
+            ".github/actions/chromium/action.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/computer-use-windows.yml",
+            "scripts/windows-smoke/probe-wsl.sh",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "scripts/contract-gates.json",
+            "docs/BUILD.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-downloads.test.ts tests/unit/contract-gates-table.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "all four test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7556.md: two repository actions replace the inline downloads, the WSL jobs check Node, and a test over the workflow files holds the rule; include its parts of WI-6."
+        },
+        "items": [
+          {
+            "id": "cached-downloads.ac1",
+            "title": "Given a server that answers 503 once and then sends the archive, when the script of .github/actions/ripgrep runs, then it tries again, exits 0 and installs an rg that runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-downloads.ac2",
+            "title": "Given an archive, cached or downloaded, whose sha256 is not the pinned one, when the script runs, then it exits non-zero, deletes the archive and writes SETUP_FAULT=checksum to $GITHUB_ENV",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-downloads.ac3",
+            "title": "Given a new run step in a workflow or in .github/actions that downloads with curl, wget, npm install, pip install, apt-get install or playwright install outside the two actions and the exception table, when workflow-downloads.test.ts runs, then it fails and names the file, the job and the line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-downloads.ac4",
+            "title": "test-e2e-shard, test-browser, flake-lane and the pack job of release.yml install Chromium through .github/actions/chromium, which restores the cache first, tries a failed download again and exits non-zero when Chromium does not start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-downloads.ac5",
+            "title": "docs/BUILD.md names both actions, every exception with its reason, and shows how to raise the ripgrep version together with its sha256",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pinned-bun",
+        "title": "Bun is pinned, so setup-bun takes it from its cache",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T08:47:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7556",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".bun-version",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/computer-use-macos.yml",
+            ".github/workflows/computer-use-windows.yml",
+            ".github/workflows/desktop-build.yml",
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-downloads.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-installs.test.ts tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "all four test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7556.md: a .bun-version file replaces bun-version: latest in all 16 places; include its part of WI-6."
+        },
+        "items": [
+          {
+            "id": "pinned-bun.ac1",
+            "title": "Given a job with setup-bun, when it runs a second time with the cache filled, then the log of the step says \"Using a cached version of Bun\" and requests no tag list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pinned-bun.ac2",
+            "title": "Given a setup-bun step that names a version itself, or a .bun-version that is not an exact x.y.z, when workflow-downloads.test.ts runs, then it fails and names the file and the job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pinned-bun.ac3",
+            "title": "Given a pull request that changes only .bun-version, when its workflows start, then mobile-android, clean-install, computer-use-macos, computer-use-windows and desktop-build run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkout-stall",
+        "title": "A checkout that goes silent is stopped after 60 s and tried again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T08:47:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7556",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/build-workspace-image.yml",
+            ".github/workflows/ci-time-budget.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/computer-use-macos.yml",
+            ".github/workflows/computer-use-windows.yml",
+            ".github/workflows/desktop-build.yml",
+            ".github/workflows/no-planning-on-main.yml",
+            ".github/workflows/okf-vendor-pin.yml",
+            ".github/workflows/pages.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-downloads.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/pages-workflow.test.ts tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "all four test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7556.md: the low-speed limits of git and a time limit stand on every checkout step; include its part of WI-6."
+        },
+        "items": [
+          {
+            "id": "checkout-stall.ac1",
+            "title": "Given a fetch that gets no data for 60 s, when git runs with the environment of the checkout step, then git exits with \"Operation too slow\" and actions/checkout tries again, at most 3 times in all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-stall.ac2",
+            "title": "Given a connection that never opens, when 6 minutes have passed, then the checkout step ends as failed and the job does not run into its own time limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-stall.ac3",
+            "title": "Given a checkout step in any workflow without timeout-minutes: 6 or without the two GIT_HTTP_LOW_SPEED values, when workflow-downloads.test.ts runs, then it fails and names the file and the job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-stall.ac4",
+            "title": "Given a checkout step with its own fetch-depth, when its job runs, then it preserves that depth, so lint-group (core) and release.yml still fetch the history they read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-line",
+        "title": "A job whose setup failed at the network says \"setup failed: network\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T08:47:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7556",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            ".github/workflows/computer-use-macos.yml",
+            ".github/workflows/computer-use-windows.yml",
+            ".github/workflows/desktop-build.yml",
+            ".github/workflows/okf-vendor-pin.yml",
+            ".github/actions/restore-build/action.yml",
+            ".github/actions/bare-host-subject/action.yml",
+            "scripts/ci/install-deps.mjs",
+            "tests/unit/scripts/install-deps.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/install-deps.test.ts tests/unit/scripts/workflow-installs.test.ts"
+          ],
+          "expected_outputs": [
+            "all three test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "setup-rerun"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7556.md: one step after the setup of each pull-request job, SETUP_FAULT for every other cause, and one name for the collecting steps; include its part of WI-6."
+        },
+        "items": [
+          {
+            "id": "setup-line.ac1",
+            "title": "Given a checkout, a setup action, an artifact download, a pip, tmux or package install that fails at the network, when the job ends, then the step \"setup failed: network\" ran and its error line begins with \"setup failed: network\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-line.ac2",
+            "title": "Given a frozen-lockfile error, an integrity error, a 404 or an error without a network cause, when install-deps.mjs gives up, then it writes SETUP_FAULT=install to $GITHUB_ENV and the step does not run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-line.ac3",
+            "title": "Given a red test, build, type check or lint step, when the job ends, then the step \"setup failed: network\" is skipped, because only setup steps stand before it with its condition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-line.ac4",
+            "title": "Given a job of the five pull-request workflows without that step, or with another step before it, when ci-workflow.test.ts runs, then it fails and names the file and the job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-line.ac5",
+            "title": "Given a needed job that did not pass, when build, lint or test runs, then its step \"The jobs it needs passed\" exits non-zero and emits <job>: <result> for each job it needs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-rerun",
+        "title": "Overdeck runs jobs with a failed setup again once and does not wake the agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T08:47:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7556",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/ci-setup-failure.ts",
+            "src/lib/cloister/ci-check-run-failures.ts",
+            "src/lib/cloister/ci-failure-feedback.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/cloister/__tests__/ci-setup-failure.test.ts",
+            "src/lib/cloister/__tests__/ci-check-run-failures.test.ts",
+            "tests/unit/lib/cloister/ci-failure-feedback.test.ts",
+            "tests/unit/lib/webhook-handlers.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7556.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/ci-setup-failure.test.ts src/lib/cloister/__tests__/ci-check-run-failures.test.ts src/lib/cloister/__tests__/ci-failure-shared-read.test.ts tests/unit/lib/cloister/ci-failure-feedback.test.ts tests/unit/lib/webhook-handlers.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all six test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7556.md: a new module reads the verdict from the job steps, and the relay holds, runs again or reports; include its parts of WI-6."
+        },
+        "items": [
+          {
+            "id": "setup-rerun.ac1",
+            "title": "Given a head whose only failed jobs are setup failures and the jobs that collect them, on attempt 1, when a check_run event comes, then the relay sends no message, writes no feedback file and records no verification attempt; when the check suite has finished, then it requests rerun-failed-jobs once for that run, also when the suite event comes twice or the answer of the request is lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-rerun.ac2",
+            "title": "Given the same head on attempt 2, or a rerun that GitHub refused three times, when the relay runs, then the agent gets one message that says no test ran and that its code is not at fault, and no verification attempt is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-rerun.ac3",
+            "title": "Given a failed test, build or lint job, or a cancelled check run, beside a setup failure, when the relay runs, then it reports all failures as today and requests no rerun",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-rerun.ac4",
+            "title": "Given a test whose log only prints the line, or a setup step that failed without a network error such as a missing ref, when the relay reads the job, then it returns no setup verdict and reports and counts the failure as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-rerun.ac5",
+            "title": "Given a red head without the line in any log, when the relay runs, then it sends no request to actions/jobs/{id} besides the log reads of today; docs/PIPELINE-GATES.md states when the relay holds, runs again and reports",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "cached-downloads",
+        "to": "pinned-bun",
+        "type": "blocks"
+      },
+      {
+        "from": "pinned-bun",
+        "to": "checkout-stall",
+        "type": "blocks"
+      },
+      {
+        "from": "checkout-stall",
+        "to": "setup-line",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-line",
+        "to": "setup-rerun",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule over all workflow files: 11 of the files get the same checkout values in one mechanical edit, and all items change ci.yml, so sibling issues would conflict with each other.",
+      "canonicalFilename": "2026-12-27-PAN-7556-ci-a-download-or-checkout-that-fails-at-github-turns-a-run-red-and-wakes-agents-for-nothing.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
