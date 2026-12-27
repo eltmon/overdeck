@@ -729,7 +729,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     listing: (projectPath, forge) => (forge === 'gitlab' ? gitlabListing(projectPath) : githubListing(projectPath)),
     memberRepos: (projectPath, config) => readySet.memberReposForProject(projectPath, config),
     memberFacts: (repo, issueId, row) => readySet.readMemberPrFacts(repo, issueId, row),
-    unresolvedThreads: (repoSlug, projectPath) => threads.listUnresolvedThreadCounts(repoSlug, projectPath),
+    unresolvedThreads: (repoSlug) => threads.listUnresolvedThreadCounts(repoSlug),
     approvalAtHead: (issueId, headSha) => approval.cachedApprovalAtHead(issueId, headSha),
     facts: async (issueId, strikeBranch, headSha) => {
       if (!strikeBranch) {

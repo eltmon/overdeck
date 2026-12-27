@@ -357,8 +357,6 @@ export type FlywheelHealth = typeof FlywheelHealth.Type
 export const FlywheelGitHubStatus = Schema.Struct({
   /** Active rate-limit pauses. */
   pauses: Schema.Array(GitHubQuotaPause),
-  /** Callers held at their hourly share; empty until shares are enforced (PAN-6698 phase 5). */
-  throttles: Schema.Array(Schema.Unknown),
   /**
    * The default branch's newest CI result that concluded `success` or
    * `failure`. With none yet, the CI head with a null `conclusion`; null when
