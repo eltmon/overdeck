@@ -6,7 +6,7 @@
  * disposable-state or sync-process modules here; see the import-graph test.
  */
 import { aboutRequest } from './github-quota/about.js';
-import { isProvenComplete } from './open-issue-list.js';
+import { restsOnProven } from './open-issue-list.js';
 import { forgetClosedIssue, isKnownNoIssue, noteIssueStates, noteNoIssues, stillClosedIssues, stillNoIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -453,7 +453,7 @@ export interface PipelineMembershipGatherDeps {
   listMergedPullRequestHeads(owner: string, repo: string, heads: string[]): Promise<string[]>;
   listMergedMergeRequestHeads(repoPath: string, heads: string[]): Promise<string[]>;
   listIssueStates(owner: string, repo: string, numbers: number[]): Promise<Array<{ number: number; state: 'open' | 'closed' }>>;
-  /** Whether a list from `listOpenIssues` is proven complete; without it none is. */
+  /** Whether an issue that GitHub named closed, and that a list from `listOpenIssues` lacks, is still closed (`restsOnProven`); without it none is. */
   isOpenListComplete?(issues: ReadonlyArray<{ number: number; labels: string[] }>): boolean;
   listTrackerIssues(project: ProjectConfig): Promise<ProjectTrackerIssueRow[]>;
   listSpecIssueIds(projectPath: string): Promise<string[]>;
@@ -474,7 +474,7 @@ export const defaultGatherDeps: PipelineMembershipGatherDeps = {
   listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),
   listMergedMergeRequestHeads: listGitLabMergedMergeRequestHeads,
   listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers, undefined, (none) => noteNoIssues(owner, repo, none))),
-  isOpenListComplete: isProvenComplete,
+  isOpenListComplete: restsOnProven,
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
@@ -851,7 +851,7 @@ async function gatherProjectLensSignalsMetered(
       ? await withUnavailableReason(
           'forge_unavailable',
           () => listIssueStatesCached(owner, repo, issueStateCandidates.map(issueNumber), deps.listIssueStates, undefined,
-            { numbers: openIssues.map((issue) => issue.number), provenComplete: deps.isOpenListComplete?.(openIssues) ?? false }),
+            { numbers: openIssues.map((issue) => issue.number), restsOnProven: deps.isOpenListComplete?.(openIssues) ?? false }),
           trackerContext,
         )
       : [];

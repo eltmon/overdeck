@@ -70,6 +70,8 @@ const differsSince = new Map<string, number>();
 const running = new Map<string, { mark: string | undefined; run: Promise<RepositoryIssues> }>();
 /** The lists of open issues this module gave out as complete. */
 const provenLists = new WeakSet<readonly OpenIssue[]>();
+/** Those made from a complete one with the changes since then, which may lack the newest. */
+const restingLists = new WeakSet<readonly OpenIssue[]>();
 
 export function setOpenIssueListStore(next: OpenIssueListStore | null): void {
   store = next;
@@ -80,6 +82,15 @@ export function setOpenIssueListStore(next: OpenIssueListStore | null): void {
 
 export function isProvenComplete(issues: readonly OpenIssue[]): boolean {
   return provenLists.has(issues);
+}
+
+/**
+ * PAN-7621: whether the list is proven complete, or was made from one that is, with what changed since. An issue that
+ * GitHub named closed, and that is missing here, is still closed: its reopening would be among the changes. When the
+ * event of it was lost, the question for the changes shows it, 15 minutes later at most.
+ */
+export function restsOnProven(issues: readonly OpenIssue[]): boolean {
+  return provenLists.has(issues) || restingLists.has(issues);
 }
 
 const keyOf = (repository: string): string => repository.toLowerCase();
@@ -181,7 +192,9 @@ async function read(repository: string, mark: string | undefined, { ask }: Repos
     if (kept.mark === mark || mark === undefined) return resultOf(kept.issues, kept.phaseClosed ?? []);
     // PAN-7574: with what events said since. Neither kept nor proven complete, because an event may have got lost.
     const state = new IssueState(kept).takeChanges((issuesSaidSince(repository, mark, kept.asOf) ?? []).map(ticketOf));
-    return resultOf([...state.open.values()], [...state.phaseClosed.values()]);
+    const issues = [...state.open.values()];
+    restingLists.add(issues);
+    return resultOf(issues, [...state.phaseClosed.values()]);
   }
 
   let answer = await ask(repository, due ?? { since: null, labelled: true });
@@ -189,7 +202,7 @@ async function read(repository: string, mark: string | undefined, { ask }: Repos
   if (answer.since !== null) {
     const state = new IssueState(kept).take(answer);
     if (state.open.size === answer.openCount || firstDiffered === undefined || answer.readAt - firstDiffered < COUNT_SETTLES_MS) {
-      return finish(state, answer, answer.labelled ? answer.readAt : kept?.labelsAt, true);
+      return finish(state, answer, answer.labelled ? answer.readAt : kept?.labelsAt, true, true);
     }
     // The count had time to settle, and still differs: an issue was deleted or moved away.
     answer = await ask(repository, { since: null, labelled: true }, { fresh: true });
@@ -210,11 +223,13 @@ async function read(repository: string, mark: string | undefined, { ask }: Repos
   }
   return finish(state, answer, labelsAt, whole);
 
-  /** `whole`: every change up to the count is in the list. */
-  function finish(state: IssueState, last: MembershipAnswer, labels: number | undefined, whole: boolean): RepositoryIssues {
+  /** `whole`: every change up to the count is in the list. `fromKept`: it was made from the kept one. */
+  function finish(state: IssueState, last: MembershipAnswer, labels: number | undefined, whole: boolean, fromKept = false): RepositoryIssues {
     const issues = [...state.open.values()];
     const phaseClosed = [...state.phaseClosed.values()];
     if (whole && last.openCount <= issues.length) provenLists.add(issues);
+    // GitHub counts more than it named, usually for a moment. What it named closed before stays closed until it says otherwise.
+    else if (fromKept) restingLists.add(issues);
     if (whole && last.openCount === issues.length) {
       differsSince.delete(key);
       keep(key, { asOf: last.readAt, issues, phaseClosed, ...(last.mark === undefined ? {} : { mark: last.mark }), ...(labels === undefined ? {} : { labelsAt: labels }) });

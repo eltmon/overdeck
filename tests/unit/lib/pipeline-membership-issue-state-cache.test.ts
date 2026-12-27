@@ -141,7 +141,7 @@ describe('numbers that are no issue (PAN-7442)', () => {
     setKnownClosedStore({ getStale: (_tracker, key) => (rows.has(key) ? { data: rows.get(key) } : null), set: (_tracker, key, data) => void rows.set(key, data) });
     asked.length = 0;
   };
-  const read = async (numbers: number[], provenComplete = true) => (await listIssueStatesCached('O', 'r', numbers, list, undefined, { numbers: [1], provenComplete })).map(({ number }) => number);
+  const read = async (numbers: number[], restsOnProven = true) => (await listIssueStatesCached('O', 'r', numbers, list, undefined, { numbers: [1], restsOnProven })).map(({ number }) => number);
   beforeEach(() => { rows.clear(); missing = new Map([[7, 'NOT_FOUND'], [8, 'SERVICE_UNAVAILABLE']]); restart(); });
   afterEach(() => { disable?.(); disable = undefined; setKnownClosedStore(null); });
 
