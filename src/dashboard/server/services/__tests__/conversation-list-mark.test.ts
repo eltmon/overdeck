@@ -1,13 +1,10 @@
 /** PAN-7355: the mark of the conversation list changes exactly when a page would show another list. */
-import { expect, it, vi } from 'vitest';
-
-const list = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
-vi.mock('../conversation-list-merged.js', () => ({ getMergedConversationList: async () => list.rows }));
+import { expect, it } from 'vitest';
 
 import { conversationListMark, conversationListSince } from '../conversation-list-mark.js';
 
 const rows = () => [{ name: 'a', title: 'A', isWorking: false }, { name: 'b', title: 'B', isWorking: false }];
-const markOf = (next: Record<string, unknown>[]) => { list.rows = next; return conversationListMark(); };
+const markOf = async (next: Record<string, unknown>[]) => conversationListMark(next);
 
 it('keeps the mark for the same rows, and changes it for a changed row, a new order, a new row and a removed one', async () => {
   const marks = [await markOf(rows())];

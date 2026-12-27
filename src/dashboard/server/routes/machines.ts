@@ -53,6 +53,7 @@ import { createMachineLink, type LinkStatusSource, MachineLinkError, machineLink
 import { type FlyRemoval, removeFlyMachineForLink } from '../services/fly-machine-service.js';
 import { removeSpriteMachineForLink, type SpriteRemoval } from '../services/sprite-machine-service.js';
 import { currentMachineLoad } from '../services/machine-load.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import {
   reconnectSshMachine,
   removeSshMachineForLink,
@@ -304,7 +305,10 @@ const listRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const refused = refuseChannel(request) ?? rejectUnauthorizedDashboardRequest(request);
     if (refused) return refused;
-    return jsonResponse(yield* Effect.promise(() => buildMachinesResponse()));
+    const at = Date.now();
+    const machines = yield* Effect.promise(() => buildMachinesResponse());
+    servedPageAnswer('machines', () => machines, at);
+    return jsonResponse(machines);
   }),
 );
 

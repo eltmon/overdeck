@@ -46,12 +46,13 @@ import { listSessionNames } from '../../../lib/tmux.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { ReadModelService } from '../read-model.js';
-import { compareIssueIds, indexPanesByAgentKey, type AgentSnapshot, type ProjectSessionTree, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
+import { compareIssueIds, indexPanesByAgentKey, projectDeckKey, type AgentSnapshot, type ProjectSessionTree, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
 import { createLastGoodReader } from '../services/last-good-read.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import { readAllSessionTrees, type SessionTreeReadContext } from '../services/session-trees-read.js';
 import { getShipLog } from '../../../lib/cloister/ship-log.js';
 import { deriveSessionPresence } from '../services/session-presence.js';
@@ -642,6 +643,12 @@ export async function fetchProjectSessionTree(
 export const allSessionTrees = (projectKeys: readonly string[], agents: readonly AgentSnapshot[]): Promise<ProjectSessionTree[]> =>
   readAllSessionTrees(projectKeys, agents, { readTree: readProjectTree, issueTitles: buildIssueTitleMap });
 
+/** Each registered project once, by the name that the page uses, in any order. */
+function areAllRegisteredProjects(asked: readonly string[]): boolean {
+  const registered = listProjectsSync().map(({ key, config }) => projectDeckKey({ key, name: config.name }));
+  return asked.length === registered.length && registered.every((name) => asked.includes(name));
+}
+
 const getAllSessionTreesRoute = HttpRouter.add(
   'GET',
   '/api/session-trees',
@@ -652,7 +659,10 @@ const getAllSessionTreesRoute = HttpRouter.add(
     const projectKeys = projectsParam.split(',').filter(Boolean);
     const readModel = yield* ReadModelService;
     const { agents } = yield* readModel.getSnapshot;
-    return jsonResponse({ trees: yield* Effect.promise(() => allSessionTrees(projectKeys, agents)) });
+    const at = Date.now();
+    const trees = yield* Effect.promise(() => allSessionTrees(projectKeys, agents));
+    if (areAllRegisteredProjects(projectKeys)) servedPageAnswer('sessionTrees', () => trees, at);
+    return jsonResponse({ trees });
   })),
 );
 

@@ -2,7 +2,8 @@
  * PAN-5236 — does this tab run older frontend code than its server?
  * Bundle commit: __OVERDECK_FRONTEND_BUILD_COMMIT__ (vite.config.ts, build only).
  * Server commit: GET /api/health `buildCommit`, fetched on each stream rising
- * edge of the connection store — never polled.
+ * edge of the connection store — never polled. The same answer names the
+ * machine's HTTPS address for `HttpsAddressBanner` (PAN-7515).
  */
 import { create } from 'zustand';
 import { useConnectionState } from './connectionState';
@@ -21,9 +22,11 @@ export function isBuildDrift(bundle: string | null, server: string | null): bool
 
 export const BUILD_DRIFT_FETCH_TIMEOUT_MS = 3_000;
 
-export async function fetchServerBuildCommit(
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ ok: true; commit: string | null } | { ok: false }> {
+type ServerHealth = { ok: true; commit: string | null; secureUrl: string | null } | { ok: false };
+
+const textOrNull = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
+
+export async function fetchServerBuildCommit(fetchImpl: typeof fetch = fetch): Promise<ServerHealth> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<{ ok: false }>((resolve) => {
@@ -32,13 +35,13 @@ export async function fetchServerBuildCommit(
       resolve({ ok: false });
     }, BUILD_DRIFT_FETCH_TIMEOUT_MS);
   });
-  const probe = (async (): Promise<{ ok: true; commit: string | null } | { ok: false }> => {
+  const probe = (async (): Promise<ServerHealth> => {
     try {
       const res = await fetchImpl('/api/health', { signal: controller.signal, cache: 'no-store' });
       const body: unknown = await res.json();
       if (typeof body !== 'object' || body === null) return { ok: false };
-      const commit = (body as { buildCommit?: unknown }).buildCommit;
-      return { ok: true, commit: typeof commit === 'string' && commit.length > 0 ? commit : null };
+      const { buildCommit, secureUrl } = body as { buildCommit?: unknown; secureUrl?: unknown };
+      return { ok: true, commit: textOrNull(buildCommit), secureUrl: textOrNull(secureUrl) };
     } catch {
       return { ok: false };
     }
@@ -52,13 +55,11 @@ export async function fetchServerBuildCommit(
 
 interface BuildDriftStore {
   serverCommit: string | null;
-  setServerCommit: (commit: string | null) => void;
+  /** The machine's HTTPS address; null when there is none, or before the first answer. */
+  secureUrl: string | null;
 }
 
-export const useBuildDrift = create<BuildDriftStore>((set) => ({
-  serverCommit: null,
-  setServerCommit: (serverCommit) => set({ serverCommit }),
-}));
+export const useBuildDrift = create<BuildDriftStore>(() => ({ serverCommit: null, secureUrl: null }));
 
 export const RELOADED_FOR_KEY = 'overdeck.build-drift.reloaded-for';
 
@@ -97,7 +98,7 @@ export function startBuildDriftWatch(fetchImpl: typeof fetch = fetch): () => voi
       const result = await fetchServerBuildCommit(fetchImpl);
       if (disposed) return;
       if (result.ok) {
-        useBuildDrift.getState().setServerCommit(result.commit);
+        useBuildDrift.setState({ serverCommit: result.commit, secureUrl: result.secureUrl });
       }
     } finally {
       inFlight = false;

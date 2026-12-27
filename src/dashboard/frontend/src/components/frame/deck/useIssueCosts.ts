@@ -14,10 +14,12 @@ export interface IssueCosts {
   issueCostDetails: Record<string, IssueCostBreakdown>;
 }
 
-export function useIssueCosts(): IssueCosts {
+/** `enabled: false` asks nothing, and gives what another reader has loaded. */
+export function useIssueCosts({ enabled = true }: { enabled?: boolean } = {}): IssueCosts {
   const { data: costData } = useQuery({
     queryKey: ['costs-by-issue'],
     queryFn: fetchCostsByIssue,
+    enabled,
     refetchInterval: 60_000,
   });
 

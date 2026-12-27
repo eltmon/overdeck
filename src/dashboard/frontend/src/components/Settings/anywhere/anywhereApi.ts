@@ -10,6 +10,7 @@
 import type { McpSignInApproval } from '@overdeck/contracts';
 import type { EnvironmentDescriptor } from '@overdeck/contracts';
 
+import { firstVisitSession } from '../../../lib/firstVisitSession';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { AccessTokensForbiddenError, type AccessTokenRecord } from '../sections/accessTokensShared';
 
@@ -182,6 +183,7 @@ export async function revokeDevice(id: string): Promise<ApiResult<{ ok: true; de
 }
 
 export async function fetchAnywhereStatus(): Promise<ApiResult<AnywhereStatus>> {
+  await firstVisitSession();
   return readResult(await fetch('/api/anywhere/status'));
 }
 

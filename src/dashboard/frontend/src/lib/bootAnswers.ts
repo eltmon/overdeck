@@ -4,12 +4,13 @@
  * Each of about 22 small answers has a route of its own, and each reader asked it
  * when it mounted; a moment later the two bundles brought the same answers again.
  * So the bundles leave first, and the first read of each key waits for its part. A
- * reader that mounts meanwhile joins that read. A browser without the session
- * cookie (a first visit, an expired one) is refused before the mint has answered,
- * so a refused bundle is sent once more after it. A bundle that fails, or lacks
+ * reader that mounts meanwhile joins that read. On a first visit the bundles wait
+ * for the session mint (`firstVisitSession.ts`). An expired session cookie is refused
+ * before it, so a refused bundle is sent once more after it. A bundle that fails, or lacks
  * a feed, fails the read of the key, and the reader then asks its own route.
  */
 import { fetchWithTimeout } from './apiFetch';
+import { firstVisitSession } from './firstVisitSession';
 import { NEEDS_YOU_FEEDS, needsYouFeedData, PAGE_STATUS_KEYS } from './watchedFeedKeys';
 
 export interface BootAnswerQuery {
@@ -19,6 +20,7 @@ export interface BootAnswerQuery {
 }
 
 async function readFeeds(path: string, session: Promise<void>): Promise<Record<string, unknown>> {
+  await firstVisitSession();
   let res = await fetchWithTimeout(path);
   if (res.status === 401) {
     await session;
@@ -30,7 +32,7 @@ async function readFeeds(path: string, session: Promise<void>): Promise<Record<s
   return body.feeds as Record<string, unknown>;
 }
 
-/** Sends both bundle reads, without waiting for `session`, and returns the reads to put into the cache. */
+/** Sends both bundle reads, which wait for `session` only on a first visit, and returns the reads to put into the cache. */
 export function bootAnswerQueries(session: Promise<void>): BootAnswerQuery[] {
   // An older server ignores the query and answers with everything.
   const status = readFeeds('/api/page-status?small=1', session);

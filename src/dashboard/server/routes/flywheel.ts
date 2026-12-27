@@ -51,6 +51,7 @@ import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { readProjectCi } from '../services/github-wait/project-ci-view.js';
 import { type CiStateView, githubStateSource } from '../services/github-wait/sources.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -308,7 +309,10 @@ const getFlywheelStatusRoute = HttpRouter.add(
   'GET',
   '/api/flywheel/status',
   httpHandler(Effect.gen(function* () {
-    return respond(yield* Effect.promise(() => getFlywheelStatusPayload()));
+    const at = Date.now();
+    const result = yield* Effect.promise(() => getFlywheelStatusPayload());
+    if (result.status === 200) servedPageAnswer('flywheelStatus', () => result.body, at);
+    return respond(result);
   })),
 );
 

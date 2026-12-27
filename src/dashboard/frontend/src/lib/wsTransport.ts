@@ -24,6 +24,7 @@ import { PanRpcGroup } from '@overdeck/contracts'
 import { useConnectionState } from './connectionState'
 import { tolerateBusyServer } from './busyServerSocket'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
+import { markSessionMinted, noteSessionMint } from './firstVisitSession'
 import { isNativeShell } from './nativeShell'
 import { setMessageSocketBoot } from './messageSocket'
 import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
@@ -164,6 +165,7 @@ export function ensureDashboardSession(url?: string): Promise<void> {
   }))).then((sessions) => {
     dashboardCsrfToken = sessions.find(({ csrfToken }) => csrfToken !== null)?.csrfToken ?? null
     setMessageSocketBoot(sessions[0]?.messageDelivery ?? null) // the first is the server that /ws/rpc reaches
+    markSessionMinted()
     useConnectionState.getState().setSessionAuthFailed(false)
   }).catch((err) => {
     dashboardSessionPromise = null
@@ -172,6 +174,7 @@ export function ensureDashboardSession(url?: string): Promise<void> {
     }
     throw err
   })
+  noteSessionMint(dashboardSessionPromise)
   return dashboardSessionPromise
 }
 

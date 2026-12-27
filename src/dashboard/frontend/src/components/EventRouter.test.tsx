@@ -1,10 +1,13 @@
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, cleanup, render } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Schema } from 'effect'
 import { toast } from 'sonner'
 import type { DashboardSnapshot, DomainEvent } from '@overdeck/contracts'
 import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE, WS_METHODS } from '@overdeck/contracts'
 import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS, RECONNECT_SETTLE_MAX_WAIT_MS, RECONNECT_SETTLE_MS } from './EventRouter'
+import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../lib/activityFeedLoad'
 import { useDashboardStore } from '../lib/store'
 import { deriveConnectionPhase, useConnectionState } from '../lib/connectionState'
 import { installStrictFetchMock } from '../test-utils/strictFetchMock'
@@ -205,16 +208,25 @@ function snapshotCount(): number {
   return requestedMethods().filter((method) => method === WS_METHODS.getSnapshot).length
 }
 
+let queryClient: QueryClient
+
+function renderPage(page: ReactElement) {
+  queryClient = new QueryClient()
+  return render(<QueryClientProvider client={queryClient}>{page}</QueryClientProvider>)
+}
+
 describe('EventRouter memory updates', () => {
   let fetchControl: ReturnType<typeof installStrictFetchMock>
   let healthResponse: () => Response | Promise<Response>
+  let feedResponse: () => Response | Promise<Response>
 
   beforeEach(() => {
     vi.useFakeTimers()
     healthResponse = () => Response.json({ status: 'ok' })
+    feedResponse = () => Response.json({ rows: [] })
     fetchControl = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/activity') return Response.json([])
-      if (method === 'GET' && url === '/api/activity/feed') return Response.json({ rows: [] })
+      if (method === 'GET' && url === '/api/activity/feed') return feedResponse()
       if (method === 'GET' && url === '/api/health') return healthResponse()
       return undefined
     })
@@ -241,7 +253,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('applies memory observation events from the domain stream to the store', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -258,10 +270,58 @@ describe('EventRouter memory updates', () => {
     expect(useDashboardStore.getState().observationsByIssueId['PAN-1052']?.[0]?.id).toBe('obs-live')
   })
 
+  describe('the Activity feed (PAN-7515)', () => {
+    const feedRow = { kind: 'entry', key: 'entry:1' }
+    const feedReads = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/activity/feed').length
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    /** What ActivityFeed does: it reads only while the stream is live. */
+    function OpenFeed() {
+      const enabled = useConnectionState((state) => state.streamLive)
+      useQuery({ queryKey: ACTIVITY_FEED_QUERY_KEY, queryFn: ({ signal }) => loadActivityFeed(signal), enabled, staleTime: Infinity, retry: false })
+      return null
+    }
+
+    it('is read once after the snapshot, also with the feed open and also when it is empty', async () => {
+      renderPage(<><EventRouter /><OpenFeed /></>)
+      expect(feedReads()).toBe(0)
+      await settle()
+      expect(connectionPhase()).toBe('live')
+      expect(feedReads()).toBe(1)
+      expect(queryClient.getQueryState(ACTIVITY_FEED_QUERY_KEY)).toMatchObject({ status: 'success', fetchStatus: 'idle' })
+    })
+
+    it('starts again when a read from before the stream is under way, whose answer can lack a row', async () => {
+      let answerSnapshot!: (value: DashboardSnapshot) => void
+      request.mockImplementation(() => new Promise((resolve) => { answerSnapshot = resolve }))
+      renderPage(<EventRouter />)
+      let answerEarlyRead!: (response: Response) => void
+      feedResponse = () => new Promise<Response>((resolve) => { answerEarlyRead = resolve })
+      void queryClient.fetchQuery({ queryKey: ACTIVITY_FEED_QUERY_KEY, queryFn: ({ signal }) => loadActivityFeed(signal) }).catch(() => {})
+      await settle()
+      expect(feedReads()).toBe(1)
+
+      feedResponse = () => Response.json({ rows: [feedRow] })
+      answerSnapshot(snapshot)
+      await settle()
+      expect(feedReads()).toBe(2)
+      expect(useDashboardStore.getState().activityFeedByKey['entry:1']).toBeDefined()
+      answerEarlyRead(new Response(null, { status: 500 }))
+    })
+
+    it('does not hold up the live stream, and leaves a failed read to the feed', async () => {
+      feedResponse = () => new Response(null, { status: 500 })
+      renderPage(<EventRouter />)
+      await settle()
+      expect(connectionPhase()).toBe('live')
+      expect(feedReads()).toBe(1)
+      expect(queryClient.getQueryState(ACTIVITY_FEED_QUERY_KEY)?.status).toBe('error')
+    })
+  })
+
   it('a stripped cache entry marks cachedIssuesStripped (PAN-6156 D-4)', async () => {
     snapshotCacheEntry.current = { data: { ...snapshot, sequence: 1 }, timestamp: '2026-05-16T12:00:00.000Z', issuesStripped: true }
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -271,7 +331,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('applies a same-batch agent.live_figures_changed after agent.created, never dropping it (PAN-832)', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -293,7 +353,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('does not show the fallback-expired overlay after bootstrap succeeds', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -313,7 +373,7 @@ describe('EventRouter memory updates', () => {
 
   it('ignores heartbeat frames for sequencing while resetting stream staleness', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -356,7 +416,7 @@ describe('EventRouter memory updates', () => {
   it('resubscribes the domain stream on the live socket when it goes stale', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -400,7 +460,7 @@ describe('EventRouter memory updates', () => {
   it('escalates to a full transport reset on consecutive staleness without events', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -431,7 +491,7 @@ describe('EventRouter memory updates', () => {
   it('resets reconnect attempts to the base delay after receiving an event', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -471,7 +531,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('opts the domain stream out of silent-reconnect restarts (PAN-5767)', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -484,7 +544,7 @@ describe('EventRouter memory updates', () => {
   it('never shows the recovery overlay, however many stream retries fail', async () => {
     const reconnecting = vi.fn()
     window.addEventListener(BACKEND_RECONNECTING_EVENT, reconnecting)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -503,7 +563,7 @@ describe('EventRouter memory updates', () => {
 
   it('reports delayed, not unreachable, when the stream fails while /api/health answers JSON', async () => {
     healthResponse = () => Response.json({ status: 'incoherent' }, { status: 503 })
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -524,7 +584,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('stays live when a health probe from before the new snapshot times out after it', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
     await act(async () => { await Promise.resolve() })
     let answerProbe: (response: Response) => void = () => {}
     healthResponse = () => new Promise<Response>((resolve) => { answerProbe = resolve })
@@ -540,7 +600,7 @@ describe('EventRouter memory updates', () => {
 
   it('reports unreachable when the stream fails and /api/health answers a proxy error page', async () => {
     healthResponse = () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -562,7 +622,7 @@ describe('EventRouter memory updates', () => {
     const reconnected = vi.fn()
     window.addEventListener(BACKEND_RECONNECTING_EVENT, reconnecting)
     window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -592,7 +652,7 @@ describe('EventRouter memory updates', () => {
   it('schedules another reconnect when snapshot bootstrap fails after transport recovery', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -627,7 +687,7 @@ describe('EventRouter memory updates', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     const reconnected = vi.fn()
     window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -671,7 +731,7 @@ describe('EventRouter memory updates', () => {
   it('re-bootstraps from a live event when reconnecting with nothing scheduled', async () => {
     const reconnected = vi.fn()
     window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -698,7 +758,7 @@ describe('EventRouter memory updates', () => {
     const reconnected = vi.fn()
     window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -776,7 +836,7 @@ describe('EventRouter memory updates', () => {
   it('a stream that never holds still re-bootstraps within the max wait', async () => {
     const reconnected = vi.fn()
     window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -817,7 +877,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('operator Retry bootstraps immediately and cancels a pending settle', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -841,7 +901,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('unmount clears a pending settle timer', async () => {
-    const { unmount } = render(<EventRouter />)
+    const { unmount } = renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -870,7 +930,7 @@ describe('EventRouter memory updates', () => {
       resolveStale = resolve
     }))
     try {
-      render(<EventRouter />)
+      renderPage(<EventRouter />)
 
       await act(async () => {
         await Promise.resolve()
@@ -902,7 +962,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('unregisters its reconnect handler on unmount', async () => {
-    const { unmount } = render(<EventRouter />)
+    const { unmount } = renderPage(<EventRouter />)
     await act(async () => {
       await Promise.resolve()
     })
@@ -916,7 +976,7 @@ describe('EventRouter memory updates', () => {
       .mockResolvedValueOnce(snapshot)
       .mockResolvedValueOnce([memoryObservationEvent(1, 'obs-replay-1'), memoryObservationEvent(2, 'obs-replay-2')])
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -941,7 +1001,7 @@ describe('EventRouter memory updates', () => {
       .mockResolvedValueOnce([memoryObservationEvent(1, 'obs-replay-1')])
       .mockResolvedValueOnce([])
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -970,7 +1030,7 @@ describe('EventRouter memory updates', () => {
       .mockReturnValueOnce(replayPromise)
       .mockResolvedValueOnce([])
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1004,7 +1064,7 @@ describe('EventRouter memory updates', () => {
       .mockResolvedValueOnce({ ...snapshot, sequence: 600, timestamp: '2026-05-16T12:10:00.000Z' })
       .mockResolvedValueOnce([])
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1040,7 +1100,7 @@ describe('EventRouter memory updates', () => {
       .mockResolvedValueOnce(snapshot)
       .mockResolvedValueOnce([])
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1074,7 +1134,7 @@ describe('EventRouter memory updates', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     request.mockReturnValue(new Promise<DashboardSnapshot>(() => {}))
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1134,7 +1194,7 @@ describe('EventRouter memory updates', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     request.mockReturnValue(new Promise<DashboardSnapshot>(() => {}))
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1158,7 +1218,7 @@ describe('EventRouter memory updates', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     request.mockRejectedValue(new Error('offline'))
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1198,7 +1258,7 @@ describe('EventRouter memory updates', () => {
     })
     request.mockReturnValueOnce(snapshotPromise).mockReturnValueOnce(replayPromise)
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1237,7 +1297,7 @@ describe('EventRouter memory updates', () => {
     })
     request.mockReturnValueOnce(snapshotPromise).mockReturnValueOnce(replayPromise)
 
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1263,7 +1323,7 @@ describe('EventRouter memory updates', () => {
   })
 
   it('settles agent pending input after a snapshot that needs no replay', async () => {
-    render(<EventRouter />)
+    renderPage(<EventRouter />)
 
     await act(async () => {
       await Promise.resolve()
@@ -1285,7 +1345,7 @@ describe('EventRouter memory updates', () => {
     request.mockResolvedValueOnce([agentEnrichmentClearedEvent(11, 'agent-pan-5058')])
 
     try {
-      render(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
+      renderPage(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
 
       await act(async () => {
         await Promise.resolve()
@@ -1319,7 +1379,7 @@ describe('EventRouter memory updates', () => {
     try {
       request.mockResolvedValueOnce({ ...snapshot, sequence: 10, agents: [agentQ1] })
 
-      render(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
+      renderPage(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
 
       await act(async () => {
         await Promise.resolve()

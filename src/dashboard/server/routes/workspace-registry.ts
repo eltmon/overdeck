@@ -47,7 +47,7 @@ import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/r
 import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
-import { wakePageStatus } from '../services/page-status-wake.js';
+import { servedPageAnswer, wakePageStatus } from '../services/page-status-wake.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { withDeliberateLane } from '../../../lib/network/network-call.js';
 
@@ -328,12 +328,15 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
   '/api/workspace-registry',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const searchParams = new URL(request.url, 'http://localhost').searchParams;
+    const { search, searchParams } = new URL(request.url, 'http://localhost');
     const projectId = searchParams.get('project') ?? undefined;
     const kindParam = searchParams.get('kind');
     const kind = kindParam === 'main' || kindParam === 'issue' || kindParam === 'scratch' ? kindParam : undefined;
     const includeArchived = searchParams.get('includeArchived') === 'true';
-    return jsonResponse(yield* Effect.promise(() => workspaceRegistryList({ projectId, kind, includeArchived })));
+    const at = Date.now();
+    const list = yield* Effect.promise(() => workspaceRegistryList({ projectId, kind, includeArchived }));
+    if (search === '') servedPageAnswer('workspaceRegistry', () => list, at);
+    return jsonResponse(list);
   })),
 );
 

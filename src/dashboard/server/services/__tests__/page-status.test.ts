@@ -2,6 +2,7 @@
 import type { DiskAlertSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_STATUS_NAMES, pageStatusSources, SMALL_PAGE_STATUS_NAMES } from '../page-status.js';
+import { servedPageAnswer } from '../page-status-wake.js';
 import { CHECK_INTERVAL_MS, createWatchedReads, EMIT_DELAY_MS, type WatchedSource } from '../watched-reads.js';
 
 const disk = (over: Partial<DiskAlertSnapshot>): DiskAlertSnapshot => ({
@@ -100,7 +101,8 @@ describe('page status (PAN-7177)', () => {
       await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
       return emit.mock.calls.map(([, changed]) => changed as unknown);
     };
-    expect(await change({})).toEqual([undefined]);
+    // The first read brings what nobody was told is missing (PAN-7515).
+    expect(await change({})).toEqual([]);
     expect(await change({ a: '2', b: '2' })).toEqual([['a', 'b']]);
     expect(await change({ b: '3' })).toEqual([['b']]);
     // `c` still fails and never had an answer: nothing came or went.
@@ -185,6 +187,105 @@ describe('page status (PAN-7177)', () => {
       expect(all.ages).toHaveProperty('large');
       expect(Object.keys((await state.read(all.revision, undefined, ['small'])).ages)).toEqual(['small']);
       release();
+    });
+  });
+
+  describe('what a route served before the first look (PAN-7515)', () => {
+    /** One large answer that a route can serve, and what the first look finds. */
+    function served() {
+      const now = { answer: 'a' as unknown };
+      const emit = vi.fn();
+      const state = createWatchedReads('test', { list: { large: true, read: () => now.answer, changeKey: (data: { shown?: unknown } | string) => (typeof data === 'string' ? data : data.shown) } }, emit);
+      const serve = (data: () => unknown) => state.served('list', data, Date.now());
+      const age = async () => (await state.read()).ages.list;
+      return { now, emit, state, serve, age };
+    }
+
+    it('keeps the time of the serving for the same answer', async () => {
+      const { serve, age } = served();
+      serve(() => 'a');
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await age()).toBe(1_500);
+      await minutes(1);
+      expect(await age()).toBe(1_500 + 60_000 + EMIT_DELAY_MS);
+    });
+
+    it('compares what a page shows, not what moves by itself', async () => {
+      const { now, serve, age } = served();
+      serve(() => ({ shown: 1, load: 1 }));
+      now.answer = { shown: 1, load: 2 };
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await age()).toBe(1_500);
+    });
+
+    it('takes an answer that changed since, and one that no route served, for a change now', async () => {
+      const { now, serve, age } = served();
+      serve(() => 'a');
+      await vi.advanceTimersByTimeAsync(1_500);
+      now.answer = 'b';
+      expect(await age()).toBe(0);
+
+      const unserved = served();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await unserved.age()).toBe(0);
+    });
+
+    it('keeps the first of two servings of one answer, and the second when it is another answer', async () => {
+      const same = served();
+      same.serve(() => 'a');
+      await vi.advanceTimersByTimeAsync(1_000);
+      same.serve(() => 'a');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await same.age()).toBe(1_500);
+
+      const other = served();
+      other.serve(() => 'before');
+      await vi.advanceTimersByTimeAsync(1_000);
+      other.serve(() => 'a');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await other.age()).toBe(500);
+    });
+
+    it('does not even look at what a route serves after the first look', async () => {
+      const { serve, age } = served();
+      await age();
+      const data = vi.fn(() => 'b');
+      serve(data);
+      expect(data).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await age()).toBe(1_000);
+    });
+
+    it('never fails the route, and then looks as if nothing was served', async () => {
+      const { serve, age } = served();
+      expect(() => serve(() => { throw new Error('no rows'); })).not.toThrow();
+      expect(() => serve(() => null)).not.toThrow();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await age()).toBe(0);
+    });
+
+    it('raises no revision for a first answer, unless a reader was told that it is missing', async () => {
+      const quiet = served();
+      const { revision } = await quiet.state.read();
+      await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+      expect(quiet.state.revision()).toBe(revision);
+      expect(quiet.emit).not.toHaveBeenCalled();
+
+      let fails = true;
+      const emit = vi.fn();
+      const state = createWatchedReads('test', { list: { read: () => { if (fails) throw new Error('busy'); return 1; } } }, emit);
+      expect((await state.read()).unanswered).toEqual(['list']);
+      fails = false;
+      await state.read();
+      await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+      expect(emit.mock.calls).toEqual([[state.revision(), undefined]]);
+    });
+
+    it('reaches the page status through the module that a route may import', async () => {
+      servedPageAnswer('githubApp', () => { throw new Error('reached'); }, Date.now());
+      const data = vi.fn(() => ({ check: null, missingSince: null }));
+      servedPageAnswer('githubApp', data, Date.now());
+      expect(data).toHaveBeenCalledTimes(1);
     });
   });
 });

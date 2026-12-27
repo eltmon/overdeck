@@ -790,10 +790,21 @@ node scripts/measure-first-page.mjs --after-restart --runs 1
 
 Compare counts, not only times: the times change with the load of the machine.
 
-`tests/pan-7440-first-paint.spec.ts` holds the count in CI. It opens `/` on an isolated dashboard
-with an empty profile, prints every API route of the first 5 s, and fails when a route is asked whose
-answer one of the two bundles carries, when a model list is asked twice, or when there are more
-requests than its ceiling. Raise the ceiling only for a request that no bundle can carry.
+`tests/pan-7440-first-paint.spec.ts` holds the count in CI. It opens `/` with an empty profile, each
+time on a new isolated dashboard, because only the first page of a server run meets a server that has
+not looked at its answers yet. It does so twice: at full speed, and slow, where every API request but the session mint is
+held for 500 ms and the live connection opens only after the large answers have arrived (PAN-7515).
+
+- **The end of the start** is a state, not a time: the page has subscribed to the page status, every
+  address that the start must ask was asked, and no API request is open. The page's timers of 5 s and
+  more run 20 times slower, so polls and fallbacks do not count.
+- **It fails** when the same method, path and query is asked twice, when a path is asked more than once
+  (`/api/page-status` and `/api/needs-you/feeds`: twice), when a route is asked whose answer a bundle
+  carries, or `/api/costs/by-issue`, which the page does not show without a project, and when there are
+  more requests than the ceiling. Each run prints its list. Raise the ceiling only for a request that no
+  bundle can carry.
+- **Left out:** reads with `revision=` follow an announcement, so they count only for the first rule. A
+  second `/api/system/health` never counts, because the load of the test machine is real news.
 
 The server's side of the same start is in its log. 60 s after it listens, it prints one
 `[start-requests]` line with the number of requests (files, API, from a page, from others, still

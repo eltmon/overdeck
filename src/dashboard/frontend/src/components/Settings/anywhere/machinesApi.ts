@@ -6,6 +6,7 @@
  */
 import type { FleetProjectsResponse, FleetUpdateMode, FleetUpdateResponse, FleetVersionsResponse, LinkAccess, MachineLinkView, MachinesResponse } from '@overdeck/contracts';
 
+import { firstVisitSession } from '../../../lib/firstVisitSession';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
 
@@ -42,6 +43,7 @@ async function readResult<T>(response: Response): Promise<ApiResult<T>> {
 }
 
 export async function fetchMachines(): Promise<ApiResult<MachinesResponse>> {
+  await firstVisitSession();
   return readResult(await fetch('/api/machines'));
 }
 

@@ -82,11 +82,16 @@ const ANSWERS: Record<string, () => object> = {
   mergeTrain: () => [{ projectKey: 'overdeck', projectName: 'Overdeck', enabled: true, generations: [{ name: 'uat/1', status: 'ready', builtAt: 't1', members: [{ issueId: 'PAN-1', mergeOrder: 1, title: 'one' }] }] }],
 };
 
+/** What `watched-reads.ts` compares. */
+const keyOf = (source: Source, data: unknown): string => {
+  const { changeKey } = announcedSources[source];
+  return JSON.stringify(changeKey ? changeKey(data as never) : data);
+};
 const keyAfter = async (source: Source, edit: Edit = () => {}): Promise<string> => {
   const next = ANSWERS[source]!();
   edit(next);
   now.answers[source] = next;
-  return JSON.stringify(await announcedSources[source].read());
+  return keyOf(source, await announcedSources[source].read());
 };
 
 describe('announced answers', () => {
@@ -163,6 +168,22 @@ describe('announced answers', () => {
     ['a batch in another state', 'mergeTrain', (projects) => { projects[0].generations[0].status = 'merged'; }],
   ])('changes for %s (%s)', async (_what, source, edit) => {
     expect(await keyAfter(source, edit)).not.toBe(await keyAfter(source));
+  });
+
+  it('takes the trees in any order for the same answer, because a page asks in its own (PAN-7515)', () => {
+    const [tree] = ANSWERS.sessionTrees!() as [object];
+    const other = { projectKey: 'myn', features: [] };
+    expect(keyOf('sessionTrees', [other, tree])).toBe(keyOf('sessionTrees', [tree, other]));
+  });
+
+  it('reads the body of its route, so that what the route served can be compared (PAN-7515)', async () => {
+    for (const source of ['systemHealth', 'machines', 'githubApp', 'conversationSearch', 'sessionTrees'] as const) {
+      now.answers[source] = ANSWERS[source]!();
+      expect(await announcedSources[source].read()).toEqual(ANSWERS[source]!());
+    }
+    now.answers.deckProjects = ANSWERS.deckProjects!();
+    const { registered, ...answered } = ANSWERS.deckProjects!() as { registered: unknown };
+    expect(await announcedSources.deckProjects.read()).toEqual({ answer: answered, registered });
   });
 
   it('asks for the trees by the names that the page uses, with the agents of the read model', async () => {

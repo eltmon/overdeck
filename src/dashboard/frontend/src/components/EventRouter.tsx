@@ -26,10 +26,12 @@
  */
 
 import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../lib/activityFeedLoad'
 import { useDashboardStore } from '../lib/store'
 import { createRecoveryCoordinator, type RecoveryCoordinator } from '../lib/recoveryCoordinator'
 import { getTransport, resetTransport, type PanRpcProtocolClient } from '../lib/wsTransport'
-import type { ActivityFeedResponse, DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
+import type { DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
 import { WS_METHODS } from '@overdeck/contracts'
 import { Stream } from 'effect'
 import { isNativeShell } from '../lib/nativeShell'
@@ -76,7 +78,7 @@ export function EventRouter() {
   const syncSnapshot = useDashboardStore((s) => s.syncSnapshot)
   const applyEvents = useDashboardStore((s) => s.applyEvents)
   const seedRecentActivity = useDashboardStore((s) => s.seedRecentActivity)
-  const seedActivityFeed = useDashboardStore((s) => s.seedActivityFeed)
+  const queryClient = useQueryClient()
   const recovery = useRef<RecoveryCoordinator | null>(null)
   const pendingBatch = useRef<SequencedDomainEvent[]>([])
   const flushScheduled = useRef(false)
@@ -259,14 +261,18 @@ export function EventRouter() {
       }
     }
 
-    // PAN-6732: the feed is folded on the server; live changes arrive as activity.feed_row.
+    // PAN-6732: the feed is folded on the server; live changes arrive as activity.feed_row. Those are
+    // not replayed, so a read from before the stream can lack a row and starts again (PAN-7515).
+    // An open Activity feed joins this read, and shows its error.
     async function seedActivityFeedFromApi() {
       try {
-        const before = useDashboardStore.getState().activityFeedByKey
-        const res = await fetch('/api/activity/feed')
-        if (!res.ok) return
-        const body = (await res.json()) as Partial<ActivityFeedResponse> | null
-        if (Array.isArray(body?.rows)) seedActivityFeed(body.rows, before)
+        await queryClient.cancelQueries({ queryKey: ACTIVITY_FEED_QUERY_KEY })
+        await queryClient.fetchQuery({
+          queryKey: ACTIVITY_FEED_QUERY_KEY,
+          queryFn: ({ signal }) => loadActivityFeed(signal),
+          staleTime: 0,
+          retry: false,
+        })
       } catch {
         // Non-fatal — live events still stream in over the WS.
       }
@@ -518,7 +524,7 @@ export function EventRouter() {
       stopSettleTimer()
       unsubscribe?.()
     }
-  }, [syncSnapshot, applyEvents, seedRecentActivity, seedActivityFeed])
+  }, [syncSnapshot, applyEvents, seedRecentActivity, queryClient])
 
   return null
 }

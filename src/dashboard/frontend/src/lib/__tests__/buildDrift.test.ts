@@ -17,7 +17,7 @@ function jsonResponse(body: unknown): Response {
 
 beforeEach(() => {
   useConnectionState.setState({ streamLive: false });
-  useBuildDrift.setState({ serverCommit: null });
+  useBuildDrift.setState({ serverCommit: null, secureUrl: null });
   sessionStorage.clear();
 });
 
@@ -42,13 +42,13 @@ describe('fetchServerBuildCommit', () => {
 
   it('resolves ok with the commit when present', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ status: 'ok', buildCommit: 'abc' }));
-    await expect(fetchServerBuildCommit(fetchImpl)).resolves.toEqual({ ok: true, commit: 'abc' });
+    await expect(fetchServerBuildCommit(fetchImpl)).resolves.toEqual({ ok: true, commit: 'abc', secureUrl: null });
     expect(fetchImpl).toHaveBeenCalledWith('/api/health', expect.objectContaining({ cache: 'no-store' }));
   });
 
   it('resolves ok with a null commit when the body omits buildCommit', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ status: 'ok' }));
-    await expect(fetchServerBuildCommit(fetchImpl)).resolves.toEqual({ ok: true, commit: null });
+    await expect(fetchServerBuildCommit(fetchImpl)).resolves.toEqual({ ok: true, commit: null, secureUrl: null });
   });
 
   it('resolves not-ok when the fetch rejects', async () => {
@@ -80,6 +80,21 @@ describe('startBuildDriftWatch', () => {
     useConnectionState.setState({ streamLive: true });
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(useBuildDrift.getState().serverCommit).toBe('srv1'));
+    stop();
+  });
+
+  it('stores the HTTPS address of the same answer, and keeps it when a later check fails (PAN-7515)', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ buildCommit: 'srv1', secureUrl: 'https://overdeck.localhost' }));
+    const stop = startBuildDriftWatch(fetchImpl);
+    useConnectionState.setState({ streamLive: true });
+    await vi.waitFor(() => expect(useBuildDrift.getState()).toMatchObject({ serverCommit: 'srv1', secureUrl: 'https://overdeck.localhost' }));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    fetchImpl.mockRejectedValueOnce(new Error('down'));
+    useConnectionState.setState({ streamLive: false });
+    useConnectionState.setState({ streamLive: true });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+    expect(useBuildDrift.getState().secureUrl).toBe('https://overdeck.localhost');
     stop();
   });
 

@@ -15,6 +15,10 @@
  * event; a read waits `READ_WAIT_MS` for it at most. A source whose last read
  * failed, or that has not answered yet, is left out of `feeds` and named in
  * `unanswered`, so that a page polls that feed's own route until it is back.
+ *
+ * The first look at an answer is not a change by itself (PAN-7515). For a large one it
+ * compares with what a route has already `served`, and a first answer is announced only
+ * when a reader was told that it is missing.
  */
 import { settleWithin } from '../../../lib/time-limit.js';
 
@@ -56,6 +60,10 @@ interface Slot {
   readAt?: number;
   /** Something it shows changed since that read began. */
   touched?: boolean;
+  /** Before the first look: the key of what a route answered with, and when it began to read that. */
+  served?: { key: string; readAt: number };
+  /** A reader was told that there is no answer, so the next one is news. */
+  missed?: boolean;
   running?: Promise<void>;
   /** The read that starts when `running` ends: its callers asked after `running` began. */
   next?: Promise<void>;
@@ -101,6 +109,11 @@ export function createWatchedReads<Name extends string>(
     }, EMIT_DELAY_MS);
   };
 
+  const keyOf = (name: Name, data: unknown): string => {
+    const { changeKey } = sources[name];
+    return JSON.stringify(changeKey ? changeKey(data as never) : data) ?? '';
+  };
+
   const load = async (name: Name): Promise<void> => {
     const readAt = Date.now();
     try {
@@ -109,17 +122,23 @@ export function createWatchedReads<Name extends string>(
         SOURCE_LIMIT_MS,
         () => new Error(`no answer within ${SOURCE_LIMIT_MS / 1000} s`),
       );
-      const { changeKey, large, againMs } = sources[name];
-      const key = JSON.stringify(changeKey ? changeKey(data as never) : data) ?? '';
-      const before = slots[name].answer;
-      slots[name].answer = { data: large ? undefined : data, key, readAt, changedAt: before?.key === key ? before.changedAt : Date.now() };
-      if (before?.key !== key) changed(before && name);
+      const { large, againMs } = sources[name];
+      const key = keyOf(name, data);
+      const slot = slots[name];
+      const { answer: before, served, missed } = slot;
+      const known = before ?? (served && { key: served.key, changedAt: served.readAt });
+      slot.answer = { data: large ? undefined : data, key, readAt, changedAt: known?.key === key ? known.changedAt : Date.now() };
+      slot.served = undefined;
+      slot.missed = false;
+      if (before ? before.key !== key : missed) changed(before && name);
       const again = watchers > 0 ? againMs?.(data as never) ?? null : null;
       if (again !== null) slots[name].againTimer = setTimeout(() => { void refresh(name); }, again);
     } catch (error) {
       console.warn(`[${label}] ${name} could not be read; pages poll it themselves:`, error instanceof Error ? error.message : error);
       if (!slots[name].answer) return;
       slots[name].answer = undefined;
+      // The event below tells the pages.
+      slots[name].missed = true;
       changed();
     }
   };
@@ -154,18 +173,22 @@ export function createWatchedReads<Name extends string>(
     for (const name of names) if (!slots[name].running && isDue(name)) void refresh(name);
   };
 
-  const snapshot = (only: readonly Name[]): WatchedAnswers<Name> => ({
-    revision,
-    feeds: Object.fromEntries(only.flatMap((name) => {
-      const answer = slots[name].answer;
-      return answer && !sources[name].large ? [[name, answer.data]] : [];
-    })) as Partial<Record<Name, unknown>>,
-    ages: Object.fromEntries(only.flatMap((name) => {
-      const answer = slots[name].answer;
-      return answer ? [[name, Date.now() - (sources[name].large ? answer.changedAt : answer.readAt)]] : [];
-    })) as Partial<Record<Name, number>>,
-    unanswered: only.filter((name) => !slots[name].answer),
-  });
+  const snapshot = (only: readonly Name[]): WatchedAnswers<Name> => {
+    const unanswered = only.filter((name) => !slots[name].answer);
+    for (const name of unanswered) slots[name].missed = true;
+    return {
+      revision,
+      feeds: Object.fromEntries(only.flatMap((name) => {
+        const answer = slots[name].answer;
+        return answer && !sources[name].large ? [[name, answer.data]] : [];
+      })) as Partial<Record<Name, unknown>>,
+      ages: Object.fromEntries(only.flatMap((name) => {
+        const answer = slots[name].answer;
+        return answer ? [[name, Date.now() - (sources[name].large ? answer.changedAt : answer.readAt)]] : [];
+      })) as Partial<Record<Name, number>>,
+      unanswered,
+    };
+  };
 
   return {
     /**
@@ -198,6 +221,20 @@ export function createWatchedReads<Name extends string>(
         checkTimer = null;
         for (const name of names) clearTimeout(slots[name].againTimer);
       };
+    },
+    /**
+     * A route has just answered with this, and began to read it at `readAt`. Only until the first look (PAN-7515).
+     * It must be the whole answer: a filtered one would hide a change from every other page.
+     */
+    served(name: Name, data: () => unknown, readAt: number): void {
+      const slot = slots[name];
+      if (slot.answer) return;
+      try {
+        const key = keyOf(name, data());
+        if (slot.served?.key !== key) slot.served = { key, readAt };
+      } catch {
+        // Without it the first look counts as a change, and a page reads the route once more.
+      }
     },
     /** Something that this feed shows changed: read it at the next check, but at most every `TOUCHED_EVERY_MS`. */
     touch(name: Name): void {
