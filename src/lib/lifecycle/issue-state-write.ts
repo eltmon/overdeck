@@ -6,6 +6,9 @@
  *
  * GitHub runs the parts in their order. The reopen comes after the labels: `close-out-holds.ts` knows the reopen of the
  * step after a merge by the label `verifying-on-main` right before it, and takes any other for that of a person.
+ *
+ * GitHub closes a ticket by itself when a pull request with a closing word merges, usually 1 or 2 seconds after it. One that
+ * was still open, and has such a pull request, is looked at once more: closed, the automatic close-out would not find it.
  */
 import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
 import type { GitHubGraphqlPartial } from '../github-quota/graphql-partial.js';
@@ -33,7 +36,11 @@ export interface IssueStateWriteDeps {
   ask: AskGitHub;
   send: (mutation: string, variables: Record<string, unknown>) => Promise<GitHubGraphqlPartial<Record<string, unknown>>>;
   createLabel: (write: IssueStateWrite, label: StateLabel) => Promise<unknown>;
+  wait: (ms: number) => Promise<void>;
 }
+
+/** GitHub took 1 or 2 seconds in all merges that were looked at. */
+export const CLOSED_LATER_MS = 10_000;
 
 const defaultDeps: IssueStateWriteDeps = {
   ask: askGitHubAs('lifecycle'),
@@ -41,6 +48,7 @@ const defaultDeps: IssueStateWriteDeps = {
   createLabel: ({ owner, repo }, { name, color, description }) => runGh(
     ['label', 'create', name, '--repo', `${owner}/${repo}`, '--color', color, '--description', description, '--force'], { caller: 'lifecycle', timeout: 0 },
   ),
+  wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); }),
 };
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
 const isLost = (error: unknown): boolean => isConnectionFailure(error) || isCertificateFailure(error);
@@ -48,6 +56,8 @@ const isLost = (error: unknown): boolean => isConnectionFailure(error) || isCert
 interface Ticket {
   id: string;
   closed: boolean;
+  /** A pull request names it with a closing word. */
+  hasCloser: boolean;
   labels: ReadonlyMap<string, string>;
   /** The ids of the labels to add; null for one that the repository lacks. */
   toAdd: ReadonlyMap<string, string | null>;
@@ -57,15 +67,15 @@ interface Ticket {
 async function readTicket({ owner, repo, number, add }: IssueStateWrite, ask: AskGitHub): Promise<Ticket> {
   const wanted = add.map(({ name }, index) => `l${index}:label(name:${JSON.stringify(name)}){id}`).join(' ');
   const { data, errors } = await ask(
-    `query($owner:String!,$repo:String!,$number:Int!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){id state labels(first:100){totalCount nodes{id name}}} ${wanted}}}`,
+    `query($owner:String!,$repo:String!,$number:Int!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){id state labels(first:100){totalCount nodes{id name}} closers:closedByPullRequestsReferences(first:1,includeClosedPrs:true){totalCount}} ${wanted}}}`,
     { owner, repo, number },
   );
   const repository = (data as { repository?: Record<string, unknown> | null } | null)?.repository;
-  const issue = repository?.issue as { id: string; state: string; labels: { totalCount: number; nodes: Array<{ id: string; name: string }> } } | null | undefined;
+  const issue = repository?.issue as { id: string; state: string; labels: { totalCount: number; nodes: Array<{ id: string; name: string }> }; closers?: { totalCount: number } | null } | null | undefined;
   if (errors.length > 0 || !repository || !issue) throw new Error(errors[0]?.message ?? 'GitHub did not answer for the issue');
   if (issue.labels.nodes.length < issue.labels.totalCount) throw new Error('the issue has more than 100 labels');
   return {
-    id: issue.id, closed: issue.state === 'CLOSED', labels: new Map(issue.labels.nodes.map(({ id, name }) => [name.toLowerCase(), id])),
+    id: issue.id, closed: issue.state === 'CLOSED', hasCloser: (issue.closers?.totalCount ?? 0) > 0, labels: new Map(issue.labels.nodes.map(({ id, name }) => [name.toLowerCase(), id])),
     toAdd: new Map(add.map(({ name }, index) => [name, (repository[`l${index}`] as { id: string } | null | undefined)?.id ?? null])),
   };
 }
@@ -106,7 +116,18 @@ async function sendParts(ticket: Ticket, parts: readonly Part[], send: IssueStat
 
 /** Never rejects. */
 export async function writeIssueState(write: IssueStateWrite, overrides: Partial<IssueStateWriteDeps> = {}): Promise<IssueStateWritten> {
-  const { ask, send, createLabel } = { ...defaultDeps, ...overrides };
+  const deps = { ...defaultDeps, ...overrides };
+  const { written, mayClose } = await writeOnce(write, deps);
+  if (!written.read || !write.reopen || !mayClose) return written;
+  await deps.wait(CLOSED_LATER_MS);
+  // Its labels are set. A label that is refused is not tried again.
+  const again = await writeOnce({ ...write, add: [], remove: [] }, deps);
+  const why = again.written.read ? again.written.failed.get('reopen') : `it is not known whether GitHub closed the ticket: ${again.written.why}`;
+  return why === undefined ? written : { read: true, failed: new Map([...written.failed, ['reopen', why]]) };
+}
+
+/** `mayClose`: the ticket was open, and GitHub may be about to close it. */
+async function writeOnce(write: IssueStateWrite, { ask, send, createLabel }: IssueStateWriteDeps): Promise<{ written: IssueStateWritten; mayClose: boolean }> {
   let ticket: Ticket;
   try {
     ticket = await readTicket(write, ask);
@@ -117,17 +138,19 @@ export async function writeIssueState(write: IssueStateWrite, overrides: Partial
       ticket = await readTicket(write, ask);
     }
   } catch (error) {
-    return { read: false, why: messageOf(error) };
+    return { written: { read: false, why: messageOf(error) }, mayClose: false };
   }
+  const done = (failed: Iterable<[string, string]>): { written: IssueStateWritten; mayClose: boolean } => (
+    { written: { read: true, failed: new Map(failed) }, mayClose: !ticket.closed && ticket.hasCloser });
 
   const missing = write.add.filter(({ name }) => ticket.toAdd.get(name) === null).map(({ name }): [string, string] => [name, `the repository has no label ${name}`]);
   let parts = partsFor(write, ticket);
   for (let tries = 1; parts.length > 0; tries += 1) {
     try {
-      return { read: true, failed: new Map([...missing, ...await sendParts(ticket, parts, send)]) };
+      return done([...missing, ...await sendParts(ticket, parts, send)]);
     } catch (error) {
       const why = messageOf(error);
-      const failed = (): IssueStateWritten => ({ read: true, failed: new Map([...missing, ...parts.map(({ name }): [string, string] => [name, why])]) });
+      const failed = () => done([...missing, ...parts.map(({ name }): [string, string] => [name, why])]);
       if (tries > 1 || !isLost(error)) return failed();
       try {
         ticket = await readTicket(write, ask);
@@ -137,5 +160,5 @@ export async function writeIssueState(write: IssueStateWrite, overrides: Partial
       parts = partsFor(write, ticket);
     }
   }
-  return { read: true, failed: new Map(missing) };
+  return done(missing);
 }

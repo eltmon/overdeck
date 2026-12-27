@@ -542,8 +542,10 @@ async function defaultReadTrackerIssue(issueId: string) {
   return readIssueFromTracker(issueId);
 }
 
-/** Exported for the test that counts its GitHub calls. */
-/** With `cleanUpLabels` it also sets `merged` and takes off what that step does, and calls it when GitHub did not say how the issue is now. */
+/**
+ * Exported for the test that counts its GitHub calls. With `cleanUpLabels` it also sets `merged` and takes off what that
+ * step does, and calls it when GitHub did not say how the issue is now.
+ */
 export async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: string, cleanUpLabels?: () => Promise<void>): Promise<void> {
   const [effectModule, issueLifecycleModule, githubModule, linearModule, rallyModule, errorsModule] = await Promise.all([
     import('effect'),

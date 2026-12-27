@@ -79,7 +79,7 @@ describe('the labels after a merge', () => {
   });
 
   it.each([
-    ['the tracker owns the status', () => mocks.kept.mockReturnValue(true)], ['GitHub is not to be written', () => mocks.refusal.mockResolvedValue('shadow mode')],
+    ['the tracker owns the status', () => mocks.kept.mockReturnValue(true)], ['GitHub is not to be written', () => mocks.refusal.mockResolvedValue('#7 is a pull request')],
   ])('are not written when %s', async (_what, prepare) => {
     prepare();
     await step();
