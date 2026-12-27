@@ -4,17 +4,17 @@
     "created": "2026-12-27T16:46:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7626: Two GitHub settings do nothing, and the Flywheel's list of throttles is always empty",
-    "updated": "2026-12-27T16:50:30.717Z"
+    "updated": "2026-12-27T16:50:53.281Z"
   },
   "plan": {
     "id": "pan-7626",
     "title": "Two GitHub settings do nothing, and the Flywheel's list of throttles is always empty",
-    "status": "proposed",
+    "status": "running",
     "uid": "238ce849-b59e-4371-a041-e03b88ede15d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T16:46:05Z",
-    "updated": "2026-12-27T16:50:30.717Z",
+    "updated": "2026-12-27T16:50:53.281Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7626",
@@ -232,5 +232,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
