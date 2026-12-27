@@ -10,7 +10,7 @@ export function PipelineSkeleton() {
           <div className="h-[8px] w-[80px] animate-pulse rounded bg-muted" />
           <div className="h-[14px] w-[100px] animate-pulse rounded bg-muted" />
         </div>
-        <div className="flex-1 h-[32px] min-w-[280px] animate-pulse rounded-[var(--radius-lg)] bg-muted" />
+        <div className="flex-1 h-[32px] min-w-0 animate-pulse rounded-[var(--radius-lg)] bg-muted" />
         <div className="h-[32px] w-[120px] animate-pulse rounded-[var(--radius-lg)] bg-muted" />
         <div className="ml-auto h-[32px] w-[110px] animate-pulse rounded-[var(--radius-lg)] bg-muted" />
       </div>
@@ -18,10 +18,10 @@ export function PipelineSkeleton() {
       {/* MetricStrip — 5 tiles */}
       <div className="flex shrink-0 border-b border-border bg-background">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex-1 border-r border-border last:border-r-0 px-[18px] py-[12px] space-y-[6px]">
-            <div className="h-[10px] w-[70px] animate-pulse rounded bg-muted" />
-            <div className="h-[20px] w-[40px] animate-pulse rounded bg-muted" />
-            <div className="h-[9px] w-[55px] animate-pulse rounded bg-muted" />
+          <div key={i} className="min-w-0 flex-1 border-r border-border last:border-r-0 px-[18px] py-[12px] space-y-[6px]">
+            <div className="h-[10px] w-[70px] max-w-full animate-pulse rounded bg-muted" />
+            <div className="h-[20px] w-[40px] max-w-full animate-pulse rounded bg-muted" />
+            <div className="h-[9px] w-[55px] max-w-full animate-pulse rounded bg-muted" />
           </div>
         ))}
       </div>
