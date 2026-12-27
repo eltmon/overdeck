@@ -6448,7 +6448,14 @@ from the event store once at the start, and `getEventStore().subscribe` keeps th
 7 days, also after a workspace is deleted. The workspace's own journal (`readPipelineJournal`) adds older steps and what a CLI
 process wrote while the server was down. For a merged or closed issue whose first build
 is not known, its `delivery_timelines` row gives the begin. There is no request to GitHub, no HTTP route and no stored status. `addIssueTimes` runs where the states are
-derived (`issue-data-service.ts`) and never throws: without times a surface says `not known`.
+derived (`issue-data-service.ts`) and never throws. Without a begin of the present step a row shows the words alone, and the
+hover card and the issue page say `not known`.
+
+**The third source is the issue's own spec** (PAN-7647, `planFinalizedAt`, `src/lib/overdeck/derived-spec-exists.ts`). It is
+read only for a planned issue whose `start` has no entry, from the first of these places that has one: the local plan store,
+the workspace, the main checkout. `plan.updated` counts as the moment the plan was finalized only while `plan.status` is
+`proposed` and `plan.sequence` is 2 or more. `pan plan finalize` stamps it and raises the sequence, but every later status
+stamps it again, and at sequence 1 the planning agent typed the time by hand. The answer is kept until the file changes.
 
 **Entry to step** (`issueSpans`, `src/lib/cloister/issue-steps.ts`, pure). Entries are sorted by time, and one that names the
 open step changes nothing.

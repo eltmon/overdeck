@@ -1026,7 +1026,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = addIssueTimes(await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues), key);
+        const states = await addIssueTimes(await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues), key);
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);
