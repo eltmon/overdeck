@@ -1,0 +1,509 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:08:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7687: Order books: show the books of all projects, and do not hide the list behind Add issues",
+    "updated": "2026-12-27T23:09:15.603Z"
+  },
+  "plan": {
+    "id": "pan-7687",
+    "title": "Order books: show the books of all projects, and do not hide the list behind Add issues",
+    "status": "proposed",
+    "uid": "6ff4b533-8c22-41da-8181-89ffe8e61aaa",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T23:08:38Z",
+    "updated": "2026-12-27T23:09:15.603Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7687",
+        "label": "PAN-7687",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "dashboard",
+      "many-projects"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator report about one page, about 1500 changed lines of which more than half are tests, docs and pictures. Both parts change the same page and list component, so sibling issues would edit the same files at the same time. The subsystem count comes from the docs, the pictures and the changelog entry, each of which counts as its own subsystem.",
+      "canonicalFilename": "2026-12-27-PAN-7687-order-books-show-the-books-of-all-projects-and-do-not-hide-the-list-behind-add-issues.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On /orders the Add issues panel hides the list of books, a draft that waits to be queued looks like any other, and the books of other projects cannot be seen.",
+      "Proposal": "The list folds to one line while issues are added, ready drafts are marked, and an All projects choice lists every project's books from what the server already knows.",
+      "NonGoals": "- No stars, last-used projects or search by issue, path or link in the picker (PAN-7679).\n- No All projects list in the CLI or the MCP tools; they keep --project and project.\n- No write that spans projects, and no moving of a book or an issue between projects.\n- No stored copy of the books in a database or file, and no file watcher.\n- No change to which book is active, to the phase rules, to validation or to dispatch.\n- No change to the default of /orders without parameters: it opens the server's own project.\n- The position chip and the Flywheel card keep reading the server's own project only.\n- No setting or flag for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The list folds to one line instead of a separate place for the panel.",
+        "rationale": "The issue offers both without a preference; PRD D-1."
+      },
+      {
+        "summary": "All projects groups by phase with the project's name on each row, not by project.",
+        "rationale": "The issue allows both and asks for active and queued books first; PRD D-6."
+      },
+      {
+        "summary": "A book that was just created opens with the Add issues panel.",
+        "rationale": "The issue only names opening the page and choosing another book; PRD D-3."
+      },
+      {
+        "summary": "/orders without parameters still opens the server's own project.",
+        "rationale": "The issue asks for a choice, not a new default; PRD D-11."
+      },
+      {
+        "summary": "The draft text uses the list's middle dots instead of the commas in the issue.",
+        "rationale": "Every other row joins its parts this way; PRD Texts."
+      },
+      {
+        "summary": "No clickable mockup before the build.",
+        "rationale": "The issue describes the behavior and its choices in words, --auto forbids waiting for a reaction, and pictures before and after go into the pull request."
+      },
+      {
+        "summary": "A new book in a project without books may take up to 10 minutes to show in All projects when the CLI made it.",
+        "rationale": "The issue forbids reading every project on each opening; PRD WI-1."
+      }
+    ],
+    "items": [
+      {
+        "id": "all-books-read",
+        "title": "The server lists the books of all projects from what it knows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:08:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7687",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/order-books-overview.ts",
+            "src/dashboard/server/services/__tests__/order-books-overview.test.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "src/lib/orders/io.ts",
+            "src/lib/orders/resolver.ts",
+            "tests/unit/lib/orders/orders-io.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-books-overview.test.ts src/dashboard/server/routes/__tests__/orders.test.ts tests/unit/lib/orders/orders-io.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "all-projects-view",
+            "book-links"
+          ],
+          "parallelSafeReason": "Changes only server and src/lib files; list-stays-visible changes only frontend files."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7687.md: add the in-memory overview service with its async readers and answer GET /api/orders?all=1 from it."
+        },
+        "items": [
+          {
+            "id": "all-books-read.ac1",
+            "title": "Given two registered projects with books and one without, GET /api/orders?all=1 returns every book with its project key and name, and each live book has the same phase, queue position and finished flag that GET /api/orders?project=<key> returns for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-books-read.ac2",
+            "title": "Given 500 registered projects of which two have books, a second read within 10 minutes opens no file and makes no stat in the other 498 projects; the two are read again only after their index.json changed or 10 minutes passed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-books-read.ac3",
+            "title": "Given a project whose folder is missing, whose plan home does not resolve or whose book file cannot be parsed, the answer is still 200, contains the books of the other projects, and returns that project in failed with a message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-books-read.ac4",
+            "title": "Given a project read that does not finish, the answer returns within the limits of WI-1 with the books known so far and counts that project in reading; a project removed from the registry no longer returns any book.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-books-read.ac5",
+            "title": "Given a draft whose issues all have a row, the row contains its validation; given one unknown issue it contains none. Given a restricted caller, all=1 returns hidden items only as the summary that GET /api/orders gives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-stays-visible",
+        "title": "The list stays reachable while issues are added, and a ready draft stands out",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:08:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7687",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookList.test.tsx",
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts",
+            "src/dashboard/frontend/tests/pan-7627-orders-finished.spec.ts",
+            "docs/screenshots/pan-7687/before/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/OrderBookPage.test.tsx src/components/orders/__tests__/BookList.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7687-order-books.spec.ts tests/pan-7627-orders-finished.spec.ts tests/pan-7060-orders-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "the three Playwright specs pass",
+            "docs/screenshots/pan-7687/before holds pictures of the unchanged build"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7687.md: take the before pictures first, then fold the list to one line beside the open panel, close the panel by default, and mark ready drafts."
+        },
+        "items": [
+          {
+            "id": "list-stays-visible.ac1",
+            "title": "Given a draft opened by default or by a link, the page shows no Add issues panel until + Add issues is clicked; a book that was just created opens with the panel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-stays-visible.ac2",
+            "title": "Given the open panel, choosing another book or project closes it, and it stays closed when the first book is chosen again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-stays-visible.ac3",
+            "title": "Given a page between 900 and 1279 px wide or narrower with the panel open, the page shows a button such as \"4 books, 2 drafts\" (archived books not counted) that opens the full list, from which another book can be chosen; from 1280 px it shows the full list beside the panel and no such button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-stays-visible.ac4",
+            "title": "Given a draft with nine issues to do and no blocks, its row shows \"Draft · ready to queue · 9 issues\" with an amber tag on \"ready to queue\"; a draft with blocks, without a validation or without issues shows no such tag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-stays-visible.ac5",
+            "title": "docs/screenshots/pan-7687/before contains pictures taken on the build before the page changed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "all-projects-view",
+        "title": "All projects in the project choice, with a search",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:08:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7687",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookList.test.tsx",
+            "src/dashboard/frontend/src/components/orders/OrderBookProjectPicker.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/OrderBookProjectPicker.test.tsx",
+            "src/dashboard/frontend/src/components/orders/useOrderBooks.ts",
+            "src/dashboard/frontend/src/components/orders/types.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/OrderBookPage.test.tsx src/components/orders/__tests__/BookList.test.tsx src/components/orders/__tests__/OrderBookProjectPicker.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7687.md: add the searchable project picker, the merged list of all projects, and the project choice in the create form."
+        },
+        "items": [
+          {
+            "id": "all-projects-view.ac1",
+            "title": "The project choice shows \"All projects\" first, and with 300 registered projects typing a part of a name shows only the matching projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-projects-view.ac2",
+            "title": "Given All projects and two projects with books, the list shows Active, then Queued, then Drafts, then the closed Archived group, with the project's name on every row; a project without books shows nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-projects-view.ac3",
+            "title": "Given All projects, every read of suggestions and every change sends project=<key of the open book>, also when another book is chosen before the answer comes; two books with the same ID in two projects are selected and shown apart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-projects-view.ac4",
+            "title": "Given All projects, + New book shows a project choice with nothing chosen and keeps Create book disabled until a project is chosen; the request then sends that project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "all-projects-view.ac5",
+            "title": "Given an answer with reading above 0 or an entry in failed, the page shows the matching text of the PRD's Texts table and still shows the known books.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "book-links",
+        "title": "Links open the right project's book and say when it is gone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:08:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7687",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/orders/useOrderBooks.ts",
+            "src/dashboard/frontend/src/components/orders/OrderBookIssueChip.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/OrderBookIssueChip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/OrderBookPage.test.tsx src/components/orders/__tests__/OrderBookIssueChip.test.tsx"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7687.md: put the project into every book link, resolve old links without a project, and name a missing book or project."
+        },
+        "items": [
+          {
+            "id": "book-links.ac1",
+            "title": "After a book is chosen, the address contains its project and its ID, plus all=1 in All projects; a reload opens the same view and book. The position chip of an issue links with the project when the server names it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-links.ac2",
+            "title": "Given /orders?book=<id> where the book is in another project than the server's own, the page opens that book in its project and updates the address; when the server's own project has the book, no extra request is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-links.ac3",
+            "title": "Given a link to a book that does not exist, the page shows that the book is gone, with the project's name when the link has one, above the default book; the text closes when a book is chosen.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-links.ac4",
+            "title": "Given a link with a project that is not registered, the page shows \"The project \"<key>\" is not registered in Overdeck any more.\" with Show all projects, sends no order request for that project, and in All projects still shows the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures-and-docs",
+        "title": "Pictures at three widths in light and dark, and the documentation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:08:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7687",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts",
+            "docs/screenshots/pan-7687/after/*.png",
+            "configuration/order-books.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "images/order-books/all-projects-light.png",
+            "images/order-books/all-projects-dark.png",
+            "images/order-books/finished-draft-light.png",
+            "images/order-books/finished-draft-dark.png",
+            "changelog.d/pan-7687.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7687-order-books.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the Playwright spec passes in light and dark at every width",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7687.md: cover both views at three widths in light and dark in an isolated browser, save the after pictures, and update the order book pages."
+        },
+        "items": [
+          {
+            "id": "pictures-and-docs.ac1",
+            "title": "The Playwright spec passes for Add issues with the folded and the opened list and for All projects, at a page of 1280 px or more, a page between 900 and 1279 px and a 390 px phone window, in light and dark, with nothing overflowing the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac2",
+            "title": "docs/screenshots/pan-7687/after contains a picture of each of these cases, matching the names in before where a before picture exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac3",
+            "title": "configuration/order-books.mdx shows how to open Add issues, what \"ready to queue\" means, how All projects and its search work, that a book made by the CLI in a project without books can take 10 minutes to show there, and that the CLI and MCP tools work on one project at a time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac4",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the rule for when the server reads a project again, and changelog.d/pan-7687.md contains the user-facing change in the format that npm run lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "all-books-read",
+        "to": "all-projects-view",
+        "type": "blocks"
+      },
+      {
+        "from": "list-stays-visible",
+        "to": "all-projects-view",
+        "type": "blocks"
+      },
+      {
+        "from": "all-projects-view",
+        "to": "book-links",
+        "type": "blocks"
+      },
+      {
+        "from": "book-links",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "list-stays-visible",
+        "to": "book-links",
+        "type": "blocks"
+      },
+      {
+        "from": "list-stays-visible",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
