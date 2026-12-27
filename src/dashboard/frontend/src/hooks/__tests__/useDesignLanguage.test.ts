@@ -1,3 +1,4 @@
+import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGE_RULE } from '@overdeck/contracts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { installStrictFetchMock } from '../../test-utils/strictFetchMock';
@@ -110,7 +111,7 @@ describe('useDesignLanguage', () => {
     it('throws and leaves state unchanged when the PUT fails', async () => {
       fetchControl = installStrictFetchMock(({ method, url }) => {
         if (method === 'PUT' && url === '/api/settings/design-language') {
-          return new Response(JSON.stringify({ error: 'theme must be one of broadsheet, ledger, blueprint' }), { status: 400 });
+          return new Response(JSON.stringify({ error: `theme ${DESIGN_LANGUAGE_RULE}` }), { status: 400 });
         }
         return undefined;
       });
@@ -127,7 +128,7 @@ describe('useDesignLanguage', () => {
   });
 
   describe('reconcileFromServer', () => {
-    it.each(['ledger', 'blueprint'])('reconciles to the server value %s and re-stamps the mirror when it differs from the local mirror', async (theme) => {
+    it.each(DESIGN_LANGUAGE_IDS.filter((id) => id !== 'broadsheet'))('reconciles to the server value %s and re-stamps the mirror when it differs from the local mirror', async (theme) => {
       mockLocalStorage['overdeck.ui.designLanguage'] = 'broadsheet';
       fetchControl = installStrictFetchMock(({ method, url }) => {
         if (method === 'GET' && url === '/api/settings') {

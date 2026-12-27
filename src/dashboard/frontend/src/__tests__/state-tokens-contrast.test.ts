@@ -10,16 +10,17 @@
 // PAN-6328 — `--signal-review-foreground` must stay readable on its 8% tint
 // over every card/background surface.
 //
-// PAN-7134 — Blueprint has its own state and signal colors, so all of them are
-// checked on its seven surfaces, plain and on their own 8% tint.
+// Blueprint and the five editor themes also check signal contrast on seven
+// surfaces, plain and with an 8% tint.
 
+import { DESIGN_LANGUAGE_IDS, designTerminalPalette } from '@overdeck/contracts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
 import type { Rule } from 'postcss';
 
-const CSS_PATHS = ['../index.css', '../themes/blueprint.css'].map((file) => path.resolve(__dirname, file));
+const CSS_PATHS = ['../index.css', '../themes/blueprint.css', '../themes/studio.css'].map((file) => path.resolve(__dirname, file));
 const STATES = ['live', 'needs-you', 'stuck', 'waiting', 'done'] as const;
 
 type Rgb = [number, number, number];
@@ -43,9 +44,10 @@ beforeAll(() => {
 });
 
 function tokenValue(selector: string, prop: string): string {
-  const value = declsBySelector.get(selector)?.get(prop);
+  const value = declsBySelector.get(selector)?.get(prop) ?? declsBySelector.get(selector.replace(/^\.dark(?=\[)/, ''))?.get(prop);
   if (value === undefined) throw new Error(`theme CSS: ${selector} does not declare ${prop}`);
-  return value;
+  const alias = /^var\((--[\w-]+)\)$/.exec(value);
+  return alias ? tokenValue(selector, alias[1]!) : value;
 }
 
 function hslToRgb(h: number, s: number, l: number): Rgb {
@@ -161,19 +163,28 @@ describe('index.css — signal-review text on its 8% tint (PAN-6328)', () => {
   });
 });
 
-const BLUEPRINT_SURFACES = ['--background', '--nav', '--card', '--muted', '--accent', '--surface-overlay', '--selection'];
+const PALETTES = DESIGN_LANGUAGE_IDS.filter((id) => id !== 'ledger' && id !== 'broadsheet');
+const THEMED_SCOPES = PALETTES.flatMap((id) => [`[data-theme="${id}"]`, `.dark[data-theme="${id}"]`]);
+const THEMED_SURFACES = ['--background', '--nav', '--card', '--muted', '--accent', '--surface-overlay', '--selection'];
 /** Text tokens that badges and rows draw on the tint of their base token. */
 const TINTED = ['--info', '--success', '--warning', '--destructive', '--signal-review', '--signal-cost', ...STATES.map((state) => `--state-${state}`)];
 
-describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', () => {
-  it.each(['[data-theme="blueprint"]', '.dark[data-theme="blueprint"]'])('every text token reaches 4.5:1 in %s', (scope) => {
+describe('Dashboard palettes — text contrast on every surface (PAN-7134 NFR-3)', () => {
+  it.each(PALETTES)('%s matches the terminal background to the sidebar in both modes', (id) => {
+    for (const type of ['light', 'dark'] as const) {
+      const scope = `${type === 'dark' ? '.dark' : ''}[data-theme="${id}"]`;
+      expect(designTerminalPalette({ builtin: true, type }, id)?.background).toBe(tokenValue(scope, '--nav'));
+    }
+  });
+
+  it.each(THEMED_SCOPES)('every text token reaches 4.5:1 in %s', (scope) => {
     const color = (prop: string) => parseColor(tokenValue(scope, prop));
     const failures: string[] = [];
     const check = (label: string, fg: Rgb, bg: Rgb) => {
       const ratio = contrast(fg, bg);
       if (ratio < 4.5) failures.push(`${label}: ${ratio.toFixed(2)}:1`);
     };
-    for (const surface of BLUEPRINT_SURFACES) {
+    for (const surface of THEMED_SURFACES) {
       for (const base of TINTED) {
         check(`${base}-foreground on ${surface}`, color(`${base}-foreground`), color(surface));
         check(`${base}-foreground on its tint over ${surface}`, color(`${base}-foreground`), tint(color(base), color(surface), 0.08));
@@ -188,14 +199,14 @@ describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', ()
     expect(failures).toEqual([]);
   });
 
-  it.each(['[data-theme="blueprint"]', '.dark[data-theme="blueprint"]'])('focus rings and the selection rail reach 3:1 in %s', (scope) => {
+  it.each(THEMED_SCOPES)('focus rings and the selection rail reach 3:1 in %s', (scope) => {
     const ratio = (a: string, b: string) => contrast(parseColor(tokenValue(scope, a)), parseColor(tokenValue(scope, b)));
-    for (const surface of BLUEPRINT_SURFACES) expect(ratio('--ring', surface), `--ring on ${surface}`).toBeGreaterThanOrEqual(3);
+    for (const surface of THEMED_SURFACES) expect(ratio('--ring', surface), `--ring on ${surface}`).toBeGreaterThanOrEqual(3);
     expect(ratio('--selection-rail', '--selection')).toBeGreaterThanOrEqual(3);
   });
 
-  it.each([['light', '[data-theme="blueprint"]'], ['dark', '.dark[data-theme="blueprint"]']])('header text reaches 4.5:1 on the header, its field and its hover in %s', (_mode, scope) => {
-    const value = (prop: string) => parseColor(declsBySelector.get(scope)?.get(prop) ?? tokenValue('[data-theme="blueprint"]', prop));
+  it.each(THEMED_SCOPES)('header text reaches 4.5:1 on the header, its field and its hover in %s', (scope) => {
+    const value = (prop: string) => parseColor(tokenValue(scope, prop));
     for (const surface of ['--chrome', '--chrome-phone', '--chrome-field', '--chrome-hover']) {
       for (const text of ['--chrome-foreground', '--chrome-muted-foreground', '--chrome-warning-foreground', '--chrome-live-foreground', '--chrome-waiting-foreground']) {
         expect(contrast(value(text), value(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
@@ -205,9 +216,9 @@ describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', ()
     expect(contrast(value('--chrome-warning-ink'), value('--chrome-warning')), 'ink on a solid warning mark').toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(['[data-theme="blueprint"]', '.dark[data-theme="blueprint"]'])('a working machine is blue and done is green in %s', (scope) => {
+  it.each(THEMED_SCOPES)('a working machine is blue and done is green in %s', (scope) => {
     for (const prop of ['--activity', '--state-live']) expect(hue(parseColor(tokenValue(scope, prop))), prop).toBeGreaterThan(200);
     expect(hue(parseColor(tokenValue(scope, '--state-done')))).toBeLessThan(110);
-    expect(hue(parseColor(tokenValue(scope, '--primary')))).toBeLessThan(180);
+    if (scope.includes('blueprint')) expect(hue(parseColor(tokenValue(scope, '--primary')))).toBeLessThan(180);
   });
 });

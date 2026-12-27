@@ -1,3 +1,4 @@
+import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGE_RULE } from '@overdeck/contracts';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import type { ApiSettingsConfig } from '../settings-api.js';
@@ -827,7 +828,7 @@ describe('saveSettingsApi', () => {
     expect(written).toContain('PAN-123');
   });
 
-  it.each(['ledger', 'blueprint'] as const)('saveDesignLanguage persists ui.theme %s (PAN-3410, PAN-7134)', async (theme) => {
+  it.each(DESIGN_LANGUAGE_IDS)('saveDesignLanguage persists ui.theme %s (PAN-3410, PAN-7134)', async (theme) => {
     const { saveDesignLanguage } = await import('../settings-api.js');
 
     await saveDesignLanguage(theme);
@@ -1325,7 +1326,7 @@ describe('validateSettingsApi', () => {
 
     const result = validateSettingsApi({ ...validSettings, ui: { theme: 'neon' as never } });
     expect(result.valid).toBe(false);
-    expect(result.errors).toContain('ui.theme must be one of broadsheet, ledger, blueprint');
+    expect(result.errors).toContain(`ui.theme ${DESIGN_LANGUAGE_RULE}`);
   });
 
   it('rejects PUT /api/settings attempting to change ui.theme away from the current on-disk value instead of silently discarding it (PAN-3410 review finding, cycle 9)', async () => {

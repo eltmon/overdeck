@@ -12,6 +12,28 @@ export interface DesignLanguageInfo {
   readonly terminal?: { readonly light: TerminalPalette; readonly dark: TerminalPalette }
 }
 
+// Match the navigation, text and action colors in studio.css. Keep ANSI
+// colors consistent across the five palettes so command output stays familiar.
+function lightTerminal(background: string, foreground: string, cursor: string, selectionBackground: string): TerminalPalette {
+  return {
+    background, foreground, cursor, cursorAccent: background, selectionBackground,
+    black: foreground, red: "#a82332", green: "#236539", yellow: "#854b08",
+    blue: "#1646ac", magenta: "#812979", cyan: "#075c72", white: "#535965",
+    brightBlack: "#5d6270", brightRed: "#bf2335", brightGreen: "#287338", brightYellow: "#955307",
+    brightBlue: "#2057bd", brightMagenta: "#903597", brightCyan: "#086c80", brightWhite: "#394150",
+  }
+}
+
+function darkTerminal(background: string, foreground: string, cursor: string, selectionBackground: string): TerminalPalette {
+  return {
+    background, foreground, cursor, cursorAccent: background, selectionBackground,
+    black: background, red: "#ff8787", green: "#8ddd95", yellow: "#f5c86a",
+    blue: "#83b9ff", magenta: "#da9bf5", cyan: "#6ed9e7", white: foreground,
+    brightBlack: "#a1a6b4", brightRed: "#ffaba5", brightGreen: "#b1f6ab", brightYellow: "#ffe39d",
+    brightBlue: "#a6d5ff", brightMagenta: "#eebeff", brightCyan: "#a2f5ff", brightWhite: "#ffffff",
+  }
+}
+
 export const DESIGN_LANGUAGES = {
   broadsheet: { name: "Broadsheet", description: "The default. Warm grays and blue actions" },
   ledger: { name: "Ledger", description: "The classic dense monitoring style" },
@@ -35,6 +57,46 @@ export const DESIGN_LANGUAGES = {
       },
     },
   },
+  graphite: {
+    name: "Graphite",
+    description: "Cool gray, crisp edges and blue actions",
+    terminal: {
+      light: lightTerminal("#f2f3f5", "#191c21", "#0057ac", "#bddbff"),
+      dark: darkTerminal("#101113", "#f4f5f6", "#78bcff", "#264d72"),
+    },
+  },
+  iris: {
+    name: "Iris",
+    description: "Lavender panels and violet actions",
+    terminal: {
+      light: lightTerminal("#f1effc", "#28243f", "#6035bf", "#d7cbfc"),
+      dark: darkTerminal("#131121", "#f2eefe", "#c2a5ff", "#513b7b"),
+    },
+  },
+  kelp: {
+    name: "Kelp",
+    description: "Evergreen header and sea glass selection",
+    terminal: {
+      light: lightTerminal("#eaf4ef", "#142f29", "#006455", "#acdfcb"),
+      dark: darkTerminal("#0a1917", "#e0f5ed", "#6be3bf", "#175944"),
+    },
+  },
+  kiln: {
+    name: "Kiln",
+    description: "Warm sand, copper actions and square badges",
+    terminal: {
+      light: lightTerminal("#f7efdf", "#392819", "#933911", "#f9d3ab"),
+      dark: darkTerminal("#1b1511", "#f8ebd6", "#ffad70", "#67391f"),
+    },
+  },
+  rosewood: {
+    name: "Rosewood",
+    description: "Rose surfaces and rounded berry controls",
+    terminal: {
+      light: lightTerminal("#f9eff2", "#402331", "#9c2153", "#fac2d9"),
+      dark: darkTerminal("#1a1218", "#fdebf3", "#ff97c1", "#6e3050"),
+    },
+  },
 } as const satisfies Record<string, DesignLanguageInfo>
 
 export type DesignLanguage = keyof typeof DESIGN_LANGUAGES
@@ -45,7 +107,7 @@ export function isDesignLanguage(value: unknown): value is DesignLanguage {
   return typeof value === "string" && Object.hasOwn(DESIGN_LANGUAGES, value)
 }
 
-/** "must be one of broadsheet, ledger, blueprint", for every error message. */
+/** The same list of valid choices for config and API errors. */
 export const DESIGN_LANGUAGE_RULE = `must be one of ${DESIGN_LANGUAGE_IDS.join(", ")}`
 
 /** The theme's own terminal palette, only while the selected color theme is a built-in. */

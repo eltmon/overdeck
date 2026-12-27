@@ -69,6 +69,8 @@ describe('AppearanceSection', () => {
       const specimen = within(card).getByTestId(`theme-specimen-${id}`);
       expect(specimen).toHaveAttribute('data-theme', id);
       expect(within(specimen).getByTestId(`theme-specimen-header-${id}`)).toHaveClass('bg-chrome', 'border-chrome-border');
+      expect(specimen).toHaveAttribute('aria-hidden', 'true');
+      expect(within(specimen).getByText('New')).toHaveClass('bg-primary', 'text-primary-foreground');
       expect(within(specimen).getByText('Selected')).toHaveClass('selected-row');
     }
   });
@@ -122,9 +124,9 @@ describe('AppearanceSection', () => {
     useDesignLanguage.setState({ designLanguage: 'broadsheet' });
     renderSection(DEFAULT_UI_PREFERENCES);
 
-    expect(screen.getByTestId('theme-card-broadsheet').className).toContain('border-foreground/40');
+    expect(screen.getByTestId('theme-card-broadsheet').className).toContain('border-primary');
     expect(screen.getByTestId('theme-card-broadsheet').className).toContain('bg-muted');
-    expect(screen.getByTestId('theme-card-ledger').className).not.toContain('border-foreground/40');
+    expect(screen.getByTestId('theme-card-ledger').className).not.toContain('border-primary');
   });
 
   it('renders and toggles the Ready to Merge shimmer switch unchanged', async () => {
