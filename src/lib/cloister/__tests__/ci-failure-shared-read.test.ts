@@ -1,6 +1,7 @@
 /** PAN-7509: failed checks that arrive together share what they read from GitHub, and none is answered with something older than itself. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { PrFacts } from '../pr-facts.js';
 
 const state = vi.hoisted(() => ({ gh: [] as string[], failing: ['lint'] as string[], told: [] as string[], files: [] as string[] }));
@@ -54,7 +55,7 @@ describe('failed checks that arrive together (PAN-7509)', () => {
     const others = ['a', 'b', 'c', 'd', 'e'].map((name) => relay(name, readPrFacts));
     open[0]!.answer();
     await first;
-    await vi.waitFor(() => expect(open).toHaveLength(2));
+    await eventually(() => expect(open).toHaveLength(2));
     open[1]!.answer();
     await Promise.all(others);
 
@@ -68,7 +69,7 @@ describe('failed checks that arrive together (PAN-7509)', () => {
     const { readPrFacts, open } = reads();
     for (const [index, name] of ['lint', 'a'].entries()) {
       const one = relay(name, readPrFacts);
-      await vi.waitFor(() => expect(open).toHaveLength(index + 1));
+      await eventually(() => expect(open).toHaveLength(index + 1));
       open[index]!.answer();
       await one;
     }
@@ -79,7 +80,7 @@ describe('failed checks that arrive together (PAN-7509)', () => {
     const { readPrFacts, open } = reads();
     const all = [relay('lint', readPrFacts), relay('a', readPrFacts, 'head-2'), relay('b', readPrFacts, 'head-2')];
     for (const index of [0, 1]) {
-      await vi.waitFor(() => expect(open).toHaveLength(index + 1));
+      await eventually(() => expect(open).toHaveLength(index + 1));
       open[index]!.answer();
     }
     await Promise.all(all);
@@ -90,9 +91,9 @@ describe('failed checks that arrive together (PAN-7509)', () => {
   it('do not share a read that failed', async () => {
     const { readPrFacts, open } = reads();
     const all = [relay('lint', readPrFacts), relay('a', readPrFacts), relay('b', readPrFacts)];
-    await vi.waitFor(() => expect(open).toHaveLength(1));
+    await eventually(() => expect(open).toHaveLength(1));
     open[0]!.fail();
-    await vi.waitFor(() => expect(open).toHaveLength(2));
+    await eventually(() => expect(open).toHaveLength(2));
     open[1]!.answer();
     await Promise.all(all);
     expect(readPrFacts).toHaveBeenCalledTimes(2);
