@@ -4722,11 +4722,17 @@ option plus a note. `roles/work.md` tells agents to keep the question to one
 or two sentences, put facts in the context as a bullet list, and keep option
 labels short.
 
-Nothing stores "open". `src/lib/cloister/operator-decision.ts` derives it on
-read: the most recent `operator.decision-requested` entry is the open decision
-until a later `operator.decision-answered` or `operator.decision-withdrawn`
-entry carries the same `questionId`, or a later `verification.started` entry
-shows `pan done` ran. A newer request supersedes an older one.
+Nothing stores "open". The rule is in
+`packages/contracts/src/operator-decision.ts` (`nextOperatorDecision`, one
+journal entry at a time): the most recent `operator.decision-requested` entry is
+the open decision until a later `operator.decision-answered` or
+`operator.decision-withdrawn` entry carries the same `questionId`, or a later
+`verification.started` entry shows `pan done` ran. A newer request supersedes an
+older one. A `merge.completed` entry ends only a question that was asked after a
+refused merge (`merge.failed`); any other question stays, because an epic can
+merge a part of it while a question about the rest is open.
+`src/lib/cloister/operator-decision.ts` applies the rule to a whole journal on
+read (PAN-7594).
 
 Every surface reads that one rule:
 
@@ -4741,6 +4747,10 @@ Every surface reads that one rule:
   when delivery returns `ok`. A failed delivery returns 502 and leaves the
   decision open. Any other delivered operator message to the asking agent
   (a dashboard message or `pan tell`) also answers it.
+- **Activity feed.** `createActivityFeedFold`
+  (`packages/contracts/src/activity-feed.ts`) applies the rule to each journal
+  event, so an issue's row, and with it its Activity entry in Needs-you, ends
+  the question at the same entry as every other surface.
 - **Command Deck.** `deriveAttention` returns `needs-you` while a decision is
   open, so the issue sits in the "Needs you" bucket instead of reading stuck.
 - **Parked population.** `classifyParked` emits an `operator-gate` row with

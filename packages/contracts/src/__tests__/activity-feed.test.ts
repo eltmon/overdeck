@@ -105,7 +105,7 @@ describe("issue rows", () => {
   it("a question pins the issue until it is answered, then the stage returns", () => {
     const events = [
       journal("10:00", "PAN-1", "handoff.started"),
-      journal("10:10", "PAN-1", "operator.decision-requested", { questionId: "q1", question: "Keep the chip?" }),
+      journal("10:10", "PAN-1", "operator.decision-requested", { questionId: "q1", question: "Keep the chip?", options: ["Yes", "No"] }),
     ]
     const model = foldActivityFeed(events, { now: NOW })
     expect(model.rows).toEqual([])
@@ -145,7 +145,7 @@ describe("an issue the operator settles or starts over", () => {
   })
   const pinned: Record<string, FeedSourceEvent> = {
     "a start that gave up": journal("10:00", "PAN-1", "handoff.abandoned", { outcome: "gave-up" }),
-    "an open question": journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which?" }),
+    "an open question": journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which?", options: ["Yes", "No"] }),
     "an escalation": journal("10:00", "PAN-1", "review.stall-escalated"),
     "a final failure": entry("10:00", { id: "final-failure:agent-start:PAN-1", audience: "feed", needsYou: true, issueId: "PAN-1", message: "PAN-1 failed" }),
   }
@@ -436,7 +436,7 @@ describe("composeFeed", () => {
 
   it("an issue that needs the operator outlives the day; a system row does not", () => {
     const fold = createActivityFeedFold()
-    fold.apply(journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which one?" }))
+    fold.apply(journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which one?", options: ["Yes", "No"] }))
     fold.apply(entry("10:00", { id: "x", audience: "feed", needsYou: true, message: "Supervisor down" }))
     const threeDays = Date.parse(at("10:00")) + 3 * 24 * 60 * 60 * 1000
     expect(composeFeed(fold.rows(), { now: threeDays }).needsYou.map((row) => row.key)).toEqual(["issue:PAN-1"])

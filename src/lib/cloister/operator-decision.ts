@@ -7,13 +7,8 @@
  * resolver all derive the open decision from the journal on read. Nothing
  * stores "open".
  *
- * Clearing rule: the most recent `operator.decision-requested` entry is open
- * until a later `operator.decision-answered` or `operator.decision-withdrawn`
- * entry carries the same `questionId`, or a later `verification.started`
- * entry shows `pan done` ran. A newer request supersedes an older one. A
- * question asked while the merge was refused is about that merge, so
- * `merge.completed` ends it too (PAN-7580); any other question stays, because
- * an epic can merge a part of it while a question about the rest is open.
+ * Clearing rule: `packages/contracts/src/operator-decision.ts`, which the
+ * Activity feed reads too.
  *
  * Every read and write here follows the journal contract: a failure logs and
  * returns `null` or `false`, and never throws into the caller.
@@ -22,6 +17,8 @@
  * returns a structurally typed pending question instead.
  */
 import { randomUUID } from 'node:crypto';
+
+import { NO_OPERATOR_DECISION, nextOperatorDecision, type OperatorDecision } from '@overdeck/contracts';
 
 import { getAgentState } from '../agents/agent-state-read.js';
 import {
@@ -35,15 +32,7 @@ export const OPERATOR_DECISION_TOOL_ID_PREFIX = 'operator-decision:';
 
 const ANSWER_MAX_CHARS = 2000;
 
-export interface OperatorDecision {
-  questionId: string;
-  issueId: string;
-  agentId: string;
-  question: string;
-  options: string[];
-  context?: string;
-  askedAt: string;
-}
+export type { OperatorDecision };
 
 export type OperatorDecisionAnswerVia = 'dashboard-answer' | 'dashboard-message' | 'pan-tell';
 
@@ -51,62 +40,11 @@ export function isOperatorDecisionToolId(toolId: string | undefined | null): boo
   return typeof toolId === 'string' && toolId.startsWith(OPERATOR_DECISION_TOOL_ID_PREFIX);
 }
 
-function decisionFromRequest(entry: PipelineJournalEntry): OperatorDecision | null {
-  const data = entry.data;
-  if (!data) return null;
-  const { questionId, agentId, question, options, context } = data;
-  if (typeof questionId !== 'string' || typeof question !== 'string') return null;
-  if (!Array.isArray(options) || !options.every((o) => typeof o === 'string')) return null;
-  return {
-    questionId,
-    issueId: entry.issueId,
-    agentId: typeof agentId === 'string' ? agentId : '',
-    question,
-    options: options as string[],
-    ...(typeof context === 'string' ? { context } : {}),
-    askedAt: entry.at,
-  };
-}
-
 /** The open decision in `entries` (oldest first), or `null`. Pure. */
 export function deriveOpenOperatorDecision(
   entries: readonly PipelineJournalEntry[],
 ): OperatorDecision | null {
-  let open: OperatorDecision | null = null;
-  let refused = false;
-  let aboutMerge = false;
-  for (const entry of entries) {
-    switch (entry.type) {
-      case 'merge.failed':
-        refused = true;
-        break;
-      case 'merge.completed':
-        if (aboutMerge) open = null;
-        refused = false;
-        break;
-      case 'operator.decision-requested': {
-        const decision = decisionFromRequest(entry);
-        if (decision) {
-          open = decision;
-          aboutMerge = refused;
-        }
-        break;
-      }
-      case 'operator.decision-answered':
-      case 'operator.decision-withdrawn':
-        if (open && typeof entry.data?.questionId === 'string' && entry.data.questionId === open.questionId) {
-          open = null;
-        }
-        break;
-      case 'verification.started':
-        open = null;
-        refused = false;
-        break;
-      default:
-        break;
-    }
-  }
-  return open;
+  return entries.reduce(nextOperatorDecision, NO_OPERATOR_DECISION).open;
 }
 
 export function readOpenOperatorDecision(workspacePath: string): OperatorDecision | null {
