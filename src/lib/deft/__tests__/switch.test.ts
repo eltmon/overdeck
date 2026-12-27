@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { DeftInstallResult } from '../install.js';
 import type { DeftInstallSnapshot } from '../install-snapshot.js';
 import { backToOverdeck, DEFT_PLACEHOLDER_TITLE, type DeftSwitchDeps, DeftSwitchError, useDeftPipeline } from '../switch.js';
@@ -61,6 +61,21 @@ describe('useDeftPipeline', () => {
       workspace: '/repo/tst/workspaces/feature-tst-1',
       placeholderPlan: false,
     });
+  });
+
+  it('creates the workspace without the conversation that ran the switch as its creator (PAN-7582)', async () => {
+    const bin = mkdtempSync(join(scratch, 'bin-'));
+    const seen = join(bin, 'seen');
+    writeFileSync(join(bin, 'pan'), `#!/bin/sh\necho "$* by=[$OVERDECK_AGENT_ID] home=[$OVERDECK_HOME]" > '${seen}'\n`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-c');
+    vi.stubEnv('OVERDECK_HOME', '/homes/test');
+    try {
+      await useDeftPipeline('TST-1', recorder({ workspaceExists: async () => false, createWorkspace: undefined }).deps);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readFileSync(seen, 'utf8')).toBe('workspace create TST-1 --local by=[] home=[/homes/test]\n');
   });
 
   it('creates a missing workspace and writes the stand-in plan when none exists', async () => {

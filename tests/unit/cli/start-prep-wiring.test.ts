@@ -23,7 +23,7 @@ import { UnsafeSyncMainStateError } from '../../../src/lib/cloister/sync-main-gi
 // no longer exposes it. The 'state-reconcile' prep-step budget/timeout tests
 // below still exercise the generic runStateReconcile/runStartPrepStep
 // machinery with ad-hoc callbacks, unrelated to that deleted function.
-const { runStartPrepStep } = __testInternals;
+const { createIssueWorkspace, runStartPrepStep } = __testInternals;
 type PrepProgress = Parameters<typeof runStartPrepStep>[0];
 type PrepStepName = keyof typeof START_PREP_STEP_POLICIES;
 
@@ -35,6 +35,26 @@ function createTimeoutPrep(): PrepProgress {
     })),
   } as unknown as PrepProgress;
 }
+
+describe('pan start creates the workspace', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('does not pass on the conversation that ran it, so the workspace has no creator (PAN-7582)', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-c');
+    vi.stubEnv('OVERDECK_HOME', '/homes/test');
+    const run = vi.fn(async (_command: string, _options: { cwd: string; env: NodeJS.ProcessEnv }) => ({ stdout: '', stderr: '' }));
+
+    await createIssueWorkspace('PAN-2', '/projects/overdeck', run);
+
+    expect(run).toHaveBeenCalledTimes(1);
+    const [command, options] = run.mock.calls[0]!;
+    expect(command).toBe('pan workspace create PAN-2 --local');
+    expect(options.cwd).toBe('/projects/overdeck');
+    expect(options.env).not.toHaveProperty('OVERDECK_AGENT_ID');
+    expect(options.env.OVERDECK_HOME).toBe('/homes/test');
+    expect(options.env.PATH).toContain(process.env.PATH);
+  });
+});
 
 describe('pan start prep step wiring', () => {
   beforeEach(() => {

@@ -75,6 +75,8 @@ export interface CreateWorkspaceOptions {
   title?: string | null;
   /** Who caused the row (PAN-5233). Ignored for issue (always pipeline) and main (always operator). */
   origin?: WorkspaceOrigin;
+  /** PAN-7582: the session that ran `pan workspace create`. Stored once; nothing updates it. */
+  createdBy?: string;
   /** Preserve a specific id (rebuild only — otherwise a fresh UUID is generated). */
   id?: string;
   /** Preserve the original creation time (rebuild only — otherwise now is used). */
@@ -101,8 +103,8 @@ export async function createWorkspace(opts: CreateWorkspaceOptions): Promise<str
     INSERT INTO workspaces (
       id, project_id, kind, origin, name, path, branch_name, parent_branch, parent_branch_guessed,
       is_git_repository, issue_id, layout_config, is_favorite, is_archived, title,
-      created_at, last_accessed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, ?, ?, ?)
+      created_by, created_at, last_accessed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, ?, ?, ?, ?)
   `).run(
     id,
     opts.projectId,
@@ -116,6 +118,7 @@ export async function createWorkspace(opts: CreateWorkspaceOptions): Promise<str
     opts.isGitRepository === false ? 0 : 1,
     opts.issueId ?? null,
     opts.title ?? null,
+    opts.createdBy ?? null,
     now,
     now,
   );

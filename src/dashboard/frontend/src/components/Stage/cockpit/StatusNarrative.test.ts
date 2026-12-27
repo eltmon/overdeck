@@ -55,7 +55,7 @@ describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
   const builder = { name: 'Fix login', href: '/conv/41', hint: 'Fix login works on PAN-2 now.', onlyLinked: false }
   const building = builderStanding({ ...builder, kind: 'building' })
   const waiting = builderStanding({ ...builder, kind: 'waiting' })
-  const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00Z'), Date.parse('2026-12-27T12:00:00Z'))
+  const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00'), Date.parse('2026-12-27T12:00:00'))
 
   it.each([
     ['building', building, 'Building: Fix login', 'Up next: the reviewer checks the finished work. Nothing needs you yet.'],
@@ -64,6 +64,24 @@ describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
   ])('uses the words of the lanes when it is %s', (_name, standing, headline, next) => {
     expect(deriveNarrative({ ...base, standing })).toEqual({ headline, next, needsYou: false })
     expect(deriveNarrative({ ...base, standing, asked: true })).toMatchObject({ headline, needsYou: true, next: expect.stringMatching(/A question is waiting for you\.$/) })
+  })
+
+  const CREW = 'The crew fixes the checks before anything ships.'
+  const START = 'Start an agent or a conversation to go on.'
+  it.each([
+    ['an agent of its own and no standing', true, null, CREW, true],
+    ['an agent of its own beside a waiting conversation', true, waiting, CREW, true],
+    ['an agent of its own on a stalled issue', true, stalled, CREW, true],
+    ['a building conversation', false, building, CREW, true],
+    ['nobody known', false, null, CREW, true],
+    ['a waiting conversation', false, waiting, 'Fix login works on PAN-2 now.', false],
+    ['nobody on a stalled issue', false, stalled, START, false],
+  ] as const)('says who goes on after failing checks with %s (PAN-7582)', (_name, workRunning, standing, next, nothingNeedsYou) => {
+    const failing = { summary: { total: 3, passed: 2, failed: 1, running: 0, skipped: 0, pending: 0, cancelled: 0 } } as never
+    const headline = 'Automated checks are failing (2/3 passing)'
+    const args = { ...base, ci: failing, workRunning, standing }
+    expect(deriveNarrative(args)).toEqual({ headline, next: nothingNeedsYou ? `${next} Nothing needs you yet.` : next, needsYou: false })
+    expect(deriveNarrative({ ...args, asked: true })).toEqual({ headline, next: `${next} A question is waiting for you.`, needsYou: true })
   })
 
   it('keeps its texts for an agent of its own, failing checks, a review, an approval and a merge', () => {

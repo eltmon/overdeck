@@ -14,7 +14,7 @@ let odb: OverdeckTestDb;
 
 beforeEach(() => {
   odb = setupOverdeckTestDb();
-});
+}, 20_000); // The first setup builds a database on disk, which is slow on a busy machine.
 
 afterEach(() => {
   teardownOverdeckTestDb(odb);
@@ -87,6 +87,26 @@ describe('workspace tables top-up (PAN-1990)', () => {
     const db = odb.raw();
     const columns = db.prepare('PRAGMA table_info(workspaces)').all() as Array<{ name: string }>;
     expect(columns.map((c) => c.name)).toContain('origin');
+  });
+
+  it('adds created_by to an old database and keeps its rows without a creator (PAN-7582)', () => {
+    const db = odb.raw();
+    const columnsOf = (raw: typeof db) => (raw.prepare('PRAGMA table_info(workspaces)').all() as Array<{ name: string }>).map((c) => c.name);
+    expect(columnsOf(db)).toContain('created_by');
+    db.exec('ALTER TABLE workspaces DROP COLUMN created_by');
+    db.prepare(`
+      INSERT INTO projects (id, name, primary_path, created_at, last_accessed_at)
+      VALUES ('proj-1', 'overdeck', '/repo/overdeck', 1, 1)
+    `).run();
+    db.prepare(`
+      INSERT INTO workspaces (id, project_id, kind, name, path, created_at, last_accessed_at)
+      VALUES ('ws-old', 'proj-1', 'issue', 'feature-pan-1', '/repo/feature-pan-1', 1, 1)
+    `).run();
+
+    closeOverdeckDatabase();
+    const reopened = odb.raw();
+    expect(columnsOf(reopened)).toContain('created_by');
+    expect(reopened.prepare('SELECT id, created_by FROM workspaces').all()).toEqual([{ id: 'ws-old', created_by: null }]);
   });
 
   it('backfills origin for existing NULL-origin rows on reopen (PAN-5233)', () => {

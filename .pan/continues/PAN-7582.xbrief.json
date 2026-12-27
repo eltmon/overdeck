@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "issueId": "PAN-7582",
+  "created": "2026-12-27T14:00:56.978Z",
+  "updated": "2026-12-27T14:20:13.181Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T14:20Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T14:20:13.181Z"
+    }
+  ],
+  "items": {
+    "shared-commits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7582",
+      "claimedAt": "2026-12-27T14:00:56.978Z",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "workspace-creator": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7582",
+      "claimedAt": "2026-12-27T14:02:17.909Z",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "workspace-creator.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "workspace-creator.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "workspace-creator.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "workspace-creator.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "workspace-creator.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:04:53.674Z"
+    },
+    "page-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7582",
+      "claimedAt": "2026-12-27T14:04:54.229Z",
+      "doneAt": "2026-12-27T14:06:04.867Z"
+    },
+    "page-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:06:04.867Z"
+    },
+    "page-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:06:04.867Z"
+    },
+    "page-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:06:04.867Z"
+    },
+    "page-words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:06:04.867Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T14:20:13Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7582\n\n# Review — PAN-7582\n## Verdict: CHANGES REQUESTED — `pan start` run in a conversation stores that conversation as the workspace's creator, so Home names the wrong builder on two issues\n## Context\n- Run ID: agent-pan-7582-review-f4a1493f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7582/.pan/review/agent-pan-7582-review-f4a1493f/context.json\n- Branch / workspace: feature/pan-7582, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7582 (PR #7605)\n- HEAD reviewed: f4a1493f487b62a873f9c966c17def8bae044e0d\n- Base / prior cycle SHA: origin/main / none (first cycle)\n\n## Blocking Findings\n### [correctness] `pan start` in a conversation makes that conversation the issue's builder — `src/cli/commands/workspace-create.ts:146`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4, FR-5, D-1)\n- Trigger and changed-code connection: a conversation runs `pan start PAN-2` for an issue that has no workspace and takes the local path: it already has a plan, or it starts with `--plan skip` or `--plan inline` (an `XS` issue takes `inline` by default). `src/cli/commands/start.ts:892` then runs `pan workspace create PAN-2 --local` with `env: { ...process.env, PATH }`. The child therefore has the conversation's `OVERDECK_AGENT_ID`, and the new line `createdBy: process.env.OVERDECK_AGENT_ID || undefined` stores it. `start.ts` is unchanged; the new reader of the variable makes the inherited value matter.\n- Expected: `created_by` is null. This PR's own text in `docs/WORKSPACES-AND-PROJECTS.md` says so (\"also for one that the dashboard server or `pan start` made\"), and so does the author's completion comment on the issue. The job went to PAN-2's work agent, not to the conversation that started it.\n- Observed / impact: `workedIssues` of the conversation gets PAN-2 as its newest entry, before the issue it really builds.\n  - Its real issue changes from `Building: Fix login` to `Waiting: Fix login`, with the hover text \"Fix login works on PAN-2 now.\", while it still works there. This is wrong at once, also while PAN-2's own agent runs, and stays until the conversation's next signed commit.\n  - When PAN-2's work agent stops, PAN-2 says `Building: Fix login` and not `Stalled`. `isAttended` is true, so the Stalled lane cannot take it for as long as the conversation lives, up to 30 days. That hides the stop which the lane exists to show.\n- Evidence:\n  - Static trace of `start.ts:886-893` to `workspace-create.ts:141-147` to `workspace-manager/create.ts` to `writer.ts`.\n  - A child started with the same `exec` options as `start.ts:892` and a stand-in `pan` printed `OVERDECK_AGENT_ID=conv-c`.\n  - Scratch test with the real database, a real clone, the real `readWorkedIssues`, `issueBuildersOf`, `homeLaneFor` and `issueStanding`:\n    - before: PAN-1 `Building: Fix login`; PAN-2 `Stalled: no agent`\n    - after the row with `created_by = conv-c` for PAN-2: PAN-1 `Waiting: Fix login` (\"Fix login works on PAN-2 now.\"); PAN-2 `Building: Fix login`, lane `building`\n  - Limit: I did not run a real `pan start`, because it would start an agent.\n  - The dashboard server is not affected: `scrubAgentIdentityFromDashboardEnv` (`src/cli/commands/restart.ts:260`) removes the variable, and the running server does not have it.\n- Fix: do not pass the caller's session from `pan start` to `pan workspace create`. For example, leave `OVERDECK_AGENT_ID` out of the `env` at `start.ts:893`. Add a test that `pan start` in a conversation leaves `created_by` null. Check `src/lib/deft/switch.ts:103`, which also runs the command with the inherited environment.\n\n## Non-blocking Findings\n### [correctness] The base of a stack can come second after a rebase — `src/lib/overdeck/worked-issues.ts:100`\n- Severity: ~\n- Classification: implementation defect in an edge case of D-6; in_pr_scope\n- `held` counts the commits of all tips of an issue, local and `origin`. If the base was rebased and its old commits are still on `origin/feature/pan-1`, the base holds both sets and can hold more than the stacked branch. In the scratch test (3 old and 3 new commits on PAN-1, PAN-2 cut from the new ones) the author of the base got PAN-2 before PAN-1. The next push of the base corrects it. The tested acceptance criterion holds.\n- Possible fix: when two issues tie, put first the issue whose tip the other issue's walk visited.\n\n### [requirements] A tmux conversation without the supervisor has no creator — `src/cli/commands/workspace-create.ts:146`\n- Severity: ?\n- Classification: unconfirmed hypothesis / specification limit\n- `conversation-runtime.ts` exports `OVERDECK_AGENT_ID` only for some harnesses, for the supervisor, or for a backend other than tmux. The other conversations have only `OVERDECK_CONVERSATION`. The acceptance criterion names `OVERDECK_AGENT_ID`, so the code complies. Herdr, the default, is not affected. Do not add the fallback without care: the running dashboard server does carry `OVERDECK_CONVERSATION`.\n\nCodeRabbit and Semgrep gave no findings for this PR (CodeRabbit skipped, Semgrep absent).\n\n## Coverage\n### Changed files\n| File | Result |\n|---|---|\n| `drizzle/overdeck/0000_overdeck_init.sql`, `src/lib/overdeck/infra.ts` | Reviewed. New databases and the top-up both get a nullable column; there is no other table copy or `INSERT` to update. |\n| `src/lib/workspaces/writer.ts`, `resolver.ts` | Reviewed. The placeholder count and the order match; nothing updates the column; static SQL. |\n| `src/lib/workspace-manager/create.ts`, `types.ts` | Reviewed. Written for a new row only. |\n| `src/cli/commands/workspace-create.ts` | Reviewed. Blocking finding. |\n| `src/lib/overdeck/worked-issues.ts` | Reviewed. The walk ends because of `visited`; merges only connect; two gits. One advisory. |\n| `src/lib/projects/path-containment.ts` | Reviewed. Export only. |\n| `packages/contracts/src/derived-issue-state.ts` | Reviewed. The only frontend test on `by` is for `issue`. |\n| `featureStateBadge.ts`, `useIssueStanding.ts`, `StatusNarrative.tsx` | Reviewed. Merged and closed stay first; `Stalled` is not named without a state; the texts match the plan's table. |\n| Nine test files | Reviewed. |\n| `docs/DASHBOARD-ARCHITECTURE.md`, `docs/ISSUE-VIEW.md`, `features/mission-control.mdx`, `changelog.d/pan-7582.md` | Reviewed, correct. |\n| `docs/WORKSPACES-AND-PROJECTS.md` | Reviewed. The sentence about `pan start` is false today; the fix makes it true. |\n| `.pan/continues`, `.pan/drafts`, `.pan/specs` | Planning files, read for the requirements. |\n\n### Dimensions\n- Correctness: one blocker, one advisory.\n- Security: no new input from outside. Git gets object names from git itself, and the SQL is static or bound.\n- Performance: one small query per list read. The walk runs only after a branch moved and is limited to 500 refs and 4000 commits.\n- Requirements and UX: see the table. No setting, flag, poll or GitHub request was added.\n\n### Acceptance criteria\n| # | Result | Evidence |\n|---|---|---|\n| 1 commit that `wip` also holds | met | `worked-issues.test.ts` |\n| 2 base before stacked issue | met | same file; see the advisory for a rebased base |\n| 3 `~/clone` | met | same file |\n| 4 no git on the second read, at most two on the first | met | same file |\n| 5 `DASHBOARD-ARCHITECTURE.md` | met | read |\n| 6 `workspace`, then `commits` | met | `worked-issues.test.ts` |\n| 7 no evidence for the listed cases | met | `worked-issues.test.ts`. A `pan start` row should have no creator but gets one: the blocker. |\n| 8 session stored by `createCommand`, null from the library | met as written | `workspace-member-project.test.ts`, `create-workspace-row.test.ts` |\n| 9 Building and Waiting, never Stalled | met | `issueBuilders.test.ts` |\n| 10 old database | met | `workspace-tables.test.ts` |\n| 11 badge without a state | met | `featureStateBadge.test.ts`, `IssueHeaderFacts.test.tsx` |\n| 12, 13 next step with failing checks | met | `StatusNarrative.test.ts` |\n| 14 three time zones | met | run below |\n\n## Verification\n- Four changed backend test files: 4 files, 50 tests passed.\n- Five changed frontend test files in `Pacific/Auckland`, `America/Los_Angeles` and `UTC`: 5 files, 211 tests passed in each.\n- Scratch tests for the blocker and the advisory, outside the repository: results above.\n- `npm run lint:effect-diagnostics`: started once for this HEAD; it had printed no result when the verdict was recorded, so it is unverified here. The CI job `lint-group (effect)` was pending.\n- CI, read once: `dist` and `integrations` passed; the test, lint and build jobs were pending, so they are unverified.\n- Full test suite and type-check: not run; CI and the verification gate own them.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7582/.pan/review/agent-pan-7582-review-f4a1493f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7582 -m \"Fixed review issues\"`"
+    }
+  ]
+}

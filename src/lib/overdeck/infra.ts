@@ -527,6 +527,7 @@ function ensureWorkspaceTablesSync(db: SqliteDatabase): void {
   // Not derivable later, so it is stored. The backfill is idempotent and cheap
   // after the first open (WHERE origin IS NULL matches nothing).
   runSchemaTopUp(db, 'ALTER TABLE `workspaces` ADD COLUMN `origin` text');
+  runSchemaTopUp(db, 'ALTER TABLE `workspaces` ADD COLUMN `created_by` text'); // PAN-7582: the session that made it, or null.
   try {
     db.exec(`
       UPDATE workspaces SET origin = CASE

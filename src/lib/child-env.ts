@@ -116,6 +116,17 @@ export function buildChildEnvWithoutTmux(
 }
 
 /**
+ * PAN-7582: the environment for a `pan workspace create` that another command runs, such as
+ * `pan start`. The create stores its `OVERDECK_AGENT_ID` as the workspace's maker, and a
+ * conversation that only starts an issue does not build it.
+ */
+export function buildWorkspaceCreateEnv(overrides?: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };
+  delete env.OVERDECK_AGENT_ID;
+  return env;
+}
+
+/**
  * PAN-5720: `text` with each env value of 8 characters or more replaced by [REDACTED]. Used where
  * an error message repeats a command line that carried env values (provider keys).
  */
