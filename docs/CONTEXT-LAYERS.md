@@ -104,6 +104,32 @@ operator task, and a per-session receipt prevents resume/recovery paths from
 injecting it again. This transport does not create or edit `AGENTS.md`,
 `CLAUDE.md`, or any other native instruction file.
 
+### What a launch records, and the ceiling per role
+
+Each launch writes `~/.overdeck/agents/<id>/context-receipt.json`. It lists every
+source Overdeck delivered (the role prompt, the launch artifact, the briefing)
+with its path, size, hash and `estimatedTokens` (bytes divided by 4). It does not
+cover what the harness loads by itself, such as tool definitions, skill
+descriptions or a native `CLAUDE.md`.
+
+`src/lib/__tests__/launch-context-ceiling.test.ts` (PAN-7457) adds up the receipt
+of each pipeline role, launched from an empty home, and fails when a role grows
+past its ceiling. An empty home has no memory facts, machine context or briefing,
+so the result depends only on what Overdeck ships: `roles/*.md`,
+`sync-sources/rules/` and the tools block. When the test fails, shorten the text.
+If the new text is worth its cost in every session, raise the ceiling in that file
+and give the reason in the pull request.
+
+A Claude Code pipeline agent (`plan`, `work`, `review`, `test`, `worker`,
+`sequencer`) also starts without these parts, which a conversation keeps:
+
+| Part | How Overdeck leaves it out |
+| --- | --- |
+| Claude Code's native memory | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (`claudeLaunchEnv`), for every agent pane |
+| Descriptions of skills outside the role's list | `skillOverrides: name-only` (`src/lib/skill-overrides/role-profile.ts`); the skill still loads by name |
+| Linear or Atlassian MCP server of a tracker the project does not use | `deniedMcpServers` (`src/lib/skill-overrides/role-launch.ts`) |
+| Claude in Chrome instructions | `--no-chrome` |
+
 `pan sync` also:
 
 - writes a sync-input manifest (`~/.overdeck/.sync-manifest.json`, version 2,

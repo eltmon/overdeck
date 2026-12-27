@@ -1,0 +1,485 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:52:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7457: Pipeline agents start with 24 K tokens they do not need",
+    "updated": "2026-12-27T01:59:38.208Z"
+  },
+  "plan": {
+    "id": "pan-7457",
+    "title": "Pipeline agents start with 24 K tokens they do not need",
+    "status": "running",
+    "uid": "0226f783-95cc-467a-9850-18c75bd1e5b6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T01:52:15Z",
+    "updated": "2026-12-27T01:59:38.208Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7457",
+        "label": "PAN-7457",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tokens",
+      "launch",
+      "skills",
+      "mcp",
+      "memory"
+    ],
+    "narratives": {
+      "Problem": "Every Claude Code pipeline agent starts with about 24 K tokens of the operator's personal setup that its role does not need.",
+      "Proposal": "Turn native memory off in agent panes and give each pipeline role a launch profile for skills, tracker servers and the browser, with a size ceiling test per role.",
+      "NonGoals": "- Do not change what an operator conversation, lane, the Flywheel or a handoff without an agent --role loads.\n- Do not shorten, remove or gate the bundled rules.\n- Do not add a config key, environment variable or feature flag for any of these switches.\n- Do not set a skill to off because of a role, and do not delete or move skill files.\n- Do not apply role lists to Codex, Pi or any other harness, or to remote (Fly) launches.\n- Do not hide plugin skills (superpowers, codex, meshy-3d-agent, skill-creator) or mounted skill packs: skillOverrides does not reach plugin skills.\n- Do not give strike, ship, knowledge or uat a skill list, tracker rule or browser flag; they only lose native memory.\n- Do not deny GitHub, GitLab or Rally MCP servers, or any server that is not a tracker.\n- Do not write to, move or delete native memory files, do not run pan memory add for the owner, and do not publish their content.\n- Do not change the operator's Claude settings files.\n- The check on three real issues runs after the merge and does not hold up this pull request.\n- Do not remove the test role's Playwright server or the overdeck browser_* tools."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Skills outside a role's list are name-only, not off",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The role lists are constants; no new setting",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Role lists apply to Claude Code only",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Native memory is off for every agent pane except conversations, so also for strike and uat",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Tracker servers are denied by URL, and only Linear and Atlassian",
+        "rationale": "PRD D-6 and D-7"
+      },
+      {
+        "summary": "No pipeline role keeps Claude in Chrome; the test role keeps its isolated Playwright browser",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The list of native-only facts stays on the owner's machine and does not wait for the owner's answer",
+        "rationale": "The repository is public, and the files stay readable for conversations, so nothing is lost while the owner decides (PRD WI-1)."
+      },
+      {
+        "summary": "The three-issue proof is a check after the merge",
+        "rationale": "Real issues launch from the deployed dashboard, so they cannot use unmerged code (PRD WI-5)."
+      }
+    ],
+    "items": [
+      {
+        "id": "native-memory-list",
+        "title": "List the facts that exist only in Claude Code's native memory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:52:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-7457",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "files_scope": [],
+          "verify_commands": [
+            "ls -l ~/.overdeck/notes/native-memory-only.md"
+          ],
+          "expected_outputs": [
+            "the file exists with mode 0600 and is larger than 0 bytes"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7457.md: sort every native memory file into one of four groups for the owner, outside git."
+        },
+        "items": [
+          {
+            "id": "native-memory-list.ac1",
+            "title": "~/.overdeck/notes/native-memory-only.md contains one table per project, and the four group counts of a project add up to the number of *.md files, without MEMORY.md, in the ~/.claude/projects/*/memory folders of that project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-memory-list.ac2",
+            "title": "Each row in the group 'only native' contains a ready pan memory add command with its scope, and each row in another group names the fact id, rule, doc, closed issue or missing file that puts it there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-memory-list.ac3",
+            "title": "The recorded result contains only counts and the file path written with ~, the issue comment contains only the totals per group and that path, and the branch contains no text copied from a native memory file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-memory-off",
+        "title": "Agent panes start without Claude Code's native memory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:52:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7457",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/lib/terminal-backends/launch.ts",
+            "src/lib/terminal-backends/__tests__/claude-launch-env.test.ts",
+            "tests/unit/lib/cloister/uat-conflict-agent.test.ts",
+            "configuration/memory.mdx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/terminal-backends/__tests__/claude-launch-env.test.ts tests/unit/lib/cloister/uat-conflict-agent.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "claude-launch-env.test.ts and uat-conflict-agent.test.ts pass",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7457.md: set CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 in claudeLaunchEnv for every pane role except conversation."
+        },
+        "items": [
+          {
+            "id": "native-memory-off.ac1",
+            "title": "Given any pane role except conversation, claudeLaunchEnv('claude-code', role) returns CLAUDE_CODE_DISABLE_AUTO_MEMORY with the value '1'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-memory-off.ac2",
+            "title": "Given the role conversation or a harness other than Claude Code, claudeLaunchEnv returns the same env as before this change, without that key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-memory-off.ac3",
+            "title": "When the UAT conflict agent starts its headless claude process, the process env contains CLAUDE_CODE_DISABLE_AUTO_MEMORY=1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-memory-off.ac4",
+            "title": "configuration/memory.mdx shows that agents do not load native memory, that conversations do, and that pan memory add moves a fact to every agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "role-launch-profile",
+        "title": "Each pipeline role starts with its own skills, tracker tools and browser setting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:52:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7457",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "context-ceiling",
+            "measure-roles"
+          ],
+          "acJustification": "Skills, tracker servers and the browser flag share one profile, one CLI option and the same launcher line, so splitting them would edit the same golden strings twice; each criterion is a separate behavior.",
+          "files_scope": [
+            "src/lib/skill-overrides/role-profile.ts",
+            "src/lib/skill-overrides/role-launch.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/resolve.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/spawn.ts",
+            "src/lib/skill-overrides/__tests__/role-launch.test.ts",
+            "src/cli/commands/__tests__/skills.test.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "tests/unit/cli/commands/spawn.test.ts",
+            "features/skills.mdx",
+            "configuration/mcp.mdx",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-7457.md",
+            "src/lib/agent-isolation/launcher-lines.ts",
+            "src/lib/agent-isolation/__tests__/launch-isolation.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/role-launch.test.ts src/lib/skill-overrides/__tests__/launch.test.ts src/cli/commands/__tests__/skills.test.ts src/cli/commands/__tests__/skills-semgrep.test.ts src/lib/__tests__/launcher-generator.test.ts src/lib/__tests__/launcher-context.test.ts tests/unit/cli/commands/spawn.test.ts src/lib/agent-isolation/__tests__/launch-isolation.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7457.md: add the role profile, pass --role to pan skills launch-settings, and apply name-only skills, denied tracker servers and --no-chrome. It can run beside the other items because no other item touches its files."
+        },
+        "items": [
+          {
+            "id": "role-launch-profile.ac1",
+            "title": "Given --harness claude-code --role work, pan skills launch-settings prints skillOverrides in which a skill outside the work list is 'name-only', and core skills and the work list have no entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac2",
+            "title": "Given a skill set on for the issue or the project, or named under skillOverrides in the person's own Claude settings files, the output contains no name-only entry for it; given a skill set off, the output keeps 'off'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac3",
+            "title": "The output never contains 'off' for workflow-authoring or any other skill because of the role: a role alone produces only 'name-only' entries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac4",
+            "title": "Given a project whose tracker is GitHub, deniedMcpServers contains the Linear and Atlassian URLs; given a project with tracker: linear and a github_repo, or a Jira project, it omits that tracker's URL; given no project or no known tracker, nothing is denied; a server that the project's mcp_servers declares is never denied.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac5",
+            "title": "When a launcher is generated for plan, work, review, test, worker or sequencer, on a start or a resume, it contains --role <role> and --no-chrome; then conversation, remote, Codex and strike launchers stay byte-identical to before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac6",
+            "title": "When the role settings cannot be resolved, pan skills launch-settings prints one warning to stderr, prints the settings it prints without --role, and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac7",
+            "title": "A Claude Code worker that pan spawn starts receives --no-chrome and --settings with the path of a mode 0600 file that contains the worker settings, and starts without --settings when they cannot be resolved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-launch-profile.ac8",
+            "title": "Given an isolated launch, the merged settings file contains the role's skillOverrides and deniedMcpServers, and its sandbox settings are the same as without a role.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "context-ceiling",
+        "title": "A test keeps what Overdeck adds to each role under a ceiling",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:52:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7457",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "files_scope": [
+            "src/lib/__tests__/launch-context-ceiling.test.ts",
+            "docs/CONTEXT-LAYERS.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launch-context-ceiling.test.ts",
+            "bash scripts/lint-source-introspection.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "launch-context-ceiling.test.ts passes",
+            "lint-source-introspection.sh exits 0 without a new baseline entry",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7457.md: generate a launcher per role in an empty home, run its receipt line and compare the token estimate with the role's ceiling."
+        },
+        "items": [
+          {
+            "id": "context-ceiling.ac1",
+            "title": "For each of the six pipeline roles, the test creates a context-receipt.json from the generated launcher and passes when the sum of estimatedTokens is at or below that role's ceiling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-ceiling.ac2",
+            "title": "Given an oversized source, the comparison fails with a message that names the role, the total, the ceiling and the largest source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-ceiling.ac3",
+            "title": "The result does not depend on the owner's data: the temporary home contains no memory facts, machine context or briefing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-ceiling.ac4",
+            "title": "A further case fails when a skill in ROLE_SKILLS or CORE_SKILLS has no directory in sync-sources/skills or sync-sources/dev-skills.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-ceiling.ac5",
+            "title": "docs/CONTEXT-LAYERS.md shows what the receipt records, how the ceiling is raised, and which parts a pipeline role starts without.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "measure-roles",
+        "title": "Measure the first request of each role before and after",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:52:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7457",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "files_scope": [],
+          "verify_commands": [
+            "npx tsx src/cli/index.ts skills launch-settings --harness claude-code --cwd \"$PWD\" --issue PAN-7457 --role work"
+          ],
+          "expected_outputs": [
+            "one JSON object with skillOverrides and deniedMcpServers"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7457.md: compare /context with and without the role settings, and post the table and the three-issue check on the issue."
+        },
+        "items": [
+          {
+            "id": "measure-roles.ac1",
+            "title": "The recorded result contains the before and after /context totals for all six roles, and each after total is at least 35 percent lower than the before total of the same run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-roles.ac2",
+            "title": "A comment on the issue contains the same table and the steps of the check that the Flywheel runs on three real issues after the merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-roles.ac3",
+            "title": "With the generated work settings, a claude -p request that calls the Skill tool for a name-only skill returns that skill's instructions, and the result records the skill name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "native-memory-list",
+        "to": "native-memory-off",
+        "type": "blocks"
+      },
+      {
+        "from": "role-launch-profile",
+        "to": "context-ceiling",
+        "type": "blocks"
+      },
+      {
+        "from": "role-launch-profile",
+        "to": "measure-roles",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 600 changed lines. The nine subsystems are mostly the documentation pages, the changelog entry and the test folders of one change in the Claude Code launch path. A split would put one launch profile and its golden launcher strings into two pull requests.",
+      "canonicalFilename": "2026-12-27-PAN-7457-pipeline-agents-start-with-24-k-tokens-they-do-not-need.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

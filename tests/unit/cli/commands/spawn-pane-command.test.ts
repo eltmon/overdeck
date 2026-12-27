@@ -45,6 +45,7 @@ const deps: SpawnDeps = {
   effortConfig: { roles: { worker: { effort: 'high' } }, tieredExecution: { tiers: {} } },
   isolationActive: () => false,
   prepareHarness: async (harness) => ({ binaryPath: BINARIES[harness]! }),
+  workerSettings: async () => '{"skillOverrides":{"docx":"name-only"}}',
 };
 
 function options(harness: string, model: string): SpawnOptions {
@@ -73,12 +74,19 @@ function herdr(detected?: string) {
 // A Claude Code spawn pre-trusts its cwd in ~/.claude.json (PAN-3905): never the operator's.
 let tempHome: string;
 let prevHome: string | undefined;
+let prevOverdeckHome: string | undefined;
+
+/** The Claude Code worker command, with its role settings file (PAN-7457). */
+const claudeCommand = () => '/opt/bin/claude --model opus --effort high --no-chrome --settings '
+  + join(tempHome, '.overdeck', 'launch', 'pan-1-item-a', 'role-settings.json');
 
 beforeEach(() => {
   created.length = 0;
   tempHome = mkdtempSync(join(tmpdir(), 'pan-4511-spawn-home-'));
   prevHome = process.env.HOME;
   process.env.HOME = tempHome;
+  prevOverdeckHome = process.env.OVERDECK_HOME;
+  process.env.OVERDECK_HOME = join(tempHome, '.overdeck');
   writeFileSync(join(tempHome, '.claude.json'), JSON.stringify({ projects: {} }));
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -86,19 +94,21 @@ beforeEach(() => {
 afterEach(() => {
   if (prevHome === undefined) delete process.env.HOME;
   else process.env.HOME = prevHome;
+  if (prevOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = prevOverdeckHome;
   rmSync(tempHome, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
 
 describe('the command a pan spawn pane runs (#4511)', () => {
   it.each([
-    ['claude-code', 'opus', '/opt/bin/claude --model opus --effort high'],
-    ['codex', 'gpt-6-sol', '/opt/bin/codex --model gpt-6-sol -c model_reasoning_effort=high'],
+    ['claude-code', 'opus', claudeCommand],
+    ['codex', 'gpt-6-sol', () => '/opt/bin/codex --model gpt-6-sol -c model_reasoning_effort=high'],
   ])('starts %s by its binary on tmux', async (harness, model, command) => {
     await spawnCommand(options(harness, model), { ...deps, resolveBackend: async () => new TmuxBackend() });
 
     expect(created).toHaveLength(1);
-    expect(created[0]).toMatchObject({ name: 'pan-1-item-a', cwd: CWD, command });
+    expect(created[0]).toMatchObject({ name: 'pan-1-item-a', cwd: CWD, command: command() });
   });
 
   it('starts claude-code by its binary on Herdr and binds the detected agent', async () => {
@@ -109,7 +119,7 @@ describe('the command a pan spawn pane runs (#4511)', () => {
     expect(log.find(({ method }) => method === 'tab.create')?.params.cwd).toBe(CWD);
     expect(log.find(({ method }) => method === 'pane.send_input')?.params).toEqual({
       pane_id: 'w1:p2',
-      text: '/opt/bin/claude --model opus --effort high',
+      text: claudeCommand(),
       keys: ['enter'],
     });
     expect(log.some(({ method }) => method === 'agent.rename')).toBe(true);
