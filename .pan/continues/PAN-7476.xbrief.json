@@ -1,0 +1,64 @@
+{
+  "version": "1",
+  "issueId": "PAN-7476",
+  "created": "2026-12-27T00:21:42Z",
+  "updated": "2026-12-27T00:21:42Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The names are read when the line is made, not when the call begins: one place serves every door.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D2",
+      "summary": "At most 10 names, so a line stays far below the 4 KB that one append writes in one piece.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D3",
+      "summary": "No changelog entry: nothing a user sees changes.",
+      "recordedAt": "2026-12-27T00:21:42Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Reading a stack costs time.",
+      "mitigation": "It happens once per GitHub request, some microseconds beside a request of 200 ms and more."
+    },
+    {
+      "id": "H2",
+      "summary": "Function names could change when Overdeck is built.",
+      "mitigation": "The built server keeps them; a trailing `$1` that the bundler adds is cut off."
+    }
+  ],
+  "items": {
+    "call-site": {
+      "status": "pending"
+    },
+    "call-site.ac1": {
+      "status": "pending"
+    },
+    "call-site.ac2": {
+      "status": "pending"
+    },
+    "call-site.ac3": {
+      "status": "pending"
+    },
+    "call-site.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
