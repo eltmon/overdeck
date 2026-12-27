@@ -47,6 +47,7 @@ import {
   type DeliverOnceResult,
   type MessageAgent,
 } from './delegation-agents.js';
+import type { DoorAnswer } from './delegation-conversations.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import type { LinearActivity } from './linear-agent-api.js';
 import {
@@ -110,12 +111,6 @@ export type LinearReplyOutcome =
   | 'mention_queued'
   | 'conversation'
   | 'followup_queued';
-
-/** A conversation door's status and decoded JSON body. */
-export interface DoorAnswer {
-  readonly status: number;
-  readonly body: unknown;
-}
 
 export interface LinearReplyDeps extends LinearRunDeps {
   readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'runOf' | 'setPendingTurn'>;
