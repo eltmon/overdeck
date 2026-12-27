@@ -4,17 +4,17 @@
     "created": "2026-12-27T14:07:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7188: no list of remote agents looks into every folder on the main thread",
-    "updated": "2026-12-27T14:13:36.282Z"
+    "updated": "2026-12-27T14:13:53.815Z"
   },
   "plan": {
     "id": "pan-7188",
     "title": "No list of remote agents looks into every folder on the main thread",
-    "status": "proposed",
+    "status": "running",
     "uid": "47474889-61d7-4e6e-82c8-293a7088f2cc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T14:07:00Z",
-    "updated": "2026-12-27T14:13:36.282Z",
+    "updated": "2026-12-27T14:13:53.815Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7188",
@@ -147,5 +147,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
