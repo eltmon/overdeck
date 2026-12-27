@@ -36,6 +36,7 @@ export function newHub(over: Partial<Hub> = {}): Hub {
 }
 
 const labelId = (name: string) => `L-${name}`;
+const firstOf = (first: unknown, nodes: unknown[]) => ({ totalCount: nodes.length, nodes: nodes.slice(0, Number(first)) });
 const page = (nodes: unknown[]) => ({ totalCount: nodes.length, nodes });
 const rollup = (checks: HubCheck[] | undefined) => (checks?.length ? { contexts: page(checks.map(({ name, conclusion, status = conclusion === null ? 'IN_PROGRESS' : 'COMPLETED' }) => ({
   __typename: 'CheckRun', name, status, conclusion, detailsUrl: `https://ci/${name}`, startedAt: at(10), checkSuite: { workflowRun: { workflow: { name: 'CI' } } },
@@ -70,7 +71,7 @@ export function graphql(hub: Hub, query: string, variables: Record<string, unkno
           ? issue.labeled.map(([label, createdAt]) => ({ __typename: 'LabeledEvent', createdAt, label: { name: label } })) : issue.reopened.map((createdAt) => ({ __typename: 'ReopenedEvent', createdAt })) }),
         closedByPullRequestsReferences: page(hub.prs.filter(({ closes }) => closes).map(pr)),
       }),
-      pullRequests: ({ headRefName, states }) => page(hub.prs.filter((row) => (headRefName === undefined || row.branch === headRefName) && [states].flat().includes(row.state)).map(pr)),
+      pullRequests: ({ headRefName, states, first }) => firstOf(first, hub.prs.filter((row) => (headRefName === undefined || row.branch === headRefName) && [states].flat().includes(row.state)).map(pr)),
       refs: ({ first }) => { const all = Object.entries(hub.branches).map(([branch, oid]) => ({ name: branch, target: { ...commit(oid), associatedPullRequests: page(hub.prs.filter(({ head }) => head === oid)) } })); return { totalCount: all.length, nodes: all.slice(0, Number(first)) }; },
       object: ({ oid }) => commit(String(oid)),
       defaultBranchRef: { branchProtectionRule: hub.required ? { requiredStatusCheckContexts: hub.required } : null },

@@ -57,6 +57,7 @@ describe('the verdict of both ways (PAN-7465)', () => {
     ['merged, with a green main', () => { state.hub.runs[MERGE] = green; }, { misses: [], holds: [] }],
     ['closed before, without the label', () => { state.hub.runs[MERGE] = green; Object.assign(state.hub.issue, { state: 'CLOSED', closedAt: at(12) }); }, { misses: [], holds: [] }],
     ['a merge commit without its check, and a green one after it', () => { state.later = LATER; state.hub.runs[LATER[1]!] = green; }, { misses: [], holds: [] }],
+    ['a red merge commit, and a green one after it', () => { state.hub.runs[MERGE] = [{ name: 'test', conclusion: 'FAILURE' }]; state.later = LATER; state.hub.runs[LATER[1]!] = green; }, { misses: [], holds: [] }],
     ['a red merge commit, and nothing green after it', () => { state.hub.runs[MERGE] = [{ name: 'test', conclusion: 'FAILURE' }]; state.later = LATER; state.hub.runs[LATER[0]!] = [{ name: 'test', conclusion: null }]; }, { misses: ['main-verify', 'verification'], holds: [] }],
     ['no branch protection', () => { state.hub.required = null; state.hub.runs[MERGE] = [...green, { name: 'lint', conclusion: 'SKIPPED' }]; }, { misses: [], holds: [] }],
     ['red checks and no approval', () => { state.hub.runs[MERGE] = green; own({ decision: null, checks: [{ name: 'test', conclusion: 'FAILURE' }] }); }, { misses: ['review', 'tests'], holds: [] }],
@@ -65,6 +66,10 @@ describe('the verdict of both ways (PAN-7465)', () => {
     ['only a part of the issue', () => { state.hub.runs[MERGE] = green; own({ body: 'Part of #7', closes: false }); }, { misses: [], holds: ['partial'] }],
     ['closed out before, and nothing merged since', () => { state.hub.runs[MERGE] = green; state.hub.issue.labeled.push(['closed-out', at(14)]); }, { misses: [], holds: ['partial'] }],
     ['a second pull request that is open', () => { state.hub.runs[MERGE] = green; state.hub.prs.push({ number: 3, branch: 'feature/web-7-part-2', state: 'OPEN', head: 'p'.repeat(40), body: 'Part of #7' }); state.hub.branches = { 'feature/web-7-part-2': 'p'.repeat(40) }; }, { misses: [], holds: ['open-pr'] }],
+    ['more than 100 other open pull requests, and one of the issue among them', () => {
+      state.hub.runs[MERGE] = green;
+      state.hub.prs.push(...Array.from({ length: 105 }, (_, index): HubPr => ({ number: 300 + index, branch: `other-${index}`, state: 'OPEN', head: 'o'.repeat(40) })), { number: 500, branch: 'feature/web-7-part-2', state: 'OPEN', head: 'o'.repeat(40), body: 'Part of #7' });
+    }, { misses: [], holds: ['open-pr'] }],
     ['a pushed branch with work that is not merged', () => { state.hub.runs[MERGE] = green; state.hub.branches = { 'feature/web-7': 'h'.repeat(40), 'feature/web-7-more': 'q'.repeat(40) }; }, { misses: [], holds: ['open-branch'] }],
     ['a pull request of a fork on the same branch name', () => { state.hub.runs[MERGE] = green; state.hub.prs.unshift({ number: 9, branch: 'feature/web-7', state: 'OPEN', head: 'f'.repeat(40), fork: true, decision: null }); }, { misses: [], holds: [] }],
     ['a strike', () => { state.hub.runs[MERGE] = green; own({ branch: 'strike/web-7', decision: null }); state.contained = { ...state.contained, mergedWorkRefs: ['web:strike/web-7'], mergedWorkHeads: [{ ref: 'web:strike/web-7', head: 'h' }] }; }, { misses: ['review'], holds: [] }],

@@ -2,7 +2,7 @@
  * PAN-7465: what a whole close-out asks GitHub, counted where a request leaves: at `fetch` and at `gh`. Real git (a bare
  * remote, a clone, the issue's worktree) and the real patrol, gate, teardown and write; GitHub itself is made up.
  */
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -223,6 +223,27 @@ describe('a change while the gate reads (PAN-7465)', () => {
     const result = await close(7);
     expect(result.steps.find(({ step }) => step === 'teardown:work-kept')?.details?.join()).toContain('Kept');
     expect(existsSync(join(worktree(7), 'unsaved.txt'))).toBe(true);
+  }, 60_000);
+
+  it('keeps a workspace that gets a commit after the last look', async () => {
+    const hub = await addIssue(7);
+    hub.after.LastLook = () => {
+      writeFileSync(join(worktree(7), 'late.txt'), 'late');
+      execFileSync('git', ['add', '.'], { cwd: worktree(7) });
+      execFileSync('git', ['commit', '-q', '-m', 'late'], { cwd: worktree(7) });
+    };
+    const result = await close(7);
+    expect(result.steps.find(({ step }) => step === 'teardown:work-kept')?.details?.join()).toContain('Kept');
+    expect(existsSync(join(worktree(7), 'late.txt'))).toBe(true);
+  }, 60_000);
+
+  it.each(['issue', 'b0', 'pushed'])('deletes nothing when GitHub does not answer for %s', async (part) => {
+    const hub = await addIssue(7);
+    hub.fails.add(part);
+    const result = await close(7);
+    expect(result.success).toBe(false);
+    expect(existsSync(worktree(7))).toBe(true);
+    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [] });
   }, 60_000);
 
   it('stops before anything is deleted when the first question has no answer', async () => {
