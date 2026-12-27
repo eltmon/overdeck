@@ -18,6 +18,7 @@ import { PickupGateControls } from '../PickupGateControls';
 import { writePickupLabels } from '../list/BacklogPickupMenuItems';
 import type { BacklogRow } from '../list/backlogRows';
 import type { RowStatus } from '../list/rowStatus';
+import { RowStatusRest } from '../list/RowStatusRest';
 import type { BacklogIndex, Dependency } from './backlogIndex';
 import type { SequenceEdits } from './useSequenceEdits';
 import { joinIssues } from './whyNotRunning';
@@ -264,7 +265,7 @@ export function BacklogIssuePanel(props: BacklogIssuePanelProps) {
         <span className={styles.boxId}>{issueId}</span>
         <span className={styles.boxStatus} data-tone={status.tone} title={`${status.headline}${status.rest}`}>
           <span aria-hidden className={styles.boxDot} />
-          <span><b>{status.headline}</b>{status.rest}</span>
+          <span><b>{status.headline}</b><RowStatusRest status={status} /></span>
         </span>
         <button type="button" className={styles.icon} aria-label="Close" onClick={onClose}><X aria-hidden size={14} /></button>
       </div>

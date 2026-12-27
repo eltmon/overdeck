@@ -61,7 +61,7 @@ describe('backlogRowStatus: one case per Status rules row', () => {
     });
   });
 
-  const words: Record<string, string> = { 'PAN-7': 'being built now', 'PAN-8': 'next in line', 'PAN-9': 'stalled', 'PAN-12': 'in review' };
+  const words: Record<string, string> = { 'PAN-7': 'being built now', 'PAN-8': 'next in line', 'PAN-9': 'stalled', 'PAN-12': 'in review', 'PAN-10': 'started, its conversation is waiting' };
   const wordsFor = (issueId: string) => words[issueId] ?? null;
 
   it('rule 8: blocked-by → Waiting for the first blocker, where it stands, and how many more', () => {
@@ -81,6 +81,7 @@ describe('backlogRowStatus: one case per Status rules row', () => {
     expect(rest('PAN-7')).toEqual({ tone: 'wait', headline: 'Waiting', rest: ': PAN-7 is working in Frontend' });
     expect(rest('PAN-8').rest).toBe(': PAN-8 goes first in Frontend');
     expect(rest('PAN-9').rest).toBe(': PAN-9 holds Frontend, stalled');
+    expect(rest('PAN-10').rest).toBe(': PAN-10 holds Frontend, waiting');
   });
 
   it("rule 8: held by its order book's own rule → Queued", () => {

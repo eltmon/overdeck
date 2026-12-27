@@ -2,7 +2,7 @@
  * The per-project feature-branch map (PAN-6151).
  *
  * Every local `feature/*` branch with its exact commit count ahead of
- * `origin/main` and whether `origin/<branch>` points at the same commit.
+ * `origin/main`, its commit time, and whether `origin/<branch>` points at the same commit.
  * One `git for-each-ref` call per project builds it (git 2.41+); older git
  * uses the two-call listing from PAN-3969.
  *
@@ -28,7 +28,8 @@ export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
 /** `%(ahead-behind:<ref>)` first shipped in git 2.41. */
 const AHEAD_BEHIND_MIN = { major: 2, minor: 41 } as const;
 
-const EXACT_LINE = /^([0-9a-f]{40}|[0-9a-f]{64}) (\S+) (\d+) (\d+)$/;
+/** `<sha> <ref> <ahead> <behind> <commit time>` */
+const EXACT_LINE = /^([0-9a-f]{40}|[0-9a-f]{64}) (\S+) (\d+) \d+ (\d+)$/;
 const LEGACY_LINE = /^([0-9a-f]{40}|[0-9a-f]{64}) (\S+)$/;
 
 /** Memoized only after `git --version` parses; a failed read is retried. */
@@ -85,11 +86,13 @@ function buildMap(
   localSha: ReadonlyMap<string, string>,
   remoteSha: ReadonlyMap<string, string>,
   aheadOf: (name: string) => number,
+  committedAt?: ReadonlyMap<string, string>,
 ): Map<string, DerivedBranchState> {
   const branches = new Map<string, DerivedBranchState>();
   for (const [name, local] of localSha) {
     const remote = remoteSha.get(name) ?? null;
-    branches.set(name, { name, aheadOfMain: aheadOf(name), pushed: remote !== null && remote === local });
+    const at = committedAt?.get(name);
+    branches.set(name, { name, aheadOfMain: aheadOf(name), pushed: remote !== null && remote === local, ...(at ? { committedAt: at } : {}) });
   }
   return branches;
 }
@@ -103,7 +106,7 @@ const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || re
 async function readExact(projectPath: string): Promise<ExactRead> {
   const out = await runGit(projectPath, [
     'for-each-ref',
-    '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main)',
+    '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main) %(committerdate:unix)',
     'refs/heads/feature/',
     'refs/remotes/origin/feature/',
   ]);
@@ -111,18 +114,20 @@ async function readExact(projectPath: string): Promise<ExactRead> {
   const localSha = new Map<string, string>();
   const remoteSha = new Map<string, string>();
   const ahead = new Map<string, number>();
+  const committedAt = new Map<string, string>();
   for (const line of out.stdout.split('\n')) {
     const match = EXACT_LINE.exec(line.trim());
     if (!match) continue;
-    const [, sha, ref, aheadCount] = match as unknown as [string, string, string, string, string];
+    const [, sha, ref, aheadCount, seconds] = match as unknown as [string, string, string, string, string];
     if (ref.startsWith('origin/')) {
       remoteSha.set(ref.slice('origin/'.length), sha);
     } else {
       localSha.set(ref, sha);
       ahead.set(ref, Number.parseInt(aheadCount, 10));
+      committedAt.set(ref, new Date(Number(seconds) * 1000).toISOString());
     }
   }
-  return { ok: true, branches: buildMap(localSha, remoteSha, (name) => ahead.get(name) ?? 0) };
+  return { ok: true, branches: buildMap(localSha, remoteSha, (name) => ahead.get(name) ?? 0, committedAt) };
 }
 
 /**
