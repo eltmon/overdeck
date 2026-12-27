@@ -39,7 +39,8 @@ const GITHUB = 'https://api.github.com';
 /** The server's local door (PAN-7439), and the header that says here whose call a request is. The server drops it. */
 const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
-const FIRST = 'acme/r1';
+export const FIRST = 'acme/r1';
+export const WEBHOOK_SECRET = 'simulated';
 const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
 const prefixOf = (index: number) => `ST${String.fromCharCode(65 + index)}`;
@@ -70,8 +71,10 @@ export interface ReceivedRequest {
   forwarded: boolean;
 }
 
-interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
+export interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
 
+const labelId = (name: string): string => `label-${name}`;
+const labelName = (id: string): string => id.slice('label-'.length);
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
 const noRows = { totalCount: 0, nodes: [], pageInfo: LAST_PAGE };
 /** File, name and crypto requests that Node handed to its thread pool. */
@@ -267,7 +270,8 @@ export class StartWorld {
     if (!this.unknown.includes(what)) this.unknown.push(what);
   }
 
-  #restIssue(repository: string, { number, state, labels, updatedAt }: Issue): Record<string, unknown> {
+  /** A ticket as the REST API and the messages of GitHub carry it. */
+  restIssue(repository: string, { number, state, labels, updatedAt }: Issue): Record<string, unknown> {
     return {
       id: number, number, state, title: `Issue ${number}`, body: '', labels: labels.map((name) => ({ name })), updated_at: updatedAt, created_at: updatedAt,
       closed_at: state === 'closed' ? updatedAt : null, state_reason: null, html_url: `https://github.com/${repository}/issues/${number}`,
@@ -298,12 +302,12 @@ export class StartWorld {
       const { state = 'open', labels, since } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
       return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.#restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.restIssue(name, issue)));
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {
       const found = this.issues.get(name)!.find(({ number }) => number === Number(issue[1]));
-      return found ? ok(this.#restIssue(name, found)) : missing;
+      return found ? ok(this.restIssue(name, found)) : missing;
     }
     if (rest === '/branches/main') return ok({ name: 'main', commit: { sha: repository.head.sha } });
     if (/^\/actions\/workflows\/[^/]+\/runs$/.test(rest) || rest === '/actions/runs') {
@@ -316,6 +320,11 @@ export class StartWorld {
       }] });
     }
     if (/^\/pulls\/\d+\/(?:reviews|comments|files|commits)$/.test(rest)) return ok([]);
+    const head = url.searchParams.get('head');
+    if (rest === '/pulls' && head !== null) {
+      const rows = repository.prs.filter((pr) => pr.branch === head.replace(/^[^:]+:/, '') && (url.searchParams.get('state') === 'all' || (pr.state ?? 'open') === 'open'));
+      return ok(rows.map(({ number }) => this.github.answerRest(name, `repos/${name}/pulls/${number}`)!.body));
+    }
     if (/^\/pulls(?:\/\d+)?$/.test(rest) || /^\/commits\/[^/]+\/(?:check-runs|status)$/.test(rest)) {
       const answer = this.github.answerRest(name, url.pathname + url.search);
       return answer === null ? missing : { status: 200, body: answer.body, next: answer.nextPath };
@@ -330,12 +339,21 @@ export class StartWorld {
   #graphqlIssue(repository: string, { number, state, labels, updatedAt }: Issue): GraphqlObject {
     const pr = this.github.repositories.get(repository)!.prs.find((candidate) => candidate.branch === branchOf(number) && candidate.state === 'merged');
     return {
-      id: `issue-${number}`, databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
+      __typename: 'Issue', id: `issue-${number}`, databaseId: number, number, title: `Issue ${number}`, body: '', state: state.toUpperCase(), stateReason: null, updatedAt, createdAt: updatedAt,
       closedAt: state === 'closed' ? updatedAt : null, url: `https://github.com/${repository}/issues/${number}`, author: { login: 'octo' },
-      assignees: { nodes: [] }, labels: { totalCount: labels.length, nodes: labels.map((name) => ({ id: `label-${name}`, name })) }, comments: { totalCount: 0, nodes: [] },
-      closedByPullRequestsReferences: { nodes: pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : [] },
+      assignees: { nodes: [] }, labels: { totalCount: labels.length, pageInfo: LAST_PAGE, nodes: labels.map((name) => ({ id: labelId(name), name, color: '', description: '' })) }, comments: { totalCount: 0, nodes: [] },
+      closedByPullRequestsReferences: ((closers) => ({ totalCount: closers.length, nodes: closers }))(pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : []),
       timelineItems: { nodes: [] }, repository: { nameWithOwner: repository },
     };
+  }
+
+  /** Changes of a ticket by its GraphQL id. Tickets of the first repository only. */
+  #changeTicket(input: unknown, labels: (issue: Issue, ids: string[]) => string[], state?: Issue['state']): GraphqlObject | null {
+    const { labelableId, issueId, labelIds = [] } = input as { labelableId?: string; issueId?: string; labelIds?: string[] };
+    const issue = this.issues.get(FIRST)!.find(({ number }) => `issue-${number}` === (labelableId ?? issueId));
+    if (!issue) return null;
+    Object.assign(issue, { labels: labels(issue, labelIds), updatedAt: new Date().toISOString(), ...(state ? { state } : {}) }); // wall-clock-ok: the faked clock
+    return { clientMutationId: null };
   }
 
   #graphqlPullRequest(repository: string, { number, state = 'open', branch = '', sha = `sha-${number}`, updatedAt = '', reviewDecision = null, mergeable = true }: SimulatedPr): GraphqlObject {
@@ -348,7 +366,7 @@ export class StartWorld {
       createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null, mergeStateStatus: 'CLEAN',
       additions: 1, deletions: 0, changedFiles: 1, files: noRows, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', id: 'U_1', login: 'octo', name: 'Octo' },
       reviewDecision, mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING', isCrossRepository: false,
-      commits: { nodes: [{ commit: { oid: sha, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
+      commits: { totalCount: 1, pageInfo: LAST_PAGE, nodes: [{ commit: { oid: sha, messageHeadline: `PR ${number}`, messageBody: '', authors: noRows, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
       repository: { nameWithOwner: repository }, headRepository: { name, owner: { login: owner } }, reviewThreads: noRows,
       reviews: noRows, comments: noRows, reviewRequests: noRows, labels: noRows, closingIssuesReferences: noRows,
     };
@@ -366,7 +384,11 @@ export class StartWorld {
       nameWithOwner: repository, hasIssuesEnabled: true,
       defaultBranchRef: { name: 'main', target: { oid: head.sha } },
       ref: { branchProtectionRule: null },
-      label: ({ name }) => ({ id: `label-${String(name)}` }),
+      label: ({ name }) => ({ id: labelId(String(name)) }),
+      issueOrPullRequest: ({ number }) => {
+        const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
+        return issue ? this.#graphqlIssue(repository, issue) : null;
+      },
       refs: ({ query, first }) => connection(prs.filter((pr) => (pr.state ?? 'open') === 'open' && pr.branch.includes(String(query)))
         .map((pr) => ({ name: pr.branch, target: { __typename: 'Commit', oid: pr.sha, associatedPullRequests: { totalCount: 1, nodes: [this.#graphqlPullRequest(repository, pr)] } } })), first),
       issue: ({ number }) => {
@@ -400,6 +422,9 @@ export class StartWorld {
           const repository = `${String(owner)}/${String(name)}`.toLowerCase();
           return this.github.repositories.has(repository) ? this.#graphqlRepository(repository) : null;
         },
+        addLabelsToLabelable: ({ input }) => this.#changeTicket(input, (issue, ids) => [...new Set([...issue.labels, ...ids.map(labelName)])]),
+        removeLabelsFromLabelable: ({ input }) => this.#changeTicket(input, (issue, ids) => issue.labels.filter((name) => !ids.includes(labelId(name)))),
+        reopenIssue: ({ input }) => this.#changeTicket(input, (issue) => issue.labels, 'open'),
         // Only the issues that a merged pull request closes are searched, and those here carry the label already.
         search: () => ({ issueCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }),
       }) };
@@ -676,6 +701,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     mkdirSync(app, { recursive: true });
     writeFileSync(join(app, 'app-id'), '1');
     writeFileSync(join(app, 'installation-id'), '1');
+    writeFileSync(join(app, 'webhook-secret'), WEBHOOK_SECRET);
     writeFileSync(join(app, 'private-key.pem'), generateKeyPairSync('rsa', { modulusLength: 2_048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }));
     writeFileSync(join(this.home, 'projects.yaml'), `projects:\n${projects.join('')}`);
     writeFileSync(join(this.home, 'config.yaml'), 'tracker_keys:\n  github: ghp_simulated\n');
