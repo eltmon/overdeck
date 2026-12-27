@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7478",
   "created": "2026-12-27T00:45:52.003Z",
-  "updated": "2026-12-27T01:04:03.813Z",
+  "updated": "2026-12-27T01:36:30.946Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T01:36Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-27T01:36:30.946Z"
+    }
+  ],
   "items": {
     "red-main-states": {
       "status": "completed",
@@ -105,5 +111,14 @@
       "status": "completed",
       "doneAt": "2026-12-27T01:04:03.812Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T01:36:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7478\n\nPull request: https://github.com/eltmon/overdeck/pull/7494 (head `1574205d`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160901672763/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52038314639/job/160901672763  \n```\ntype 'Record<PendingInputKind, string | null>'.\n  Baselined backlog (pre-existing — not yours):\n  Note: an edit that rewords a pre-existing error can relabel it as NEW;\n  the count delta (1) bounds how many are truly new.\n  Reproduce: node scripts/tsc-admitted.mjs --noEmit -p src/dashboard/frontend/tsconfig.json\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/b2a113f7-a50b-4657-a9cb-24b38c77bf64' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
