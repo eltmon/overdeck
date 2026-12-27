@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:34:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6603: Slack bot: install, allowlist and channel defaults in Settings and pan integrations, with the user docs",
-    "updated": "2026-12-27T23:40:01.462Z"
+    "updated": "2026-12-27T23:40:39.443Z"
   },
   "plan": {
     "id": "pan-6603",
     "title": "Slack bot: install, allowlist and channel defaults in Settings and pan integrations, with the user docs",
-    "status": "proposed",
+    "status": "running",
     "uid": "445d47ab-77f4-4574-9574-4f7a90a22dfe",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:34:22Z",
-    "updated": "2026-12-27T23:40:01.462Z",
+    "updated": "2026-12-27T23:40:39.443Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6603",
@@ -584,5 +584,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
