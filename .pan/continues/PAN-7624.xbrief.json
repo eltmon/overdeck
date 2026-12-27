@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7624",
   "created": "2026-12-27T16:57:19.350Z",
-  "updated": "2026-12-27T16:57:19.350Z",
+  "updated": "2026-12-27T16:58:48.236Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "shared-rules": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7624",
-      "claimedAt": "2026-12-27T16:57:19.350Z"
+      "claimedAt": "2026-12-27T16:57:19.350Z",
+      "doneAt": "2026-12-27T16:58:48.236Z"
+    },
+    "shared-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:58:48.236Z"
+    },
+    "shared-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:58:48.236Z"
     }
   }
 }
