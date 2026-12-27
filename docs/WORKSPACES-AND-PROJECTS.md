@@ -608,17 +608,30 @@ configured `start_command`, which may embed a token), and the git route, because
 stays unauthenticated and its DTO **omits `runCommand`** — `toListRow`
 destructures it out so a future field cannot leak through a forgotten delete.
 
-**Git card — `GET /api/workspace-registry/:id/git?fetch=0|1`.** Returns
+**Git card — `GET /api/workspace-registry/:id/git?fetch=0|refresh`.** Returns
 `WorkspaceGitState` from `src/lib/workspaces/git-state.ts`, or `{git: null}` for
 an `isGitRepository=false` row. Ahead/behind is computed against the checked-out
 branch's **own upstream** (`@{u}`), falling back to `origin/HEAD` with
 `hasUpstream: false` when the branch tracks nothing — the older
 `getRepoGitStatusAsync` in `routes/workspaces/workspace-data.ts` compares
 `HEAD...origin/HEAD` unconditionally and reports the wrong "behind" for a
-feature branch. `fetch=1` runs a real `git fetch` so the card is not judging
-stale refs, throttled to one fetch per 30 s per path in the route; a throttled
-read still reports the last fetch time in `fetchedAt`. The frontend asks for
-`fetch=1` on mount and on Refresh, and polls every 30 s without forcing one.
+feature branch.
+
+**When it fetches (PAN-7440).** Opening a page does not run `git fetch`. The
+route reads the local refs and asks `knownRemoteHead`
+(`src/lib/workspaces/remote-head.ts`) which head GitHub confirmed for the branch
+since the start: the default branch, or the head of an open pull request that is
+not from a fork. It fetches only when that head differs from the tracking ref,
+and once per head, because right after a push the ref here is newer than
+GitHub's last answer. A fetch that failed is tried again for the same head. It does not fetch in low-data mode. When nobody knows the
+head (no pull request, GitLab, a peer dashboard, only saved state), nothing is
+fetched. `fetch=refresh` is the Refresh button: it fetches at once, also in
+low-data mode. `fetch=1` from an older page reads like `fetch=0`. All fetches
+share one window of 30 s per path.
+
+`fetchedAt` is the last successful fetch, or GitHub's later confirmation that
+the refs are current. The card shows it as `Remote read 4 min ago`, and
+`Remote not read since Overdeck started. Refresh reads it.` when it is null.
 
 **Unknown is a first-class state, never rendered as good news.** Three fields
 carry it:

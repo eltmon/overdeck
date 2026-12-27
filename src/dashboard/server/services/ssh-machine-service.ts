@@ -235,12 +235,13 @@ async function stopRemoteServer(
 }
 
 function forwardInfo(deps: SshMachineServiceDeps, record: SshMachineRecord): SshLinkInfo {
-  const status = deps.supervisor()?.status(record.id) ?? { forward: 'down' as const, detail: null };
+  const status: ReturnType<SshForwards['status']> = deps.supervisor()?.status(record.id) ?? { forward: 'down', detail: null };
   return {
     destination: record.destination,
     launch: record.launch,
     forward: status.forward,
     forwardDetail: status.detail,
+    ...(status.idle ? { forwardIdle: true } : {}),
     localPort: record.localPort,
     remotePort: record.remotePort,
   };

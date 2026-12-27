@@ -70,3 +70,36 @@ export function computePollDelay(input: {
   }
   return { delayMs, reason };
 }
+
+/** The next poll of a tracker as `cache.db` keeps it over a restart (PAN-7440). */
+export interface KeptPoll {
+  /** Null after a poll that low-data mode refused: it was not made, so the next start tries again. */
+  nextPollAt: number | null;
+  unchangedStreak: number;
+  /** The configuration these polls belong to (`kept-polls.ts`). */
+  mark?: string;
+}
+
+/**
+ * How long a tracker still waits after a start, or null when it is polled at
+ * once: configured otherwise, nothing cached, or already due. The wait after a failure and a rate-limit pause are part of
+ * the kept time, so they can be longer than the tracker's `max`; no wait is
+ * longer than `MAX_SUSPENSION_MS`. A time written "later than now" was written
+ * before the clock was set back and says nothing.
+ */
+export function keptPollDelay(input: {
+  kept: { data?: Partial<KeptPoll> | null; lastFetchedAt: string } | null;
+  mark: string;
+  hasRows: boolean;
+  now: number;
+}): { delayMs: number; unchangedStreak: number } | null {
+  const { kept, mark, hasRows, now } = input;
+  const nextPollAt = kept?.data?.nextPollAt;
+  const unchangedStreak = kept?.data?.unchangedStreak;
+  if (!kept || kept.data?.mark !== mark || !hasRows) return null;
+  if (typeof nextPollAt !== 'number' || nextPollAt <= now || !(Date.parse(kept.lastFetchedAt) <= now)) return null;
+  return {
+    delayMs: Math.min(nextPollAt - now, MAX_SUSPENSION_MS),
+    unchangedStreak: Number.isInteger(unchangedStreak) && unchangedStreak! > 0 ? unchangedStreak! : 0,
+  };
+}

@@ -12,7 +12,7 @@ import type { ChannelSocket } from '../../../../lib/anywhere/channel/channel-soc
 import type { MachineLink } from '../../../../lib/anywhere/link-store.js';
 import type { LinkRoute } from '../../../../lib/anywhere/routes.js';
 import type { HeartbeatHandlers } from '../link-heartbeat.js';
-import { BETTER_ROUTE_INTERVAL_MS, LinkSupervisor, type LinkSupervisorDeps, PROBE_TIMEOUT_MS } from '../link-supervisor.js';
+import { BETTER_ROUTE_INTERVAL_MS, HEARTBEAT_LATE_MS, LinkSupervisor, type LinkSupervisorDeps, PROBE_TIMEOUT_MS, ROUTE_HEAD_START_MS } from '../link-supervisor.js';
 
 const PEER_KEY = 'b2'.repeat(32);
 const TAILNET = 'tcp://100.101.1.2:3011';
@@ -202,5 +202,156 @@ describe('link supervisor routes (PAN-4645 WI-19)', () => {
     h.supervisor.updateRoutes('link-1', [PAIRING, manual]);
     await vi.advanceTimersByTimeAsync(50);
     expect(h.supervisor.status('link-1')).toMatchObject({ state: 'online', currentRoute: LAN });
+  });
+});
+
+describe('the route that worked last goes first (PAN-7440)', () => {
+  const at = '2026-11-01T00:00:00.000Z';
+  /** Every test starts at this time. */
+  const T0 = Date.parse('2026-11-01T12:00:00.000Z');
+  const SSH = 'tcp://127.0.0.1:41234';
+  const PUBLIC = 'wss://peer.example.com/ws/link';
+  const RELAY = 'rtc+turn://00000000-0000-4000-8000-0000000000bb';
+  const route = (url: string, kind: LinkRoute['kind']): LinkRoute => ({ url, kind, source: 'pairing', addedAt: at });
+  const THREE = [route(LAN, 'lan'), route(TAILNET, 'tailnet'), route(PUBLIC, 'public')];
+  const ENDPOINTS = [] as Array<{ kind: 'lan' | 'tailnet'; url: string }>;
+
+  let remembered: string | null;
+  let needed: number;
+  /** Each dialled URL, and when (fake clock). */
+  let dials: Array<[string, number]>;
+  const start = (routes: LinkRoute[], reachable: string[], over: Partial<LinkSupervisorDeps> = {}) => {
+    h = harness(routes, ENDPOINTS, reachable);
+    const open = h.deps.openChannel;
+    dials = [];
+    Object.assign(h.deps, {
+      openChannel: (url: string, opts: Parameters<typeof open>[1]) => { dials.push([url, Date.now()]); return open(url as never, opts); },
+      lastRoute: () => remembered,
+      rememberRoute: (_link: MachineLink, url: string | null) => { remembered = url; },
+      needForward: () => { needed += 1; },
+      ...over,
+    } satisfies Partial<LinkSupervisorDeps>);
+    h.supervisor.start();
+  };
+  const status = () => h.supervisor.status('link-1');
+
+  beforeEach(() => {
+    remembered = null;
+    needed = 0;
+  });
+
+  it('dials only the remembered route when it answers, and remembers the winner', async () => {
+    remembered = TAILNET;
+    start(THREE, [LAN, TAILNET, PUBLIC]);
+    await vi.advanceTimersByTimeAsync(BETTER_ROUTE_INTERVAL_MS - 100);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
+    expect(dials).toEqual([[TAILNET, T0]]);
+    expect(needed).toBe(0);
+
+    // The check for a better route goes on as before, and what it finds is remembered.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(status()).toMatchObject({ currentRoute: LAN });
+    expect(remembered).toBe(LAN);
+  });
+
+  it('dials the others after 1,000 ms when it is silent, and is online within 2.5 s', async () => {
+    remembered = LAN;
+    start(THREE, [TAILNET, PUBLIC]);
+    await vi.advanceTimersByTimeAsync(ROUTE_HEAD_START_MS - 1);
+    expect(dials).toEqual([[LAN, T0]]);
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS - ROUTE_HEAD_START_MS + 1);
+    expect(dials).toEqual([[LAN, T0], [TAILNET, T0 + 1_000], [PUBLIC, T0 + 1_000]]);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
+    expect(live(h.channels).map((channel) => channel.url)).toEqual([TAILNET]);
+    expect(remembered).toBe(TAILNET);
+  });
+
+  it('is online within 2.5 s although a second, better route is silent too', async () => {
+    remembered = TAILNET;
+    start(THREE, [PUBLIC]);
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: PUBLIC });
+    expect(status().routeStatus(LAN)).toBe('untried'); // cut short, so nobody knows
+  });
+
+  it('dials the others at once when it refuses, and judges that refusal with theirs', async () => {
+    remembered = LAN;
+    const refuse = (code: 'unreachable' | 'unknown-peer') => async (url: string) => {
+      dials.push([url, Date.now()]);
+      if (url === LAN) throw new ChannelOpenError(code, 'refused');
+      const channel = new FakeChannel(url);
+      h.channels.push(channel);
+      return channel as unknown as ChannelSocket;
+    };
+    start(THREE, [], { openChannel: refuse('unreachable') as never });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(dials).toEqual([[LAN, T0], [TAILNET, T0], [PUBLIC, T0]]);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
+    h.supervisor.stop();
+
+    remembered = LAN;
+    vi.setSystemTime(T0);
+    start(THREE, [], { openChannel: refuse('unknown-peer') as never });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(status().state).toBe('revoked');
+    expect(live(h.channels)).toEqual([]);
+  });
+
+  it('dials every route at once at a late heartbeat, without a memory, and for an unknown address', async () => {
+    remembered = TAILNET;
+    start(THREE, [TAILNET]);
+    (h.deps.openHeartbeat as ReturnType<typeof vi.fn>).mockImplementation(async (_channel, _token, handlers: HeartbeatHandlers) => {
+      handlers.onHeartbeat({ seq: 1, lastStall: null, endpointsHash: 'aaaa', serverVersion: '0.73.0' });
+      return { close: () => undefined };
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    dials.length = 0;
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_LATE_MS);
+    expect(dials.map(([url]) => url)).toEqual([LAN, TAILNET, PUBLIC]);
+    expect(new Set(dials.map(([, time]) => time)).size).toBe(1);
+    h.supervisor.stop();
+
+    for (const last of [null, 'tcp://192.168.1.99:3011']) {
+      remembered = last;
+      start(THREE, [TAILNET]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(dials.map(([url]) => url)).toEqual([LAN, TAILNET, PUBLIC]);
+      h.supervisor.stop();
+    }
+  });
+
+  it('forgets the route when only the relay answers, and asks for the SSH forward', async () => {
+    remembered = LAN;
+    start([route(LAN, 'lan'), route(SSH, 'ssh')], [RELAY], { dynamicRoutes: () => [{ ...route(RELAY, 'relay'), source: 'directory' }] });
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS + ROUTE_HEAD_START_MS + 50);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: RELAY });
+    expect(remembered).toBeNull();
+    expect(needed).toBe(1);
+
+    // The forward is up: the next check moves the link off the relay.
+    h.reachable.add(SSH);
+    await vi.advanceTimersByTimeAsync(BETTER_ROUTE_INTERVAL_MS + PROBE_TIMEOUT_MS + 50);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: SSH });
+    expect(remembered).toBe(SSH);
+  });
+
+  it('asks for the SSH forward when no route answers, and moves to it at a retry', async () => {
+    remembered = LAN;
+    start([route(LAN, 'lan'), route(SSH, 'ssh')], []);
+    await vi.advanceTimersByTimeAsync(ROUTE_HEAD_START_MS + PROBE_TIMEOUT_MS + 50);
+    expect(status().state).toBe('offline');
+    expect(needed).toBe(1);
+    h.reachable.add(SSH);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(status()).toMatchObject({ state: 'online', currentRoute: SSH });
+  });
+
+  it('asks for the forward when the peer behind a LAN route does not answer as this machine', async () => {
+    remembered = LAN;
+    start([route(LAN, 'lan'), route(SSH, 'ssh')], [LAN]);
+    h.peer.environmentId = 'env-other';
+    await vi.advanceTimersByTimeAsync(50);
+    expect(status().state).toBe('offline');
+    expect(needed).toBe(1);
   });
 });

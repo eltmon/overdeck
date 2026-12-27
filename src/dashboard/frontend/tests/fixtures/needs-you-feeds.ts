@@ -1,10 +1,11 @@
 /**
  * Fake one or more feeds behind "Needs you" on a page of a real dashboard (PAN-7177).
  *
- * The page reads a feed's own route once, and `GET /api/needs-you/feeds` for all
- * of them while the event stream is live. A spec that fakes only the feed's own
- * route therefore sees its rows replaced by the real server's empty answer. This
- * fakes both. A spec whose page has no event stream needs only the own route.
+ * A page takes every feed from `GET /api/needs-you/feeds`, when it starts (PAN-7440)
+ * and while the event stream is live. A spec that fakes only the feed's own route
+ * therefore sees the real server's empty answer. `fakeNeedsYouFeeds` fakes both;
+ * `pollNeedsYouRoutes` takes the combined route away, so the page asks each feed's
+ * own route. `/m` and pop-outs without an event stream ask only the own routes.
  */
 import type { Page } from '@playwright/test';
 
@@ -20,4 +21,9 @@ export async function fakeNeedsYouFeeds(page: Page, feeds: Partial<Record<keyof 
   for (const [name, body] of Object.entries(feeds)) {
     await page.route(OWN_ROUTES[name as keyof typeof OWN_ROUTES], (route) => route.fulfill({ json: body }));
   }
+}
+
+/** Without the combined route, as against an older server, the page asks each feed's own route. */
+export async function pollNeedsYouRoutes(page: Page): Promise<void> {
+  await page.route(/\/api\/needs-you\/feeds(\?|$)/, (route) => route.fulfill({ status: 404, json: {} }));
 }

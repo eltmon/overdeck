@@ -435,7 +435,7 @@ startSyncAutoService({ autoRun: !isPeerDashboard });
 console.log(`[overdeck] Sync auto service started${isPeerDashboard ? ' (peer: observe only)' : ''}`);
 if (!isPeerDashboard) {
   startOperatorMemorySyncService();
-  console.log('[overdeck] Operator memory sync service started (60 s after boot, then every 15 min, when synced)');
+  console.log('[overdeck] Operator memory sync service started (every 15 min, at the earliest 60 s after boot, when synced)');
 }
 
 const conversationSearchWatcher = startConversationSearchWatcher({ startUpgrade: true });
@@ -453,7 +453,7 @@ if (!isPeerDashboard) startConversationSweeps();
 if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
   startVaultBrowseService();
   startVaultService();
-  console.log('[vault] started (boot +5s, then vault syncIntervalSec; browse copies on each sync)');
+  console.log('[vault] started (every vault syncIntervalSec, at the earliest boot +5s; browse copies on each sync)');
 }
 
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
