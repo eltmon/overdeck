@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7556",
   "created": "2026-12-27T08:50:32.934Z",
-  "updated": "2026-12-27T08:50:32.934Z",
+  "updated": "2026-12-27T08:53:24.770Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "cached-downloads": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7556",
-      "claimedAt": "2026-12-27T08:50:32.934Z"
+      "claimedAt": "2026-12-27T08:50:32.934Z",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
     }
   }
 }
