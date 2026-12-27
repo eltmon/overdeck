@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { COMMENTS_MAX_BUFFER, fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
@@ -163,7 +164,8 @@ export function relayCodeRabbitReview(
   const key = codeRabbitDedupKey(event.issueId, event.reviewId);
   const running = inFlight.get(key);
   if (running) return running.then(() => ({ kind: 'already-delivered' as const }));
-  const run = runRelay({ ...event, issueId: event.issueId.toUpperCase() }, key, deps)
+  const issueId = event.issueId.toUpperCase();
+  const run = withGitHubEvent('review-remarks', issueId, () => runRelay({ ...event, issueId }, key, deps))
     .catch((err): CodeRabbitRelayOutcome => {
       const reason = err instanceof Error ? err.message : String(err);
       (deps.log ?? console.warn)(`[${SOURCE}] ${event.issueId}: relay of review ${event.reviewId} failed: ${reason}`);

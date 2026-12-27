@@ -23,6 +23,11 @@ const openTallies = new AsyncLocalStorage<OpenTally>();
 let toOutside: ((what: Sent) => void) | null = null;
 let stopCounting: (() => void) | null = null;
 
+/** Whether this process watches what its `fetch` sends. The requests of a `gh` process are counted in any case. */
+export function countsWire(): boolean {
+  return stopCounting !== null;
+}
+
 export function newWireTally(): WireTally {
   return { requests: 0, connections: 0, estimated: false };
 }

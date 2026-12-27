@@ -65,7 +65,7 @@ async function pinTheme(page: Page, theme: 'broadsheet' | 'ledger'): Promise<voi
 
 async function stubOffer(page: Page, snapshot: BackendRestartRecoverySnapshot): Promise<void> {
   await fakeNeedsYouFeeds(page, { backendRestart: snapshot });
-  await page.route(/\/api\/backend-restart-recovery\/(resume-all|dismiss|stop)$/, (route) => route.fulfill({ status: 202, json: { started: true } }));
+  await page.route(/\/api\/backend-restart-recovery\/(resume-all|later|dismiss|stop)$/, (route) => route.fulfill({ status: 202, json: { started: true } }));
 }
 
 let dashboard: IsolatedDashboard;

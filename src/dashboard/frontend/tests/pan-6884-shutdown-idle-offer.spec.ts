@@ -6,6 +6,10 @@
  * seeds is written to the home's `restart-recovery-offer.json`, and the real
  * server loads it, prunes it against real conversation rows and serves it.
  *
+ * The offer is answered for every browser once one resumes from it (PAN-7512):
+ * a second context, which only looked, closes its dialog, and a third one that
+ * loads afterwards gets none.
+ *
  * Idle conversations resume through a stub `claude` in a fake `HOME`. The stub
  * shows no composer, so this spec does not prove that no message is sent;
  * `backend-restart-recovery.test.ts` proves that at the resume seam.
@@ -120,6 +124,9 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
   await expect.poll(async () => (await offerOf()).idle?.length ?? 0, { timeout: 60_000 }).toBe(3);
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Other browsers of the same dashboard: one open before the resume, one loaded after it.
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const late = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
     const page = await context.newPage();
     await page.goto(`${server!.baseUrl}/`);
@@ -139,6 +146,10 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
     await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
     await idleGroup.getByRole('checkbox', { name: IDLE[0][1], exact: true }).click();
     await page.screenshot({ path: path.join(SHOTS, 'dialog-idle-selected.png') });
+    const otherPage = await other.newPage();
+    await otherPage.goto(`${server!.baseUrl}/`);
+    const otherDialog = otherPage.getByRole('dialog', { name: 'Resume what pan shutdown stopped?' });
+    await expect(otherDialog).toBeVisible({ timeout: 30_000 });
     const posted = page.waitForRequest((request) => request.url().endsWith('/api/backend-restart-recovery/resume-all'));
     const doneRead = nextResponse(
       page,
@@ -147,6 +158,8 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
     );
     await dialog.getByRole('button', { name: /Resume 1 selected/ }).click();
     expect((await posted).postDataJSON()).toEqual({ conversations: [], agents: [], idle: ['idle-1'] });
+    // Answered here, so the dialog that opened by itself over there closes.
+    await expect(otherDialog).toBeHidden({ timeout: 30_000 });
 
     await expect.poll(async () => {
       const { run } = await offerOf();
@@ -161,7 +174,16 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
     const after = await offerOf();
     expect(after.conversations.map((conversation) => conversation.name)).toEqual(BUSY.map(([name]) => name));
     expect(after.idle?.map((conversation) => conversation.name)).toEqual(['idle-2', 'idle-3']);
+    expect(after.answered).toBe(true);
+
+    const latePage = await late.newPage();
+    await latePage.goto(`${server!.baseUrl}/`);
+    const resumeButton = latePage.getByTestId('topbar-resume-offer');
+    await expect(resumeButton).toContainText('2', { timeout: 30_000 });
+    await expect(latePage.getByRole('dialog')).toHaveCount(0);
   } finally {
     await context.close();
+    await other.close();
+    await late.close();
   }
 });

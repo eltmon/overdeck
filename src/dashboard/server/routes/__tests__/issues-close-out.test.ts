@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 
 const { closeOutMock, resolveProjectFromIssueMock, resolveGitHubIssueMock, issueDataServiceMock, isAliveMock, fetchIssuePullRequestMock } = vi.hoisted(() => ({
   closeOutMock: vi.fn(),
@@ -18,6 +20,11 @@ const { closeOutMock, resolveProjectFromIssueMock, resolveGitHubIssueMock, issue
 
 vi.mock('../../../../lib/lifecycle/index.js', () => ({
   closeOut: closeOutMock,
+}));
+
+const completePlanningMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/overdeck/planning-promotion.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/planning-promotion.js')>()), completePlanningForIssue: completePlanningMock,
 }));
 
 vi.mock('../../../../lib/projects.js', async (importOriginal) => {
@@ -53,6 +60,8 @@ vi.mock('../../../../lib/overdeck/pull-requests.js', async (importOriginal) => (
 
 import { issuesRouteLayer } from '../issues.js';
 import { EventStoreService } from '../../services/domain-services.js';
+import { IssueLifecycle } from '../../services/issue-lifecycle.js';
+import { LinearClient } from '../../services/linear-client.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { DASHBOARD_CSRF_HEADER, DASHBOARD_SESSION_COOKIE, _resetDashboardSessionTokenForTests, dashboardCsrfToken } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
@@ -99,13 +108,16 @@ function eventStoreLayerFor(appendedEvents: Record<string, unknown>[]) {
   });
 }
 
-async function postCloseOut(issueId: string, headers: Record<string, string> = {}, body?: Record<string, unknown>) {
+const postCloseOut = (issueId: string, headers: Record<string, string> = {}, body?: Record<string, unknown>) => (
+  post(`/api/issues/${issueId}/close-out`, { [INTERNAL_TOKEN_HEADER]: 'test-token', ...headers }, body));
+
+async function post(path: string, headers: Record<string, string>, body?: Record<string, unknown>) {
   const appendedEvents: Record<string, unknown>[] = [];
   const eventStoreLayer = eventStoreLayerFor(appendedEvents);
 
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/issues/${issueId}/close-out`, {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: 'test-token', ...headers },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: body ? JSON.stringify(body) : undefined,
   }));
 
@@ -113,7 +125,7 @@ async function postCloseOut(issueId: string, headers: Record<string, string> = {
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(issuesRouteLayer), (app) =>
         Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)
-      ).pipe(Effect.provide(eventStoreLayer)),
+      ).pipe(Effect.provide(Layer.mergeAll(eventStoreLayer, Layer.succeed(LinearClient, {} as never), Layer.succeed(IssueLifecycle, {} as never)))),
     ),
   );
   const responseBody = response.body as { body?: Uint8Array } | null;
@@ -350,6 +362,17 @@ describe('POST /api/issues/:id/close-out', () => {
     const epicRow = { identifier: 'PAN-1', source: 'github', labels: ['epic'], description: '- #1190' };
 
     expect(epicProgressByIssue([epicRow, childRow]).get('PAN-1')).toEqual({ childTotal: 1, childDone: 1 });
+  });
+
+  it('PAN-7501: a close-out and the end of a planning open the event of their issue', async () => {
+    const seen: string[] = [];
+    const note = () => { const event = currentGitHubEvent(); seen.push(event ? `${event.kind} ${event.subject}` : 'none'); };
+    const closed = closeOutMock();
+    closeOutMock.mockImplementation(() => Effect.sync(note).pipe(Effect.andThen(closed)));
+    await postCloseOut('PAN-1190');
+    completePlanningMock.mockImplementation(async () => { note(); return HttpServerResponse.jsonUnsafe({}); });
+    await post('/api/issues/PAN-1190/complete-planning', { [INTERNAL_TOKEN_HEADER]: 'test-token' });
+    expect(seen).toEqual(['close-out PAN-1190', 'planning PAN-1190']);
   });
 
   it('allows cookie-authenticated dashboard requests with exact trusted origin and CSRF token', async () => {

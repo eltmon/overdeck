@@ -59,11 +59,23 @@ const SNAPSHOT: BackendRestartRecoverySnapshot = {
 interface Recorded { path: string; body: unknown }
 
 async function installFixtures(page: Page, posts: Recorded[]): Promise<void> {
+  // After a Later the offer reads as answered, as the server answers it (PAN-7512).
+  let answered = false;
+  const offer = (): BackendRestartRecoverySnapshot => (answered ? { ...SNAPSHOT, answered: true } : SNAPSHOT);
   await fakeNeedsYouFeeds(page, { backendRestart: SNAPSHOT });
-  await page.route(/\/api\/backend-restart-recovery\/(resume-all|dismiss|stop)$/, async (route) => {
+  // Registered last, so these two win over the fixed bodies above.
+  await page.route(/\/api\/needs-you\/feeds(\?|$)/, (route) => route.fulfill({ json: { revision: answered ? 2 : 1, feeds: { backendRestart: offer() } } }));
+  await page.route('**/api/backend-restart-recovery', (route) => route.fulfill({ json: offer() }));
+  await page.route(/\/api\/backend-restart-recovery\/(resume-all|later|dismiss|stop)$/, async (route) => {
     const request = route.request();
     const text = request.postData();
-    posts.push({ path: new URL(request.url()).pathname, body: text ? JSON.parse(text) : null });
+    const pathname = new URL(request.url()).pathname;
+    posts.push({ path: pathname, body: text ? JSON.parse(text) : null });
+    if (pathname.endsWith('/later')) {
+      answered = true;
+      await route.fulfill({ json: { answered: true } });
+      return;
+    }
     await route.fulfill({ status: 202, json: { started: true, conversations: 1 } });
   });
 }
@@ -118,6 +130,8 @@ test.describe('PAN-5803 restart-recovery dialog', () => {
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     await dialog.getByRole('button', { name: 'Later', exact: true }).click();
     await expect(dialog).toBeHidden();
+    // The server holds the answer now, so the browser keeps no mark of its own.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('overdeck.restartRecovery.seenIncident'))).toBeNull();
 
     await page.reload();
     const row = page.getByText('4 sessions stopped by an unclean restart', { exact: true });
@@ -125,7 +139,10 @@ test.describe('PAN-5803 restart-recovery dialog', () => {
     await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(dialog).toBeVisible();
-    expect(posts).toEqual([]);
+    expect(posts).toEqual([{
+      path: '/api/backend-restart-recovery/later',
+      body: { conversations: ['flywheel', 'dialog-handoff', 'calendar'], agents: ['agent-min-1151'] },
+    }]);
   });
 
   test('the Needs-you card on /activity reopens a seen incident with Review…', async ({ browser }) => {

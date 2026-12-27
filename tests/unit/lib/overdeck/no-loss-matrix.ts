@@ -79,6 +79,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/backend-restart-recovery',              kind: 'http', disposition: 'READ',       door: 'getBackendRestartRecoverySnapshot (PAN-5091): conversations a terminal-backend restart left stopped, and the Resume all run' },
   { surface: 'POST /api/backend-restart-recovery/resume-all',   kind: 'http', disposition: 'WRITE',      door: 'startBackendRestartResumeAll (PAN-5091): handleConversationResume one at a time, waiting under memory pressure' },
   { surface: 'POST /api/backend-restart-recovery/dismiss',      kind: 'http', disposition: 'WRITE',      door: 'dismissBackendRestartRecovery (PAN-5091): drop the in-memory offer' },
+  { surface: 'POST /api/backend-restart-recovery/later',        kind: 'http', disposition: 'WRITE',      door: 'answerBackendRestartRecovery (PAN-7512): remember an answer for the offered sessions, keep the offer' },
   { surface: 'POST /api/backend-restart-recovery/stop',         kind: 'http', disposition: 'WRITE',      door: 'stopBackendRestartResumeAll (PAN-5803): cancel Resume all before its next item, keep the offer' },
   { surface: 'GET /api/network/status',                       kind: 'http', disposition: 'READ',       door: 'networkStatus (PAN-7396): data mode, hosts that do not answer, the GitHub reader, and what a low-data start holds' },
   { surface: 'POST /api/network/resume-held',                  kind: 'http', disposition: 'WRITE',      door: 'releaseStartHold (PAN-7396): open the latch; what was held runs through its normal path, once' },

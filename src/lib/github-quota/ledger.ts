@@ -31,6 +31,7 @@ import type {
 import { callSite } from '../call-site.js';
 import { getOverdeckHome } from '../paths.js';
 import { agentLedgerDir, listAgentLedgerOwners, readAgentLedger, type AgentLedgerOwner } from './agent-ledger.js';
+import { currentGitHubEvent } from './event.js';
 
 const HOUR_MS = 3_600_000;
 const LEDGER_FILE_PATTERN = /^ledger-(\d{4})(\d{2})(\d{2})(\d{2})\.jsonl$/;
@@ -77,6 +78,8 @@ export interface LedgerEntry {
   retryAfterSec?: number;
   /** PAN-7476: the functions that led to the call, nearest first, joined by `<`. Not in an agent's line. */
   at?: string;
+  /** PAN-7501: the work it belongs to, as `<kind> <subject>`. */
+  event?: string;
 }
 
 /** A ledger entry before `appendLedgerEntry` stamps `ts` and `pid`. */
@@ -145,7 +148,8 @@ function prepareLedgerAppend(input: LedgerEntryInput): PreparedLedgerAppend | nu
   try {
     const nowMs = Date.now();
     const at = input.kind === 'call' ? callSite() : undefined;
-    const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
+    const event = input.kind === 'call' ? currentGitHubEvent() : null;
+    const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ...(event ? { event: `${event.kind} ${event.subject}` } : {}), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
     const entryMs = Date.parse(entry.ts);
     const fileMs = Number.isFinite(entryMs) ? entryMs : nowMs;
     const dir = getGitHubQuotaDir();

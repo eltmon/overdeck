@@ -1,13 +1,14 @@
 /** PAN-4264 Work Item 18: `pan doctor github-quota --json` reports per-caller totals from the ledger. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const refreshLimits = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../../src/lib/github-quota/sampler.js', () => ({ refreshStaleRateLimits: refreshLimits }));
 
-import { checkGitHubStart, doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
+import { checkGitHubEvents, checkGitHubStart, doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
+import { eventRecordsPath, recordGitHubEvent } from '../../../src/lib/github-quota/event-record.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../../../src/lib/github-quota/ledger.js';
 import { recordGitHubRefusal } from '../../../src/lib/github-quota/pause-gate.js';
 import { writeStartRecord } from '../../../src/lib/github-quota/start-record.js';
@@ -101,6 +102,36 @@ describe('pan doctor github-quota (PAN-4264)', () => {
 
     await writeStartRecord({ ...start, endedAt: startedAt + 40_000 });
     expect(checkGitHubStart()[0]!.message).toContain('452 automatic in less than a minute');
+  });
+
+  it('holds the ceilings against what the work of the last 24 hours really sent (PAN-7501)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const text = async (): Promise<string> => {
+      log.mockClear();
+      await doctorGithubQuotaCommand();
+      return log.mock.calls.map(([line]) => String(line)).join('\n');
+    };
+    expect(checkGitHubEvents()).toEqual([]);
+    expect(await text()).toContain('no work asked GitHub');
+
+    const now = Date.now();
+    const ended = (kind: string, subject: string, requests: number, ceiling: number, endedAt = now - 60_000) => recordGitHubEvent({ kind, subject, requests, ceiling, endedAt, from: 'server' });
+    await ended('close-out', 'PAN-1', 3, 7);
+    await ended('review', 'PAN-2', 6, 14);
+    await ended('close-out', 'PAN-9', 90, 7, now - 25 * 60 * 60_000);
+    expect(checkGitHubEvents(now)).toEqual([{ name: 'GitHub requests per event', status: 'ok', message: '2 in the last 24 hours, all within their ceiling' }]);
+
+    await ended('close-out', 'PAN-3', 21, 7);
+    // A line that another process wrote only in part hides no other one.
+    appendFileSync(eventRecordsPath(), '{"kind":"rev\n');
+    for (const [subject, requests] of [['PAN-4', 15], ['PAN-5', 16], ['PAN-6', 28]] as const) await ended('review', subject, requests, 14);
+    expect(checkGitHubEvents(now)).toEqual([{
+      name: 'GitHub requests per event', status: 'warn',
+      message: '4 of 6 in the last 24 hours sent more than their ceiling: close-out PAN-3 21 (ceiling 7), review PAN-6 28 (ceiling 14), review PAN-5 16 (ceiling 14)',
+    }]);
+    const shown = await text();
+    expect(shown).toMatch(/close-out\s+2\s+24\s+21\s+7\s+1/);
+    expect(shown).toMatch(/review\s+4\s+65\s+28\s+14\s+3/);
   });
 
   it('names the skipped project and the repo without the App in the text output', async () => {

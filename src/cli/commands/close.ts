@@ -21,6 +21,7 @@ import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
+import { withGitHubEvent } from '../../lib/github-quota/event.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
   const outcome = await sendCloseOutMembershipRefresh(issueId);
@@ -308,7 +309,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     const { closeOutWarnings, holdsInOneQuestion } = await import('../../lib/lifecycle/close-out-warnings.js');
     const issueClosed = canonicalState === 'done' || canonicalState === 'canceled';
     // PAN-7522: the close-out takes the same answer, unless the person takes longer than 30 seconds to confirm.
-    const read = issueClosed ? { deps: {} } : await holdsInOneQuestion(ctx);
+    const read = issueClosed ? { deps: {} } : await withGitHubEvent('close-out', issueUpper, () => holdsInOneQuestion(ctx));
     facts = 'facts' in read ? read.facts : undefined;
     for (const warning of await closeOutWarnings(ctx, issueClosed, read.deps)) console.error(chalk.yellow(`Warning: ${warning}`));
   }
@@ -366,7 +367,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     }
   }
 
-  const result = await Effect.runPromise(closeOut(ctx, {
+  const result = await withGitHubEvent('close-out', issueUpper, () => Effect.runPromise(closeOut(ctx, {
     ...(facts ? { facts } : {}),
     dodAcceptedRows,
     dodAcceptedBy: process.env.OVERDECK_AGENT_ID || userInfo().username,
@@ -376,7 +377,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     ...(residueReason
       ? { residueDisposition: { reason: residueReason, by: process.env.OVERDECK_AGENT_ID || userInfo().username } }
       : {}),
-  }));
+  })));
 
   if (result.success) {
     await notifyCloseOutMembershipRefresh(issueUpper);

@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { eventually } from '../../helpers/eventually.js';
+import { currentGitHubEvent } from '../../../src/lib/github-quota/event.js';
 import {
   getRequestReviewStarter,
   registerRequestReviewStarter,
@@ -524,7 +525,13 @@ describe('handlePullRequest', () => {
 });
 
 describe('a pull request from a fork (PAN-6285)', () => {
-  const startReview = vi.fn(async () => ({ started: true as const }));
+  /** PAN-7501: the event around each started review. */
+  const reviewEvents: string[] = [];
+  const startReview = vi.fn(async () => {
+    const event = currentGitHubEvent();
+    reviewEvents.push(`${event?.kind} ${event?.subject}`);
+    return { started: true as const };
+  });
   const FORKS = [
     ['another repository', { id: 2, full_name: 'stranger/test-repo' }],
     ['a deleted fork', null],
@@ -534,6 +541,7 @@ describe('a pull request from a fork (PAN-6285)', () => {
 
   beforeEach(() => {
     startReview.mockClear();
+    reviewEvents.length = 0;
     registerRequestReviewStarter(startReview);
   });
   afterEach(() => {
@@ -592,6 +600,7 @@ describe('a pull request from a fork (PAN-6285)', () => {
     });
     expect(startReview).toHaveBeenCalledTimes(1);
     expect(startReview.mock.calls[0]).toEqual(['PAN-123', expect.objectContaining({ source: 'webhook' })]);
+    expect(reviewEvents).toEqual(['review PAN-123']);
   });
 
   it('relays CI for an own PR that a check event names by repository id only', async () => {

@@ -62,6 +62,7 @@ vi.mock('../../../lib/config.js', async (importActual) => ({
   getDashboardApiUrl: mocks.getDashboardApiUrl,
 }));
 
+import { currentGitHubEvent } from '../../../lib/github-quota/event.js';
 import { closeOutCommand } from '../close.js';
 
 function installIssueState(labels: string[], state = 'OPEN') {
@@ -128,6 +129,16 @@ describe('closeOutCommand', () => {
     mocks.holdsInOneQuestion.mockClear();
     await closeOutCommand('PAN-1190', { force: true, residue: 'old' } as never).catch(() => {});
     expect(mocks.holdsInOneQuestion).not.toHaveBeenCalled();
+  });
+
+  it('opens the event of the close-out (PAN-7501)', async () => {
+    const subjects: string[] = [];
+    const note = () => { const event = currentGitHubEvent(); subjects.push(`${event?.kind} ${event?.subject}`); };
+    const closed = mocks.closeOut();
+    mocks.closeOut.mockImplementation(() => { note(); return closed; });
+    mocks.holdsInOneQuestion.mockImplementationOnce(async () => { note(); return { deps: {} }; });
+    await expect(closeOutCommand('pan-1190', { force: true })).rejects.toThrow('process.exit unexpectedly called with "0"');
+    expect(subjects).toEqual(['close-out PAN-1190', 'close-out PAN-1190']);
   });
 
   it('resolves a custom-prefix GitHub project for the tracker close (PAN-2628)', async () => {

@@ -1,0 +1,320 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T03:50:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7512: The resume dialog and \"Resume 3\" in the top bar still ask about idle conversations, days after a shutdown",
+    "updated": "2026-12-27T03:57:31.017Z"
+  },
+  "plan": {
+    "id": "pan-7512",
+    "title": "The resume dialog and \"Resume 3\" in the top bar still ask about idle conversations, days after a shutdown",
+    "status": "running",
+    "uid": "7bd7da37-3eef-45fe-bf65-421ae624166c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T03:50:54Z",
+    "updated": "2026-12-27T03:57:31.017Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7512",
+        "label": "PAN-7512",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "restart-recovery",
+      "needs-you"
+    ],
+    "metadata": {
+      "sizeJustification": "About 470 changed lines. The file count comes from one new route, which must be registered in eight lists and docs with one line each, and from the tests and docs of one behavior; the dialog needs the server field, so sibling issues would ship half a rule.",
+      "canonicalFilename": "2026-12-27-PAN-7512-the-resume-dialog-and-resume-3-in-the-top-bar-still-ask-about-idle-conversations-days-after-a-shutdown.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The resume dialog and the top bar ask about idle conversations days after a shutdown, and every browser asks again although the person already answered.",
+      "Proposal": "Ask only while unanswered interrupted work is offered, and keep the answer in the server's saved offer.",
+      "NonGoals": "- No session resumes by itself.\n- No new Activity or Needs-you entry for idle conversations, and no change of when the Needs-you entry shows: Later still keeps it.\n- No change to what a shutdown stops or how it counts it (\"stopped N sessions: …\").\n- No request to an issue tracker to learn whether an issue is closed; an unknown issue stays offered.\n- A dialog that a person opened or changed never closes by itself.\n- No setting or flag for any of this.\n- No redesign of the dialog, and no resume control on the phone."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The answer is kept per session in the saved offer, not per incident.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Later posts to a new route, POST /api/backend-restart-recovery/later.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A dialog that opened by itself closes when it was answered elsewhere; one opened by hand stays.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "\"Its conversation is still open\" is read as not settled by a person or a merge; the automatic settle after idle days does not count for interrupted work.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "With idle conversations only, the command palette opens the dialog; no new Activity entry.",
+        "rationale": "PRD D-7: the issue names the Activity entry as the way to the dialog, but that entry exists only for interrupted work."
+      },
+      {
+        "summary": "A running resume of idle conversations only still shows in the top bar.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "items": [
+      {
+        "id": "server-answer",
+        "title": "The server remembers which interrupted sessions were answered for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:50:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7512",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/backend-restart-recovery.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/restart-recovery/offer-store.ts",
+            "src/dashboard/server/services/restart-recovery/shutdown-stopped.ts",
+            "src/dashboard/server/services/restart-recovery/answers.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/shutdown-stopped.test.ts",
+            "src/dashboard/server/routes/backend-restart-recovery.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "src/dashboard/server/routes/__tests__/backend-restart-recovery-routes.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/TERMINAL-BACKENDS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts src/dashboard/server/routes/__tests__/backend-restart-recovery-routes.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts src/dashboard/server/services/restart-recovery/__tests__/shutdown-stopped.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run build:contracts && npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All nine named test files pass",
+            "Type-check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7512.md: keep the answered sessions in the saved offer, add POST /api/backend-restart-recovery/later, and drop settled interrupted conversations."
+        },
+        "items": [
+          {
+            "id": "server-answer.ac1",
+            "title": "Given an offer with interrupted sessions, when POST /api/backend-restart-recovery/later names them, then the route returns 200, the sessions stay in the offer, and the next GET returns answered: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-answer.ac2",
+            "title": "Given an answered offer, when the dashboard restarts, then the offer loaded from restart-recovery-offer.json returns answered: true; a saved file without the field is accepted and returns no answered field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-answer.ac3",
+            "title": "When a Resume run starts, the offer returns answered: true also for the interrupted sessions that were not selected; a refused start (409) leaves the offer unanswered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-answer.ac4",
+            "title": "Given an answered offer, when a later backend loss, shutdown or unclean restart stops a further session or the same session again, then the snapshot returns no answered field; when it only carries the old sessions along, answered: true survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-answer.ac5",
+            "title": "An interrupted conversation that a person or a merge settled, or whose issue is known to be closed, leaves the offer for every cause, and the snapshot returns it under notListed with the reason \"settled\" or \"its issue is closed\"; one that only the idle sweep settled stays in the offer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-asks-once",
+        "title": "The dialog opens by itself only for unanswered interrupted work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:50:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7512",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx",
+            "src/dashboard/frontend/src/lib/restartRecoveryDialogStore.ts",
+            "src/dashboard/frontend/src/lib/backendRestartRecovery.ts",
+            "src/dashboard/frontend/src/components/__tests__/RestartRecoveryDialog.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/restartRecoveryDialogStore.test.ts",
+            "src/dashboard/frontend/tests/pan-6884-shutdown-idle-offer.spec.ts",
+            "src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts",
+            "src/dashboard/frontend/tests/pan-6011-resume-topbar.spec.ts",
+            "features/safe-shutdown.mdx",
+            "reference/troubleshooting.mdx",
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-7512.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/RestartRecoveryDialog.test.tsx src/lib/__tests__/restartRecoveryDialogStore.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named unit test files pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7512.md: open and close the dialog by the unanswered interrupted work, send Later to the server, and correct the texts and user docs."
+        },
+        "items": [
+          {
+            "id": "dialog-asks-once.ac1",
+            "title": "Given an offer of idle conversations only, when the page loads, then no dialog opens; opened by hand, it renders the idle conversations. Given interrupted and idle ones, it opens by itself and lists both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-asks-once.ac2",
+            "title": "Given an offer whose interrupted work left it because its issue is closed, when only idle conversations remain, then the dialog does not open by itself, and one that had opened by itself closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-asks-once.ac3",
+            "title": "Given two browsers with the dialog open by itself on a real server, when one of them answers, then the dialog closes in the other, and a browser that loads afterwards renders no dialog; a dialog that a person opened or changed stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-asks-once.ac4",
+            "title": "When Later, X or Escape closes an offer with interrupted work, the page posts it to /api/backend-restart-recovery/later; when that request fails, the localStorage mark persists and this browser does not open the dialog again for that incident.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-asks-once.ac5",
+            "title": "The dialog renders the texts of the PRD table in its last line, its finished-run line and its Later toast: interrupted items stay in Needs you, idle conversations in the conversation list; features/safe-shutdown.mdx says the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "topbar-count",
+        "title": "\"Resume N\" in the top bar counts only interrupted work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T03:50:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7512",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.test.tsx",
+            "src/dashboard/frontend/src/lib/resumeOfferSummary.ts",
+            "src/dashboard/frontend/src/components/__tests__/palette-restart-recovery-actions.test.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/ResumeOfferButton.test.tsx src/lib/__tests__/resumeOfferSummary.test.ts src/components/__tests__/palette-restart-recovery-actions.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7512.md: hide the top bar control without interrupted work or a run, and keep the palette action working for idle conversations."
+        },
+        "items": [
+          {
+            "id": "topbar-count.ac1",
+            "title": "Given an offer of idle conversations only and no run, the top bar renders no Resume control; given two interrupted sessions and three idle ones, it renders \"Resume 2\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-count.ac2",
+            "title": "Given a run in progress, also one of idle conversations only, the top bar renders \"Resuming k/N\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-count.ac3",
+            "title": "Given an offer of idle conversations only, when \"Review restart recovery…\" is chosen in the command palette, then the dialog opens and no \"Nothing to resume\" toast appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "server-answer",
+        "to": "dialog-asks-once",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
