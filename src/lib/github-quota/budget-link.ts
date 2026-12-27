@@ -6,7 +6,7 @@
  * is enforced, a look of the Deacon waits up to 5 seconds, and is refused without an answer. Everything else goes out
  * without waiting.
  */
-import { GITHUB_QUOTA_CALLERS, type GitHubStartReport } from '@overdeck/contracts';
+import { GITHUB_QUOTA_CALLERS, type GitHubLooks, type GitHubStartReport } from '@overdeck/contracts';
 
 import { startWireCount, type WireTally } from '../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type BudgetDoor, type CallClass } from './budget.js';
@@ -123,7 +123,12 @@ export function serverStartReport(): GitHubStartReport | null {
   return serverStart?.report() ?? null;
 }
 
-/** For the shutdown, once the Deacon has ended: a start that was not 5 minutes old gets its line now. */
+/** The looks of the last full hour after the start, else of the running one; null in the start and without a budget (PAN-7648). */
+export function serverHourReport(): GitHubLooks | null {
+  return serverStart?.hour() ?? null;
+}
+
+/** For the shutdown, once the Deacon has ended: a start or an hour that is not over gets its line now. */
 export async function finishServerStart(): Promise<void> {
   await serverStart?.finish();
 }

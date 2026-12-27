@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe('GET /api/network/status', () => {
   it('says nothing is wrong on a normal link', () => {
-    expect(networkStatus()).toEqual({ dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null, gitHubStart: null });
+    expect(networkStatus()).toEqual({ dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null, gitHubStart: null, gitHubHour: null });
   });
 
   it('names the hosts that do not answer, and why data is spared', () => {
@@ -39,6 +39,17 @@ describe('the start in GET /api/network/status (PAN-7438)', () => {
     try {
       serverGitHubBudget()!.enter({ id: '1-1', caller: 'pr-facts', class: 'write', from: 'server' });
       expect(networkStatus().gitHubStart).toMatchObject({ endedAt: null, automatic: 0, writes: 1, otherCommands: null });
+      expect(networkStatus().gitHubHour).toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
+  it('has the looks of the hour once the start is over (PAN-7648)', () => {
+    const stop = startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() - 6 * 60_000 });
+    try {
+      serverGitHubBudget()!.enter({ id: '1-1', caller: 'pr-facts', class: 'background', from: 'server' });
+      expect(networkStatus().gitHubHour).toMatchObject({ endedAt: null, wanted: 1, refused: 0 });
     } finally {
       stop();
     }

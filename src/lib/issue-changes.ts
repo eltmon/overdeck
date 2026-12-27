@@ -50,6 +50,7 @@ interface Stretch {
 }
 
 const stretches = new Map<string, Stretch>();
+const listeners = new Set<() => void>();
 const keyOf = (repository: string): string => repository.toLowerCase();
 
 interface SavedStretch { from: number; until: number; mark?: string; states: Array<[number, IssueState, number]> }
@@ -99,6 +100,13 @@ export function noteIssueChanges(repository: string, { readAt, since, issues, la
   stretch.mark = mark;
   stretches.set(key, stretch);
   save(key, stretch);
+  for (const listener of [...listeners]) listener();
+}
+
+/** Called after each answer that says what changed. Returns the undo. */
+export function onIssueChanges(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
 /** Null when the answers do not reach back to `at`. */

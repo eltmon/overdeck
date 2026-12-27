@@ -40,7 +40,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], notShown: REPAIRED },
   // `listSubstrateIssues` when the page waits for it; behind the page the chain ends before it.
   { caller: 'ui', by: 'ask', starts: [0, 5] },
-  { caller: 'tracker-client', by: 'readGitHubIssueBatch', starts: [0, 1] },
+  { caller: 'tracker-client', by: 'readGitHubIssueBatch', starts: [0, 1], notShown: REPAIRED },
   { caller: 'review', by: 'readGithubDiscussion', starts: [0, 1], notShown: `the comments of a pull request for its review: ${AN_AGENT}` },
   { caller: 'app-rest', by: 'checkGitHubApp', starts: [0, 2], notShown: 'the check of the GitHub App runs once a day' },
 ];

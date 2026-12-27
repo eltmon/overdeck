@@ -158,8 +158,8 @@ describe('a start with open tabs', () => {
 
   it('has at most 20 looks with a merge in minute 1, each with a name', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
-    // Background looks may use 15 of the 20 places, so the last ones would wait. How long they may is a question of PAN-7499.
-    expect(start.report.refused, namedLooks()).toBeLessThanOrEqual(3);
+    // One place is kept for the pulse for each minute to come, so a look may wait, but none is missing for long (PAN-7648).
+    expect(start.report.looks!.longestGapMs, `${JSON.stringify(start.report.looks)}\n${namedLooks()}`).toBeLessThanOrEqual(60_000);
     expect(looks()).toHaveLength(start.report.automatic);
     expect(looks().filter(({ by }) => by === '')).toEqual([]);
   });
