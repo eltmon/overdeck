@@ -3,7 +3,7 @@
  * DbLive resolves the database path at module load, so each test sets HOME and
  * OVERDECK_HOME before a dynamic import, as reconciler-subagents.test.ts does.
  */
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,7 +83,13 @@ async function load() {
     return { cost: sum('cost'), unknown: sum('cacheWriteUnknown'), written1h: sum('cacheWrite1h'), count: sum('count') };
   };
   const run = (maxMs = 60_000) => correctClaudeCosts({ maxMs });
-  return { db, run, correctClaudeCosts, recordOldWay, archive, rows, databaseTotal, ledger };
+  /** While it is on, filling the columns fails: events are stored and nothing after them. */
+  const stopBeforeColumns = (on: boolean) => db.exec(on
+    ? "CREATE TRIGGER stop_here BEFORE UPDATE OF cache_write_1h ON cost_events BEGIN SELECT RAISE(ABORT, 'stopped'); END"
+    : 'DROP TRIGGER stop_here');
+  const stateRows = (prefix: string) => (db.prepare('SELECT path FROM cost_reconcile_file_state WHERE path LIKE ?')
+    .all(`${prefix}%`) as Array<{ path: string }>).map((row) => row.path);
+  return { db, run, stopBeforeColumns, stateRows, correctClaudeCosts, recordOldWay, archive, rows, databaseTotal, ledger };
 }
 
 describe('correctClaudeCosts', () => {
@@ -127,14 +133,14 @@ describe('correctClaudeCosts', () => {
     ['half way through the columns', 3],
   ])('ends at the same total after a stop %s', async (_name, filledRows) => {
     transcript();
-    const { db, run, recordOldWay, archive, rows, databaseTotal, ledger } = await load();
+    const { db, run, stopBeforeColumns, recordOldWay, archive, rows, databaseTotal, ledger } = await load();
     recordOldWay(6);
     // The stop: the update of the columns fails, or was only partly committed.
-    db.exec("CREATE TRIGGER stop_here BEFORE UPDATE OF cache_write_1h ON cost_events BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+    stopBeforeColumns(true);
     const stopped = await run();
     expect(stopped.errors).toEqual([expect.objectContaining({ error: 'stopped' })]);
     const lines = archive().length;
-    db.exec('DROP TRIGGER stop_here');
+    stopBeforeColumns(false);
     expect(rows().filter((row) => row.cache_write_1h === null && row.cache_write! > 0)).toHaveLength(6);
     db.prepare('UPDATE cost_events SET cache_write_1h = cache_write WHERE id <= ?').run(filledRows);
 
@@ -228,5 +234,90 @@ describe('correctClaudeCosts', () => {
     expect(result).toMatchObject({ corrected: 5, missingRequests: 2, advisorCalls: 1 });
     expect(rows().find((row) => row.request_id === 'req_011CiJNXff4fjSVq8SKKW9sJ')).toMatchObject({ issue_id: 'PAN-7001', session_type: 'work', cost: 0.68203 });
     expect(archive().filter((event) => event.correction)).toEqual([]);
+  });
+
+  describe('a stop while another transcript holds the same requests', () => {
+    const FORK = '11111111-1111-4111-8111-111111111111';
+    const STARTED = 'claude-correction-started:';
+
+    async function expectOneCorrection({ archive, databaseTotal, ledger, stateRows }: Awaited<ReturnType<typeof load>>) {
+      expect(archive().filter((event) => event.correction)).toHaveLength(1);
+      expect(databaseTotal()).toBeCloseTo(SCRIPT_TOTAL, 5);
+      const totals = await ledger();
+      expect(totals.cost).toBeCloseTo(SCRIPT_TOTAL, 5);
+      expect(totals.unknown).toBe(0);
+      expect(stateRows(STARTED)).toEqual([]);
+    }
+
+    it('ends the run at the failed file and corrects the requests once', async () => {
+      transcript();
+      transcript(FORK, 3 * HOUR);
+      const sweep = await load();
+      sweep.recordOldWay(6);
+      sweep.recordOldWay(1, { sessionId: FORK, requestId: 'req-of-the-fork', cost: 0 });
+
+      sweep.stopBeforeColumns(true);
+      expect(await sweep.run()).toMatchObject({ filesRead: 0, remaining: 2, errors: [{ error: 'stopped' }] });
+      sweep.stopBeforeColumns(false);
+
+      expect(await sweep.run()).toMatchObject({ filesRead: 2, remaining: 0, corrected: 6, addedUsd: 0, errors: [] });
+      await expectOneCorrection(sweep);
+    });
+
+    it('finishes the stopped file before a newer one, over the bytes it read', async () => {
+      const path = transcript();
+      const sweep = await load();
+      sweep.recordOldWay(6);
+      sweep.stopBeforeColumns(true);
+      await sweep.run();
+      expect(sweep.stateRows(STARTED)).toEqual([`${STARTED}${path}`]);
+      sweep.stopBeforeColumns(false);
+
+      // Since the stop: the file grew, too recently for an ordinary read, and a newer fork is there.
+      appendFileSync(path, '{"type":"user"}\n');
+      transcript(FORK, 80 * 60_000);
+      sweep.recordOldWay(1, { sessionId: FORK, requestId: 'req-of-the-fork', cost: 0 });
+      expect(await sweep.run()).toMatchObject({ filesRead: 2, remaining: 0, corrected: 6, addedUsd: 0, errors: [] });
+      await expectOneCorrection(sweep);
+      // Only the bytes of the first run count as read.
+      const size = (sweep.db.prepare('SELECT size FROM cost_reconcile_file_state WHERE path = ?').get(`claude-correction:${path}`) as { size: number }).size;
+      expect(size).toBe(readFileSync(FIXTURE).length);
+    });
+
+    it('repeats a stopped subagent transcript under its parent session', async () => {
+      const path = transcript(SESSION, 2 * HOUR, `${SESSION}/subagents/workflows/run-1/agent-x.jsonl`);
+      const sweep = await load();
+      sweep.recordOldWay(6);
+      sweep.stopBeforeColumns(true);
+      await sweep.run();
+      expect(sweep.stateRows(STARTED)).toEqual([`${STARTED}${path}`]);
+      sweep.stopBeforeColumns(false);
+      expect(await sweep.run()).toMatchObject({ filesRead: 1, corrected: 6, errors: [] });
+      await expectOneCorrection(sweep);
+    });
+
+    it('does not let a stopped file that was deleted block the others', async () => {
+      const path = transcript();
+      const sweep = await load();
+      sweep.recordOldWay(6);
+      sweep.stopBeforeColumns(true);
+      await sweep.run();
+      sweep.stopBeforeColumns(false);
+      rmSync(path);
+      expect(await sweep.run()).toMatchObject({ filesRead: 0, remaining: 0, errors: [{ path, error: 'changed before its cost correction was finished' }] });
+      expect(await sweep.run()).toMatchObject({ filesRead: 0, errors: [] });
+    });
+  });
+
+  it('fills the context size when a subagent that repeats its parent is read first', async () => {
+    transcript();
+    transcript(SESSION, 90 * 60_000, `${SESSION}/subagents/agent-new.jsonl`);
+    const { run, recordOldWay, rows, databaseTotal } = await load();
+    recordOldWay(6);
+    expect(await run()).toMatchObject({ filesRead: 2, corrected: 6, missingRequests: 1 });
+    const contexts = rows().filter((row) => row.session_type === 'work' && !String(row.request_id).startsWith('cache-ttl:')).map((row) => row.context_tokens);
+    expect(contexts).toHaveLength(7);
+    expect(contexts).not.toContain(null);
+    expect(databaseTotal()).toBeCloseTo(SCRIPT_TOTAL, 5);
   });
 });

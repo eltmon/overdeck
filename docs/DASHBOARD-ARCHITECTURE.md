@@ -4484,9 +4484,12 @@ root renders so App's first tab is already `usage`.
   for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
   adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
   and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
-  `claude-correction:<file>` in `cost_reconcile_file_state`). That order and event ids that depend only on the file,
-  its start offset and the identity make a stopped run safe to repeat. Files are read one at a time, because a forked
-  transcript repeats request ids.
+  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
+  request ids of another file, and only the filled columns keep that file from correcting them again. So before its
+  correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
+  file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
+  marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

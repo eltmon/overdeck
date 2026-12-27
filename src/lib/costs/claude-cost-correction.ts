@@ -12,19 +12,21 @@
  *   tokens, one per file, hour and identity.
  *
  * Then it fills `cache_write_1h` and `context_tokens` of the old rows. A row with
- * a number there is never corrected again, so the order is events, columns, file
- * state: after a stop at any point the next run makes the same event ids, which
- * both stores drop as duplicates.
+ * a number there is never corrected again, so the order is started marker, events,
+ * columns, file state. A correction event's id names its file, but a second
+ * transcript can hold the same requests (a fork, or a subagent that starts with its
+ * parent's). So a file that stopped between its events and its columns blocks every
+ * other file: the run ends, and the next one first repeats that file over exactly
+ * the bytes it read. It makes the same event ids, which both stores drop.
  *
  * A session Overdeck has no row of is left alone: the history before the rename
- * was left out on purpose (`token-spend-report` skill). One file at a time: a
- * forked transcript repeats request ids, and only the filled columns stop a
- * second correction. Runs in the database worker.
+ * was left out on purpose (`token-spend-report` skill). Never read files in
+ * parallel. Runs in the database worker.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, statSync, type Stats } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 
 import { calculateCost, getPricing, type AIProvider } from '../cost.js';
 import type { CostEvent as StoredCostEvent } from '../overdeck/cost.js';
@@ -36,7 +38,7 @@ import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import type { CostEvent } from './events.js';
 import { pricingModelId } from './read-pricing.js';
 import { recordOverdeckCostEvents, toOverdeckCostEvent } from './reconciler.js';
-import { loadAllFileReconcileStates, recordFileReconcileState, resolveIncrementalOffset, type FileReconcileState } from './skip-cache.js';
+import { loadAllFileReconcileStates, lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type FileReconcileState } from './skip-cache.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -56,12 +58,17 @@ export interface ClaudeCostCorrectionResult {
   errors: Array<{ path: string; error: string }>;
 }
 
+/** Which bytes of a file are read; the values its state is saved with. */
+interface FileStat { mtimeMs: number; size: number; ino: number }
+
 interface Transcript {
   path: string;
   sessionId: string;
   subagent: boolean;
-  stat: Stats;
+  stat: FileStat;
   state: FileReconcileState | null;
+  /** Set when this run repeats a file that was started and not finished. */
+  resumeFrom?: number;
 }
 
 interface StoredRow {
@@ -77,24 +84,24 @@ interface StoredRow {
   source_file: string | null;
   account_key: string | null;
   cache_write_1h: number | null;
+  context_tokens: number | null;
 }
 
 const ROW_COLUMNS = `ts, issue_id, agent_id, session_id, session_type, provider, model, cache_write, cost,
-  source_file, account_key, cache_write_1h`;
+  source_file, account_key, cache_write_1h, context_tokens`;
 
 const sha16 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Every settled transcript that changed since it was last read and belongs to a recorded session, newest first. */
-function listTranscripts(nowMs: number, errors: ClaudeCostCorrectionResult['errors']): Transcript[] {
+function listTranscripts(nowMs: number, states: Map<string, FileReconcileState>, errors: ClaudeCostCorrectionResult['errors']): Transcript[] {
   const root = claudeProjectsRoot(process.env.HOME || homedir());
-  const states = loadAllFileReconcileStates();
   // memory-extraction rows carry the id of the session they describe, not of one Overdeck recorded.
   const isRecorded = getOverdeckDatabase()
     .prepare("SELECT 1 FROM cost_events WHERE session_id = ? AND COALESCE(session_type, '') <> 'memory-extraction' LIMIT 1");
   const found: Transcript[] = [];
   const consider = (path: string, sessionId: string, subagent: boolean) => {
-    let stat: Stats;
+    let stat: FileStat;
     try {
       stat = statSync(path);
     } catch {
@@ -126,11 +133,54 @@ function listTranscripts(nowMs: number, errors: ClaudeCostCorrectionResult['erro
     errors.push(...subagents.errors);
     for (const { path, parentSessionId } of subagents.transcripts) consider(path, parentSessionId, true);
   }
-  // A stable order: a file that was interrupted comes first again before a fork of it is read.
   return found.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs || a.path.localeCompare(b.path));
 }
 
 const statePath = (path: string) => `claude-correction:${path}`;
+/** At most one row has this prefix: the file whose correction events may be stored while its columns are not filled. */
+const STARTED = 'claude-correction-started:';
+
+/** The bytes a started file read, so that a repeat gives the same events: `byteOffset` to `size`. */
+async function markStarted(file: Transcript, startOffset: number): Promise<void> {
+  recordFileReconcileState({
+    path: STARTED + file.path,
+    mtimeMs: file.stat.mtimeMs,
+    size: file.stat.size,
+    verdict: 'imported',
+    inode: file.stat.ino,
+    byteOffset: startOffset,
+    prefixHash: await readCursorPrefixHash(file.path, file.stat.size),
+  });
+}
+
+function clearStarted(path: string): void {
+  getOverdeckDatabase().prepare('DELETE FROM cost_reconcile_file_state WHERE path = ?').run(STARTED + path);
+}
+
+/** The file that was started and not finished, to be repeated first; null when there is none. */
+async function unfinishedTranscript(
+  states: Map<string, FileReconcileState>,
+  errors: ClaudeCostCorrectionResult['errors'],
+): Promise<Transcript | null> {
+  const marker = [...states.values()].find((state) => state.path.startsWith(STARTED));
+  if (!marker) return null;
+  const path = marker.path.slice(STARTED.length);
+  if (marker.prefixHash === null || (await readCursorPrefixHash(path, marker.size)) !== marker.prefixHash) {
+    // Deleted or rewritten since: it cannot be repeated, and it must not block the other files for ever.
+    clearStarted(path);
+    errors.push({ path, error: 'changed before its cost correction was finished' });
+    return null;
+  }
+  const subagents = path.lastIndexOf(`${sep}subagents${sep}`);
+  return {
+    path,
+    sessionId: subagents === -1 ? basename(path, '.jsonl') : basename(path.slice(0, subagents)),
+    subagent: subagents !== -1,
+    stat: { mtimeMs: marker.mtimeMs, size: marker.size, ino: marker.inode ?? 0 },
+    state: states.get(statePath(path)) ?? null,
+    resumeFrom: marker.byteOffset ?? 0,
+  };
+}
 
 /** What the 1-hour part of the cache writes costs above the 5-minute price, at today's prices. */
 function surcharge(request: CostEvent): number {
@@ -205,7 +255,8 @@ function correctionEvents(remembered: Remembered[], path: string, startOffset: n
 
 async function fillColumns(remembered: Remembered[], pacer: CostWritePacer): Promise<number> {
   const db = getOverdeckDatabase();
-  const update = db.prepare('UPDATE cost_events SET cache_write_1h = ?, context_tokens = ? WHERE request_id = ? AND cache_write_1h IS NULL');
+  const update = db.prepare(`UPDATE cost_events SET cache_write_1h = ?, context_tokens = COALESCE(context_tokens, ?)
+    WHERE request_id = ? AND cache_write_1h IS NULL`);
   let filled = 0;
   for (let offset = 0; offset < remembered.length; offset += FILL_ROWS_PER_TX) {
     const start = pacer.now();
@@ -219,10 +270,20 @@ async function fillColumns(remembered: Remembered[], pacer: CostWritePacer): Pro
   return filled;
 }
 
+/** Requests a subagent transcript shares with its parent have no context size when the subagent was read first. */
+function fillContext(requests: CostEvent[]): void {
+  if (requests.length === 0) return;
+  const db = getOverdeckDatabase();
+  const update = db.prepare('UPDATE cost_events SET context_tokens = ? WHERE request_id = ? AND context_tokens IS NULL');
+  db.transaction(() => {
+    for (const request of requests) update.run(request.contextTokens, request.requestId);
+  })();
+}
+
 async function correctTranscript(file: Transcript, pacer: CostWritePacer, result: ClaudeCostCorrectionResult): Promise<void> {
   const db = getOverdeckDatabase();
   const plan = resolveIncrementalOffset(file.state, file.stat);
-  const startOffset = await verifiedTailOffset(file.path, file.state, plan.unchanged ? 0 : plan.startOffset);
+  const startOffset = file.resumeFrom ?? await verifiedTailOffset(file.path, file.state, plan.unchanged ? 0 : plan.startOffset);
 
   /** Each request of the file once, in order, with its advisor calls. */
   const requests: Array<{ request: CostEvent; advisor: CostEvent[]; row: StoredRow | undefined }> = [];
@@ -247,6 +308,7 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
   const added: StoredCostEvent[] = [];
   const missing = new Set<string>();
   const remembered: Remembered[] = [];
+  const withoutContext: CostEvent[] = [];
   // A request without a row is attributed like the stored one before it, else like the first one after it.
   let like = requests.find((entry) => entry.row)?.row ?? anyRow();
   for (const { request, advisor, row } of requests) {
@@ -258,16 +320,21 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
       added.push(attributed(request, like, sourceFile, like.session_type ?? 'unknown'));
     } else if (row.cache_write_1h === null && request.cacheWrite1h !== undefined) {
       remembered.push({ request, row });
+    } else if (row.context_tokens === null && request.contextTokens !== undefined) {
+      withoutContext.push(request);
     }
     for (const call of advisor) added.push(attributed(call, like, sourceFile, ADVISOR_SESSION_TYPE));
   }
 
   // After a stop, what the last run stored is in the database: it is not counted or written again.
   const isStored = db.prepare('SELECT 1 FROM cost_events WHERE request_id = ?');
-  const events = [...added, ...correctionEvents(remembered, file.path, startOffset)]
-    .filter((event) => isStored.get(event.requestId) === undefined);
+  const corrections = correctionEvents(remembered, file.path, startOffset);
+  const events = [...added, ...corrections].filter((event) => isStored.get(event.requestId) === undefined);
+  // The other events are named after their request, so any file may repeat them.
+  if (corrections.length > 0) await markStarted(file, startOffset);
   await recordOverdeckCostEvents(events, { pacer });
   result.corrected += await fillColumns(remembered, pacer);
+  fillContext(withoutContext);
   recordFileReconcileState({
     path: statePath(file.path),
     mtimeMs: file.stat.mtimeMs,
@@ -277,6 +344,7 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
     byteOffset: read.endOffset,
     prefixHash: await readCursorPrefixHash(file.path, read.endOffset),
   });
+  if (corrections.length > 0 || file.resumeFrom !== undefined) clearStarted(file.path);
 
   for (const event of events) {
     result.addedUsd += event.cost;
@@ -289,7 +357,8 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
 /**
  * Correct as many transcripts as fit in `maxMs`; a started file is always
  * finished, and at least one is read. A file that fails keeps no state, so a
- * later run reads it again.
+ * later run reads it again. When it had already stored correction events, the
+ * run ends there and the next one starts with it.
  */
 export async function correctClaudeCosts(opts: { maxMs: number; now?: () => number }): Promise<ClaudeCostCorrectionResult> {
   const now = opts.now ?? Date.now;
@@ -297,7 +366,14 @@ export async function correctClaudeCosts(opts: { maxMs: number; now?: () => numb
   const result: ClaudeCostCorrectionResult = {
     filesRead: 0, remaining: 0, corrected: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [],
   };
-  const files = listTranscripts(start, result.errors);
+  const states = loadAllFileReconcileStates();
+  const unfinished = await unfinishedTranscript(states, result.errors);
+  const files = listTranscripts(start, states, result.errors);
+  if (unfinished) {
+    const listed = files.findIndex((file) => file.path === unfinished.path);
+    if (listed !== -1) files.splice(listed, 1);
+    files.unshift(unfinished);
+  }
   const pacer = createCostWritePacer();
   for (const [index, file] of files.entries()) {
     if (index > 0 && now() - start >= opts.maxMs) {
@@ -308,6 +384,10 @@ export async function correctClaudeCosts(opts: { maxMs: number; now?: () => numb
       await correctTranscript(file, pacer, result);
     } catch (err) {
       result.errors.push({ path: file.path, error: errorText(err) });
+      if (lookupFileReconcileState(STARTED + file.path)) {
+        result.remaining = files.length - index;
+        break;
+      }
     }
     result.filesRead++;
   }

@@ -79,7 +79,8 @@ of the original requests and at today's prices. An issue's cost can therefore ri
 spend limits count it.
 
 What stays marked with `≥`: requests whose transcript is gone, and requests whose transcript does not
-say how long the cache write lives. A transcript that changed in the last hour waits for its turn.
+say how long the cache write lives. The same holds for a Claude model used outside Claude Code, for
+example in Pi or for memory extraction, because no duration is recorded there. A transcript that changed in the last hour waits for its turn.
 Sessions Overdeck never recorded are not added.
 
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,

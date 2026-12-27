@@ -13,7 +13,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/activity/:id
  */
 
-import { Effect, Layer, Option } from 'effect';
+import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { audienceOf, type ActivityAudience } from '@overdeck/contracts';
 import type { StoredEvent } from '../event-store.js';
@@ -254,12 +254,14 @@ export function _resetRoleContextForTests(): void {
   roleContext = null;
 }
 
+class RoleContextReadError extends Data.TaggedError('RoleContextReadError')<{ readonly cause: unknown }> {}
+
 const getMetricsRoleContextRoute = HttpRouter.add(
   'GET',
   '/api/metrics/role-context',
   httpHandler(Effect.tryPromise({
     try: async () => jsonResponse(await roleContextAnswer()),
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+    catch: (cause) => new RoleContextReadError({ cause }),
   })),
 );
 
