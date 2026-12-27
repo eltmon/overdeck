@@ -157,7 +157,7 @@ export class IssueCursors {
   /** Read everything, from the beginning. */
   beginFullRead(repository: string, { windowStart, now }: { windowStart: string; now: number }, isSlow: boolean): void {
     const reading: FullRead = { list: 'open', page: 1, startedAt: now, windowStart, named: [], isSlow };
-    const cursor = this.cursors.get(repository) ?? { since: new Date(now - FULL_READ_OVERLAP_MS).toISOString(), fullAt: 0, coveredAt: now };
+    const cursor = this.cursors.get(repository) ?? { since: new Date(now - FULL_READ_OVERLAP_MS).toISOString(), fullAt: 0, coveredAt: isSlow ? now : 0 };
     this.cursors.set(repository, { ...cursor, reading });
   }
 
@@ -241,10 +241,14 @@ export class IssueCursors {
       this.cursors.set(repository, { since, fullAt: reading.startedAt, coveredAt: reading.startedAt });
     }
     const named = new Set(reading.named);
-    const isPaged = (at: string | undefined) => at !== undefined && (reading.paged ?? []).some(([from, to]) => Date.parse(at) >= Date.parse(from) && Date.parse(at) <= Date.parse(to));
+    const paged = (reading.paged ?? []).map(([from, to]) => [Date.parse(from), Date.parse(to)] as const);
+    const isPaged = (at: string | undefined) => at !== undefined && paged.some(([from, to]) => Date.parse(at) >= from && Date.parse(at) <= to);
+    // A ticket may have changed while nobody looked. Its row has an older time than GitHub then, and does not say whether a
+    // border hid it (PAN-7671). Beside a slow read the changes are asked for, so they are known up to its start and later.
+    const mayBeHidden = cursor.coveredAt < reading.startedAt && paged.some(([, to]) => to > cursor.coveredAt - FULL_READ_OVERLAP_MS);
     return {
       // What changed since it began may have moved between the lists behind its back.
-      isGone: (row) => !named.has(numberOf(row)) && !isPaged(row.updatedAt) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
+      isGone: (row) => !mayBeHidden && !named.has(numberOf(row)) && !isPaged(row.updatedAt) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
     };
   }
 }

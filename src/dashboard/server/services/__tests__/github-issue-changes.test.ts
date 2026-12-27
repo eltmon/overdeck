@@ -198,6 +198,44 @@ describe('reading in pieces (PAN-7656)', () => {
     expect(deleted).toBeGreaterThan(100);
   });
 
+  it.each(Object.keys(ways) as Array<keyof typeof ways>)('after a time without Overdeck, many tickets changed in one second and others %s while the list is read: none is taken as gone by its old time (PAN-7671)', (way) => {
+    const wrong: string[] = [];
+    for (const count of bulk) for (const change of moved) for (const after of [1, 2, 3, 4]) {
+      if (change > count) continue;
+      const items = tickets(count).map((item) => ({ ...item, at: Date.parse(NEW) }));
+      const cursors = new IssueCursors();
+      // It was last looked at before all of them changed.
+      cursors.restore({ 'o/r': { since: OLD, fullAt: Date.parse(OLD), coveredAt: Date.parse(OLD) } });
+      cursors.beginFullRead('o/r', { windowStart, now: T }, false);
+      const { ended } = readAll(cursors, items, (piece) => { if (piece === after) ways[way](items, change); });
+      const live = items.filter((item) => item.at < T && ended.isGone(row(`R-${item.number}`, OLD)));
+      if (live.length > 0) wrong.push(`${count} of one second, ${change} ${way} after piece ${after}: ${live.map(({ number }) => number).join(', ')}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([['are known', T, true], ['were not answered', Date.parse(OLD), false]])('a slow read trusts the times of the rows when the changes beside it %s (PAN-7671)', (_how, coveredAt, isGone) => {
+    // The last page of this second is empty, so nothing says where the span ends.
+    const items = tickets(200).map((item) => ({ ...item, at: Date.parse(NEW) }));
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: NEW, fullAt: Date.parse(OLD), coveredAt } });
+    cursors.beginFullRead('o/r', { windowStart, now: T }, true);
+    expect(readAll(cursors, items).ended.isGone(row('R-900', OLD))).toBe(isGone);
+  });
+
+  it('the same read finds a deleted one when it needed pages only of a time that Overdeck knows (PAN-7671)', () => {
+    const items = [...tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) })), ...tickets(20, 'open', Date.parse(NEW)).map((item) => ({ ...item, number: item.number + 500 }))];
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: NEW, fullAt: Date.parse(NEW), coveredAt: T - 10 * 60_000 } });
+    cursors.beginFullRead('o/r', { windowStart, now: T }, false);
+    const { ended } = readAll(cursors, items);
+    expect(ended.isGone(row('R-900', NEW))).toBe(true);
+    // One that nobody ever looked at has times that nobody can trust.
+    const first = new IssueCursors();
+    first.beginFullRead('o/r', { windowStart, now: T }, false);
+    expect(readAll(first, items).ended.isGone(row('R-900', NEW))).toBe(false);
+  });
+
   it('spares every ticket when a version before this one saved that it had pages (PAN-7666)', () => {
     const cursors = new IssueCursors();
     cursors.restore({ 'o/r': { since: LAST, fullAt: T, coveredAt: T, reading: { list: 'closed', since: windowStart, page: 1, startedAt: T, windowStart, named: [], isSlow: true, hadPages: true } } });
