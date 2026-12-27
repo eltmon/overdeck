@@ -551,11 +551,19 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
     // Above the rows: the project line, the tabs and one row of controls.
     expect(await heightOf(page.getByTestId('left-column-lists')) - await heightOf(scroller)).toBeLessThan(140);
     await scroller.hover();
+    // Rows are measured after they are drawn, and as they grow the end moves away again: it has to stay (PAN-7535).
+    const staysAtItsEnd = () => scroller.evaluate(async (el) => {
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(requestAnimationFrame);
+        if (el.scrollHeight - el.scrollTop - el.clientHeight >= 2) return false;
+      }
+      return true;
+    });
     await expect(async () => {
       await page.mouse.wheel(0, 1500);
-      expect(await scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+      expect(await staysAtItsEnd()).toBe(true);
+      await expect(page.locator('[data-component="conversation-list-rows"] [data-index]').last()).toBeInViewport({ timeout: 500 });
     }).toPass({ timeout: 15_000 });
-    await expect(page.locator('[data-component="conversation-list-rows"] [data-index]').last()).toBeInViewport();
     await expect(page.getByTestId('left-column-lists').getByTestId('new-conversation-button')).toBeInViewport({ ratio: 1 });
     const lastRow = await page.locator('[data-component="conversation-list-rows"] [data-index]').last().getAttribute('data-index');
     // The keyboard reaches both ends too: the focused row is in view, whole.

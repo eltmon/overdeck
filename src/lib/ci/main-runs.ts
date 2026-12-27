@@ -8,6 +8,7 @@
  *
  * Whoever asks `live` gets only a read that began after the question. A failed read answers nobody else.
  */
+import { rememberCallers } from '../call-site.js';
 import { ReadsAfterEvents } from '../cloister/reads-after-events.js';
 import { ciWorkflowMissingAt, isNotFoundAnswer, MAIN_CI_WORKFLOW_FILE, noteCiWorkflowMissing, projectCiGhApi, resolveDefaultBranchHead, type ProjectCiGhApi } from './project-ci-github.js';
 
@@ -44,6 +45,14 @@ function branchOf(key: string): Branch {
   return branch;
 }
 
+const saysOf = ({ status, conclusion }: { status: string; conclusion: string | null }): string => `${status}:${conclusion ?? ''}`;
+
+function noteSuite(suites: Branch['suites'], id: string, says: string): void {
+  suites.delete(id);
+  suites.set(id, says);
+  if (suites.size > MAX_SUITES) suites.delete(suites.keys().next().value!);
+}
+
 /**
  * Something happened on the branch: a push, or a suite that says something new. Each job of a run reports its suite
  * again, and one event can come in through two handlers; those move nothing.
@@ -51,11 +60,9 @@ function branchOf(key: string): Branch {
 export function mainRunsMoved(repo: string, branch: string, sha: string, suite?: { id: string; status: string; conclusion: string | null }): void {
   const known = branchOf(keyOf(repo, branch));
   if (suite) {
-    const says = `${suite.status}:${suite.conclusion ?? ''}`;
+    const says = saysOf(suite);
     if (known.suites.get(suite.id) === says) return;
-    known.suites.delete(suite.id);
-    known.suites.set(suite.id, says);
-    if (known.suites.size > MAX_SUITES) known.suites.delete(known.suites.keys().next().value!);
+    noteSuite(known.suites, suite.id, says);
   } else if (known.sha === sha) return;
   known.sha = sha;
   known.event = reads.event();
@@ -86,8 +93,10 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   const read = async (): Promise<Listed> => {
     isMine = true;
     began.set(key, Date.now());
-    const runs = await list();
-    const { sha } = branchOf(key);
+    const runs = await rememberCallers(list);
+    const { sha, suites } = branchOf(key);
+    // What was listed is no news when its event comes in (PAN-7530). An event that came in meanwhile is counted all the same.
+    for (const run of runs) if (run.check_suite_id != null) noteSuite(suites, String(run.check_suite_id), saysOf(run));
     return { runs, holdsNewest: sha === null || runs.some((run) => run.head_sha === sha) };
   };
   const event = options.live ? reads.event() : branchOf(key).event;
