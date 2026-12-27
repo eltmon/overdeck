@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7561",
   "created": "2026-12-27T09:23:31Z",
-  "updated": "2026-12-27T09:23:31Z",
+  "updated": "2026-12-27T09:29:28.928Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -32,64 +32,84 @@
   ],
   "items": {
     "ci-head": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "ci-head.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "ci-head.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "ci-head.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "runs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "runs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "runs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "runs.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "runs.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "one-pulse": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "one-pulse.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "one-pulse.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "one-pulse.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "watch": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "watch.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "watch.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "watch.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T09:29:28.927Z"
     }
   }
 }
