@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7529",
   "created": "2026-12-27T04:57:16Z",
-  "updated": "2026-12-27T04:57:16Z",
+  "updated": "2026-12-27T05:04:53.055Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -32,37 +32,48 @@
   ],
   "items": {
     "list-first": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "list-first.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "list-first.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "list-first.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "list-first.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "named": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "named.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "named.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
     }
   }
 }
