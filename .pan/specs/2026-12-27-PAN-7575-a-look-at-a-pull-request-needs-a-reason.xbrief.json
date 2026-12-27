@@ -1,0 +1,347 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:59:12Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7575: Every minute Overdeck reads the reviews of pull requests that cannot merge yet"
+  },
+  "plan": {
+    "id": "pan-7575",
+    "title": "Every minute Overdeck reads the reviews of pull requests that cannot merge yet",
+    "status": "running",
+    "uid": "e644dade-c2e7-42b1-b874-4aa0c2bd2786",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T12:59:12Z",
+    "updated": "2026-12-27T12:59:12Z",
+    "references": [
+      {
+        "uri": "pan-75757575",
+        "label": "PAN-7575",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75757436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Any change of a pull request makes Overdeck read its reviews again, to answer whether it may merge by itself: 63 looks in 2.7 hours on 2026-12-27, of which 23 followed something that can make the answer yes.",
+      "Proposal": "The look brings only what stands on the pull request: verdicts, reviews and comments. Every other input is checked locally in each pass, before and after it, and stays so. The look is left out in two cases that events prove: the change cannot touch a verdict, so the kept answer still holds; or the checks still run and nobody has judged this commit yet.",
+      "NonGoals": "- An approved pull request is still put into the queue while its checks run (#7368).\n- The look after the checks ended is made as today, also for a stale approval.\n- The state right before a merge and a red main are read live, as today.\n- The Deacon and the other patrols keep their own rules.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "inputs",
+        "title": "Every input of the answer has a line that says who tells us",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:59:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7575",
+          "files_scope": [
+            "src/dashboard/server/services/merge-answer-inputs.ts",
+            "src/dashboard/server/services/__tests__/merge-answer-inputs.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-answer-inputs.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/merge-answer-inputs.ts: one line for each field of PrFacts, each dependency of evaluateIssueMergeGate, of autoMergePolicyRefusal and of the scheduler, with the source and whether it works without the look. Typed with satisfies Record<keyof ...>, so a new input does not compile without its line."
+        },
+        "items": [
+          {
+            "id": "inputs.ac1",
+            "title": "Given a field of the facts that evaluateMergeReadiness reads, when it has no line, then the test fails and names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inputs.ac2",
+            "title": "Given a new dependency of the gate, the policy or the scheduler, when it has no line, then the type check fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inputs.ac3",
+            "title": "Given a line that says it works without the look, when that input changes, then the next pass acts on it and no request is sent: a label of the ticket, the merge policy of the project, a hold of the project, a main that turns green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "title": "What events said about a pull request is kept",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:59:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7575",
+          "files_scope": [
+            "src/lib/github-state/pr-events.ts",
+            "src/lib/github-state/__tests__/pr-events.test.ts",
+            "src/lib/github-state/reducers.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pr-events.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/pr-events.ts, by the rules of issue-events.ts: which change of a pull request an event explains, whether it can touch a verdict, and when its newest commit came. reducers.ts and github-state-service.ts feed it. After a time without network nothing is explained."
+        },
+        "items": [
+          {
+            "id": "events.ac1",
+            "title": "Given a review with or without a verdict, a dismissed review, or a comment that carries a verdict marker, when its event comes, then the change can touch a verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac2",
+            "title": "Given a label, an edited title or a comment without a marker, when its event comes, then it cannot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac3",
+            "title": "Given a lost, a late and a doubled event, when they are taken in, then the lost one leaves the change unexplained or shows after 15 minutes, and the other two change nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac4",
+            "title": "Given a time without network, when it is over, then nothing is explained",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept",
+        "title": "A change that cannot touch a verdict keeps the answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:59:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7575",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/pr-facts-preview.ts, needsRead: a look at the same commit goes on under the new mark while events explain it."
+        },
+        "items": [
+          {
+            "id": "kept.ac1",
+            "title": "Given an approved pull request, when it gets a label or a comment of a bot, then it stays approved for the pass and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac2",
+            "title": "Given a change that no event explains, when the pass comes, then it asks as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac3",
+            "title": "Given a pull request that is made ready, when the pass comes, then it asks at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unjudged",
+        "title": "A commit that nobody judged is not asked about while its checks run",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:59:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7575",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/auto-merge-scheduler.ts: while checks run and events show no verdict since the newest commit came, the candidate is skipped with that reason, after the free checks."
+        },
+        "items": [
+          {
+            "id": "unjudged.ac1",
+            "title": "Given a push and running checks, when the pass comes, then it does not ask and says that nobody has judged this commit yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unjudged.ac2",
+            "title": "Given an approval while checks run, when its event comes, then the next pass asks and puts it into the queue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unjudged.ac3",
+            "title": "Given a lost approval, when the checks end or 15 minutes have passed, then it asks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unjudged.ac4",
+            "title": "Given checks that ended, when the pass comes, then it asks as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:59:12Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7575",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7575.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pr-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md and docs/MERGE-WORKFLOW.md: when the pass asks GitHub. changelog.d/pan-7575.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when a reader looks for the automatic merge, then it finds when a look is made and when not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7575.md, when a release is made, then it says that a ready pull request merges as fast as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "inputs",
+        "to": "events",
+        "type": "blocks"
+      },
+      {
+        "from": "events",
+        "to": "kept",
+        "type": "blocks"
+      },
+      {
+        "from": "kept",
+        "to": "unjudged",
+        "type": "blocks"
+      },
+      {
+        "from": "unjudged",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
