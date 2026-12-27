@@ -4,17 +4,17 @@
     "created": "2026-12-27T16:40:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7616: how long an issue is open, and how long in each state",
-    "updated": "2026-12-27T16:41:09.473Z"
+    "updated": "2026-12-27T16:41:32.250Z"
   },
   "plan": {
     "id": "pan-7616",
     "title": "Show how long an issue has been open, and how long it has been in each state",
-    "status": "proposed",
+    "status": "running",
     "uid": "c0bf0eb9-1762-4cbf-823e-85bddd5b614b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T16:40:54Z",
-    "updated": "2026-12-27T16:41:09.473Z",
+    "updated": "2026-12-27T16:41:32.250Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7616",
@@ -776,5 +776,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
