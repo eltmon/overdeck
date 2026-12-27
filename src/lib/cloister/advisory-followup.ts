@@ -41,6 +41,7 @@ import {
 import { surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
+import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { createIssueWithApp, isGitHubAppConfigured, isIntegrationPermissionError } from '../github-app.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
@@ -89,14 +90,14 @@ export function __resetAdvisoryFollowupsForTests(): void {
   resolvedKeys.clear();
 }
 
-const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'review', timeout: 20_000 })).stdout;
+const ghRunner: GhRunner = async (args, pick) => (await runGh(args, { caller: 'review', timeout: 20_000, pick })).stdout;
 
-async function defaultFindExisting(owner: string, repo: string, dedupKey: string): Promise<{ number: number; url: string } | null> {
+export async function findAdvisoryFollowup(owner: string, repo: string, dedupKey: string): Promise<{ number: number; url: string } | null> {
   const stdout = await ghRunner([
-    'api', '-X', 'GET', 'search/issues',
-    '-f', `q=repo:${owner}/${repo} is:issue in:body "${dedupKey}"`,
-    '--jq', `[.items[] | select(.title | startswith("${ADVISORY_FOLLOWUP_TITLE_PREFIX}"))][0] // empty | {number, url: .html_url}`,
-  ]);
+    'api', `search/issues?q=${encodeURIComponent(`repo:${owner}/${repo} is:issue in:body "${dedupKey}"`)}`,
+  ], (json) => printLines((json as { items: Array<{ title: string; number: number; html_url: string }> }).items
+    .filter((item) => item.title.startsWith(ADVISORY_FOLLOWUP_TITLE_PREFIX)).slice(0, 1)
+    .map((item) => ({ number: item.number, url: item.html_url }))));
   if (!stdout.trim()) return null;
   const hit = JSON.parse(stdout) as { number?: number; url?: string };
   return typeof hit.number === 'number' ? { number: hit.number, url: hit.url ?? '' } : null;
@@ -267,7 +268,7 @@ async function fileOne(
 
   let existing: { number: number; url: string } | null;
   try {
-    existing = await (deps.findExisting ?? defaultFindExisting)(tracker.owner, tracker.repo, dedupKey);
+    existing = await (deps.findExisting ?? findAdvisoryFollowup)(tracker.owner, tracker.repo, dedupKey);
   } catch (err) {
     // PAN-7396: GitHub was not reached, so nothing is decided and the patrol asks again.
     if (isNoAnswer(err)) return { dedupKey, outcome: 'forge-unreadable' };

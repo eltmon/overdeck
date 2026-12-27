@@ -41,6 +41,7 @@ import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { fetchGhApi, parseGhApiRead } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
+import { readGhJson } from './gh-json-read.js';
 import { gitHubNetworkCall } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -50,6 +51,8 @@ const execFileAsync = promisify(execFile);
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_BUFFER = 8 * 1024 * 1024;
+/** A read that this process answers always has a limit, also where `gh` may run without one. */
+const READ_LIMIT_MS = 2 * 60_000;
 
 export interface GhExecOptions {
   cwd?: string;
@@ -88,6 +91,11 @@ export interface RunGhOptions {
   exec?: GhExecFn;
   /** Extra ledger fields read from a successful stdout (e.g. GraphQL `rateLimit`). */
   onSuccess?: (stdout: string) => Partial<LedgerEntry>;
+  /**
+   * PAN-7439: makes the text from the JSON that `gh` prints, in place of `--jq`, which only `gh` itself can run.
+   * With `--paginate --slurp` it gets the list of pages. An error in it rejects, as a failed `--jq` does.
+   */
+  pick?: (json: unknown) => string;
 }
 
 /** `gh` writes a line per HTTP request to stderr, unless the user's own `GH_DEBUG` says otherwise. */
@@ -203,7 +211,7 @@ function backgroundGh(args: string[], options: GhExecOptions): Promise<{ stdout:
 
 let answersApiReads = false;
 
-/** PAN-5972: from now on this process sends a plain `gh api` read itself (`gh-api-fetch.ts`). For the dashboard server, whose main thread each child process holds up; a `pan` command starts `gh`. */
+/** PAN-5972: from now on this process sends plain reads itself (`gh-api-fetch.ts`, `gh-json-read.ts`). For the dashboard server, whose main thread each child process holds up; a `pan` command starts `gh`. */
 export function answerGhApiReadsInProcess(on = true): void {
   answersApiReads = on;
 }
@@ -256,7 +264,8 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
 
   let result: { stdout: string };
   try {
-    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, caller, onHeaders }) : null;
+    const limits = { timeout: timeout > 0 ? timeout : READ_LIMIT_MS, maxBuffer, caller, onHeaders };
+    const answer = answersApiReads && !opts.exec && !opts.env ? await (args[0] === 'api' ? fetchGhApi : readGhJson)(args, limits) : null;
     // `gh auth token` reads a local file.
     const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
       : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout, program: true }, start);
@@ -312,5 +321,6 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   }
   queueLedgerEntry({ ...base, ...headerFields, cost, ...extra, kind: 'call', caller, pool, bucket, outcome: 'ok' });
   await liftPauseFromHeaders(pool, bucket, headerFields);
+  if (opts.pick) result.stdout = opts.pick(JSON.parse(result.stdout));
   return result;
 }

@@ -11,6 +11,8 @@ import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
 
 const execAsync = promisify(exec);
 
+const stateOf = (json: unknown): string => (json as { state: string }).state;
+
 /**
  * Bound on each network git call (`ls-remote`, `fetch`) so a hung remote fails
  * the check closed instead of holding the caller (PAN-5959: the closed-issue
@@ -452,8 +454,8 @@ async function verifyConventionBranchAgainst(
       if (ctx.github && root.forge === 'github') {
         try {
           const { stdout: issueState } = await runGh(
-            ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
-            { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
+            ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state'],
+            { caller: 'lifecycle', cwd: root.dir, timeout: 0, pick: stateOf },
           );
           if (issueState.trim().toUpperCase() === 'CLOSED') {
             return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on ${root.sourceBranch}`]);
@@ -634,8 +636,8 @@ async function verifyRemoteBranchIfPresent(
     if (ctx.github && root.forge === 'github') {
       try {
         const { stdout: issueState } = await runGh(
-          ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
-          { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
+          ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state'],
+          { caller: 'lifecycle', cwd: root.dir, timeout: 0, pick: stateOf },
         );
         if (issueState.trim().toUpperCase() === 'CLOSED') {
           return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on remote ${root.sourceBranch}`]);

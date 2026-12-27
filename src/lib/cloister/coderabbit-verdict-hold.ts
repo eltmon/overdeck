@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { runGh } from '../github-quota/run-gh.js';
 import {
+  COMMENTS_MAX_BUFFER,
   fetchCodeRabbitHeadStatus,
   fetchCodeRabbitHeadThreads,
   type CodeRabbitFinding,
@@ -154,10 +155,10 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
     if (!Number.isFinite(firstHeldAt)) return { hold: false, reason: 'invalid-hold-time' };
     const attemptDeadline = firstHeldAt + VERDICT_HOLD_MAX_MS;
     const deadline = Math.min(sliceStartedAt + VERDICT_HOLD_SLICE_MS, attemptDeadline);
-    const gh: GhRunner = deps.gh ?? (async args => {
+    const gh: GhRunner = deps.gh ?? (async (args, pick) => {
       const timeout = Math.min(GH_TIMEOUT_MS, deadline - now());
       if (timeout <= 0) throw new Error('CodeRabbit read deadline reached');
-      return (await runGh(args, { caller: 'review', timeout })).stdout;
+      return (await runGh(args, { caller: 'review', timeout, maxBuffer: COMMENTS_MAX_BUFFER, pick })).stdout;
     });
 
     let polled = false;

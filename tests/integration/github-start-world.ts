@@ -63,6 +63,8 @@ export interface ReceivedRequest {
 interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
 
 /** File, name and crypto requests that Node handed to its thread pool. */
+const LAST_PAGE = { hasNextPage: false, endCursor: null };
+const noRows = { totalCount: 0, nodes: [], pageInfo: LAST_PAGE };
 const pendingFileWork = () => process.getActiveResourcesInfo().filter((name) => /^FSReq|Req(?:uest|Wrap)$/.test(name)).length;
 
 const processName = () => (currentProcess()?.name ?? null) as ProcessName | null;
@@ -285,15 +287,16 @@ export class StartWorld {
   #graphqlPullRequest(repository: string, { number, state = 'open', branch = '', sha = `sha-${number}`, updatedAt = '', reviewDecision = null, mergeable = true }: SimulatedPr): GraphqlObject {
     const [owner, name] = repository.split('/');
     const rows = (this.github.repositories.get(repository)!.checks[sha] ?? []).map((check) => ({
-      __typename: 'CheckRun', name: check.name, status: check.status.toUpperCase(), conclusion: check.conclusion?.toUpperCase() ?? null, detailsUrl: null, startedAt: updatedAt, checkSuite: null,
+      __typename: 'CheckRun', name: check.name, status: check.status.toUpperCase(), conclusion: check.conclusion?.toUpperCase() ?? null, detailsUrl: null, startedAt: updatedAt, completedAt: updatedAt, checkSuite: null,
     }));
     return {
       number, state: state.toUpperCase(), title: `PR ${number}`, body: '', url: `https://github.com/${repository}/pull/${number}`, isDraft: false, updatedAt,
-      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', login: 'octo' },
+      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null, mergeStateStatus: 'CLEAN',
+      additions: 1, deletions: 0, changedFiles: 1, files: noRows, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', id: 'U_1', login: 'octo', name: 'Octo' },
       reviewDecision, mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING', isCrossRepository: false,
-      commits: { nodes: [{ commit: { oid: sha, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows } } } }] },
-      repository: { nameWithOwner: repository }, headRepository: { name, owner: { login: owner } }, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-      reviews: { totalCount: 0, nodes: [] }, comments: { totalCount: 0, nodes: [] }, closingIssuesReferences: { nodes: [] },
+      commits: { nodes: [{ commit: { oid: sha, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows, pageInfo: LAST_PAGE } } } }] },
+      repository: { nameWithOwner: repository }, headRepository: { name, owner: { login: owner } }, reviewThreads: noRows,
+      reviews: noRows, comments: noRows, reviewRequests: noRows, labels: noRows, closingIssuesReferences: noRows,
     };
   }
 
@@ -304,7 +307,7 @@ export class StartWorld {
     });
     const listed = (value: unknown): string[] | null => (value === undefined || value === null ? null : [value].flat().map(String));
     return {
-      nameWithOwner: repository,
+      nameWithOwner: repository, hasIssuesEnabled: true,
       defaultBranchRef: { name: 'main', target: { oid: head.sha } },
       issue: ({ number }) => {
         const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
@@ -321,7 +324,7 @@ export class StartWorld {
       },
       pullRequests: ({ states, headRefName, first }) => connection(prs
         .filter((pr) => listed(states)?.includes((pr.state ?? 'open').toUpperCase()) ?? true)
-        .filter((pr) => headRefName === undefined || pr.branch === headRefName)
+        .filter((pr) => headRefName === undefined || headRefName === null || pr.branch === headRefName)
         .map((pr) => this.#graphqlPullRequest(repository, pr)), first),
     };
   }

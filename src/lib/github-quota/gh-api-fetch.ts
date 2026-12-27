@@ -7,7 +7,7 @@
  * text `gh` prints; a refusal is an error shaped like the exec's (`code`, `stderr`, `stdout`), which
  * `classifyGitHubRefusal` and the callers read.
  *
- * Only these forms are taken: a GET of `repos/…` or `rate_limit` with no option but `-H Accept: …`,
+ * Only these forms are taken: a GET of `repos/…`, `repositories/…`, `search/…`, `user` or `rate_limit` with no option but `-H Accept: …`,
  * `--hostname github.com` and `--paginate --slurp`, and `graphql` with `-f name=value` fields. For any other
  * form, without a time limit or a token, behind a proxy, or for a certificate only `gh` trusts, `gh` runs as before.
  * When the connection fails, `gh` would fail the same way: the failure is thrown, shaped like the exec's (PAN-7396 FR-2).
@@ -22,7 +22,7 @@ import { forgetGhUserToken, getGhUserToken } from './user-token.js';
 const ORIGIN = 'https://api.github.com';
 const PAGES_MAX = 100;
 /** `gh` takes its host, token or connection from these; this module does not. */
-const GH_ENVIRONMENT = ['GH_HOST', 'GH_REPO', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
+export const GH_ENVIRONMENT = ['GH_HOST', 'GH_REPO', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
 
 export interface GhApiRequest {
   path: string;
@@ -30,6 +30,8 @@ export interface GhApiRequest {
   allPages: boolean;
   /** The body of a GraphQL query; a GET has none. */
   body?: string;
+  /** Its errors read as those of `gh pr`, `gh issue` and `gh run`, not as those of `gh api`. */
+  command?: boolean;
 }
 
 /** The request `gh <args>` would send, or null when `gh` itself must run. */
@@ -58,8 +60,10 @@ export function parseGhApiRead(args: readonly string[]): GhApiRequest | null {
   }
   if (endpoint === null) return null;
   const graphql = endpoint === 'graphql';
-  if (!graphql && (fields.length > 0 || !/^(?:repos\/[^{}]+|rate_limit)$/.test(endpoint))) return null;
+  if (!graphql && (fields.length > 0 || !/^(?:(?:repos|repositories|search)\/[^{}]+|user|rate_limit)$/.test(endpoint))) return null;
   if (paginate !== slurp || (graphql && paginate)) return null;
+  // As `gh` does.
+  if (paginate && !/[?&]per_page=/.test(endpoint)) endpoint += `${endpoint.includes('?') ? '&' : '?'}per_page=100`;
   if (!graphql) return { path: endpoint, accept, allPages: paginate };
   const { query = '', ...variables } = Object.fromEntries(fields);
   // A mutation is not a read: it must never be sent twice.
@@ -77,7 +81,7 @@ function nextPage(response: Response): string | null {
   return target?.startsWith(`${ORIGIN}/`) ? target : null;
 }
 
-/** The text `gh` prints for a failed answer: `gh: <message> (HTTP <status>)`. */
+/** The message in a failed answer. */
 function messageOf(text: string): string {
   try {
     const { message } = JSON.parse(text) as { message?: unknown };
@@ -96,7 +100,7 @@ export interface GhApiFetchDeps {
 const timedOut = () => Object.assign(new Error('Command failed: gh api (timed out)'), { code: null, killed: true, signal: 'SIGTERM', stderr: '', stdout: '' });
 
 /** What `execFile` rejects with when `gh` prints more than its `maxBuffer`. */
-class TooLongError extends RangeError {
+export class TooLongError extends RangeError {
   readonly code = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
   readonly stderr = '';
   readonly stdout = '';
@@ -155,23 +159,28 @@ function sendPage(request: GhApiRequest, url: string, token: string, limits: { t
   }, timedOut));
 }
 
-/** The answer's text, or null when `gh` must ask. Both limits cover every page; the wait for a slot is not counted. */
-async function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void }, fetchImpl: typeof fetch): Promise<string | null> {
+/** What `gh pr`, `gh issue` and `gh run` print for the errors of a GraphQL answer. */
+function commandErrors(errors: ReadonlyArray<{ message?: string; path?: Array<string | number> }>): string {
+  return `GraphQL: ${errors.map(({ message = '', path }) => (path?.length ? `${message} (${path.join('.')})` : message)).join(', ')}\n`;
+}
+
+/** The answer's text, or null when `gh` must ask. Takes what it used off `limits`, which cover every page; the wait for a slot is not counted. */
+async function send(request: GhApiRequest, token: string, limits: GhReadOptions, fetchImpl: typeof fetch): Promise<string | null> {
   const pages: string[] = [];
-  let bytesLeft = limits.maxBuffer;
-  let timeLeft = limits.timeout;
   let url: string | null = `${ORIGIN}/${request.path}`;
   while (url !== null) {
-    if (timeLeft <= 0) throw timedOut();
-    const page: Page | null = await sendPage(request, url, token, { ...limits, timeout: timeLeft, maxBuffer: bytesLeft }, fetchImpl);
+    if (limits.timeout <= 0) throw timedOut();
+    const page: Page | null = await sendPage(request, url, token, limits, fetchImpl);
     if (page === null) return null;
     const { response, text } = page;
     limits.onHeaders?.(response.headers);
-    bytesLeft -= page.bytes;
-    timeLeft -= page.tookMs;
+    limits.maxBuffer -= page.bytes;
+    limits.timeout -= page.tookMs;
     if (!response.ok) {
       if (response.status === 401) forgetGhUserToken();
-      throw ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);
+      throw request.command
+        ? ghFailure(`HTTP ${response.status}: ${messageOf(text)} (${url})\n`, '')
+        : ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);
     }
     pages.push(text);
     url = request.allPages ? nextPage(response) : null;
@@ -181,24 +190,31 @@ async function send(request: GhApiRequest, token: string, limits: { timeout: num
   const text = pages[0]!;
   if (request.body !== undefined) {
     // GraphQL answers 200 with its errors in the body; `gh` prints the body, then exits 1.
-    const { errors } = JSON.parse(text) as { errors?: Array<{ message?: string }> };
+    const { errors } = JSON.parse(text) as { errors?: Array<{ message?: string; path?: Array<string | number> }> };
+    if (errors?.length && request.command) throw ghFailure(commandErrors(errors), '');
     if (errors?.length) throw ghFailure(errors.map((error) => `gh: ${error.message ?? ''}\n`).join(''), text);
   }
   return text;
+}
+
+export interface GhReadOptions { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void }
+/** The answer's text, or null when `gh` must ask. */
+export type GhSend = (request: GhApiRequest) => Promise<string | null>;
+
+/** What sends the requests of one `gh` command, which share its limits; null when `gh` must run. */
+export async function ghSender(options: GhReadOptions, deps: GhApiFetchDeps = {}): Promise<GhSend | null> {
+  if (options.timeout <= 0 || GH_ENVIRONMENT.some((name) => process.env[name])) return null;
+  const token = await (deps.userToken ?? getGhUserToken)();
+  const limits = { ...options };
+  return token === null ? null : (request) => send(request, token, limits, deps.fetchImpl ?? fetch);
 }
 
 /**
  * The stdout of `gh <args>` without starting it, or null when `gh` must run. `timeout` and `maxBuffer` as for `execFile`.
  * Each page takes its turn in `networkCall`, in the lane of `caller`. `onHeaders` gets what `gh` would not show: each answer's headers.
  */
-export async function fetchGhApi(
-  args: readonly string[],
-  options: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void },
-  deps: GhApiFetchDeps = {},
-): Promise<string | null> {
+export async function fetchGhApi(args: readonly string[], options: GhReadOptions, deps: GhApiFetchDeps = {}): Promise<string | null> {
   const request = parseGhApiRead(args);
-  if (!request || options.timeout <= 0 || GH_ENVIRONMENT.some((name) => process.env[name])) return null;
-  const token = await (deps.userToken ?? getGhUserToken)();
-  if (token === null) return null;
-  return send(request, token, options, deps.fetchImpl ?? fetch);
+  const send = request && await ghSender(options, deps);
+  return send ? send(request) : null;
 }
