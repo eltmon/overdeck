@@ -76,7 +76,8 @@ GitHub refuses requests that come too fast (its "secondary" limit). The first re
 | Every other call: a write, what a person or an agent asked for, a read of a merge, a review or a close-out | Waits, once and at most 60 seconds, and is then sent |
 
 - **Where:** in the door (`gitHubNetworkCall`), before the call takes a turn and before its time limit starts. A new door passes `limit`. Only the outermost call waits: put `limit` on `withGitHubTimeout` when a request inside it is metered by itself.
-- **How long:** until the time that GitHub named. If that is more than 60 seconds away, nothing is sent, and the error says until when. When GitHub named no time, Overdeck guesses 1 to 15 minutes for looks; other calls go on one minute after the last refusal.
+- **How long:** until the time that GitHub named. If that is more than 60 seconds away, nothing is sent, and the error says until when. When GitHub named no time, Overdeck guesses 1 to 15 minutes for looks; other calls go on one minute after the last refusal, and never before an end that GitHub named. More than one pause can apply: the one that holds the call the longest counts.
+- **Another host:** a `gh` call to a GitHub Enterprise server (`--hostname`, a repository or link with its host, `GH_HOST`) takes no part in this. It neither waits for a pause of github.com nor causes one (PAN-7636).
 - **After the pause** the calls start 250 ms apart.
 - **The call that was refused** is sent once more, because a refused request changed nothing. A `gh` program that writes and sent more than one request is not run again.
 - **A merge** does not wait itself (`inPause: 'stop'`). The loop reads the pull request again, that read waits, and then the merge is sent.

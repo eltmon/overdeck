@@ -39,7 +39,7 @@ import { addToWireTally } from '../network/wire-count.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
-import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
+import { asksAnotherHost, familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { fetchGhApi, parseGhApiRead } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
 import { readGhJson } from './gh-json-read.js';
@@ -269,8 +269,10 @@ async function runGhOnce(args: string[], opts: RunGhOptions, patience: Patience)
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
   const family = familyForGhArgs(args);
   const op = opForGhArgs(args);
-  assertGitHubCallAllowed(caller, pool, bucket);
-  const limit = { pool, bucket, family };
+  // The pauses are those of github.com (PAN-7636).
+  const elsewhere = asksAnotherHost(args, opts.env?.GH_HOST ?? process.env.GH_HOST);
+  if (!elsewhere) assertGitHubCallAllowed(caller, pool, bucket);
+  const limit = elsewhere ? undefined : { pool, bucket, family };
 
   const waits = NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
   // Only a read waits: the limit's programs start in the spawn helper, and one that dies with it runs again.
@@ -304,7 +306,7 @@ async function runGhOnce(args: string[], opts: RunGhOptions, patience: Patience)
     const refusal = typeof stderr === 'string'
       ? classifyGitHubRefusal({ stderr, family })
       : classifyGitHubRefusal({ message: typeof message === 'string' ? message : String(error), family });
-    if (refusal) {
+    if (refusal && !elsewhere) {
       // `gh` prints the HTTP status in stderr; it is the only response fact an exec exposes.
       const status = typeof stderr === 'string' ? /\bHTTP (\d{3})\b/.exec(stderr)?.[1] : undefined;
       const pause = await recordGitHubRefusal({

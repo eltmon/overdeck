@@ -10,7 +10,7 @@
  */
 import { waitingCallsGoOnAt, type GitHubQuotaBucket, type GitHubQuotaFamily, type GitHubQuotaPool } from '@overdeck/contracts';
 
-import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, type PauseRecord } from './pause-gate.js';
+import { activeBurstPauses, GitHubQuotaPausedError, GitHubRateLimitedError, type PauseRecord } from './pause-gate.js';
 
 /** Which of GitHub's limits a call counts against. */
 export interface CallLimit { pool: GitHubQuotaPool; bucket: GitHubQuotaBucket; family?: GitHubQuotaFamily }
@@ -21,8 +21,8 @@ export const BETWEEN_RELEASED_MS = 250;
 
 /** What one call has used of its patience, over all its tries. */
 export interface Patience {
-  /** When it gives up. Set when it starts to wait. */
-  deadline?: number;
+  /** When it started to wait, by `performance.now()`: a clock that is set back does not give it more time (PAN-7636). */
+  waitingSince?: number;
   /** GitHub refused it with this pause, and it is sent once more. Kept here too, because the pause file may not have been written. */
   refused?: PauseRecord;
 }
@@ -59,10 +59,12 @@ export interface PauseManners {
   waits: boolean;
 }
 
-/** The pause that holds a call now. */
+/** The pause that holds a call the longest now. More than one can apply, and a guess whose minute is over holds only looks. */
 export function stoppedBy(limit: CallLimit, important: boolean, refused?: PauseRecord): PauseRecord | undefined {
-  const holds = (pause: PauseRecord | undefined) => pause !== undefined && (!important || waitingCallsGoOnAt(pause) > Date.now());
-  return [activeBurstPause(limit.pool, limit.bucket, limit.family), refused].find(holds);
+  const endOf = (pause: PauseRecord) => (important ? waitingCallsGoOnAt(pause) : Date.parse(pause.until));
+  return [...activeBurstPauses(limit.pool, limit.bucket, limit.family), ...(refused ? [refused] : [])]
+    .filter((pause) => endOf(pause) > Date.now())
+    .sort((a, b) => endOf(b) - endOf(a))[0];
 }
 
 /** Returns when the call may be sent. Throws `GitHubQuotaPausedError` for a call that does not wait, or would have to wait too long. */
@@ -71,9 +73,10 @@ export async function passBurstPause(limit: CallLimit, { important, waits }: Pau
   for (let pause = stopping(); pause; pause = stopping()) {
     const goOnAt = waitingCallsGoOnAt(pause);
     // The pause can grow while the call waits; its patience does not.
-    if (!waits || goOnAt > (patience.deadline ?? Date.now() + BURST_WAIT_MAX_MS)) throw new GitHubQuotaPausedError(pause);
-    if (patience.deadline === undefined) {
-      patience.deadline = Date.now() + BURST_WAIT_MAX_MS;
+    const left = BURST_WAIT_MAX_MS - (performance.now() - (patience.waitingSince ?? performance.now()));
+    if (!waits || goOnAt - Date.now() > left) throw new GitHubQuotaPausedError(pause);
+    if (patience.waitingSince === undefined) {
+      patience.waitingSince = performance.now();
       // On stderr, so that a `pan` command that waits does not look stuck.
       console.warn(`[github-quota] ${new GitHubQuotaPausedError(pause).message}; waiting`);
       for (const listener of listeners) listener();
@@ -88,7 +91,7 @@ export async function passBurstPause(limit: CallLimit, { important, waits }: Pau
 
 /** Whether a call that GitHub refused is sent once more. A refused request changed nothing. One that has waited already is not. */
 export function goesOnceMore(error: unknown, waits: boolean, patience: Patience): boolean {
-  if (!waits || patience.refused || patience.deadline !== undefined) return false;
+  if (!waits || patience.refused || patience.waitingSince !== undefined) return false;
   if (!(error instanceof GitHubRateLimitedError) || error.kind !== 'secondary') return false;
   patience.refused = error.pause;
   return true;

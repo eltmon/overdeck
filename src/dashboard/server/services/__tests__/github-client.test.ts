@@ -75,7 +75,7 @@ describe('GitHubClient Effect service', () => {
   });
 
   it.each(['a read', 'a write'])('sends %s of a ticket that GitHub refused for a burst once more after the pause (PAN-7625)', async (kind) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
     const home = mkdtempSync(join(tmpdir(), 'github-client-'));
     vi.stubEnv('OVERDECK_HOME', home);
     try {

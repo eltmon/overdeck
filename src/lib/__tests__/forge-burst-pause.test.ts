@@ -37,7 +37,7 @@ const pass = passTime;
 const names = () => asked.map(([name]) => name);
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
   home = mkdtempSync(join(tmpdir(), 'forge-burst-'));
   vi.stubEnv('OVERDECK_HOME', home);
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -121,6 +121,16 @@ describe('a merge in a burst pause (PAN-7625)', () => {
     expect(await result).toBe(burstPauseNotice());
     expect(passingReason(await result)).toBe('rate-limit');
     expect(asked).toEqual([]);
+  });
+});
+
+describe('the lookup of a pull request in a burst pause (PAN-7636)', () => {
+  it('is not tried again by the short retry, although the error is wrapped', async () => {
+    await recordGitHubRefusal({ pool: 'user', bucket: 'graphql', caller: 'other', refusal: { kind: 'secondary', family: 'graphql', retryAfterSec: 90 } as never });
+    let ended: string | null = null;
+    void withGitHubCaller('merge', () => getForgeAdapter('github').discoverArtifact({ sourceBranch: 'feature/pan-1', cwd: '/tmp' })).catch((error: Error) => { ended = error.message; });
+    await pass(500);
+    expect(ended).toContain('gh pr view feature/pan-1 failed: GitHub asked for a pause until');
   });
 });
 
