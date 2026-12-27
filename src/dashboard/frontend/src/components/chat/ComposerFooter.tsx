@@ -17,15 +17,15 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 import { isServerWriteBlocked } from '../../lib/connectionState';
 import { isNativeShell } from '../../lib/nativeShell';
 import type { LexicalEditor } from 'lexical';
-import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
+import { $getRoot } from 'lexical';
 import { ComposerOutageLine } from './ComposerOutageLine';
-import { ComposerPromptEditor, loadDraft } from './ComposerPromptEditor';
+import { ComposerBody } from './ComposerBody';
+import { loadDraft } from './ComposerPromptEditor';
 import { skillContextForConversation } from './skillSlashCommands';
 import { useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
 import { clearDraft } from '../../lib/composerDraft';
 import { enqueueConversationSend } from '../../lib/composerSendQueue';
 import { deliverQueuedPrompt } from './queuedPromptSend';
-import { VoiceWidget } from './VoiceWidget';
 import { saveStoredHarness, saveStoredModel } from './ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { getDefaultConversationModel } from './defaultConversationModel';
@@ -45,10 +45,8 @@ import { HeldKickoffConflictError, HeldKickoffNotice, kickoffUnchanged, startHel
 import { useComposerRestoreTarget } from './useComposerRestoreTarget';
 import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
-import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
-import { ComposerUploadNotice } from './ComposerUploadNotice';
-import { cancelUploadWait, keepUnsentText, textInBox, uploadsBeforeSend } from './uploadsBeforeSend';
-import { useComposerAttachments } from './useComposerAttachments';
+import { keepUnsentText, textInBox, uploadsBeforeSend } from './uploadsBeforeSend';
+import { useComposerBody } from './useComposerBody';
 import { usePendingComposerCommand } from './usePendingComposerCommand';
 import { isPortableComposerCommand } from '../../lib/composerCommandText';
 import { CitationChips } from './citations/CitationChips';
@@ -70,12 +68,10 @@ import type { SubagentRoutingNotice } from '../../lib/subagentRouting';
 import {
   useComposerStore,
   useConversationSending,
-  useWaitingForUploads,
   getComposerRestoreTarget,
   getConversationAttachments,
   sendConversationMessage,
   sendFailureDetails,
-  getAttachmentAccept,
   type SendFailureDetails,
 } from '../../lib/composerStore';
 import { useConversationRewindStore } from '../../lib/conversationRewind';
@@ -178,9 +174,7 @@ function ComposerFooterInput({
   const heldKickoff = useHeldKickoff(conversation.name);
 
   const [text, setText] = useState('');
-  const [isVoiceWidgetOpen, setIsVoiceWidgetOpen] = useState(false);
   const [voiceAutoStartToken, setVoiceAutoStartToken] = useState(0);
-  const [voiceState, setVoiceState] = useState<{ isListening: boolean; error: string | null }>({ isListening: false, error: null });
   const editorRef = useRef<LexicalEditor | null>(null);
   const previousConversationNameRef = useRef(conversation.name);
   // PAN-4493 D10: tracks which pending attachment (if any) owns the currently
@@ -201,8 +195,20 @@ function ComposerFooterInput({
   // carries; Claude Code steers with send-now keys on both routes.
   const steerKind = getHarnessBehavior(harness).steerKind;
   const showDeliverySelector = steerKind === 'send-now-keys' || (steerKind === 'control-channel' && !agentId);
-  // PAN-7160: Send was pressed and waits for uploads; the text stays here, locked.
-  const waitingForUploads = useWaitingForUploads(conversation.name);
+  // Attachments are pasted/dropped into the active composer, so conversation.name is
+  // the owning conversation. The store stamps it onto each attachment for async
+  // upload attribution (PAN-6034: the handlers live in useComposerAttachments).
+  const body = useComposerBody({
+    storeKey: conversation.name,
+    model,
+    pasteBlocked: sending,
+    dropBlocked: !conversation.sessionAlive || sending,
+    editorRef,
+    setText,
+  });
+  const {
+    pendingAttachments, waiting: waitingForUploads, voiceOpen: isVoiceWidgetOpen, setVoiceOpen: setIsVoiceWidgetOpen, voiceState, insertVoiceText,
+  } = body;
   const isDisabled = !conversation.sessionAlive || sending || waitingForUploads;
   // PAN-5852: a rewind of this conversation is in flight.
   const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
@@ -210,27 +216,6 @@ function ComposerFooterInput({
   const native = isNativeShell();
   const canEditModelBeforeStart = !agentId && !conversation.sessionAlive && !conversation.claudeSessionId;
   const isEmpty = text.trim() === '';
-
-  // Attachments are pasted/dropped into the active composer, so conversation.name is
-  // the owning conversation. The store stamps it onto each attachment for async
-  // upload attribution (PAN-6034: the handlers live in useComposerAttachments).
-  const {
-    pendingAttachments,
-    fileInputRef,
-    handleAttachClick,
-    handleFileInputChange,
-    removePendingAttachment,
-    retryPendingAttachment,
-    handlePaste,
-    handleDrop,
-    handleDragOver,
-  } = useComposerAttachments({
-    storeKey: conversation.name,
-    model,
-    pasteBlocked: sending || waitingForUploads,
-    dropBlocked: isDisabled,
-    editorRef,
-  });
 
   // A failed attachment is not something to send; one that still uploads is.
   const nothingToSend = isEmpty && !pendingAttachments.some((attachment) => !attachment.error) && citationCount === 0 && chipCount === 0;
@@ -570,23 +555,6 @@ function ComposerFooterInput({
     setText(loadDraft(conversation.name));
   }, [conversation.name, conversation.model]);
 
-  const insertVoiceText = useCallback((voiceText: string) => {
-    const trimmed = voiceText.trim();
-    if (!trimmed) return;
-    const editor = editorRef.current;
-    if (!editor) return;
-    editor.update(() => {
-      const root = $getRoot();
-      const existing = root.getTextContent().trim();
-      root.clear();
-      const paragraph = $createParagraphNode();
-      paragraph.append($createTextNode([existing, trimmed].filter(Boolean).join(existing ? '\n' : '')));
-      root.append(paragraph);
-    });
-    setText((existing) => [existing.trim(), trimmed].filter(Boolean).join(existing.trim() ? '\n' : ''));
-    editor.focus();
-  }, []);
-
   useEffect(() => {
     const handleVoiceShortcut = (event: KeyboardEvent) => {
       const isMac = navigator.platform.toLowerCase().includes('mac');
@@ -600,7 +568,7 @@ function ComposerFooterInput({
 
     window.addEventListener('keydown', handleVoiceShortcut);
     return () => window.removeEventListener('keydown', handleVoiceShortcut);
-  }, [isDisabled, native]);
+  }, [isDisabled, native, setIsVoiceWidgetOpen]);
 
   // PAN-4493 D10: if the attachment that opened the lightbox is gone (removed
   // or finished uploading away its preview), close it — but never a lightbox
@@ -653,30 +621,24 @@ function ComposerFooterInput({
       )}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {/* Single unified container — T3Chat style */}
-      <div className={styles.composerBox} data-testid="conversation-composer-card" onDrop={handleDrop} onDragOver={handleDragOver}>
-        <CitationChips conversationName={conversation.name} />
-        <ContextChips conversationName={conversation.name} />
-        <ComposerAttachmentStrip
-          attachments={pendingAttachments}
-          onOpenImage={(attachment) => {
-            lightboxOwnerRef.current = { id: attachment.id, src: attachment.previewUrl! };
-            openImageLightbox(attachment.previewUrl!, attachment.file.name);
-          }}
-          onRemove={removePendingAttachment}
-          onRetry={retryPendingAttachment}
-        />
-        <ComposerUploadNotice
-          attachments={pendingAttachments}
-          waiting={waitingForUploads}
-          canSendWithout={!nothingToSend}
-          onCancelWait={() => cancelUploadWait(conversation.name)}
-          onSendWithout={() => {
-            for (const attachment of pendingAttachments) if (attachment.error) removePendingAttachment(attachment.id);
-            void handleSubmit();
-          }}
-        />
-
-        {subagentNotice && (
+      <ComposerBody
+        body={body}
+        className={styles.composerBox!}
+        testId="conversation-composer-card"
+        attachInputTestId="composer-attach-input"
+        above={(
+          <>
+            <CitationChips conversationName={conversation.name} />
+            <ContextChips conversationName={conversation.name} />
+          </>
+        )}
+        onOpenImage={(attachment) => {
+          lightboxOwnerRef.current = { id: attachment.id, src: attachment.previewUrl! };
+          openImageLightbox(attachment.previewUrl!, attachment.file.name);
+        }}
+        canSendWithout={!nothingToSend}
+        onSendWithout={() => void handleSubmit()}
+        notice={subagentNotice && (
           <div
             role="status"
             className="badge-bg-warning badge-border-warning"
@@ -705,73 +667,55 @@ function ComposerFooterInput({
             </div>
           </div>
         )}
-
-        {/* Editor (no border of its own) */}
-        <ComposerPromptEditor
-          conversationName={conversation.name}
-          harness={harness}
-          skillContext={skillContextForConversation(conversation)}
-          fileRootId={fileRootId}
-          disabled={isDisabled}
-          locked={waitingForUploads}
-          onCommandKeyDown={handleCommandKey}
-          editorRef={editorRef}
-          onChange={setText}
-          onPaste={handlePaste}
-        />
-
-        {/* Toolbar inside the box */}
-        <ComposerToolbar
-          conversation={conversation}
-          agentId={agentId}
-          native={native}
-          isDisabled={isDisabled}
-          canEditModelBeforeStart={canEditModelBeforeStart}
-          model={model}
-          harness={harness}
-          onModelChange={handleModelChange}
-          onComboChange={handleComboChange}
-          onHarnessChange={handleHarnessChange}
-          contextWindowUsage={contextWindowUsage}
-          effort={composerEffort}
-          showDeliverySelector={showDeliverySelector}
-          deliverAs={deliverAs}
-          setDeliverAs={setDeliverAs}
-          steerKind={steerKind}
-          scheduleSupported={scheduleSupported}
-          piConversation={piConversation}
-          compactPending={compactPending}
-          onCompact={handleCompact}
-          onAttach={handleAttachClick}
-          isVoiceWidgetOpen={isVoiceWidgetOpen}
-          setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
-          voiceState={voiceState}
-          sendDisabled={nothingToSend || isDisabled || rewinding}
-          sendTitle={waitingForUploads ? 'Waiting for the upload to finish' : rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
-          onSend={() => void handleSubmit()}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept={getAttachmentAccept()}
-          onChange={handleFileInputChange}
-          style={{ display: 'none' }}
-          aria-hidden="true"
-          tabIndex={-1}
-          data-testid="composer-attach-input"
-        />
-        {isVoiceWidgetOpen && (
-          <VoiceWidget
+        editor={{
+          conversationName: conversation.name,
+          harness,
+          skillContext: skillContextForConversation(conversation),
+          fileRootId,
+          disabled: isDisabled,
+          locked: waitingForUploads,
+          onCommandKeyDown: handleCommandKey,
+          editorRef,
+          onChange: setText,
+        }}
+        toolbar={(
+          <ComposerToolbar
             conversation={conversation}
-            onInsert={insertVoiceText}
-            // During a wait the spoken text joins the message that waits.
-            onSendDirect={(voiceText) => waitingForUploads ? insertVoiceText(voiceText) : void handleSubmit(voiceText)}
-            onStateChange={setVoiceState}
-            autoStartToken={voiceAutoStartToken}
+            agentId={agentId}
+            native={native}
+            isDisabled={isDisabled}
+            canEditModelBeforeStart={canEditModelBeforeStart}
+            model={model}
+            harness={harness}
+            onModelChange={handleModelChange}
+            onComboChange={handleComboChange}
+            onHarnessChange={handleHarnessChange}
+            contextWindowUsage={contextWindowUsage}
+            effort={composerEffort}
+            showDeliverySelector={showDeliverySelector}
+            deliverAs={deliverAs}
+            setDeliverAs={setDeliverAs}
+            steerKind={steerKind}
+            scheduleSupported={scheduleSupported}
+            piConversation={piConversation}
+            compactPending={compactPending}
+            onCompact={handleCompact}
+            onAttach={body.handleAttachClick}
+            isVoiceWidgetOpen={isVoiceWidgetOpen}
+            setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
+            voiceState={voiceState}
+            sendDisabled={nothingToSend || isDisabled || rewinding}
+            sendTitle={waitingForUploads ? 'Waiting for the upload to finish' : rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
+            onSend={() => void handleSubmit()}
           />
         )}
-      </div>
+        voice={{
+          conversation,
+          // During a wait the spoken text joins the message that waits.
+          onSendDirect: (voiceText) => waitingForUploads ? insertVoiceText(voiceText) : void handleSubmit(voiceText),
+          autoStartToken: voiceAutoStartToken,
+        }}
+      />
       <ComposerOutageLine effect="your message will wait" />
     </div>
   );
