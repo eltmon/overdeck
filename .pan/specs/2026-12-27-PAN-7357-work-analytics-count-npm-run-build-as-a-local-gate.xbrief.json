@@ -1,0 +1,90 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:00:00Z",
+    "updated": "2026-12-27T11:56:08.822Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7357"
+  },
+  "plan": {
+    "id": "pan-7357",
+    "title": "Work, Analytics: count npm run build as a local gate",
+    "status": "running",
+    "uid": "7b0d9e52-3c1a-4f6e-9a27-5d4b8c2e1f73",
+    "created": "2026-12-27T12:00:00Z",
+    "updated": "2026-12-27T11:56:08.822Z",
+    "narratives": {
+      "Problem": "The code, test and step-table part of the issue already landed with PAN-7371 (#7391): GATE_COMMAND in src/lib/cloister/transcript-activity.ts matches npm run build, the test case exists, and both docs list a build under Gate running. The three wording corrections in features/dashboard-views.mdx (Way, Unknown, Limits) are still missing.",
+      "Proposal": "Make the three corrections only. Way names planner, work and strike agents, because PIPELINE_ROLES in delivery-timeline-builder.ts holds all three. Unknown names the gate-log exception that splitSteps implements. Limits says only recorded merges are covered. Keep the known limit in docs/DASHBOARD-ARCHITECTURE.md about rows recorded before PAN-7371: those rows are never changed, so it still applies.",
+      "NonGoals": "No code or test change, and no rewrite of stored delivery_timelines rows."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "analytics-doc-corrections",
+        "title": "Correct the Way, Unknown and Limits text of Where the time goes",
+        "status": "pending",
+        "narrative": {
+          "Action": "In features/dashboard-views.mdx correct the Way, Unknown and Limits sentences of Where the time goes. Confirm that a build already counts as a local gate on main."
+        },
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7357",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/transcript-activity.test.ts"
+          ],
+          "expected_outputs": [
+            "transcript-activity.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "analytics-doc-corrections.ac1",
+            "title": "npm run build counts as a gate command with queuedGate false, and its test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-doc-corrections.ac2",
+            "title": "Given the dashboard views page, a reader of the Way sentence sees that Pipeline is shown when a planner, work or strike agent was active before the pull request opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-doc-corrections.ac3",
+            "title": "Given a missing gate log, the dashboard views page shows that only Gate running and Gate waiting return Unknown and the steps below stay known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-doc-corrections.ac4",
+            "title": "Given the Limits list, the dashboard views page shows that the table returns only merges Overdeck recorded, not every merged pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7357-work-analytics-count-npm-run-build-as-a-local-gate.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
