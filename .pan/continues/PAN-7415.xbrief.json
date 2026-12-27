@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7415",
+  "created": "2026-12-27T11:55:56.234Z",
+  "updated": "2026-12-27T11:55:56.234Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-repo-priority": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7415",
+      "claimedAt": "2026-12-27T11:55:56.234Z"
+    }
+  }
+}
