@@ -70,6 +70,15 @@ export const DerivedPrState = Schema.Struct({
   merged: Schema.optional(Schema.Boolean),
   /** PAN-5934: present only when true — the forge reports the PR as a draft. */
   isDraft: Schema.optional(Schema.Boolean),
+  /**
+   * PAN-7616: the next three are only on an open pull request whose present head is approved, and for display only: the
+   * merge gate never reads them. `approvedAtHead` holds after a restart too, when `ready` waits for the gate's answer.
+   */
+  approvedAtHead: Schema.optional(Schema.Literal(true)),
+  /** Checks of the head that have not finished; absent when nobody read them. */
+  checksLeft: Schema.optional(Schema.Number),
+  /** When the last check of the head passed (epoch ms); absent while they are not green. */
+  checksPassedAt: Schema.optional(Schema.Number),
 })
 export type DerivedPrState = typeof DerivedPrState.Type
 
