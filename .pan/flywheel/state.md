@@ -1431,3 +1431,10 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Order: PAN-7522, 7529 with 7532, 7520, 7530, 7531, then a counted start, then 7499, 7527 (left-over agents), 7523 (merge, about 25 to 31 requests).
 - A pass of the close-out closes at most 3 issues; the first pass after a start only reads. Due issues therefore need about 10 minutes after a restart; do not restart in between.
 - Live since tonight: left side with tabs (#7505), project box with files and voice (#7504), advisor only for planning and conversations (#7485), Claude Code's own compaction limit (#7473), corrected costs (#7474), one connection (#7511).
+
+## 2026-12-27, 02:10 — the goal for a quiet start is met
+
+- Start 02:04, build f66379adb, nothing else going on: 11 looks, 0 work, 2 connections, none refused (454 calls in the afternoon). The last busy start (01:22, before #7542 and #7547) had 20 looks, 59 requests of work, 19 connections. One busy start with this build decides about switching the limit on (PAN-7499).
+- Idle CPU of the server: 4.6 % of a core (goal 5 %, PAN-7176). Left: one short block a minute, folder lookups of 1,888 conversations (PAN-7548, #7549).
+- My merge script merged onto a red main once (only a log upload had failed) and would have released a pull request held as draft; both fixed in the script. Better: use pan merge.
+- Two agents on the same repair once more (PAN-7535): I had started a planner without telling the finder. Tell the finder before pan start.
