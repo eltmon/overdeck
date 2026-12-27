@@ -40,6 +40,8 @@ import type { ParseResult } from './conversation-service.js';
 import type { RecordLocation } from './conversation/types.js';
 import { createCodexSessionParser } from '../../../lib/cost-parsers/codex-parser.js';
 import { readCodexRolloutMessage } from '../../../lib/codex-rollout-message.js';
+import { SIGN_IN_RESUME_TRIGGER } from '../../../lib/conversations/codex-sign-in-run.js';
+import { classifyCodexTurnFailure, errorCode } from '../../../lib/conversations/codex-thread-status.js';
 import { createIncrementalTranscriptReader } from './incremental-transcript-reader.js';
 import { toolPictures } from './conversation/tool-pictures.js';
 import {
@@ -84,6 +86,11 @@ interface CodexEntry {
 function asErrorRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : null;
+}
+
+/** PAN-7429: the turn that Overdeck starts, without a user message, after a Codex sign-in. */
+function isSignInResume(payload: CodexPayload): boolean {
+  return payload.type === 'task_started' && asErrorRecord(payload.turn_attribution)?.turn_trigger === SIGN_IN_RESUME_TRIGGER;
 }
 
 function parseToolInput(args: string): Record<string, unknown> | undefined {
@@ -159,6 +166,8 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
   // completed-looking assistant message does NOT mean the turn ended — only a
   // message with no tool activity after it does (PAN-3770 spinner fix).
   let trailingAgentMessageAt: string | undefined;
+  // PAN-7429: absolute work-log indexes of the "Turn failed" rows that still ask for a new sign-in.
+  let signInRows: number[] = [];
   // PAN-5211: retained characters of every kept row (see tool-result-bounds.ts).
   let retained = 0;
   let historyStart = options.historyStartOffset ?? 0;
@@ -191,6 +200,19 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
   const replaceWork = (position: number, next: WorkLogEntry): void => {
     retained += estimateWorkLogEntryChars(next) - estimateWorkLogEntryChars(workLog[position]!);
     workLog[position] = next;
+  };
+
+  // PAN-7429: Codex answered, so the sign-in works again and those rows must not ask for one.
+  const healSignInRows = (): void => {
+    for (const absolute of signInRows) {
+      const row = workLog[absolute - droppedWorkLogRows];
+      if (!row) continue; // The window already dropped it.
+      replaceWork(absolute - droppedWorkLogRows, {
+        id: row.id, createdAt: row.createdAt, sequence: row.sequence, tone: 'info',
+        label: 'Sign-in had expired', detail: 'The Codex sign-in had expired. It works again.',
+      });
+    }
+    signInRows = [];
   };
 
   // PAN-5211 D8: drop the oldest rows (lowest sequence first, across both arrays) until the window holds
@@ -253,6 +275,7 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
         // turn ended — Codex narrates mid-turn, so only a message with no tool
         // activity after it does. The tool branches below clear this.
         trailingAgentMessageAt = isUser ? undefined : createdAt;
+        if (!isUser) healSignInRows();
         addMessage({
           id,
           role: rolloutMessage.role,
@@ -289,7 +312,21 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
             detail: message,
             result: message,
           });
+          if (classifyCodexTurnFailure(errorCode(error.codex_error_info), message) === 'auth') signInRows.push(droppedWorkLogRows + workLog.length - 1);
+        } else if (ptype === 'task_complete') {
+          healSignInRows();
         }
+      } else if (isSignInResume(payload)) {
+        // The turn has no user message, so without this it shows as idle until its first tool call.
+        trailingAgentMessageAt = undefined;
+        sequence += 1;
+        addWork({
+          id: `codex-sign-in-resumed-${typeof payload.turn_id === 'string' ? payload.turn_id : rowSuffix(location)}`,
+          createdAt,
+          label: 'Codex sign-in works again. Overdeck continued with your unanswered messages.',
+          tone: 'info',
+          sequence: nextRowSequence(location),
+        });
       }
       return;
     }
@@ -535,6 +572,10 @@ function scanCodexActivityWindow(window: Buffer, from: number, size: number, mti
         lastTurnCompletedAt = createdAt;
         pendingTools.clear(); // D7(a)
         if (ptype === 'task_complete' && asErrorRecord(payload.error)) noteWork(createdAt, offset); // the "Turn failed" row
+      } else if (isSignInResume(payload)) {
+        recognized += 1;
+        lastTurnCompletedAt = undefined;
+        noteWork(createdAt, offset); // the "sign-in works again" row
       }
       continue;
     }
