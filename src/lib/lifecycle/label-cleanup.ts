@@ -12,6 +12,7 @@ import { Effect } from 'effect';
 import type { LifecycleContext, StepResult } from './types.js';
 import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
+import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
@@ -74,8 +75,8 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
     const edit = (args: string[]) => runGh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, ...args], { caller: 'lifecycle', timeout: 0 });
     // Null when the labels could not be read. Then none is removed: an edit that names a missing label fails as a whole.
     const current = await runGh(
-      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '.labels[].name'],
-      { caller: 'lifecycle', timeout: 0 },
+      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels'],
+      { caller: 'lifecycle', timeout: 0, pick: (json) => printLines((json as { labels: Array<{ name: string }> }).labels.map((label) => label.name)) },
     ).then(({ stdout }) => stdout.trim().split('\n').filter(Boolean), () => null);
     const labelsToRemove = LABELS_TO_REMOVE.filter((label) => current?.includes(label));
     const addNow = addMerged && !current?.includes(MERGED_LABEL);

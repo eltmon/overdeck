@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gitLabCall, _resetGitLabGateForTests } from '../../gitlab-quota/gate.js';
 import { hostReachability, resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
-import { NetworkPausedError, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane } from '../../network/network-call.js';
+import { NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane } from '../../network/network-call.js';
 import { RequestTimeLimitError } from '../../time-limit.js';
 import { GitHubRequestTimeoutError, withGitHubTimeout } from '../../github-app-auth.js';
 import { withGitHubCaller } from '../caller-context.js';
-import { GITHUB_API_HOST, gitHubLane, gitHubNetworkCall } from '../github-door.js';
+import { GITHUB_API_HOST, gitHubLane, gitHubNetworkCall, setGitHubTransport } from '../github-door.js';
 import { githubRest } from '../github-rest.js';
 import { flushLedgerWrites, readLedgerWindow } from '../ledger.js';
 import { isNoAnswer } from '../no-answer.js';
@@ -96,6 +96,43 @@ describe('runGh', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await refused;
     expect(exec).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('a process that keeps its connections (PAN-7439)', () => {
+  const never = () => new Promise<never>(() => undefined);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setGitHubTransport({ send: fetch });
+  });
+  afterEach(() => { setGitHubTransport(null); });
+
+  it('gives up a live read after 60 s whatever its own limit, a background read at its limit, and a write never', async () => {
+    const ended: string[] = [];
+    const call = (name: string, options: { caller: 'merge' | 'pr-cache'; write: boolean }) =>
+      void gitHubNetworkCall({ ...options, waitLimitMs: 5_000 }, never).catch((error: NetworkPausedError) => ended.push(`${name} ${error.reason}`));
+    call('first', { caller: 'merge', write: false });
+    call('second', { caller: 'merge', write: false });
+    call('write', { caller: 'pr-cache', write: true });
+    call('live read', { caller: 'merge', write: false });
+    call('background read', { caller: 'pr-cache', write: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ended).toEqual(['background read busy']);
+    await vi.advanceTimersByTimeAsync(54_000);
+    expect(ended).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended).toEqual(['background read busy', 'live read busy']);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(ended).toHaveLength(2);
+    expect(networkLoad(GITHUB_API_HOST)).toEqual({ running: 2, waiting: 1 });
+  });
+
+  it('counts gh processes apart: four of them hold up no request', async () => {
+    const exec = vi.fn(never);
+    for (let i = 0; i < 5; i += 1) void runGh(['pr', 'create'], { caller: 'merge', exec }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(exec).toHaveBeenCalledTimes(4);
+    await expect(gitHubNetworkCall({ caller: 'pr-cache', write: false }, async () => 'sent')).resolves.toBe('sent');
   });
 });
 

@@ -2,6 +2,7 @@
  * PAN-7465: a made-up GitHub for the close-out of one issue, `acme/web#7`. The old reads (`gh`) and the new question
  * (GraphQL) are answered from the same data, so their verdicts can be compared, and every request is counted.
  */
+import type { GhPick } from '../../src/lib/github-quota/gh-pick.js';
 import { answerQuery, type GraphqlObject } from './github-start-graphql.js';
 
 export const SLUG = 'acme/web';
@@ -39,7 +40,7 @@ const labelId = (name: string) => `L-${name}`;
 const firstOf = (first: unknown, nodes: unknown[]) => ({ totalCount: nodes.length, nodes: nodes.slice(0, Number(first)) });
 const page = (nodes: unknown[]) => ({ totalCount: nodes.length, nodes });
 const rollup = (checks: HubCheck[] | undefined) => (checks?.length ? { contexts: page(checks.map(({ name, conclusion, status = conclusion === null ? 'IN_PROGRESS' : 'COMPLETED' }) => ({
-  __typename: 'CheckRun', name, status, conclusion, detailsUrl: `https://ci/${name}`, startedAt: at(10), checkSuite: { workflowRun: { workflow: { name: 'CI' } } },
+  __typename: 'CheckRun', name, status, conclusion, detailsUrl: `https://ci/${name}`, startedAt: at(10), completedAt: conclusion === null ? null : at(10), checkSuite: { workflowRun: { workflow: { name: 'CI' } } },
 }))) } : null);
 const answered = (hub: Hub, name: string) => { hub.requests.push(name); return () => { const then = hub.after[name]; delete hub.after[name]; then?.(); }; };
 
@@ -83,8 +84,8 @@ export function graphql(hub: Hub, query: string, variables: Record<string, unkno
   return { data: answer, ...(failed.length > 0 ? { errors: failed.map((part) => ({ message: `no answer for ${part}`, path: ['repository', part] })) } : {}) };
 }
 
-/** What `gh` prints, for the reads of before. */
-export function gh(hub: Hub, args: readonly string[]): string {
+/** What `runGh` gives, for the reads of before. */
+export function gh(hub: Hub, args: readonly string[], pick?: GhPick): string {
   const line = args.join(' ');
   const flag = (name: string) => args[args.indexOf(name) + 1]!;
   const done = answered(hub, `gh ${args[0] === 'api' ? line.replace(/^api (?:--method \S+ )?/, '').split(/[ ?]/)[0] : `${args[0]} ${args[1]}`}`);
@@ -101,7 +102,7 @@ export function gh(hub: Hub, args: readonly string[]): string {
   }[part]);
   if (lost) throw new Error(`no answer for ${lost}`);
   const answer = ((): unknown => {
-    if (line.startsWith('issue view')) return args.includes('--jq') ? (line.includes('--json labels') ? issue.labels : issue.state) : { state: issue.state, closedAt: issue.closedAt, title: 'x', labels: issue.labels.map((name) => ({ name })) };
+    if (line.startsWith('issue view')) return { state: issue.state, closedAt: issue.closedAt, title: 'x', labels: issue.labels.map((name) => ({ name })) };
     if (line.startsWith('issue close')) { Object.assign(issue, { state: 'CLOSED', closedAt: at(13) }); issue.comments.push(flag('--comment')); return ''; }
     if (line.startsWith('issue edit')) { issue.labels = [...issue.labels.filter((label) => !line.includes(`--remove-label ${label}`)), flag('--add-label')]; return ''; }
     if (line.startsWith('label create')) return '';
@@ -111,7 +112,7 @@ export function gh(hub: Hub, args: readonly string[]): string {
     if (line.includes('/protection/')) { if (!hub.required) throw new Error('gh: Branch not protected (HTTP 404)'); return { contexts: hub.required }; }
     const commit = /commits\/(\w+)\/check-runs/.exec(line)?.[1];
     if (commit) return { check_runs: (hub.runs[commit] ?? []).map(({ name, conclusion, status = conclusion === null ? 'in_progress' : 'completed' }) => ({ name, status: status.toLowerCase(), conclusion: conclusion?.toLowerCase() ?? null })) };
-    if (line.includes('/compare/')) return '1';
+    if (line.includes('/compare/')) return { ahead_by: 1 };
     if (line.includes('closedByPullRequestsReferences')) return { data: { repository: { issue: { closedByPullRequestsReferences: { nodes: hub.prs.filter(({ closes }) => closes).map((pr) => ({ ...row(pr), repository: { nameWithOwner: SLUG } })) } } } } };
     if (line.includes('LABELED_EVENT')) return { data: { repository: { issue: { labeled: { nodes: issue.labeled.map(([label, createdAt]) => ({ createdAt, label: { name: label } })) }, reopened: { nodes: issue.reopened.map((createdAt) => ({ createdAt })) } } } } };
     if (line.includes('/labels')) { hub.repositoryLabels.push('closed-out'); return labelId('closed-out'); }
@@ -119,5 +120,5 @@ export function gh(hub: Hub, args: readonly string[]): string {
     throw new Error(`the made-up GitHub does not know: ${line.slice(0, 160)}`);
   })();
   done();
-  return typeof answer === 'string' ? answer : JSON.stringify(answer);
+  return typeof answer === 'string' ? answer : pick ? pick(answer) : JSON.stringify(answer);
 }

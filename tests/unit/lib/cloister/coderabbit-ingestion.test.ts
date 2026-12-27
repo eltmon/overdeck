@@ -151,8 +151,9 @@ describe('fetchPullRequestSettlementFacts (PAN-5218)', () => {
   it('dates commits by author, which a rebase keeps, not by committer', async () => {
     const gh = fakeGh();
     await fetchPullRequestSettlementFacts('eltmon/overdeck', 42, SINCE, gh);
-    const listCall = gh.mock.calls.map(([args]) => args as string[]).find((args) => args.some((arg) => arg.includes('/pulls/42/commits')))!;
-    expect(listCall[listCall.indexOf('--jq') + 1]).toContain('date: .commit.author.date');
+    const pick = gh.mock.calls.find(([args]) => (args as string[]).some((arg) => arg.includes('/pulls/42/commits')))![1] as (json: unknown) => string;
+    const commit = { author: { date: '2026-11-13T20:00:00Z' }, committer: { date: '2026-11-13T22:00:00Z' } };
+    expect(JSON.parse(pick([[{ sha: 'rebased', commit, parents: [{}] }]]))).toEqual({ sha: 'rebased', date: '2026-11-13T20:00:00Z', parents: 1 });
   });
 
   it('keeps only later single-parent commits, with files from their commit reads', async () => {
@@ -239,33 +240,22 @@ describe('fetchCodeRabbitHeadThreads (PAN-6464)', () => {
   const HEAD = 'a'.repeat(40);
   const OTHER_HEAD = 'b'.repeat(40);
 
-  it('keeps a top-level CodeRabbit thread on this head, and filters by the jq query', async () => {
-    const gh = vi.fn(async () => JSON.stringify({
-      id: 10, body: 'Unused import.', path: 'src/a.ts', line: 7, html_url: 'https://github.com/x/10',
-    }));
+  it('keeps a top-level CodeRabbit thread on this head', async () => {
+    const gh: GhRunner = async (_args, pick) => pick!([[{
+      id: 10, user: { login: 'coderabbitai[bot]' }, original_commit_id: HEAD, body: 'Unused import.', path: 'src/a.ts', line: 7, html_url: 'https://github.com/x/10',
+    }]]);
     const threads = await fetchCodeRabbitHeadThreads('eltmon/overdeck', 42, HEAD, gh);
     expect(threads).toEqual([{ id: 10, path: 'src/a.ts', line: 7, title: 'Unused import.', url: 'https://github.com/x/10' }]);
-    const call = gh.mock.calls[0][0] as string[];
-    const jq = call[call.indexOf('--jq') + 1];
-    expect(jq).toContain('.user.login == "coderabbitai[bot]"');
-    expect(jq).toContain('.in_reply_to_id == null');
-    expect(jq).toContain(`.original_commit_id == "${HEAD}"`);
   });
 
-  it('leaves out a reply and another head\'s thread (simulating gh\'s own select)', async () => {
+  it('leaves out a reply, another head\'s thread and another author', async () => {
     const allRows = [
-      { id: 10, in_reply_to_id: null, login: 'coderabbitai[bot]', original_commit_id: HEAD, body: 'A finding.', html_url: 'https://github.com/x/10' },
-      { id: 11, in_reply_to_id: 10, login: 'coderabbitai[bot]', original_commit_id: HEAD, body: 'A reply.', html_url: 'https://github.com/x/11' },
-      { id: 12, in_reply_to_id: null, login: 'coderabbitai[bot]', original_commit_id: OTHER_HEAD, body: 'Another head.', html_url: 'https://github.com/x/12' },
+      { id: 10, in_reply_to_id: null, user: { login: 'coderabbitai[bot]' }, original_commit_id: HEAD, body: 'A finding.', html_url: 'https://github.com/x/10' },
+      { id: 11, in_reply_to_id: 10, user: { login: 'coderabbitai[bot]' }, original_commit_id: HEAD, body: 'A reply.', html_url: 'https://github.com/x/11' },
+      { id: 12, in_reply_to_id: null, user: { login: 'coderabbitai[bot]' }, original_commit_id: OTHER_HEAD, body: 'Another head.', html_url: 'https://github.com/x/12' },
+      { id: 13, in_reply_to_id: null, user: { login: 'octo' }, original_commit_id: HEAD, body: 'A person.', html_url: 'https://github.com/x/13' },
     ];
-    const gh: GhRunner = vi.fn(async (args: string[]) => {
-      const jq = args[args.indexOf('--jq') + 1];
-      const wantedCommit = /original_commit_id == "([0-9a-f]{40})"/.exec(jq)![1];
-      return allRows
-        .filter((row) => row.login === 'coderabbitai[bot]' && row.in_reply_to_id === null && row.original_commit_id === wantedCommit)
-        .map(({ id, body, html_url }) => JSON.stringify({ id, body, html_url }))
-        .join('\n');
-    });
+    const gh: GhRunner = async (_args, pick) => pick!([allRows.slice(0, 2), allRows.slice(2)]);
     const threads = await fetchCodeRabbitHeadThreads('eltmon/overdeck', 42, HEAD, gh);
     expect(threads).toEqual([{ id: 10, title: 'A finding.', url: 'https://github.com/x/10' }]);
   });

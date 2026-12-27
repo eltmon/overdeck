@@ -2,7 +2,7 @@
  * GitHub App authentication primitives (PAN-536, PAN-5153).
  *
  * This module owns the App's credentials (~/.overdeck/github-app/), the App
- * JWT, and the per-installation token memo. One App can have many
+ * JWT, and the per-installation tokens (in memory and in `github-app-token-store.ts`). One App can have many
  * installations: the home installation (`installation-id`) plus any other
  * installation that covers a repository. The token functions take an optional
  * installation id and default to the home installation.
@@ -16,8 +16,10 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { createSign } from 'crypto';
 import { rememberCallers } from './call-site.js';
+import { AppTokenStore } from './github-app-token-store.js';
 import { gitHubNetworkCall, isWriteMethod, type GitHubNetworkCallOptions } from './github-quota/github-door.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
+import { currentNetworkLane, defaultNetworkLane } from './network/network-call.js';
 import { withRequestLimit } from './time-limit.js';
 
 export const APP_DIR = join(homedir(), '.overdeck', 'github-app');
@@ -181,15 +183,43 @@ export async function generateInstallationTokenBody(
 export const INSTALLATION_TOKEN_REUSE_MARGIN_MS = 5 * 60_000;
 /** PAN-5153: one memoized token per installation id. */
 const installationTokenMemo = new Map<string, { token: string; expiresAtMs: number }>();
+/** Tokens being minted, by installation and whether somebody waits for them. */
+const minting = new Map<string, Promise<string>>();
+let tokenStore = new AppTokenStore(APP_DIR);
 
-/** Drop every memoized installation token (tests only). */
-export function resetInstallationTokenCacheForTests(): void {
+/** Drop every memoized installation token, and take another store (tests only). */
+export function resetInstallationTokenCacheForTests(store: AppTokenStore = new AppTokenStore(APP_DIR)): void {
   installationTokenMemo.clear();
+  minting.clear();
+  tokenStore = store;
+}
+
+/**
+ * PAN-7439: call it with each refused answer to an installation token. A 401 ends that token, and so does a missing
+ * permission: it may have been granted since the token was minted.
+ */
+export function forgetRefusedInstallationToken(token: string, status: number, errorText: string | undefined): void {
+  if (status !== 401 && !(status === 403 && errorText?.includes('Resource not accessible by integration'))) return;
+  for (const [id, entry] of installationTokenMemo) if (entry.token === token) installationTokenMemo.delete(id);
+  tokenStore.forget(token);
+}
+
+async function mintInstallationToken(config: GitHubAppConfig, id: string): Promise<string> {
+  const { token, expiresAt } = await generateInstallationTokenBody(config, id);
+  const expiresAtMs = Date.parse(expiresAt);
+  if (Number.isFinite(expiresAtMs)) {
+    installationTokenMemo.set(id, { token, expiresAtMs });
+    tokenStore.set(config.appId, id, { token, expiresAt });
+  } else {
+    installationTokenMemo.delete(id);
+  }
+  return token;
 }
 
 /**
  * A usable token for `installationId` (default: the home installation),
- * reused from the memo until 5 minutes before it expires.
+ * reused from the memo or the file until 5 minutes before it expires. Callers at
+ * the same time share one mint.
  */
 export async function getInstallationAccessToken(installationId?: string): Promise<string> {
   const config = loadGitHubAppConfig();
@@ -197,16 +227,20 @@ export async function getInstallationAccessToken(installationId?: string): Promi
     throw new Error('GitHub App not configured. Run: pan github connect');
   }
   const id = installationId ?? config.installationId;
+  const isGood = (expiresAtMs: number) => Date.now() < expiresAtMs - INSTALLATION_TOKEN_REUSE_MARGIN_MS;
   const memo = installationTokenMemo.get(id);
-  if (memo && Date.now() < memo.expiresAtMs - INSTALLATION_TOKEN_REUSE_MARGIN_MS) {
-    return memo.token;
+  if (memo && isGood(memo.expiresAtMs)) return memo.token;
+  const stored = tokenStore.get(config.appId, id);
+  if (stored && isGood(Date.parse(stored.expiresAt))) {
+    installationTokenMemo.set(id, { token: stored.token, expiresAtMs: Date.parse(stored.expiresAt) });
+    return stored.token;
   }
-  const { token, expiresAt } = await generateInstallationTokenBody(config, id);
-  const expiresAtMs = Date.parse(expiresAt);
-  if (Number.isFinite(expiresAtMs)) {
-    installationTokenMemo.set(id, { token, expiresAtMs });
-  } else {
-    installationTokenMemo.delete(id);
-  }
-  return token;
+  // A background mint may be refused unsent, so what somebody waits for does not join one.
+  const isForeground = (currentNetworkLane() ?? defaultNetworkLane()) === 'foreground';
+  const running = minting.get(`${id} foreground`) ?? (isForeground ? undefined : minting.get(id));
+  if (running) return running;
+  const key = isForeground ? `${id} foreground` : id;
+  const mint = mintInstallationToken(config, id).finally(() => { if (minting.get(key) === mint) minting.delete(key); });
+  minting.set(key, mint);
+  return mint;
 }

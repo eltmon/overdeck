@@ -119,7 +119,7 @@ describe('cleanupMergedLabels', () => {
       const calls = ghCalls();
       expect(calls.some(c => c.includes('--add-label'))).toBe(false);
       expect(calls.some(c => c[0] === 'label' && c[1] === 'create')).toBe(false);
-      expect(calls).toContainEqual(['issue', 'view', '338', '--repo', 'eltmon/overdeck', '--json', 'labels', '--jq', '.labels[].name']);
+      expect(calls).toContainEqual(['issue', 'view', '338', '--repo', 'eltmon/overdeck', '--json', 'labels']);
       expect(calls.filter(c => c.includes('--remove-label'))).toEqual([
         ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-review'],
       ]);
@@ -136,7 +136,7 @@ describe('cleanupMergedLabels', () => {
 
       expect(ghCalls().map((c) => c.slice(0, 2).join(' '))).toEqual(['issue view', 'label create', 'issue edit']);
       expect(ghCalls().at(-1)).toEqual(['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--add-label', 'merged', '--remove-label', 'in-review', '--remove-label', 'in-progress']);
-      for (const [, options] of mockRunGh.mock.calls) expect(options).toEqual(door);
+      for (const [, options] of mockRunGh.mock.calls) expect(options).toMatchObject(door);
     });
 
     it('writes nothing when nothing changes (PAN-7381)', async () => {

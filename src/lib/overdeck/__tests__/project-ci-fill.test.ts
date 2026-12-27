@@ -35,7 +35,7 @@ function run(id: number, overrides: Record<string, unknown> = {}) {
   };
 }
 
-const CI_HEAD_PATH = 'repos/eltmon/overdeck/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1';
+const CI_HEAD_PATH = 'repos/eltmon/overdeck/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=30';
 
 function ghApiWithRuns(pages: unknown[][], heads = ['sha-current', 'sha-current']) {
   let headCall = 0;

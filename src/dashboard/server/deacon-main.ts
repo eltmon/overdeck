@@ -11,6 +11,8 @@ import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '.
 import { onCloseOutOutlookChanged } from '../../lib/cloister/close-out-outlook.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
 import { startDeaconGitHubBudget } from '../../lib/github-quota/budget-link.js';
+import { askServerForLooks, useLocalGitHubDoor } from '../../lib/github-quota/local-door-client.js';
+import { answerGhApiReadsInProcess } from '../../lib/github-quota/run-gh.js';
 import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { startDataModeWatch } from '../../lib/network/data-mode.js';
@@ -18,13 +20,17 @@ import { readDataModeSetting } from '../../lib/network/data-mode-setting.js';
 import { adoptStartHoldFromParent, heldStart, releaseStartHold } from '../../lib/network/start-hold.js';
 import { flushKeptAnswers, KeptAnswers } from '../../lib/kept-answers.js';
 import { keepReapedIssues } from '../../lib/cloister/closed-issue-reaper.js';
-import { keepPullRequestAnswers } from '../../lib/cloister/pr-facts-preview.js';
+import { keepPullRequestAnswers, setPullRequestLooks } from '../../lib/cloister/pr-facts-preview.js';
 import type { DomainEvent } from '@overdeck/contracts';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 
 // PAN-7396: before anything reads the environment to start a process.
 adoptStartHoldFromParent();
 startDeaconGitHubBudget(); // PAN-7438: before anything can ask GitHub
+// PAN-7439: the dashboard server sends the requests of this process, and looks at pull requests for both.
+useLocalGitHubDoor('deacon');
+answerGhApiReadsInProcess();
+setPullRequestLooks(askServerForLooks);
 const dataMode = startDataModeWatch(readDataModeSetting);
 
 function internalDashboardUrl(): string {

@@ -61,6 +61,7 @@ import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
@@ -109,15 +110,15 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-const states = new Map<string, { at: number; answer: Promise<CiAnswer> }>();
+const states = new Map<string, { at: number; live: boolean; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
-/** One read per project and 30 s, shared by everyone who asks. A failed read is `unknown`. */
-function askMainCi(project: WatchedProject): Promise<CiAnswer> {
+/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only one that was read live. A failed read is `unknown`. */
+function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.answer;
-  const answer = readMainCiState(project.repo, project.branch, projectCiGhApi).then((state): CiAnswer => {
+  if (cached && Date.now() - cached.at < STATE_TTL_MS && (cached.live || !live)) return cached.answer;
+  const answer = readMainCiState(project.repo, project.branch, projectCiGhApi, Date.now(), { live }).then((state): CiAnswer => {
     readFailures.delete(project.key);
     return { state };
   }, (error: unknown): CiAnswer => {
@@ -127,7 +128,7 @@ function askMainCi(project: WatchedProject): Promise<CiAnswer> {
     readFailures.set(project.key, why);
     return { state: { verdict: { kind: 'unknown' }, recovered: [], settled: [] }, error };
   });
-  states.set(project.key, { at: Date.now(), answer });
+  states.set(project.key, { at: Date.now(), live, answer });
   return answer;
 }
 
@@ -148,7 +149,7 @@ async function verdictForMerge(project: WatchedProject): Promise<MainCiState['ve
     const shared = states.get(project.key);
     // A read that a patrol was refused is no answer for a merge.
     if (shared && (await shared.answer).error !== undefined && states.get(project.key) === shared) states.delete(project.key);
-    const { state, error } = await askMainCi(project);
+    const { state, error } = await askMainCi(project, true);
     return error !== undefined && isNoAnswer(error) ? null : state.verdict;
   });
 }
@@ -423,6 +424,7 @@ export const quietRedMain = (projectKey: string): QuietRedMain | null => quietRe
 /** Test seam. */
 export function _resetRedMainForTests(): void {
   resetRedMainWatchForTests();
+  resetMainRunsForTests();
   states.clear();
   recorded.clear();
   seenRed.clear();
@@ -553,6 +555,7 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
   if (asked >= MAX_RERUN_REQUESTS) return null;
   // The verdict is up to 30 s old, and a merge starts a run at once.
   states.delete(project.key);
+  mainRunsChanged(project.repo, project.branch);
   const { verdict: now } = await (deps.state ?? mainCiState)(project);
   if (!mayRunAgain(now) || now.runId !== red.runId) return null;
   try {
@@ -567,6 +570,7 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
     return why;
   } finally {
     states.delete(project.key);
+  mainRunsChanged(project.repo, project.branch);
     forgetWatchedCi(project.key);
   }
 }

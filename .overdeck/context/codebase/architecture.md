@@ -134,6 +134,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `runGh` (metered `gh` exec), `withGitHubCaller`, App/PAT metering
   (`rest-meter.ts`), the cross-process pause gate, the GraphQL `rateLimit`
   sampler (REST `/rate_limit` for the REST bucket) and the quota snapshot.
+  `connection.ts` keeps the server's one connection to GitHub, `gh-json-read.ts` answers
+  `gh … --json` reads in the process, and `local-door-client.ts` sends the requests of the Deacon and
+  the workers to the server's socket (`dashboard/server/github-socket.ts`, PAN-7439).
   Policy: `docs/PIPELINE-GATES.md` "GitHub quota policy".
 - `plan-usage/` (PAN-6054, PAN-6055) — Claude/Codex plan-usage parsers, clients, the `usage:` config and
   live drops, plus the twelve-provider table (`providers.ts`), one collector per other provider

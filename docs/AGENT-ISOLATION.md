@@ -664,6 +664,29 @@ exit 1. A refused call never reaches GitHub and is not counted.
 A running session keeps the shim it launched with; a new launch gets the new one. Like the other shims this is not
 a boundary: an absolute `/usr/bin/gh` bypasses it.
 
+## Agents' reads go through the server (PAN-7439)
+
+After the polling limits, the shim lets the real `gh` ask the dashboard server on `<home>/sockets/github.sock`
+(`src/lib/launcher-gh-local-door.ts`). The server asks GitHub over its one connection, and equal reads of several agents
+become one request. The rule for kept answers is in [GITHUB-STATE.md](GITHUB-STATE.md#the-local-door).
+
+- **The conditions.** All of these must hold, else `gh` runs as before:
+  - the call is a read the polling limits know, or `issue view|list`, `repo view`, `release view|list` or `label list`,
+    without `--web` and without input from stdin;
+  - the call is not by `pan` (`OVERDECK_GH_METERED=1`), and the role is not `ship`, whose reads guard a merge;
+  - none of `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST`, `GH_REPO`, `GH_CONFIG_DIR`, `GH_DEBUG`, `GH_ENTERPRISE_TOKEN` and
+    `GITHUB_ENTERPRISE_TOKEN` is set, and stdout is no terminal;
+  - the socket exists, and the shim can write its guard directory.
+- **An isolated agent never uses it.** `sockets/` is one of the `maskedSocketDirs`, the sandbox has no Unix sockets
+  (P4), and it cannot write the guard directory. Its `gh` asks GitHub itself. The socket has mode 0600 and gives nobody
+  more than the `gh` login of that person does: it answers reads only.
+- **How.** `gh` gets a configuration of its own, `<guard dir>/gh-config/config.yml` with `http_unix_socket`, and a made-up
+  token, `overdeck.<agent id>.<kept|fresh>`. The real token does not appear there.
+- **After a write.** The `gh` shim touches `<guard dir>/last-write` before every call that is no read, the `git` shim
+  before a push. For 15 minutes the token then says `fresh`, and the agent gets no kept answer.
+- **Without the server.** Both outputs go to files first. When the server is away, ends or refuses, they are thrown away and
+  `gh` asks GitHub itself. The server writes the ledger line of a read that it sent, the shim that of any other.
+
 ## The quota ledger of an isolated agent (PAN-6862)
 
 The `gh` shim records each call in `<home>/github-quota/ledger-<hour>.jsonl`. That directory is not writable in the

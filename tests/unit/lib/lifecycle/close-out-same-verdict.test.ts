@@ -4,10 +4,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { GhPick } from '../../../../src/lib/github-quota/gh-pick.js';
 import { gh, graphql, newHub, SLUG, type Hub, type HubPr } from '../../../integration/close-out-world.js';
 
 const state = vi.hoisted(() => ({ hub: null as never as Hub, contained: { mergedWorkRefs: [] as string[], unmergedRefs: [] as string[], pointerRefs: [] as string[], mergedWorkHeads: [] as Array<{ ref: string; head: string }> }, later: [] as string[], adopted: null as number | null }));
-vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[]) => ({ stdout: gh(state.hub, args) }) }));
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => ({ stdout: gh(state.hub, args, options?.pick) }) }));
 // The read of before asks the configured tracker whether the issue is an open epic.
 vi.mock('../../../../src/lib/config.js', async (original) => ({ ...(await original<object>()), loadConfigSync: () => ({ trackers: { primary: 'github', github: { owner: 'acme', repo: 'web' } } }) }));
 const tracker = { getIssue: () => { state.hub.requests.push('GET issue'); return Effect.succeed({ state: state.hub.issue.state.toLowerCase(), labels: state.hub.issue.labels, title: 'x' }); } };

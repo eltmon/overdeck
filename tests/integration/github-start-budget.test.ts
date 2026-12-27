@@ -8,7 +8,8 @@
  *   Shared are the counter (`wire-count.ts`), because the undici channels belong to the process, and the clock.
  * - Started: the quota services with the GitHub reader, the shared issue service, the warm-up of the
  *   projects after the first pulse, pull request sync, the UAT reconciler with its ticks, the project CI refill, delivery timelines and the
- *   merge queue tick; in the Deacon its copy of the GitHub state and the patrol.
+ *   merge queue tick; in the Deacon its copy of the GitHub state and the patrol. The Deacon asks GitHub over the real
+ *   socket of the server (PAN-7439), and what the server sends for it counts for the Deacon.
  * - Not started, because they need a live agent, an operator or a network: the network check at boot, conversation and
  *   transcript services, the automatic merges' executor, conflict repair and the other patrols of `main.ts`, and the
  *   host hygiene of the Deacon.
@@ -107,13 +108,13 @@ describe('a start of the server and its Deacon', () => {
 
   it('names the caller, the count, the ceiling and the requests when one is passed, and lets no caller in without a row', () => {
     const ceilings = readCeilings();
-    const sent = lives.quiet.received.filter(({ call }) => call?.caller === 'github-state').length;
-    ceilings.set('quiet/github-state', sent - 1);
-    ceilings.delete('quiet/quota-sampler');
-    const over = overCeiling('quiet', lives.quiet, ceilings);
+    const sent = lives.changed.received.filter(({ call }) => call?.caller === 'github-state').length;
+    ceilings.set('changed/github-state', sent - 1);
+    ceilings.delete('changed/issue-poller');
+    const over = overCeiling('changed', lives.changed, ceilings);
     expect(over).toHaveLength(2);
-    expect(over.find((text) => text.startsWith('github-state'))).toMatch(new RegExp(`^github-state sent ${sent} requests in the quiet start, and its ceiling is ${sent - 1}:\\n  server: POST graphql .*query Pulse`));
-    expect(over.find((text) => text.startsWith('quota-sampler'))).toMatch(/its ceiling is 0:\n {2}server: gh api user/);
+    expect(over.find((text) => text.startsWith('github-state'))).toMatch(new RegExp(`^github-state sent ${sent} requests in the changed start, and its ceiling is ${sent - 1}:\\n  server: POST graphql .*query Pulse`));
+    expect(over.find((text) => text.startsWith('issue-poller'))).toMatch(/its ceiling is 0:\n {2}server: GET \/repos\/acme\/r1\/issues/);
   });
 
   it.each(['cold', 'quiet', 'changed'] as const)('records each request once, under the caller and the process that sent it: %s', (name) => {
@@ -127,6 +128,17 @@ describe('a start of the server and its Deacon', () => {
     expect(count(report.callers.map((row) => [`${row.from} ${row.caller}`, row.automatic])))
       .toEqual(count([...byGitHub].map(([key, requests]) => [key, requests.length])));
     expect(report.automatic).toBe(received.length);
+  });
+
+  it.each(['cold', 'quiet', 'changed'] as const)('starts no gh for a read: %s', (name) => {
+    expect(lives[name].received.filter(({ what }) => what.startsWith('gh ')).map(({ what }) => what)).toEqual([]);
+  });
+
+  it.each(['cold', 'quiet', 'changed'] as const)('sends every request of the Deacon through the server: %s', (name) => {
+    const { received } = lives[name];
+    const direct = received.filter(({ from, forwarded }) => (from === 'deacon') !== forwarded).map(({ from, what }) => `${from}: ${what}`);
+    expect(direct).toEqual([]);
+    if (name === 'cold') expect(received.some(({ forwarded }) => forwarded)).toBe(true);
   });
 
   it('asks only the made-up GitHub, and nothing that it cannot answer', () => {

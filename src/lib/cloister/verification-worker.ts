@@ -1,5 +1,9 @@
 import { renameSync, writeFileSync } from 'node:fs';
 
+import { GITHUB_API_HOST } from '../github-quota/github-door.js';
+import { useLocalGitHubDoor } from '../github-quota/local-door-client.js';
+import { answerGhApiReadsInProcess } from '../github-quota/run-gh.js';
+import { startWireCount } from '../network/wire-count.js';
 import { runAcceptanceAfterVerification } from './factory-verification.js';
 import { markVerificationWorkerReviewable } from './verification-worker-supervisor.js';
 import {
@@ -23,6 +27,11 @@ function writeResult(path: string, value: unknown): void {
   writeFileSync(temp, `${JSON.stringify(value)}\n`);
   renameSync(temp, path);
 }
+
+// PAN-7439: the dashboard server sends the requests of this process. Nobody here counts them.
+startWireCount(GITHUB_API_HOST, () => undefined);
+useLocalGitHubDoor('worker');
+answerGhApiReadsInProcess();
 
 const raw = process.argv[2];
 if (!raw) throw new Error('Verification worker request is required');
