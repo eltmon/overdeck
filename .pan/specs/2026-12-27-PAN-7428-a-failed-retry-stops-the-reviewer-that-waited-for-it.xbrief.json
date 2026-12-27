@@ -4,7 +4,7 @@
     "created": "2026-12-27T12:46:42Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-7428: a failed retry stops the reviewer that waited for it",
-    "updated": "2026-12-27T12:46:45.124Z"
+    "updated": "2026-12-27T12:53:00.137Z"
   },
   "plan": {
     "id": "pan-7428",
@@ -12,9 +12,9 @@
     "status": "proposed",
     "uid": "119c80b5-c062-4a07-b04d-47e9688db4c4",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 3,
     "created": "2026-12-27T12:46:42Z",
-    "updated": "2026-12-27T12:46:45.124Z",
+    "updated": "2026-12-27T12:53:00.137Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7428",
@@ -33,7 +33,7 @@
     ],
     "narratives": {
       "Problem": "When a retried verification fails before its quick checks have passed, the early reviewer that waited for it keeps running, although its verdict can no longer count.",
-      "Proposal": "The newest verification's own failure no longer counts as an earlier decision, and a moved commit no longer hides the reviewer. Directly before each stop the server's record says whether another review was started since.",
+      "Proposal": "The newest verification's own failure no longer counts as an earlier decision, and a moved commit no longer hides the reviewer. The stop holds the review guard of the issue and asks the server's record and the reviewer's state whose review runs, again directly before each close.",
       "NonGoals": "- No change to when a review starts, is kept or is recorded\n- No change for the other callers of killAllReviewerSessions\n- No new timer, setting, request or journal entry"
     },
     "autoDecisions": [],
@@ -51,7 +51,6 @@
           "files_scope": [
             "src/lib/cloister/early-review.ts",
             "src/lib/cloister/review-agent.ts",
-            "src/lib/cloister/review-run-records.ts",
             "src/lib/cloister/__tests__/early-review.test.ts",
             "src/lib/cloister/__tests__/kill-reviewers-newer-run.test.ts",
             "docs/PIPELINE-GATES.md",
@@ -74,7 +73,7 @@
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "Let keepable ignore the newest verification's own entries when the stop asks, find the review without comparing the commit, and give killAllReviewerSessions a mayStop that is asked directly before each close."
+          "Action": "Count only decisions before the newest verification, find the review without comparing the commit, hold withReviewLifecycleGuard for the whole stop, and give killAllReviewerSessions a mayStop that is asked directly before each close."
         },
         "items": [
           {
