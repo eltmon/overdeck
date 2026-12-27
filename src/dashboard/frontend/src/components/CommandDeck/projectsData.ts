@@ -43,6 +43,11 @@ export interface RegisteredProjectLite {
   linearTeam?: string | null;
 }
 
+/** The project's issue prefixes, also from a server that sends only the main one. */
+export function issuePrefixesOf(project: RegisteredProjectLite): string[] {
+  return project.issuePrefixes ?? (project.linearTeam ? [project.linearTeam] : []);
+}
+
 /**
  * PAN-4651 D-4651-13: which local project holds each git origin slug (lower
  * case), and whether Combine matching repositories across machines is on.
@@ -171,6 +176,8 @@ export interface ProjectData {
   gitlabRepo?: string | null;
   /** PAN-5161: the projects.yaml `owner` label for registered projects. */
   owner?: string | null;
+  /** Every issue prefix of a registered project; the search finds `PAN-7679` by it (PAN-7679). */
+  issuePrefixes?: string[];
   /**
    * PAN-7251: set while `features` may miss issues, so "none" must not be shown.
    * `waiting`: the server has not scanned the project since its start. `failed`:
@@ -352,7 +359,7 @@ export async function fetchProjects({ client }: { client: QueryClient }): Promis
     const existing = projectMap.get(name);
     const { state, keptAt } = scans?.[proj.key] ?? {};
     const scan = state === 'waiting' || state === 'failed' ? { scan: state, ...(keptAt ? { keptAt } : {}) } : {};
-    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, ...scan };
+    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, issuePrefixes: issuePrefixesOf(proj), ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }
       : { key: proj.key, name, path: proj.path, ...repos, features: [] });

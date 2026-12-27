@@ -24,6 +24,7 @@ import { OwnerGroupHeader } from '../sidebar/OwnerGroupHeader';
 import { projectMachineCounts, useFleetProjects } from '../sidebar/OtherMachineProjects';
 import { OTHER_OWNER_KEY, useCollapsedOwners } from '../sidebar/projectOwners';
 import { arrangeProjects, PROJECT_FILTER_THRESHOLD, SECTION_TITLES, STARRED_LIMIT, type ProjectSection } from '../../lib/projectOrder';
+import { searchProjects } from '../../lib/projectSearch';
 import { useSteadyOrder } from '../../lib/useSteadyOrder';
 import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPersonal';
 import { ProjectMark } from './ProjectMark';
@@ -55,7 +56,7 @@ export function useEmptyProjectListWords(): string {
 const MOUNTED_LIMIT = 100;
 const OWNER_LIMIT = 12;
 const MORE_STEP = 40;
-const FILTER_LIMIT = 40;
+const FOUND_LIMIT = 40;
 
 /** How many of the project's issues are in the In review phase. */
 export function countInReview(state: Pick<DashboardState, 'issuesRaw' | 'derivedIssueStateByIssueId'>, project: ProjectData): number {
@@ -96,6 +97,8 @@ export interface ProjectPickerRowProps {
   status: string;
   /** How many machines hold the repository, this one counted. */
   machines?: number;
+  /** A second line: what a search matched, when it is not the name. */
+  why?: string;
   selected: boolean;
   /** Shows the Check icon on the selected row (Home only; D-8). */
   showCheck?: boolean;
@@ -106,7 +109,7 @@ export interface ProjectPickerRowProps {
   star?: Pick<ProjectStarButtonProps, 'starred' | 'onToggle' | 'role'>;
 }
 
-export function ProjectPickerRow({ project, status, machines, selected, showCheck, testId, title, onPick, star }: ProjectPickerRowProps) {
+export function ProjectPickerRow({ project, status, machines, why, selected, showCheck, testId, title, onPick, star }: ProjectPickerRowProps) {
   return (
     <div role="none" className="list-row flex w-full items-center rounded-md">
       <button
@@ -119,7 +122,10 @@ export function ProjectPickerRow({ project, status, machines, selected, showChec
         className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
       >
         <ProjectMark size="sm" name={project.name} projectKey={project.key} />
-        <span className="truncate">{project.name}</span>
+        <span className="min-w-0">
+          <span className="block truncate">{project.name}</span>
+          {why && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
+        </span>
         {machines && (
           <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`project-machine-count-${project.key}`}>· {machines} machines</span>
         )}
@@ -189,7 +195,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
 const HEADING_CLASS = 'mt-2 mb-0.5 px-3 text-[10px] font-medium uppercase tracking-widest text-muted-foreground';
 
 /**
- * The filter input (above PROJECT_FILTER_THRESHOLD projects), then Starred,
+ * The search (above PROJECT_FILTER_THRESHOLD projects), then Starred,
  * Used lately and the owner groups. The order is taken when the list mounts
  * (a menu mounts it when it opens) and holds until it unmounts. An empty
  * `projects` renders no rows and no text: callers own their own empty state.
@@ -206,10 +212,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   const machines = projectMachineCounts(useFleetProjects());
 
   const showFilter = projects.length > PROJECT_FILTER_THRESHOLD;
-  const needle = filter.trim().toLowerCase();
-  const found = needle
-    ? projects.filter((p) => p.name.toLowerCase().includes(needle) || p.key.toLowerCase().includes(needle)).slice(0, FILTER_LIMIT)
-    : [];
+  const text = showFilter ? filter.trim() : '';
 
   const sections = useSteadyOrder(arrangeProjects(projects, { stars, lastUsed }), { held: settled, resetKey: String(settled) });
   const byOwner = sections.filter((section) => section.id === 'owner').length > 1;
@@ -217,12 +220,17 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
     byOwner && section.id === 'owner' && owners.includes(section.owner ?? OTHER_OWNER_KEY)
   );
   const first = firstRows(sections, (section) => isCollapsed(section, collapsedAtStart));
-  const shown = needle || !settled ? [] : sections.map((section) => {
+  // Its own order, so that the sections come back as they were when the field is empty again.
+  const results = searchProjects(projects, text, { stars, lastUsed }).map((result) => ({ key: result.project.key, ...result }));
+  const found = useSteadyOrder(results.length > 0 ? [{ id: 'owner', owner: null, projects: results }] : [], { held: settled, resetKey: `${settled} ${text}` })
+    .flatMap((section) => section.projects);
+  const shownFound = settled ? found.slice(0, FOUND_LIMIT) : [];
+  const shown = text || !settled ? [] : sections.map((section) => {
     const collapsed = isCollapsed(section, collapsedOwners);
     const count = first.get(sectionKey(section))! + (added[sectionKey(section)] ?? 0);
     return { section, collapsed, rows: collapsed ? [] : section.projects.slice(0, count) };
   });
-  const statusOf = useProjectStatusWords(needle ? found : shown.flatMap(({ rows }) => rows));
+  const statusOf = useProjectStatusWords(text ? shownFound.map(({ project }) => project) : shown.flatMap(({ rows }) => rows));
 
   const showMore = (section: ProjectSection<ProjectData>, firstNew: ProjectData) => {
     const key = sectionKey(section);
@@ -231,12 +239,13 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
     listRef.current?.querySelector<HTMLElement>(`[data-testid="${CSS.escape(rowTestId(firstNew))}"]`)?.focus();
   };
 
-  const renderRow = (project: ProjectData) => (
+  const renderRow = (project: ProjectData, why?: string) => (
     <ProjectPickerRow
       key={project.key}
       project={project}
       status={statusOf(project)}
       machines={machines.get(project.key)}
+      why={why}
       selected={isSelected(project)}
       showCheck={showCheck}
       testId={rowTestId(project)}
@@ -258,10 +267,10 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && found[0]) onPick(found[0]);
+            if (event.key === 'Enter' && shownFound[0]) onPick(shownFound[0].project);
           }}
-          placeholder="Filter projects"
-          aria-label="Filter projects"
+          placeholder="Name, issue number, path or a pasted link"
+          aria-label="Search projects"
           data-testid={filterTestId}
           autoFocus
           className="mb-1 w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -269,7 +278,10 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
       )}
       {header}
       {!settled && projects.length > 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading projects…</p>}
-      {found.map(renderRow)}
+      {settled && text && (
+        <p role="status" className="px-2 py-1 text-[11px] text-muted-foreground">{found.length > 0 ? `${found.length} found` : 'Nothing found.'}</p>
+      )}
+      {shownFound.map(({ project, why }) => renderRow(project, why))}
       {shown.map(({ section, collapsed, rows }) => {
         const title = section.id === 'owner' && byOwner ? section.owner ?? 'Other' : SECTION_TITLES[section.id];
         const more = section.projects.length - rows.length;
@@ -283,7 +295,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
                 holdsActive={section.projects.some((p) => isSelected(p))}
               />
             ) : (sections.length > 1 || section.id !== 'owner') && <p aria-hidden className={HEADING_CLASS}>{title}</p>}
-            {rows.map(renderRow)}
+            {rows.map((project) => renderRow(project))}
             {!collapsed && more > 0 && (
               <button
                 type="button"

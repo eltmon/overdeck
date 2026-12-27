@@ -77,12 +77,12 @@ describe('projectStatusWord', () => {
 });
 
 describe('ProjectPickerList (PAN-6126 WI-1)', () => {
-  it('shows a filter input above 8 projects, with the "Filter projects" hint and aria-label', () => {
+  it('shows a filter input above 8 projects, with a hint of what it finds', () => {
     const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
     renderList(names.map((name) => project(name)));
     const filter = screen.getByTestId('picker-filter');
-    expect(filter).toHaveAttribute('placeholder', 'Filter projects');
-    expect(filter).toHaveAttribute('aria-label', 'Filter projects');
+    expect(filter).toHaveAttribute('placeholder', 'Name, issue number, path or a pasted link');
+    expect(filter).toHaveAttribute('aria-label', 'Search projects');
   });
 
   it('shows no filter input with 8 projects', () => {
@@ -110,7 +110,7 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
     fireEvent.change(screen.getByTestId('picker-filter'), { target: { value: 'kr' } });
     fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'Enter' });
     expect(onPick).toHaveBeenCalledTimes(1);
-    expect(onPick).toHaveBeenCalledWith(projects.find((p) => p.name === 'Krux'));
+    expect(onPick).toHaveBeenCalledWith(projects.find((p) => p.name === 'Kraken'));
   });
 
   it('Enter with an empty filter does nothing', () => {
@@ -290,5 +290,63 @@ describe('the order of the rows (PAN-7679)', () => {
     press('ArrowUp');
     expect(search).toHaveFocus();
     expect(fireEvent.keyDown(search, { key: 'Home' })).toBe(true); // the caret moves
+  });
+});
+
+describe('the search (PAN-7679)', () => {
+  const many = Array.from({ length: 60 }, (_, i) => project(`Site ${String(i).padStart(2, '0')}`, `site-${i}`, `acme/shop-${i}`));
+  const rowOrder = () => screen.getAllByTestId(/^row-/).map((row) => row.dataset.testid!.slice(4));
+  const type = (value: string) => fireEvent.change(screen.getByTestId('picker-filter'), { target: { value } });
+
+  it('says how many it found, mounts 40 rows without sections, and asks no server for a letter', async () => {
+    renderList(many, { personal: { stars: ['site-7'], lastUsed: {}, open: [] } });
+    await act(async () => {}); // the reads of the open list
+    vi.mocked(fetch).mockClear();
+    for (const text of ['s', 'si', 'sit', 'site']) type(text);
+    expect(screen.getByRole('status')).toHaveTextContent('60 found');
+    expect(rowOrder()).toHaveLength(40);
+    expect(rowOrder()[0]).toBe('Site 07');
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    await act(async () => {});
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('opens the project of a pasted link with Enter, and shows the repository under its name', () => {
+    const onPick = renderList(many);
+    type('  https://github.com/ACME/shop-12/pull/9?w=1#top ');
+    expect(screen.getByRole('status')).toHaveTextContent('1 found');
+    expect(screen.getByTestId('row-Site 12')).toHaveTextContent('acme/shop-12');
+    fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(many[12]);
+  });
+
+  it('says that nothing was found, and Enter then does nothing', () => {
+    const onPick = renderList(many);
+    type('https://github.com/acme/unknown');
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing found.');
+    expect(screen.queryByTestId(/^row-/)).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'Enter' });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('a star moves no result; the next text does, and an empty field brings the sections back as they were', async () => {
+    renderList(many, { personal: { stars: ['site-3'], lastUsed: {}, open: [] } });
+    const before = rowOrder();
+    type('site 1');
+    const found = rowOrder();
+    act(() => { lastClient.setQueryData(['project-personal'], { stars: ['site-3', 'site-15'], lastUsed: {}, open: [] }); });
+    expect(await screen.findByRole('button', { name: 'Unstar Site 15' })).toBeInTheDocument();
+    expect(rowOrder()).toEqual(found);
+    type('site');
+    expect(rowOrder().slice(0, 2)).toEqual(['Site 03', 'Site 15']);
+    type('');
+    expect(rowOrder()).toEqual(before);
+  });
+
+  it('Down goes from the search to the first result', () => {
+    renderList(many);
+    type('site 05');
+    fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'ArrowDown' });
+    expect(screen.getByTestId('row-Site 05')).toHaveFocus();
   });
 });
