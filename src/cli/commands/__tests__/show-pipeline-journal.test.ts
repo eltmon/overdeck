@@ -93,6 +93,14 @@ describe('summarizePipelineEntry', () => {
     }))).toBe('agent-pan-4383-review-security needs you — silent again after re-dispatch (pane pane-dead)');
   });
 
+  it('says that a review waits when the forge does not answer, and when it is tried again (PAN-7593)', () => {
+    const waits = (error: string, nextTryAt?: string) => summarizePipelineEntry(entry('review.dispatch-failed', { reviewer: 'review', error, noAnswer: true, ...(nextTryAt ? { nextTryAt } : {}) }));
+    const at = new Date(2026, 11, 27, 14, 15).toISOString();
+    expect(waits('error connecting to api.github.com', at)).toBe('review waits: GitHub does not answer, next try at about 14:15');
+    expect(waits('glab mr list failed: i/o timeout', at)).toBe('review waits: GitLab does not answer, next try at about 14:15');
+    expect(waits('error connecting to api.github.com')).toBe('review waits: GitHub does not answer, Overdeck tries again');
+  });
+
   it('names the never-started reviewer and the kickoff error (PAN-4506)', () => {
     expect(summarizePipelineEntry(entry('review.dispatch-failed', {
       reviewer: 'agent-pan-4383-review',

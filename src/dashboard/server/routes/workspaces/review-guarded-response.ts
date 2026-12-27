@@ -48,6 +48,8 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
       return jsonResponse({ success: false, error: guarded.error, code: 'awaiting-push' }, { status: 409 });
     case 'not-converging':
       return jsonResponse({ success: false, notConverging: true, error: guarded.error, code: 'not-converging' }, { status: 409 });
+    case 'already-covered':
+      return jsonResponse({ success: true, alreadyCovered: true, message: `The present commit of ${issueId.toUpperCase()} is being reviewed or has its verdict; the pull request event starts no second review` });
     case 'no-project':
       return jsonResponse(
         {

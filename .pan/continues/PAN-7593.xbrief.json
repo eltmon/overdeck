@@ -1,0 +1,60 @@
+{
+  "version": "1",
+  "issueId": "PAN-7593",
+  "created": "2026-12-27T13:27:10.292Z",
+  "updated": "2026-12-27T13:36:01.036Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T13:36Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T13:36:01.036Z"
+    }
+  ],
+  "items": {
+    "pull-request-first": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "pull-request-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    },
+    "covered-commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:27:10.292Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T13:36:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7593\n\n# Review — PAN-7593\n## Verdict: CHANGES REQUESTED — the review door now opens a second pull request for a branch whose pull request is already merged\n## Context\n- Run ID: agent-pan-7593-review-4d3d912c\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7593/.pan/review/agent-pan-7593-review-4d3d912c/context.json\n- Branch / workspace: feature/pan-7593, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7593 (PR #7595)\n- HEAD reviewed: 4d3d912c91a6e808d5f2dc350495d17f86ccb45f\n- Base / prior cycle SHA: b9b914947f09a8a4870d9c257a6166f0643abb4c / none\n\n## Blocking Findings\n### [correctness] A request whose pull request merged during verification opens a new pull request for the merged work — `src/dashboard/server/routes/workspaces/review-pull-request.ts:11`, called at `src/dashboard/server/routes/workspaces/review-pipeline.ts:285`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (regression of PAN-5851)\n- Trigger and changed-code connection:\n  1. A review request from any source other than the webhook is running (`pan review request`, `pan done`, deacon-lite, boot adoption, the operator's push), and the pull request of the branch merges before the dispatch.\n  2. `skipMergedVerification` then answers `{ outcome: 'skipped', merged: true }`. `createRequestReviewPipeline` stops only on failed, error and deferred, so it goes on to `pushBranch` and `dispatchReview`. An owed dispatch that boot adoption resumes takes the same road.\n  3. `dispatchReview` now calls `ensureReviewPullRequest` **before** `spawnReviewRoleForIssue`, and the merged guard (`shouldSkipDispatchAsMerged`) is inside the latter.\n  4. `knownOpen` returns false on purpose for `state === 'merged'`, so `createReviewArtifactsForIssue` runs. Its GitHub adapter looks for an open pull request only, finds none, and runs `gh pr create`.\n- Expected: as on the base commit and as `docs/PIPELINE-GATES.md` (\"A dispatch skipped as merged is recorded once\") still says: no forge write, `review.skipped-merged` journaled, the owed dispatch cleared.\n- Observed:\n  - After a squash merge, `git diff origin/main...HEAD` still shows the changes, so `repoHasChanges` is true and a new pull request is created for work that is already on main. Its \"opened\" event then asks for a review of its own.\n  - When main was merged into the branch first, the diff is empty. The door then throws \"has no pull request and Overdeck could not open one … Commit work that differs from the target branch\". That is wrong advice for a merged issue. The journal gets `review.dispatch-failed` instead of the terminal `review.skipped-merged`, and `dispatchOwed` stays set, so each dashboard restart adopts it again. PAN-5851 removed exactly that loop.\n- Impact: an unwanted public pull request on the repository, an issue that leaves \"merged\" again, and a wasted verification and review.\n- Evidence:\n  - Runtime probe (isolated, in the session scratchpad): the real `ensureReviewPullRequest` and the real `createReviewArtifactsForIssue` on a real squash-merged git repository, with the derived state `merged` and the forge adapter mocked. `createReviewArtifact` was called once for `feature/pan-1`.\n  - The path is in use. Three journals on this machine have `review.skipped-merged`: PAN-7396 (2026-12-26), PAN-7415 (2026-12-27) and PAN-7199 (2026-12-24). The first two were webhook requests, which skip the new step. PAN-7199 was `pan-review-request`, then `verification-adoption`, so it would reach it. That branch carried further work after its merge, so it proves that such requests get to the guard, not the duplicate itself.\n  - The branches of PAN-7396 and PAN-7415 still have a non-empty three-dot diff against main after their merge.\n  - The existing PAN-5851 route test does not catch this: its mock of `createReviewArtifactsForIssue` always returns a URL.\n  - Limits: `gh pr create` itself was not run, and what follows the new pull request's event is a static trace.\n- Fix: ask the merged question before opening anything. For example, when the derived state is `merged`, call `shouldSkipDispatchAsMerged` first. On `skip`, open nothing and let the existing guard in `spawnReviewRoleForIssue` record the skip. An open follow-up pull request needs no new one either. Add a door test with the derived state `merged`: `createReviewArtifactsForIssue` is not called, `review.skipped-merged` is journaled, and the owed dispatch is cleared.\n\n## Non-blocking Findings\n- `~` **Review mode `none`** (`review-pipeline.ts:285`): the step runs before `spawnReviewRoleForIssue` resolves the mode. An issue without AI review now gets a pull request, or a `review.dispatch-failed` and a needs-you notice when none can be opened, although no reviewer would start. Static trace; bounded.\n- `?` **Adoption** (`src/lib/cloister/pr-adoption-review.ts:186`): `already-covered` is treated as \"review did not start\" and announced with \"Resolve that, then run pan review request\". `follow-up-pr.ts` got the new case, this caller did not. A newly adopted workspace normally has no journal and no reviewer, so I found no reachable trigger.\n- `?` **CI re-verify** (`src/lib/cloister/ci-test-reverify.ts:54`) also uses `source: 'webhook'` and is not a pull request event. The new check can now answer `already-covered` there. I traced it and found no harm: approved pull requests are excluded earlier, a commit with changes requested needs a new commit anyway, and a reviewer at work still gives its verdict. The comment \"the event of a pull request brings no new commit\" does not cover this caller.\n\n## Coverage\nChanged files, all reviewed:\n\n| File | Result |\n|---|---|\n| `routes/agents/lifecycle-stop.ts` | OK, new outcome mapped |\n| `routes/workspaces/review-guarded-response.ts` | OK, 200 with words |\n| `routes/workspaces/review-pipeline.ts` | Blocker (order of the new step and the merged guard); button and queue OK |\n| `routes/workspaces/review-pull-request.ts` | Blocker |\n| `cloister/covered-commit.ts` | OK; every doubt ends in a review |\n| `cloister/deacon-lite.ts` | OK |\n| `cloister/follow-up-pr.ts` | OK |\n| `cloister/request-review-pipeline.ts` | OK; `hold` releases its place in all cases, `run` catches its own errors |\n| `cloister/review-dispatch-failure.ts` | OK; the needs-you notice comes once, at the third try |\n| Four test files | Reviewed; the merged state is not tested with the new step |\n| `docs/MERGE-WORKFLOW.md`, `docs/PIPELINE-GATES.md`, `changelog.d/pan-7593.md` | OK, except that the PAN-5851 paragraph is no longer true until the blocker is fixed |\n| `.pan/continues`, `.pan/drafts`, `.pan/specs` | Planning files, read for the requirements |\n\nDimensions:\n- Correctness: one blocker. Also checked: a commit pushed while the button's run holds the queue is not lost, because the supervisor restarts a superseded verification for every door. The re-request breaker counts only reviewers that started, so tries without an answer never use it up (FR-5).\n- Security: no new input reaches a command, no new route, no change to authorization.\n- Performance: a known pull request costs no call. The covered check reads one journal, one table and one git head per event.\n- Requirements and UX: see the table.\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1. Opened after the push and before the reviewer, beside and after verification | Met | route test, both cases |\n| 2. Cannot be opened: no reviewer and a sentence | Met | route tests for the door and the button; the sentence is wrong for a merged branch (blocker) |\n| 3. No answer six times, real refusal ends at the second | Met | `deacon-lite-recover-stalled-reviews.test.ts` |\n| 4. Verdict carried: nothing starts through the real door | Met | route test |\n| 5. No recorded verdict, newer commit, new pull request: not covered | Met | `covered-commit.test.ts` |\n| 6. The button: one verification and one reviewer | Met | route test |\n\nMust-not constraints: 1 (no change for whoever asks) is broken only by the blocker; 2 and 3 are kept.\n\n## Verification\n- The four changed test files: 167 tests passed.\n- `tests/unit/lib/webhook-handlers.test.ts` and nine related test files (early review, follow-up, review pipeline, review artifacts): 328 tests passed.\n- Merged-branch probe: failed as described in the blocker (one `createReviewArtifact` call, none expected).\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- CI on this head: `dist` and `integrations` passed; the test shards and lint were pending, so they are unverified here.\n- Overdeck's own verification of this commit passed at 13:30:31Z (pipeline journal).\n- CodeRabbit: skipped on this pull request, no findings. Semgrep: absent.\n- Full test suite: not run, by rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7593/.pan/review/agent-pan-7593-review-4d3d912c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7593 -m \"Fixed review issues\"`"
+    }
+  ]
+}
