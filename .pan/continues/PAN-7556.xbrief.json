@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7556",
   "created": "2026-12-27T08:50:32.934Z",
-  "updated": "2026-12-27T08:54:33.832Z",
+  "updated": "2026-12-27T08:54:34.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "checkout-stall.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "setup-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:54:34.218Z"
     }
   }
 }
