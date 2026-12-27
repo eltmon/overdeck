@@ -14,6 +14,7 @@
 import { printLines, take, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
+import { hasSetupFailedLine, readSetupVerdict, type ActionsJob, type SetupVerdict } from './ci-setup-failure.js';
 
 /** One failing check run on the head. */
 export interface CheckRunFailure {
@@ -23,6 +24,8 @@ export interface CheckRunFailure {
   /** Where a human reads the check: its details page. */
   url?: string;
   excerpt: string;
+  /** PAN-7556: its setup failed at the network, or it only collects other jobs. */
+  setup?: SetupVerdict;
 }
 
 interface GhCheckRun {
@@ -32,6 +35,7 @@ interface GhCheckRun {
   details_url?: string | null;
   html_url?: string | null;
   app?: { slug?: string } | null;
+  check_suite?: { id?: number } | null;
 }
 
 /**
@@ -43,7 +47,7 @@ export const FAILED_CHECK_RUN_CONCLUSIONS: ReadonlySet<string> = new Set(['failu
 
 /** The pages of `gh api --paginate --slurp`, as one check run per line, without its `output`. */
 const checkRunLines: GhPick = (pages) => printLines(checkRunsOf(pages).map((run) => (
-  { app: { slug: run.app?.slug ?? null }, ...take(run, 'id', 'name', 'conclusion', 'details_url', 'html_url') }
+  { app: { slug: run.app?.slug ?? null }, ...(run.check_suite ? { check_suite: take(run.check_suite, 'id') } : {}), ...take(run, 'id', 'name', 'conclusion', 'details_url', 'html_url') }
 )));
 
 const checkRunsOf = (pages: unknown): GhCheckRun[] => (pages as Array<{ check_runs: GhCheckRun[] }>).flatMap((page) => page.check_runs);
@@ -168,6 +172,28 @@ async function fetchJobLog(owner: string, repo: string, jobId: number): Promise<
 }
 
 /**
+ * PAN-7556: gives each job whose setup failed at the network, and each that only collects others, its verdict. The
+ * steps of the jobs are read only when a log on the head has the line. A suite with a cancelled job gets no verdict:
+ * a hung test ends so, and a rerun would run it again.
+ */
+async function withSetupVerdicts<T extends CheckRunFailure & { log?: string; suiteId?: number }>(
+  owner: string, repo: string, failures: T[], checkRuns: readonly GhCheckRun[],
+): Promise<T[]> {
+  if (!failures.some(({ log }) => log && hasSetupFailedLine(log))) return failures;
+  const cancelled = new Set(checkRuns.filter((run) => run.conclusion === 'cancelled').map((run) => run.check_suite?.id));
+  return Promise.all(failures.map(async (failure) => {
+    if (failure.jobId === undefined || !failure.log || cancelled.has(failure.suiteId)) return failure;
+    try {
+      const stdout = await gh(['api', `repos/${owner}/${repo}/actions/jobs/${failure.jobId}`], { pick: (job) => JSON.stringify(take(job as object, 'run_id', 'run_attempt', 'steps')) });
+      return { ...failure, ...readSetupVerdict(JSON.parse(stdout) as ActionsJob, failure.log, failure.suiteId) };
+    } catch (err) {
+      console.warn(`[ci-failure-feedback] Could not read the steps of ${failure.name}: ${err instanceof Error ? err.message : String(err)}`);
+      return failure;
+    }
+  }));
+}
+
+/**
  * The failing check runs on `headSha`, aggregates dropped, each Actions job
  * with its log excerpt. Null when the check runs cannot be read, so the
  * caller can fall back to its workflow-run lookup.
@@ -183,7 +209,7 @@ export async function collectCheckRunFailures(owner: string, repo: string, headS
     console.warn(`[ci-failure-feedback] Could not read check runs for ${headSha.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
-  const failing: Array<CheckRunFailure & { log?: string }> = [];
+  const failing: Array<CheckRunFailure & { log?: string; suiteId?: number }> = [];
   for (const run of checkRuns.filter((candidate) => FAILED_CHECK_RUN_CONCLUSIONS.has(candidate.conclusion ?? ''))) {
     const isActionsJob = run.app?.slug === 'github-actions';
     const log = isActionsJob ? await readJobLog(owner, repo, run.id) : '';
@@ -193,7 +219,9 @@ export async function collectCheckRunFailures(owner: string, repo: string, headS
       ...(run.details_url || run.html_url ? { url: (run.details_url || run.html_url)! } : {}),
       excerpt: log ? (isSemgrepCheckName(run.name) ? extractSemgrepFindingsExcerpt(log) : extractTestFailureExcerpt(log)) : '',
       ...(log ? { log } : {}),
+      ...(run.check_suite?.id ? { suiteId: run.check_suite.id } : {}),
     });
   }
-  return withoutAggregateChecks(failing).map(({ log: _log, ...failure }) => failure);
+  return (await withSetupVerdicts(owner, repo, withoutAggregateChecks(failing), checkRuns)).map(({ log: _log, suiteId, ...failure }) => (
+    failure.setup ? { ...failure, setup: { ...failure.setup, jobIds: failing.flatMap((job) => (job.suiteId === suiteId && job.jobId !== undefined ? [job.jobId] : [])) } } : failure));
 }

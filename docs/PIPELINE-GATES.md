@@ -432,6 +432,36 @@ the PR head is the test gate**:
   cancels the previous commit's in-progress jobs, and GitHub reports them with
   the PR's new head) is not reported, so no feedback is written. A failing
   job whose check also fails on main is marked inherited from main.
+- **A setup that failed at the network (PAN-7556).** When a download or a
+  checkout fails at GitHub, no test ran and the agent has nothing to repair
+  (`cloister/ci-setup-failure.ts`). A failed job is a *setup failure* when both
+  are true: its step `setup failed: network` ran, and the output of the setup
+  step that failed names a network error. A job whose first failed step is `The
+  jobs it needs passed` only collects other jobs. The relay reads the steps
+  (`actions/jobs/{id}`) only when a job log on the head has the line. When
+  every failed job on the head is one of these two, and at least one is a setup
+  failure, the relay does one of three things:
+  - **Holds** until the check suite has finished, because GitHub does not run a
+    run again while it still runs. Nothing is written, sent or counted.
+  - **Runs again**, when the check suite of a setup failure has finished and
+    its run is on attempt 1: `rerun-failed-jobs`, with up to three tries. It
+    reads `run_attempt` from GitHub before each request, so a second event or a
+    lost answer starts no second rerun. Nobody is told. The relay remembers
+    every failed job of that suite, also `test` and `lint`, and ignores a late
+    event about one, or one that GitHub still lists.
+  - **Reports**, when a job is on attempt 2 or later, or GitHub refused the
+    rerun three times. The work agent gets one message for each run, not for
+    each job, that no test ran and that its code is not at fault. It is not a failure of the test gate and uses no
+    attempt.
+
+  Any other failure on the head, a failed setup step without a network error
+  (a missing ref, a lockfile error), or a cancelled job in the same suite is
+  reported and counted as before, and nothing runs again. The end of the suite
+  comes from the `check_suite` webhook; if that event is lost, the pull request
+  stays red without a message. Another project gets this behavior when its
+  workflow uses the same two step names; `.github/workflows/ci.yml` and
+  [BUILD.md](BUILD.md), "Downloads and checkouts in CI", show how. A red `main`
+  is a different path (`services/red-main.ts`).
 - **Semgrep checks (PAN-4592).** A failing check whose name
   `isSemgrepCheckName` accepts (`semgrep`, `Semgrep OSS`, `semgrep / scan`;
   not `semgrepx` or `run-semgrep`) gets the Semgrep findings excerpt instead
@@ -3283,7 +3313,7 @@ The overdeck repo's twelve current rows:
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 | `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
 | `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
-| `workflow-installs` | `.github/**`, `tests/unit/scripts/workflow-installs.test.ts` | `npx vitest run tests/unit/scripts/workflow-installs.test.ts` | Install through `node scripts/ci/install-deps.mjs bun` (or `npm`), which retries a transient registry failure, then commit. (PAN-7089) |
+| `workflow-installs` | `.github/**`, `.bun-version`, `tests/unit/scripts/workflow-installs.test.ts`, `tests/unit/scripts/workflow-downloads.test.ts` | `npx vitest run tests/unit/scripts/workflow-installs.test.ts tests/unit/scripts/workflow-downloads.test.ts` | Install through `node scripts/ci/install-deps.mjs bun` (or `npm`), which retries a transient registry failure. Take ripgrep and Chromium from the actions in `.github/actions/`; write an action like them for another tool, or add a row with its reason to `EXCEPTIONS` in `workflow-downloads.test.ts` ([BUILD.md](BUILD.md), "Downloads and checkouts in CI"). Then commit. (PAN-7089, PAN-7556) |
 | `related-tests` | `src/**`, `packages/**`, `tests/**`, `scripts/**`, `sync-sources/**`, `services/**`, `evals/**`, `integrations/**`, `apps/**`, `vitest.config.ts` | `npm run test:related` | Fix the red tests named in the output, or the code they check, then commit and run `pan done` again. `npm run test:related -- --list` shows the selection. A test that is red on `main` too: run `pan sync-main <ID>` and `pan done` again, and use `pan ask` if it stays red. (PAN-7337) |
 
 `related-tests` matches nearly every path, because it finds a red unit test

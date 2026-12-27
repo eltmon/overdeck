@@ -1,0 +1,233 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:37:28Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7573: Analytics: the times of one past merge read 24 test runs in 26 seconds"
+  },
+  "plan": {
+    "id": "pan-7573",
+    "title": "Analytics: the times of one past merge read 24 test runs in 26 seconds",
+    "status": "running",
+    "uid": "dadc8869-1a48-49f5-9262-65db080ac01a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T10:37:28Z",
+    "updated": "2026-12-27T10:37:28Z",
+    "references": [
+      {
+        "uri": "pan-75737573",
+        "label": "PAN-7573",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75737436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The timeline of a past merge reads the jobs of each CI run of its branch, one request each. On 2026-12-27, 05:31, one merge read 24 runs within 26 seconds, and an enforced budget would have refused 13 looks. Nobody waits for a timeline.",
+      "Proposal": "A read for a past merge waits until more than half of the places for looks are free. After 5 minutes of waiting it goes anyway, so it ends on a busy server too. The job times of a finished run are kept on disk until the timeline is recorded, so a retry or a restart does not read them again.",
+      "NonGoals": "- A new merge reads at once and as an event of its own, as today.\n- The times themselves do not change.\n- No new timer beside the wait of one read.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "room",
+        "title": "The reads of a past merge wait for room",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:37:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7573",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/dashboard/server/services/delivery-timeline-github.ts",
+            "src/dashboard/server/services/delivery-timeline-recorder.ts",
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/budget.ts: freePlaces(). delivery-timeline-github.ts: whenRoom(ghApi) waits before each request, 5 seconds at a time and 5 minutes at most. delivery-timeline-recorder.ts tells build whether the merge is new, delivery-timeline-builder.ts passes the waiting reader for a past one."
+        },
+        "items": [
+          {
+            "id": "room.ac1",
+            "title": "Given a past merge with 24 runs and an enforced budget, when its timeline is built, then no look is refused and never fewer than 6 places are free for others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "room.ac2",
+            "title": "Given a server whose places are always used up, when a read has waited 5 minutes, then it is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "room.ac3",
+            "title": "Given a new merge, when its timeline is built, then nothing waits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "room.ac4",
+            "title": "Given a process without a budget, when a timeline is built, then nothing waits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept",
+        "title": "The jobs of a finished run are read once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:37:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7573",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-github.ts",
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/lib/kept-answers.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "delivery-timeline-github.ts keeps the times of a finished run under its id and updated_at (KeptAnswers timeline-jobs), and forgets them when the timeline is recorded."
+        },
+        "items": [
+          {
+            "id": "kept.ac1",
+            "title": "Given a build that stopped after 10 of 24 runs, when it is built again after a restart, then only the other 14 are read and the times are those of one full read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac2",
+            "title": "Given a run that ran again since, when it is built again, then its jobs are read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac3",
+            "title": "Given a run that is not finished, when its jobs are read, then nothing is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac4",
+            "title": "Given a recorded timeline, when it is done, then what was kept for it is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:37:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7573",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7573.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the kept file and the wait for room. changelog.d/pan-7573.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for kept-timeline-jobs, then it finds what it holds and until when",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7573.md, when a release is made, then it says that Analytics no longer reads many runs at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "room",
+        "to": "kept",
+        "type": "blocks"
+      },
+      {
+        "from": "kept",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

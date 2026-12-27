@@ -13,6 +13,7 @@ on:
       - 'scripts/build-computer-macos.mjs'
       - 'scripts/ci/macos-helper-smoke.ts'
       - 'src/lib/computer-use/**'
+      - '.bun-version'
       - '.github/workflows/computer-use-macos.yml'
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - 'scripts/build-computer-macos.mjs'
       - 'scripts/ci/macos-helper-smoke.ts'
       - 'src/lib/computer-use/**'
+      - '.bun-version'
       - '.github/workflows/computer-use-macos.yml'
   workflow_dispatch:
 
@@ -33,11 +35,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
 
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
       - name: Swift version
         run: swift --version
@@ -77,14 +95,6 @@ jobs:
 
       # WI-4 part B: drive the built helper through the real TypeScript daemon
       # client (launch via LaunchServices, handshake, getAppState, terminate).
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Install dependencies
-        run: node scripts/ci/install-deps.mjs bun
-
       - name: Daemon client smoke test
         run: npx tsx scripts/ci/macos-helper-smoke.ts "$RUNNER_TEMP/helper/Overdeck Computer Use.app"
 

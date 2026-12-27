@@ -1,0 +1,85 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:40:00Z",
+    "updated": "2026-12-27T10:38:02.293Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7414"
+  },
+  "plan": {
+    "id": "pan-7414",
+    "title": "pan reload shows the launcher's stderr, including the systemd-run warning",
+    "status": "running",
+    "uid": "2d342f86-c9d5-4aee-8ab5-f7b265a38713",
+    "created": "2026-12-27T10:40:00Z",
+    "updated": "2026-12-27T10:38:02.293Z",
+    "narratives": {
+      "Problem": "startWithBuildLauncher (src/cli/commands/build-launcher.ts) runs the new build's launcher with execFile and reads only stdout, so the PAN-2804 console.warn about a failed systemd-run is dropped when pan reload lets the new build start its server.",
+      "Proposal": "In startWithBuildLauncher, write the launcher's stderr to process.stderr when it is not empty, after a success and after a failure. The JSON answer on stdout stays unchanged. findBuildLauncher (--check) stays as it is: it starts no server, so it cannot produce the warning. Risk: when a failed launcher gives no JSON answer, the execFile error message in the StageError reason can repeat the stderr text; accepted, the reason is left as it is. Risk: the fix lives in the caller, which is the old version during a reload, so it takes effect from the first reload run by a pan that contains it.",
+      "NonGoals": "No change to the warning text, the launcher's stdout contract, or pan restart."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "launcher-stderr",
+        "title": "Pass the build launcher's stderr through to the caller",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/cli/commands/build-launcher.ts write the launcher's stderr to process.stderr in startWithBuildLauncher when it is not empty, on success and on failure. Test it in src/cli/commands/__tests__/build-launcher.test.ts, describe it in docs/DASHBOARD-ARCHITECTURE.md, and add changelog.d/pan-7414.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7414",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/build-launcher.ts",
+            "src/cli/commands/__tests__/build-launcher.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7414.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/build-launcher.test.ts"
+          ],
+          "expected_outputs": [
+            "build-launcher.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "launcher-stderr.ac1",
+            "title": "Given a launcher that writes a line to stderr and answers with a pid, the line reaches the caller's stderr and the returned handle is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launcher-stderr.ac2",
+            "title": "Given a launcher that writes nothing to stderr, the caller writes nothing extra",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launcher-stderr.ac3",
+            "title": "Given a launcher that writes to stderr and fails, the line reaches the caller's stderr and the start fails as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7414-pan-reload-shows-the-launcher-s-stderr-including-the-systemd-run-warning.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

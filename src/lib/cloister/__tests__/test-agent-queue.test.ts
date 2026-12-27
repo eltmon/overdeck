@@ -54,6 +54,10 @@ describe('test role dispatch', () => {
     expect(prompt).toContain('Do NOT spawn, wake, or delegate to test-agent or uat-agent specialists');
   });
 
+  it('names pan review discussion as the way to the text of the PR and the issue (PAN-7342)', () => {
+    expect(buildTestRolePrompt({ issueId: 'PAN-503' })).toContain('pan review discussion <number>');
+  });
+
   it('points test roles at the plan and its continue file, never a record (PAN-3917)', () => {
     const prompt = buildTestRolePrompt({ issueId: 'PAN-503' });
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { StageError } from '../../../lib/platform-lifecycle.js';
 import { findBuildLauncher, startWithBuildLauncher, type LaunchRequest } from '../build-launcher.js';
@@ -28,7 +28,15 @@ beforeEach(() => {
   mkdirSync(join(build, 'dist', 'dashboard'), { recursive: true });
   serverPath = join(build, 'dist', 'dashboard', 'server.js');
 });
-afterEach(() => rmSync(build, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(build, { recursive: true, force: true });
+});
+/** What reaches the caller's stderr from here on. */
+const callerStderr = (): (() => string) => {
+  const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  return () => write.mock.calls.map(([chunk]) => String(chunk)).join('');
+};
 
 it('uses the launcher of a build only when it has one that runs', async () => {
   await expect(findBuildLauncher(serverPath)).resolves.toBeNull();
@@ -45,6 +53,26 @@ it('hands the request over and gives back a handle for the unit or the process',
 
   const handle = await startWithBuildLauncher(launcher('console.log(JSON.stringify({ pid: 4321 }))'), request());
   await expect(handle.pid!()).resolves.toBe(4321);
+});
+
+it('passes on what the launcher writes to stderr after a start', async () => {
+  const stderr = callerStderr();
+  const handle = await startWithBuildLauncher(launcher('console.warn("WARNING: no systemd unit"); console.log(JSON.stringify({ pid: 4321 }))'), request());
+  expect(stderr()).toBe('WARNING: no systemd unit\n');
+  await expect(handle.pid!()).resolves.toBe(4321);
+});
+
+it('writes nothing for a launcher that writes nothing to stderr', async () => {
+  const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  await startWithBuildLauncher(launcher('console.log(JSON.stringify({ pid: 4321 }))'), request());
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('passes on what the launcher writes to stderr before it fails', async () => {
+  const stderr = callerStderr();
+  const code = 'console.warn("WARNING: no systemd unit"); console.log(JSON.stringify({ error: "no server" })); process.exitCode = 1';
+  await expect(startWithBuildLauncher(launcher(code), request())).rejects.toBeInstanceOf(StageError);
+  expect(stderr()).toBe('WARNING: no systemd unit\n');
 });
 
 it.each([

@@ -324,6 +324,7 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
           headRef: pr.head.ref,
           prUrl: prUrlFor(repo, pr.number),
           source: 'check_suite',
+          ...(suite.id != null ? { finishedSuiteId: suite.id } : {}),
         });
       }
     }

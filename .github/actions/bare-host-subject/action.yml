@@ -17,4 +17,5 @@ runs:
           printf '#!/bin/sh\n' > "$RUNNER_TEMP/no-tools/$tool"
           chmod +x "$RUNNER_TEMP/no-tools/$tool"
         done
-        PATH="$RUNNER_TEMP/no-tools:$PATH" npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"
+        PATH="$RUNNER_TEMP/no-tools:$PATH" npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject" \
+          || { echo "SETUP_FAULT=pack" >> "$GITHUB_ENV"; exit 1; }

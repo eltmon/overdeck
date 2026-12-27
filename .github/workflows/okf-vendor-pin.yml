@@ -27,7 +27,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
         with:
           fetch-depth: 1
+      - name: Download the pinned okf release
+        run: |
+          tag="$(cat sync-sources/skills/okf/.okf-skill-version)"
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/okf.tgz" "https://github.com/eltmon/okf/archive/refs/tags/$tag.tar.gz"
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
       - name: Compare vendored okf skill against its pinned tag
-        run: bash scripts/vendor-okf-skill.sh --check
+        run: bash scripts/vendor-okf-skill.sh --check --tarball "$RUNNER_TEMP/okf.tgz"

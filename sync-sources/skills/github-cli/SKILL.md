@@ -29,6 +29,14 @@ Use `gh` CLI for all GitHub operations. Anthropic recommends `gh` CLI over GitHu
 - `gh issue create` needs `--title`
 - `gh pr merge` needs a merge strategy flag (`--merge`, `--squash`, or `--rebase`)
 
+### Reviewers and testers in Overdeck
+The `gh` of an Overdeck reviewer or tester refuses comments, reviews, discussions and issue text, because anyone can write them. These do not work there: `gh issue view` and `gh pr view` without `--json`, `--comments`, `--json` with `comments` or `reviews`, issue `--json body`, `gh discussion view` and `list`, and the comment, review and timeline reads under "API Commands". Use this instead:
+
+```bash
+pan review discussion 123                      # an issue or a pull request
+pan review discussion 123 --repo owner/name    # another repository
+```
+
 ## Issue Commands
 
 ### `gh issue list`
@@ -45,6 +53,8 @@ gh issue list --json number,title,state,labels
 `assignees`, `author`, `body`, `closed`, `closedAt`, `comments`, `createdAt`, `id`, `labels`, `milestone`, `number`, `projectCards`, `projectItems`, `reactionGroups`, `state`, `title`, `updatedAt`, `url`
 
 ### `gh issue view`
+A reviewer or tester uses `pan review discussion <number>` instead (see "Common Pitfalls").
+
 ```bash
 gh issue view 123
 gh issue view 123 --json number,title,state,body
@@ -94,6 +104,8 @@ gh pr list --head feature/pan-123
 `additions`, `assignees`, `author`, `autoMergeRequest`, `baseRefName`, `body`, `changedFiles`, `closed`, `closedAt`, `comments`, `commits`, `createdAt`, `deletions`, `files`, `headRefName`, `headRefOid`, `headRepository`, `headRepositoryOwner`, `id`, `isCrossRepository`, `isDraft`, `labels`, `latestReviews`, `maintainerCanModify`, `mergeCommit`, `mergeStateStatus`, `mergeable`, `mergedAt`, `mergedBy`, `milestone`, `number`, `potentialMergeCommit`, `projectCards`, `projectItems`, `reactionGroups`, `reviewDecision`, `reviewRequests`, `reviews`, `state`, `statusCheckRollup`, `title`, `updatedAt`, `url`
 
 ### `gh pr view`
+A reviewer or tester reads the text with `pan review discussion <number>` (see "Common Pitfalls").
+
 ```bash
 gh pr view 456
 gh pr view 456 --json number,title,state,mergeStateStatus,reviews
@@ -147,7 +159,7 @@ gh pr checkout 456
 ## API Commands
 
 ### `gh api`
-For operations not covered by `gh issue` or `gh pr`, use the REST API directly:
+For operations not covered by `gh issue` or `gh pr`, use the REST API directly. A reviewer or tester cannot read comments, reviews or timelines this way (see "Common Pitfalls"):
 
 ```bash
 # Get PR comments
