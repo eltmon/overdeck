@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6601",
   "created": "2026-12-27T22:46:23.509Z",
-  "updated": "2026-12-27T22:58:21.398Z",
+  "updated": "2026-12-27T22:59:44.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,9 +170,30 @@
       "doneAt": "2026-12-27T22:58:21.012Z"
     },
     "slack-relay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6601",
-      "claimedAt": "2026-12-27T22:58:21.397Z"
+      "claimedAt": "2026-12-27T22:58:21.397Z",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
     }
   }
 }
