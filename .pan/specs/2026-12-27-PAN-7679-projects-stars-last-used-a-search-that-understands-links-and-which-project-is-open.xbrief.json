@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:19:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7679: Projects: stars, last used, a search that understands links, and which project is open",
-    "updated": "2026-12-27T23:19:23.419Z"
+    "updated": "2026-12-27T23:19:54.227Z"
   },
   "plan": {
     "id": "pan-7679",
     "uid": "045e2335-5a39-4486-9e10-0a760d386e13",
     "title": "Projects: stars, last used, a search that understands links, and which project is open",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:19:19Z",
-    "updated": "2026-12-27T23:19:23.419Z",
+    "updated": "2026-12-27T23:19:54.227Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7679",
@@ -561,5 +561,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
