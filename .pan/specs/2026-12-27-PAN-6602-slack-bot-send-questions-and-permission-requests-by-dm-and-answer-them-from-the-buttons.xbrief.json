@@ -1,0 +1,515 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:40:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6602: Slack bot: send questions and permission requests by DM, and answer them from the buttons",
+    "updated": "2026-12-27T23:45:35.501Z"
+  },
+  "plan": {
+    "id": "pan-6602",
+    "title": "Slack bot: send questions and permission requests by DM, and answer them from the buttons",
+    "status": "proposed",
+    "uid": "95dc9228-88ea-4ecc-a9bd-72c3b8bbe621",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T23:40:56Z",
+    "updated": "2026-12-27T23:45:35.501Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6602",
+        "label": "PAN-6602",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "slack",
+      "needs-you",
+      "permissions",
+      "integrations"
+    ],
+    "metadata": {
+      "sizeJustification": "A direct message without an answer path, or an answer path without messages, is of no use to anyone, so the store, sources, answers and relay ship together. Nearly half of the files are tests.",
+      "canonicalFilename": "2026-12-27-PAN-6602-slack-bot-send-questions-and-permission-requests-by-dm-and-answer-them-from-the-buttons.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Work started from Slack stops at a question or permission request that only the dashboard shows, and a conversation's question is posted in the channel as if it were the answer.",
+      "Proposal": "Send each such question or permission request to the person who started the work as a direct message with buttons, and deliver their click or typed reply through the existing answer doors after checking the person, the message and the pending request.",
+      "NonGoals": "- No \"Allow always\" in Slack; it stays a dashboard action.\n- No plan approvals, terminal menus, usage-limit or session-resume prompts, Codex approvals, Codex hook trust, ohmypi ask modals, Deft questions or `pan ask --title` questions in Slack; they stay in the dashboard.\n- No direct messages for review, test, ship or worker agents, or for an agent that the thread joined but did not start.\n- The question or permission text never appears in the thread.\n- A typed reply never answers a permission.\n- No new setting, flag or config key.\n- No change to the connect Worker, its deployment, the Slack app manifest or packages/contracts.\n- No change to how GitHub, Jira, Rally or Linear replies answer questions.\n- No Slack settings page or configuration/slack.mdx (PAN-6603), and no app registration or live Slack check (PAN-6604).\n- No new GitHub request."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cover questions, `pan ask <ID>` decisions, channel permissions and Claude Code permission prompts of the run's work and planning agents and of the thread's conversation; leave every other prompt in the dashboard.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Give agents a permission prompt door of their own instead of the menu door.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The requester is the person who started the run or conversation, not the last person who mentioned Overdeck; joining a running agent sends nothing.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Every ask is a new top-level direct message, also for work that started in a direct message.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The thread line is posted once per thread and agent or conversation.",
+        "rationale": "PRD D-5: the issue allows \"at most one short line\"."
+      },
+      {
+        "summary": "Offer Allow only when the whole request is shown in the message.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Allowing a request older than an hour takes a second, different button.",
+        "rationale": "PRD D-10: the doors already refuse it without a confirmation."
+      },
+      {
+        "summary": "Ask the questions of a set one at a time and keep the answers so far in memory only.",
+        "rationale": "PRD D-12 and NFR-1"
+      },
+      {
+        "summary": "Replace the whole message with one fixed line when an ask closes.",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "Hold the relayed conversation answer while a question or permission waits.",
+        "rationale": "PRD FR-7: without it the relay posts the question in the thread, which the issue forbids."
+      }
+    ],
+    "items": [
+      {
+        "id": "answer-doors",
+        "title": "Answer doors that plain server code can call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:40:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6602",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ask-answers",
+            "ask-relay"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/channel-permission-answer.ts",
+            "src/dashboard/server/services/__tests__/channel-permission-answer.test.ts",
+            "src/lib/overdeck/conversation-permission.ts",
+            "src/lib/overdeck/session-permission-guard.ts",
+            "src/lib/overdeck/__tests__/session-permission-guard.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/channel-permission-answer.test.ts src/lib/overdeck/__tests__/session-permission-guard.test.ts src/lib/overdeck/__tests__/conversation-permission-answer.test.ts src/lib/overdeck/__tests__/conversation-permission-late.test.ts src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts src/dashboard/server/routes/__tests__/agent-permissions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "channel-permission-answer.test.ts and session-permission-guard.test.ts pass",
+            "the existing conversation-permission and agent-permissions tests pass without edits",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6602.md: make the exact question answer, the channel permission answer and the agent permission prompt callable without an HTTP request, with the present routes on top of them."
+        },
+        "items": [
+          {
+            "id": "answer-doors.ac1",
+            "title": "Given question A of an agent is gone and question B is pending, when answerQuestionForOperator is called for A with exactToolUseId, then it returns 409 decision-closed and nothing is delivered to the agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-doors.ac2",
+            "title": "answerChannelPermission appends the two resolution events, delivers the decision once and records the given via; when no resolved decision is supplied, a repeat returns 404 and delivers nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-doors.ac3",
+            "title": "POST /api/agents/:id/permissions/:requestId/respond returns the same statuses and bodies as before for a first answer, a same-behavior repeat, a late allow and a wrong agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-doors.ac4",
+            "title": "answerAgentPermissionPrompt allows once a three-option Claude Code prompt of an agent that has no conversation row, and refuses with prompt-changed, sending no key, when the signature differs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-doors.ac5",
+            "title": "answerAgentPermissionPrompt and handleConversationPermissionAnswer return late-approval-unconfirmed with since when an allow comes more than an hour after the request and carries no matching confirmedSince.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-dm-client",
+        "title": "Direct messages in the Slack client",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:40:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6602",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "expected_outputs": [
+            "slack-web-api.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6602.md: add openDirect, postDirect and updateDirect to the Slack Web API client, with rich text details and styled buttons."
+        },
+        "items": [
+          {
+            "id": "slack-dm-client.ac1",
+            "title": "openDirect sends conversations.open with the user id and returns the direct message channel id of the response.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-dm-client.ac2",
+            "title": "postDirect sends the details only inside a rich_text_preformatted element, sends the headline alone as text, and returns the ts of the message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-dm-client.ac3",
+            "title": "updateDirect with no buttons sends blocks that contain no actions block, so the old buttons disappear.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-dm-client.ac4",
+            "title": "An ok response without a channel id or ts throws a SlackApiError with code unavailable, whose message contains no Slack text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-answers",
+        "title": "Answers from a click or a reply in the direct message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:40:56Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6602",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ask-relay"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/slack-ask-store.ts",
+            "src/dashboard/server/services/slack-ask-sources.ts",
+            "src/dashboard/server/services/slack-asks.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-store.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "src/dashboard/server/services/__tests__/slack-asks.test.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-store.test.ts src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-asks.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: each is a separate safety rule of the answer path, which the issue asks to inspect deeply."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6602.md: store each ask, read what a subject waits for, and deliver a click or typed reply only after every check of FR-4."
+        },
+        "items": [
+          {
+            "id": "ask-answers.ac1",
+            "title": "When the starter clicks Allow on an open permission ask that is still pending, the door for its source receives allow once exactly one time, and the direct message then shows the closed line without buttons.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-answers.ac2",
+            "title": "A click by another person, by a person no longer on the allowlist, on another message, on an expired or changed prompt, and a second click each deliver nothing, and the person receives the text that says why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-answers.ac3",
+            "title": "A reply typed in the thread of a question ask is delivered as that question's answer; a reply typed in the thread of a permission ask delivers nothing and returns the text about the buttons; neither starts or steers other work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-answers.ac4",
+            "title": "An allow of a request older than an hour delivers nothing, shows how long it waited and an Allow anyway button; a repeated click on the old Allow button is refused, and only Allow anyway sends confirmedSince.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-answers.ac5",
+            "title": "slack-asks.json contains ids, states and times only, and log lines contain only an ask or delivery id and an outcome, when the ask holds a question, a command and a typed answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-answers.ac6",
+            "title": "A permission ask whose prompt is clipped, whose details exceed 2,900 characters or whose channel request carries a cut marker produces a message with Deny but without Allow, and its text sends the person to Overdeck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-relay",
+        "title": "The relay sends asks, closes them and holds the answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:40:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6602",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-ask-watch.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/slack-threads.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts",
+            "src/dashboard/server/services/__tests__/slack-threads.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/delegation-conversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/slack-threads.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-6602.md: find new asks of Slack-started work on each relay pass, send and close their direct messages, and keep a waiting conversation out of the thread."
+        },
+        "items": [
+          {
+            "id": "ask-relay.ac1",
+            "title": "When an agent or conversation that a thread started asks a question or needs a permission (a two-option or a three-option prompt), the next relay pass sends one direct message to the person who started it, with one button per option or with Allow and Deny; a starter who is no longer allowed receives no question or command text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-relay.ac2",
+            "title": "The thread receives at most one fixed line per agent or conversation, which contains no question or permission text, also when several asks cannot be sent; a task that started in a direct message and an agent that the thread only joined get none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-relay.ac3",
+            "title": "When an ask is answered in the dashboard, two passes later its direct message shows the fixed line that says so and has no buttons; a failed read closes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-relay.ac4",
+            "title": "While a conversation waits for an answer, the relay sends nothing of it to the thread and the wait adds no time to the 30-minute limit; after the answer, the relay sends the real reply to the thread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-relay.ac5",
+            "title": "After a restart, an ask left in sending is sent again, an ask left in answering opens again, and thread records written without startedBy are preserved and send no direct message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-docs",
+        "title": "Documentation of Slack questions and permissions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:40:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6602",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6602.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-6602.md: describe the asks, the checks and the limits in the connect service doc, the codebase map and the changelog."
+        },
+        "items": [
+          {
+            "id": "ask-docs.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains a section \"Slack questions and permissions (PAN-6602)\" that shows which asks are sent and to whom, every check before an answer, each text, the slack-asks.json file and what stays in the dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-docs.ac2",
+            "title": "The relay paragraph of docs/CONNECT-SERVICE.md shows that a waiting conversation is held and that the wait does not count toward the 30 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-docs.ac3",
+            "title": "changelog.d/pan-6602.md contains one New entry for the direct messages that names PAN-6603 as still needed, and architecture.md shows the new slack-ask modules with its last-verified line unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "answer-doors",
+        "to": "ask-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-dm-client",
+        "to": "ask-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "ask-answers",
+        "to": "ask-relay",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
