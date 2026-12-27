@@ -37,7 +37,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
-import { ciHeadOf, ciSuitesOf, commitRecord, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
+import { ciHeadOf, ciSuitesOf, commitRecord, eventsAgree, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
 import { isPageOpen, onPageOpened } from './page-open.js';
@@ -199,6 +199,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
         running: Boolean(record && head && ciSuitesOf(record, head).some((suite) => suite.status !== 'completed')),
         unidentified: record !== undefined && hasUnidentifiedSuite(record),
       };
+    },
+    ciEventsAgree: (repository, sha, rollup) => {
+      const branch = ciBranch(repository);
+      return branch !== null && eventsAgree(repository, branch, sha, rollup);
     },
     listRepositories: deps.listRepositories ?? trackedRepositories,
     interest: async (repository) => {

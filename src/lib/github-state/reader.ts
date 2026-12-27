@@ -336,11 +336,13 @@ export class GitHubStateReader {
     await this.#nextRun();
   }
 
-  /** A webhook changed the CI branch's suites. */
+  /** A webhook changed the CI branch's suites. Nothing is read when a `workflow_run` event names the suite meanwhile (PAN-7561). */
   ciChanged(repository: string): void {
     const state = this.#repos.get(repository.toLowerCase());
     if (!state || !this.#ciWanted(state) || !this.#deps.ciUnsettled(state.repository).unidentified) return;
-    this.#want(state, 'ci', Math.max(Date.now() + FOLLOW_UP_DELAY_MS, (state.ci?.at ?? 0) + HELD_PULSE_MS), () => this.#readCi(state));
+    this.#want(state, 'ci', Math.max(Date.now() + FOLLOW_UP_DELAY_MS, (state.ci?.at ?? 0) + HELD_PULSE_MS), async () => {
+      if (this.#deps.ciUnsettled(state.repository).unidentified) await this.#readCi(state);
+    });
     this.wake();
   }
 
@@ -815,17 +817,16 @@ export class GitHubStateReader {
     const { running, unidentified } = this.#deps.ciUnsettled(state.repository);
     const live = this.#deps.webhooksArrive(state.repository);
     const { ci } = state;
-    const changed = !ci || ci.sha !== sha || ci.rollup !== rollup;
+    // After the first read, events that agree with the pulse are enough (PAN-7561).
+    const changed = !ci || ((ci.sha !== sha || ci.rollup !== rollup) && !(live && this.#deps.ciEventsAgree(state.repository, sha, rollup)));
     const waits = !live && (running || rollup === 'pending')
       && (Date.now() - state.ciWantedAt! < CI_WAITING_MS || Date.now() - (ci?.at ?? 0) >= quietWait(ci?.quiet ?? 0));
     if (changed || unidentified || waits) this.#want(state, 'ci', Date.now(), () => this.#readCi(state));
   }
 
   async #readCi(state: RepoState): Promise<void> {
-    const branch = this.#deps.ciBranch(state.repository);
+    const [branch, at, before] = [this.#deps.ciBranch(state.repository), Date.now(), this.#usage.notModified];
     if (branch === null) return;
-    const at = Date.now();
-    const before = this.#usage.notModified;
     await this.#deps.readCi(state.repository, branch, (request) => this.#request(request));
     const same = state.ci?.sha === state.ciHead?.sha && this.#usage.notModified > before;
     state.ci = { sha: state.ciHead?.sha ?? '', rollup: state.ciHead?.rollup, at, quiet: same ? (state.ci?.quiet ?? 0) + 1 : 0 };

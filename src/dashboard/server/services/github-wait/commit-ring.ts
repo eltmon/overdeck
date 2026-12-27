@@ -192,6 +192,29 @@ export function ciHeadOf(record: BranchRecord | undefined): CommitRecord | null 
   return head;
 }
 
+/** The CI head, when the ring knows which workflow this suite belongs to. Null: ask GitHub (PAN-7561). */
+export function ciHeadSaidByEvents(repository: string, branch: string, sha: string, suiteId: string): string | null {
+  const record = readBranchRecord(repository, branch);
+  // Without the CI workflow the head is the newest commit, which the ring does not claim to know.
+  if (!record || record.hasCiWorkflow === false || !record.commits.get(sha)?.suites.get(suiteId)?.workflowPath) return null;
+  return ciHeadOf(record)?.sha ?? null;
+}
+
+const FAILED = new Set(['failure', 'timed_out', 'startup_failure', 'action_required', 'cancelled']);
+
+/**
+ * Whether what events said about a commit is what the pulse says about it, so that its runs need no read (PAN-7561).
+ * The pulse also counts the checks of other apps: then the two may differ, and one read settles it.
+ */
+export function eventsAgree(repository: string, branch: string, sha: string, rollup: 'success' | 'failure' | 'pending' | 'none' | undefined): boolean {
+  const suites = [...readBranchRecord(repository, branch)?.commits.get(sha)?.suites.values() ?? []];
+  if (suites.length === 0 || suites.some((suite) => suite.workflowPath === null)) return false;
+  const running = suites.some((suite) => suite.status !== 'completed');
+  const failed = suites.some((suite) => FAILED.has(suite.conclusion ?? ''));
+  if (rollup === 'pending') return running;
+  return rollup === 'success' ? !running && !failed : rollup === 'failure' && failed;
+}
+
 export interface CiVerdict {
   sha: string;
   conclusion: string;

@@ -264,6 +264,29 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(github.count(from, Infinity, 'graphql')).toBe(1);
   });
 
+  it.each([[true, 0], [false, 1]])('after a merge whose events all came (%s), the runs of main are read %i times (PAN-7561)', async (allCame, times) => {
+    await started();
+    await vi.advanceTimersByTimeAsync(1_000);
+    noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest }); // Webhooks arrive.
+    await Promise.all([githubStateSource().readCi('o/r', 'main'), vi.advanceTimersByTimeAsync(1_000)]);
+    const reads = () => github.restPaths().filter((path) => path.includes('/actions/')).length;
+    const before = reads();
+    expect(before).toBe(1);
+
+    const run = (status: string, conclusion: string | null) => {
+      const at = new Date().toISOString();
+      noteGitHubWebhook('workflow_run', { action: status, repository, workflow_run: { event: 'push', check_suite_id: 9, head_sha: 'main-2', head_branch: 'main', path: '.github/workflows/ci.yml', status, conclusion, created_at: at, updated_at: at } } as never);
+    };
+    github.repositories.get('o/r')!.head = { sha: 'main-2', rollup: 'PENDING' };
+    noteGitHubWebhook('push', { repository, ref: 'refs/heads/main', after: 'main-2' });
+    run('in_progress', null);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    github.repositories.get('o/r')!.head = { sha: 'main-2', rollup: 'SUCCESS' };
+    if (allCame) run('completed', 'success');
+    await vi.advanceTimersByTimeAsync(16 * MINUTE);
+    expect(reads() - before).toBe(times);
+  });
+
   it('a busy hour with webhooks: eight agents push, get checked and reviewed all the time', async () => {
     const names = Array.from({ length: 8 }, (_, index) => `o/busy${index}`);
     for (const name of names) github.add(name, { prs: [{ number: 7 }], checks: { 'sha-7': [{ id: 1, name: 'lint', status: 'completed', conclusion: 'success' }] } });

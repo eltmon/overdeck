@@ -53,12 +53,21 @@ const askedSuites = new Set<string>();
  * `resolveCiHead` for one check suite. A suite at the known CI head is that
  * head's. Another one is asked about when it appears and once more when it
  * ended: GitHub may list the push run only after the suite's first event.
+ *
+ * PAN-7561: a `workflow_run` event names the workflow of its suite, and the ring of commits has it. Once it knows this
+ * suite's, it also knows the newest commit with a CI run, because that run sent an event as well.
  */
 export async function ciHeadForSuite(repository: string, branch: string, suite: { id: number | string; sha: string; completed: boolean }): Promise<string | null> {
   const of = `${repository}@${branch}`.toLowerCase();
   const id = `${of}#${suite.id}:${suite.completed}`;
   const known = ciHeads.get(of);
   if (known !== undefined && (known === suite.sha || askedSuites.has(id))) return known;
+  const { ciHeadSaidByEvents } = await import('../dashboard/server/services/github-wait/commit-ring.js');
+  const said = ciHeadSaidByEvents(repository, branch, suite.sha, String(suite.id));
+  if (said !== null) {
+    ciHeads.set(of, said);
+    return said;
+  }
   const head = await resolveCiHead(repository, branch);
   ciHeads.set(of, head);
   askedSuites.add(id);

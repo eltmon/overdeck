@@ -39,7 +39,7 @@ function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
   store = new GitHubStateStore();
   reader = new GitHubStateReader({
     store, graphql: github.graphql, rest: github.rest as GitHubStateReaderDeps['rest'],
-    readCi: async () => undefined, ciBranch: () => 'main', ciUnsettled: () => ({ running: false, unidentified: false }),
+    readCi: async () => undefined, ciBranch: () => 'main', ciUnsettled: () => ({ running: false, unidentified: false }), ciEventsAgree: () => false,
     listRepositories: async () => [...github.repositories.keys()],
     // Every open PR is one somebody works on.
     interest: async (repository) => new Set(store.listOpenPrs(repository).map((record) => record.key.number)),
@@ -348,6 +348,56 @@ describe('what a pulse makes the reader read', () => {
     github.pr(REPO, 7).mergeable = true;
     await pass(2 * MINUTE);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
+  });
+
+  it.each([
+    ['agrees with the events', true, true, 1], ['does not agree with them', true, false, 2], ['agrees, but webhooks do not arrive', false, true, 2],
+  ])('after a merge the pulse %s (PAN-7561)', async (_how, live, agree, times) => {
+    const readCi = vi.fn(async () => undefined);
+    const ciEventsAgree = vi.fn(() => agree);
+    const repository = github.add(REPO);
+    start({ readCi, ciEventsAgree, webhooksArrive: () => live });
+    await seed();
+    await Promise.all([reader.wantCi(REPO), pass(0)]);
+    // The first read is always made: it brings what was there before the start.
+    expect(readCi).toHaveBeenCalledTimes(1);
+    repository.head = { sha: 'main-2', rollup: 'FAILURE' };
+    await pass(16 * MINUTE);
+    expect(readCi.mock.calls.length > 1).toBe(times > 1);
+    if (live) expect(ciEventsAgree).toHaveBeenCalledWith(REPO, 'main-2', 'failure');
+  });
+
+  it('events do not replace the first read, which also brings what was there before (PAN-7561)', async () => {
+    const readCi = vi.fn(async () => undefined);
+    github.add(REPO);
+    start({ readCi, ciEventsAgree: () => true, webhooksArrive: () => true });
+    await seed();
+    github.fail = () => new Error('HTTP 500');
+    void reader.refresh(REPO);
+    await pass(31 * SECOND);
+    // Asked for while GitHub cannot answer: the next pulse has to bring it.
+    await reader.wantCi(REPO);
+    expect(readCi).not.toHaveBeenCalled();
+    github.fail = null;
+    await pass(2 * MINUTE);
+    expect(readCi).toHaveBeenCalledTimes(1);
+  });
+
+  it('a suite that its workflow_run event names in time needs no read (PAN-7561)', async () => {
+    const readCi = vi.fn(async () => undefined);
+    let unidentified = false;
+    github.add(REPO);
+    start({ readCi, ciUnsettled: () => ({ running: true, unidentified }), webhooksArrive: () => true });
+    await seed();
+    await Promise.all([reader.wantCi(REPO), pass(0)]);
+    await pass(2 * MINUTE);
+    for (const [named, times] of [[true, 1], [false, 2]] as const) {
+      unidentified = true;
+      reader.ciChanged(REPO);
+      if (named) unidentified = false;
+      await pass(MINUTE);
+      expect(readCi).toHaveBeenCalledTimes(times);
+    }
   });
 
   it('reads the CI runs only once somebody asked, then when the branch\'s state moves', async () => {
