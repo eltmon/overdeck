@@ -682,7 +682,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4463,7 +4463,7 @@ root renders so App's first tab is already `usage`.
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (stored cost above 0) × `advisor` (calls to an advisor model, PAN-7459), kept 91 days; an hour that contains a local midnight
   (half-hour time zones) is split into two rows, one per local day, so
   "today" is exact there too; a line without a parseable `ts` lands in
   hour -1, which every period counts. It does not
@@ -4473,6 +4473,23 @@ root renders so App's first tab is already `usage`.
   1 GB. They count only for the same file (inode), when it is not shorter than the kept offset, the 4 KB before
   that offset are the same, and the time zone and the days to keep are. Otherwise, or with more than 16 MB unread,
   the database worker reads every line (`rebuildUsageLedger`), never the main thread, unless the worker fails.
+  `KeptLedger.version` is 2 since PAN-7459: raise it when `fold` changes what a row holds.
+- **Cache-write durations** (PAN-7459). A row's `cacheWrite1h` is the part of `cacheWrite` written for 1 hour, and
+  `cacheWriteUnknown` the part of priced Claude lines that have no `cacheWrite1h` field. Above 0, after summing, the
+  page says "At least this much" and marks the day with `≥`; `getCostForIssueAggregate` applies the same rule in SQL
+  (`cost_events.cache_write_1h IS NULL`). A line with `correction: 'cache-ttl'` adds its `cost` and `cacheWrite1h`,
+  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request.
+- **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
+  `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
+  for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
+  adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
+  and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
+  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
+  request ids of another file, and only the filled columns keep that file from correcting them again. So before its
+  correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
+  file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
+  marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

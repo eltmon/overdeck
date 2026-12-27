@@ -276,8 +276,8 @@ describe('usage ledger over a restart (PAN-7176)', () => {
     ['the archive is shorter', () => truncateSync(file, 6_000)],
     ['the archive was replaced', () => { copyFileSync(file, `${file}.new`); renameSync(`${file}.new`, file); }],
     ['the archive was rewritten in place and is longer', () => writeFileSync(file, fill(200, { model: 'other' }))],
-    ['the kept file is broken', () => writeFileSync(keptFile(), '{"version":1,')],
-    ['the kept file is of another version', () => writeFileSync(keptFile(), readFileSync(keptFile(), 'utf8').replace('"version":1', '"version":0'))],
+    ['the kept file is broken', () => writeFileSync(keptFile(), '{"version":2,')],
+    ['the kept file is of the version before PAN-7459', () => writeFileSync(keptFile(), readFileSync(keptFile(), 'utf8').replace('"version":2', '"version":1'))],
     ['the time zone changed', () => writeFileSync(keptFile(), readFileSync(keptFile(), 'utf8').replace(/"timeZone":"[^"]*"/, '"timeZone":"Mars/Base"'))],
     ['the kept file is gone', () => rmSync(keptFile())],
   ])('reads every line when %s', async (_name, change) => {
@@ -342,5 +342,43 @@ describe('usage ledger over a restart (PAN-7176)', () => {
       await start({ rebuild: worker });
       expect(worker).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('advisor calls, cache durations and corrections (PAN-7459)', () => {
+  async function rowsOf(...lines: string[]) {
+    writeFileSync(file, lines.join(''));
+    const ledger = createUsageLedger({ file, now: () => NOW });
+    await ledger.catchUp();
+    return ledger.rows(0);
+  }
+
+  it('keeps advisor calls and requests on the same model apart', async () => {
+    const rows = await rowsOf(event(HOUR, { cacheWrite1h: 1 }), event(HOUR, { sessionType: 'advisor', cost: 2, cacheWrite1h: 0 }));
+    expect(rows.map((row) => [row.advisor, row.cost, row.cacheWrite1h])).toEqual([[false, 0.5, 1], [true, 2, 0]]);
+  });
+
+  it('counts cache writes as unknown only for priced Claude requests without a duration', async () => {
+    const unknown = async (over: Record<string, unknown>) => (await rowsOf(event(HOUR, { cacheWrite: 100, ...over })))[0]!.cacheWriteUnknown;
+    expect(await unknown({})).toBe(100);
+    expect(await unknown({ source: 'reconciler:/x.jsonl' })).toBe(100);
+    expect(await unknown({ cacheWrite1h: 0 })).toBe(0);
+    expect(await unknown({ cost: 0 })).toBe(0);
+    expect(await unknown({ provider: 'custom' })).toBe(0);
+    expect(await unknown({ source: 'background:conversationTitles' })).toBe(0);
+  });
+
+  it('adds the cost of a correction to the row of its requests without counting a request', async () => {
+    const correction = { correction: 'cache-ttl', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0.25, cacheWrite1h: 90, cacheWriteKnown: 100 };
+    const rows = await rowsOf(event(HOUR, { cacheWrite: 100 }), event(HOUR, correction));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ cost: 0.75, cacheWrite: 100, cacheWrite1h: 90, cacheWriteUnknown: 0, count: 1 });
+  });
+
+  it('puts a correction of 0 on the priced row, so the mark goes away', async () => {
+    const correction = { correction: 'cache-ttl', cacheWrite: 0, cost: 0, cacheWrite1h: 0, cacheWriteKnown: 100, input: 0, output: 0, cacheRead: 0 };
+    const rows = await rowsOf(event(HOUR, { cacheWrite: 100 }), event(HOUR, correction));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.cacheWriteUnknown).toBe(0);
   });
 });

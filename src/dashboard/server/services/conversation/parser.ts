@@ -3,6 +3,7 @@ import { startConversationWork } from '../../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, ProposedPlan, WorkLogEntry } from '@overdeck/contracts';
 import { observedEffortFromRecord } from '../../../../lib/claude-effort-transcript.js';
 import { calculateCost, getPricing } from '../../../../lib/cost.js';
+import { claudePartTokens, claudeUsageParts } from '../../../../lib/costs/claude-usage.js';
 import { summarizeToolInputForWorkLog } from '../format-tool-input.js';
 import { findLastCompactBoundary } from './compact-boundary.js';
 import { provisionalKind, renderableUserText } from './message-filters.js';
@@ -350,21 +351,11 @@ export async function parseConversationMessages(
       const usageId = entry.requestId ?? msg.id;
       if (msg.usage && (usageId === undefined || !countedUsageIds.has(usageId))) {
         if (usageId !== undefined) countedUsageIds.add(usageId);
-        totalTokens +=
-          (msg.usage.input_tokens ?? 0) +
-          (msg.usage.output_tokens ?? 0) +
-          (msg.usage.cache_read_input_tokens ?? 0) +
-          (msg.usage.cache_creation_input_tokens ?? 0);
-        if (msg.model) {
-          const pricing = getPricing(providerFromModel(msg.model), msg.model);
-          if (pricing) {
-            totalCost += calculateCost({
-              inputTokens: msg.usage.input_tokens ?? 0,
-              outputTokens: msg.usage.output_tokens ?? 0,
-              cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
-              cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
-            }, pricing);
-          }
+        // PAN-7459: the request and each advisor call made inside it, at its own model's price.
+        for (const part of claudeUsageParts(msg.model ?? '', msg.usage)) {
+          totalTokens += part.input + part.output + part.cacheRead + part.cacheWrite;
+          const pricing = part.model ? getPricing(providerFromModel(part.model), part.model) : null;
+          if (pricing) totalCost += calculateCost(claudePartTokens(part), pricing);
         }
       }
 

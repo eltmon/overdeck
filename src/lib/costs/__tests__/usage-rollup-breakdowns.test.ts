@@ -20,7 +20,7 @@ const T10 = Date.parse('2026-12-05T10:00:00.000Z');
 function row(overrides: Partial<UsageRow>): UsageRow {
   return {
     hour: T10, provider: 'anthropic', model: 'claude-sonnet-4-6', issueId: 'PAN-1', agentId: 'agent-pan-1', sessionId: 's1',
-    accountKey: null, storedPriced: true, cost: 1, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, count: 1, firstTs: T10, lastTs: T10,
+    accountKey: null, storedPriced: true, advisor: false, cost: 1, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cacheWriteUnknown: 0, count: 1, firstTs: T10, lastTs: T10,
     ...overrides,
   };
 }
@@ -153,5 +153,21 @@ describe('models', () => {
     expect(detail.costPerMillion).toBe(1);
     expect(detail.daily.at(-1)).toMatchObject({ cost: 1 });
     expect(detail.daily.at(-2)).toMatchObject({ cost: 1 });
+  });
+});
+
+describe('advisor calls (PAN-7459)', () => {
+  const rows = priceRows([row({ cost: 3 }), row({ cost: 1, advisor: true, accountKey: 'claude:native' })], NO_PRICING);
+
+  it('gives a model one row for its requests and one for its advisor calls', () => {
+    expect(byModel(rows).map((model) => [model.rank, model.model, model.advisor, model.cost, model.planShare])).toEqual([
+      [1, 'claude-sonnet-4-6', false, 3, 0], [2, 'claude-sonnet-4-6', true, 1, 1],
+    ]);
+  });
+
+  it('keeps one entry per model in the model detail', () => {
+    const detail = models(rows, '7d', T10);
+    expect(Object.keys(detail)).toEqual(['claude-sonnet-4-6']);
+    expect(detail['claude-sonnet-4-6']!.cost).toBe(4);
   });
 });

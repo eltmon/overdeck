@@ -3,7 +3,8 @@
  * tabs Model | Project | Issue | Day (Hour for 24h). Honors the URL's
  * `breakdown` and `focus`: the tab is preselected and the focused row is
  * scrolled into view and highlighted. Issue ids open the issue; model rows
- * open the model dialog. Cost cells carry the PLAN badge.
+ * open the model dialog; calls to the advisor model are rows of their own.
+ * Cost cells carry the PLAN badge. A day whose cost is a lower bound shows ≥.
  */
 import { useEffect, useRef } from 'react';
 
@@ -11,7 +12,7 @@ import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { selectIssues, useDashboardStore } from '../../../lib/store';
 import { navigateToIssue } from '../../AgentPillPopoverRow';
 import { ViewToggle } from '../../shared/ViewToggle';
-import { bucketLabel, formatShare, formatTokenCount, providerColor, providerName } from '../format';
+import { bucketLabel, formatShare, formatTokenCount, providerColor, providerName, unknownCacheWriteText } from '../format';
 import type { UsageBreakdown, UsageSpendAnswer } from '../usageTypes';
 import { PlanCost } from './PlanBadge';
 
@@ -82,11 +83,12 @@ export function Breakdown({ data, metric, hourly, breakdown, focus, onBreakdown,
             <span className="w-24 text-right">{isCost ? 'Tokens' : 'Cost'}</span>
           </div>
           {models.map((row) => (
-            <button key={row.model} type="button" ref={focusRef(row.model)} data-focused={isFocus(row.model) || undefined}
-              data-testid={`breakdown-model-${row.model}`} className={rowClass(row.model)} onClick={() => onModel?.(row.model)}>
+            <button key={`${row.model}-${row.advisor}`} type="button" ref={focusRef(row.model)} data-focused={isFocus(row.model) || undefined}
+              data-testid={`breakdown-model-${row.model}${row.advisor ? '-advisor' : ''}`} className={rowClass(row.model)} onClick={() => onModel?.(row.model)}>
               <span className="w-8 font-mono-ui text-muted-foreground">{row.rank}</span>
               <span className="flex flex-1 items-center gap-2 truncate">
                 <span className="truncate font-mono-ui">{row.model}</span>
+                {row.advisor && <span className="text-[11px] text-muted-foreground">advisor</span>}
                 {row.inferred && <span className="text-[11px] text-muted-foreground">inferred</span>}
                 <i className="inline-block h-1.5 rounded-sm" style={{ width: `${top > 0 ? ((isCost ? row.cost : row.tokens) / top) * 120 : 0}px`, background: providerColor(row.provider) }} />
               </span>
@@ -164,7 +166,12 @@ export function Breakdown({ data, metric, hourly, breakdown, focus, onBreakdown,
                   {value(bucket.byProvider[provider]?.cost ?? 0, bucket.byProvider[provider]?.tokens ?? 0)}
                 </span>
               ))}
-              <span className="w-28 text-right font-mono-ui font-medium">{value(bucket.total.cost, bucket.total.tokens)}</span>
+              <span
+                className="w-28 text-right font-mono-ui font-medium"
+                title={isCost && bucket.total.unknownCacheWrite > 0 ? unknownCacheWriteText(bucket.total.unknownCacheWrite) : undefined}
+              >
+                {isCost && bucket.total.unknownCacheWrite > 0 && '≥ '}{value(bucket.total.cost, bucket.total.tokens)}
+              </span>
             </div>
           ))}
         </div>

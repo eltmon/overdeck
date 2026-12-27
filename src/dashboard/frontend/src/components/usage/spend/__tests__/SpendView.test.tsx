@@ -80,4 +80,16 @@ describe('SpendView', () => {
     expect(notice.textContent).toContain('lab (offline)');
     expect(notice.textContent).not.toContain('desk');
   });
+
+  it('says that the cost is a lower bound while cache writes have no recorded duration (PAN-7459)', () => {
+    const data = spendAnswer();
+    data.totals.unknownCacheWrite = 2_300_000;
+    const { unmount } = show({ data });
+    expect(screen.getByTestId('usage-low-estimate').textContent).toBe(
+      'At least this much: 2.3M cache-write tokens have no recorded duration, so they count at the lower 5-minute price.',
+    );
+    unmount();
+    show();
+    expect(screen.queryByTestId('usage-low-estimate')).toBeNull();
+  });
 });

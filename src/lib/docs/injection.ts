@@ -1,6 +1,7 @@
 import type { NormalizedDocsConfig } from '../config-yaml.js';
 import type { DocsPathOverrides } from '../paths.js';
-import { formatDocsQueryMarkdown, queryDocsIndex } from './query.js';
+import { cutAtWordEnd } from '../memory/prompt-answer.js';
+import { formatDocsQueryMarkdown, queryDocsIndex, type DocsQueryResult } from './query.js';
 import {
   evaluateDocsPromptGate,
   recordDocsInjection,
@@ -14,6 +15,8 @@ export interface DocsInjectionOptions extends DocsHookPayload {
   paths?: DocsPathOverrides;
   now?: Date;
   signal?: AbortSignal;
+  /** PAN-7461: the finished block is at most this long. */
+  maxChars?: number;
 }
 
 export interface DocsInjectionResult {
@@ -41,11 +44,11 @@ export async function buildDocsInjectionContext(options: DocsInjectionOptions): 
     }
     if (options.signal?.aborted) return { injected: false, context: null };
 
-    const result = queryDocsIndex({
+    const result = fitDocsResult(queryDocsIndex({
       query: options.prompt,
       config: options.config,
       indexPath: options.paths?.indexPath,
-    });
+    }), options.maxChars ?? Infinity);
 
     if (result.results.length === 0) {
       return { injected: false, context: null };
@@ -74,4 +77,21 @@ export async function buildDocsInjectionContext(options: DocsInjectionOptions): 
   } catch {
     return { injected: false, context: null };
   }
+}
+
+/**
+ * Drop the lowest-ranked excerpts until the finished block fits, then shorten the last one left. The
+ * finished text is never cut: that would lose the fence and the closing tag.
+ */
+function fitDocsResult(result: DocsQueryResult, maxChars: number): DocsQueryResult {
+  const results = [...result.results];
+  const excess = () => formatDocsQueryMarkdown({ ...result, results }).length - maxChars;
+  while (results.length > 1 && excess() > 0) results.pop();
+  const over = excess();
+  if (results.length === 0 || over <= 0) return { ...result, results };
+
+  const [last] = results;
+  const content = cutAtWordEnd(last!.content, last!.content.length - over);
+  results[0] = { ...last!, content, tokenCount: Math.min(last!.tokenCount, Math.ceil(content.length / 4)) };
+  return { ...result, results: content && excess() <= 0 ? results : [] };
 }
