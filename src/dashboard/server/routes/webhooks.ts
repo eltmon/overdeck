@@ -138,7 +138,9 @@ function takeOverTicket(eventType: string, payload: WebhookPayload): void {
   const { issue, repository } = payload;
   if (issue ? issue.pull_request !== undefined : eventType !== 'issues') return;
   const service = getSharedIssueService();
-  const isTaken = issue !== undefined && !isIssueGone(eventType, payload.action) && service.takeIssueEvent(repository?.full_name, issue as unknown as EventIssue);
+  const isTaken = issue !== undefined && (isIssueGone(eventType, payload.action)
+    ? issue.number !== undefined && service.dropGitHubIssue(repository?.full_name, issue.number)
+    : service.takeIssueEvent(repository?.full_name, issue as unknown as EventIssue));
   if (!isTaken) service.resetPollCadence('github', repository?.full_name);
 }
 

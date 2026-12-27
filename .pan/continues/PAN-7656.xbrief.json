@@ -1,0 +1,138 @@
+{
+  "version": "1",
+  "issueId": "PAN-7656",
+  "created": "2026-12-27T20:29:19Z",
+  "updated": "2026-12-27T20:39:54.829Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The position is the moment of the last change and not a page number: pages shift when a ticket changes or closes between two pieces, and then one is left out.",
+      "recordedAt": "2026-12-27T20:29:19Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A match counts only when a read has covered the newest change at GitHub. Else a ticket that was deleted and one that is new and not known yet would cancel each other out. An event does not count for this: one before it may have been lost. So a repository with changes that only events brought is asked for its changes before the count.",
+      "recordedAt": "2026-12-27T20:29:19Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Measured on 2026-12-27 for the largest repository: 807 open ones at GitHub and here; of the closed ones 576 to 566 with the window as it is, and 566 to 566 from the next full day on.",
+      "recordedAt": "2026-12-27T20:29:19Z"
+    },
+    {
+      "id": "D4",
+      "summary": "A read of a repository that nobody knows is not slowed down: a person waits for its tickets.",
+      "recordedAt": "2026-12-27T20:29:19Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A ticket is dropped although it exists.",
+      "mitigation": "Only a read that ended drops one, only when it did not name it, and only when nothing changed it since the read began. The question for changes runs on and brings back one that moved between the lists."
+    },
+    {
+      "id": "H2",
+      "summary": "A ticket is missing here for another reason, and a deleted one hides it.",
+      "mitigation": "Then the numbers match by chance, as with any count. The next lost or deleted ticket shows it, and a full refresh by a person reads everything."
+    },
+    {
+      "id": "H3",
+      "summary": "An older version of Overdeck reads the saved cursors.",
+      "mitigation": "The fields it knows keep their names and meaning. The position is a new field that it ignores, and it then reads in full as before."
+    }
+  ],
+  "items": {
+    "pieces": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "pieces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "pieces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "pieces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "pieces.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "resume": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "resume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "resume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "resume.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "resume.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "count.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "gone": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "gone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "gone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:39:54.829Z"
+    }
+  }
+}

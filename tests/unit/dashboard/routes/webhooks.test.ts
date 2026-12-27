@@ -41,10 +41,11 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   isTrackedRepository: vi.fn(() => true),
 }));
 
-const { takeIssueEvent, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+const { takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
   delegateGitHub: vi.fn(async () => ({ kind: 'done', reason: '' })),
   resetPollCadence: vi.fn(),
   takeIssueEvent: vi.fn(() => false),
+  dropGitHubIssue: vi.fn(() => false),
   handleDeploymentStatus: vi.fn(async () => null),
 }));
 
@@ -52,7 +53,7 @@ vi.mock('../../../../src/dashboard/server/services/factory-github.js', () => ({ 
 vi.mock('../../../../src/dashboard/server/services/factory-release.js', () => ({ handleDeploymentStatus }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ resetPollCadence, takeIssueEvent }),
+  getSharedIssueService: () => ({ resetPollCadence, takeIssueEvent, dropGitHubIssue }),
 }));
 
 const mockExistsSync = existsSync as unknown as ReturnType<typeof vi.fn>;
@@ -447,6 +448,18 @@ describe('runWebhookHandler', () => {
       if (taken) expect(takeIssueEvent).toHaveBeenCalledWith('test-owner/test-repo', more.issue);
       expect(resetPollCadence).toHaveBeenCalledTimes(resets);
       takeIssueEvent.mockReset().mockReturnValue(false);
+    });
+
+    it.each(['deleted', 'transferred'])('takes a ticket out when it is %s, and reads the list only when that cannot be done (PAN-7656)', async (action) => {
+      takeIssueEvent.mockClear();
+      for (const [taken, resets, number] of [[true, 0, 7], [false, 1, 8]] as const) {
+        dropGitHubIssue.mockReset().mockReturnValue(taken);
+        resetPollCadence.mockClear();
+        expect((await send('issues', { action, issue: { number } })).status).toBe(200);
+        expect(dropGitHubIssue).toHaveBeenCalledWith('test-owner/test-repo', number);
+        expect(resetPollCadence).toHaveBeenCalledTimes(resets);
+      }
+      expect(takeIssueEvent).not.toHaveBeenCalled();
     });
 
     it('does not reset the cadence for a check_run event', async () => {
