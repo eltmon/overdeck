@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7434",
   "created": "2026-12-27T07:35:28.690Z",
-  "updated": "2026-12-27T07:38:11.876Z",
+  "updated": "2026-12-27T07:41:30.461Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,18 @@
     "reopen-removes-finished-labels.ac3": {
       "status": "completed",
       "doneAt": "2026-12-27T07:38:11.875Z"
+    },
+    "issue-page-id-case-and-status.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:41:30.460Z"
+    },
+    "reopen-removes-finished-labels.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:41:30.460Z"
+    },
+    "reopen-removes-finished-labels.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:41:30.460Z"
     }
   }
 }
