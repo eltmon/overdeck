@@ -337,6 +337,17 @@ Every issue row says how long the issue is in its present state, when Overdeck k
 | Waited for a restart | the merge | the running Overdeck has the change |
 | Waited to close | after the restart, or after the merge when no restart is needed | the issue closes |
 
+On a row the time belongs to the words beside it. Some words name something other than the step, so they count from their own moment:
+
+| Words | The time counts from |
+|---|---|
+| `Waiting: <conversation>` | the last turn of that conversation. When it works on another issue now, the row shows no time |
+| `Stalled: no agent since <date>` | the last known activity |
+| `Ready to close`, a parent on Home | the moment its last part closed. When Overdeck does not know the close date of every part, the row shows no time |
+| `Building: <conversation>` and `Planning` | the begin of that step. When the issue is still in another step, the row shows no time |
+
+**Longest in this state** sorts by the time that the row shows. A row without one comes last.
+
 An issue can be in a step more than once, for example when a review asks for changes. The table adds these stays together and counts the finished ones as **rounds**.
 
 **Usual** is the median time of one round in this project. It comes from merged issues of the last 7 days, and a step needs at least 5 finished rounds. With fewer the table says `too few finished issues`. When the present step takes more than twice its usual time, the time is set in the strong weight, on the rows too. It is a hint to look, not an error.

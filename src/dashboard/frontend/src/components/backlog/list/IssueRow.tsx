@@ -106,7 +106,7 @@ export function IssueRow({
       <span className={styles.status} data-tone={status.tone} data-cell="status" title={sentence}>
         <span aria-hidden className={styles.dot} />
         <span className={styles.statusText}><b>{status.headline}</b><RowStatusRest status={status} /></span>
-        <span id={`${timesId}-state`} className={styles.stateTime}><IssueStateTime issueId={issueId} /></span>
+        <span id={`${timesId}-state`} className={styles.stateTime}><IssueStateTime issueId={issueId} since={status.since} /></span>
         {action && (
           <button
             type="button"

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import { IssueRow, type IssueRowProps } from '../IssueRow';
@@ -107,6 +107,20 @@ describe('IssueRow', () => {
       expect(time.compareDocumentPosition(screen.getByTestId('row-action-start'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^4d 3h$/);
       expect(row).toHaveAccessibleDescription('2h 5m 4d 3h');
+    });
+
+    it('shows the time of its words when they have a moment of their own (PAN-7647)', () => {
+      const now = Date.parse('2026-12-27T12:00:00Z');
+      vi.useFakeTimers({ now });
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { 'PAN-42': { issueId: 'PAN-42', state: 'planned', times: { spans: [{ step: 'start', from: 0 }] } } }, issuesRaw: [],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const status = { tone: 'wait', headline: 'Waiting', rest: ': Fix login' } as const;
+      renderRow({ status: { ...status, since: now - 5 * 60_000 } });
+      expect(screen.getByTestId('issue-state-time')).toHaveTextContent(/^5m$/);
+      cleanup();
+      renderRow({ status: { ...status, since: null } });
+      expect(screen.queryByTestId('issue-state-time')).toBeNull();
     });
 
     it('takes the open time from its list, and leaves out a time in the state that nobody knows (PAN-7647)', () => {

@@ -1,11 +1,12 @@
 /** The two times of an issue as single cells of a table (PAN-7616). They read the clock, so that a tick renders them and not the table. */
-import type { Opened } from '../../lib/issueTimes';
+import { stateTime, type Opened } from '../../lib/issueTimes';
 import { StateTimeText } from './StateTimeText';
 import { useIssueTimes } from './useIssueTimes';
 
-/** How long the issue is in its state; nothing when it is in no step, or nobody knows since when. */
-export function IssueStateTime({ issueId }: { issueId: string }) {
-  const { time } = useIssueTimes(issueId);
+/** How long the issue is in its state; nothing when it is in no step, or nobody knows since when. `since`: the moment of the row's own words. */
+export function IssueStateTime({ issueId, since }: { issueId: string; since?: number | null }) {
+  const { derived, now, closed } = useIssueTimes(issueId);
+  const time = closed ? undefined : stateTime(derived, now, since);
   return time ? <StateTimeText time={time} /> : null;
 }
 

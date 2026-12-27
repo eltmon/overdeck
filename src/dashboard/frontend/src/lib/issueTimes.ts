@@ -46,9 +46,15 @@ export interface StateTime {
   slow: boolean;
 }
 
-/** How long the issue is in its present state; undefined when it is in no step of its way to closed. */
-export function stateTime(derived: DerivedIssueState | undefined, now: number): StateTime | undefined {
-  if (!derived || NO_STEP.has(derived.state) || derived.mergedSlice) return undefined;
+const inNoStep = (derived: DerivedIssueState) => NO_STEP.has(derived.state) || derived.mergedSlice !== undefined;
+
+/**
+ * How long the issue is in its present state; undefined when it is in no step of its way to closed.
+ * `since`: the moment of the words beside it (`IssueStateWords.since`), which has no usual time.
+ */
+export function stateTime(derived: DerivedIssueState | undefined, now: number, since?: number | null): StateTime | undefined {
+  if (since !== undefined) return { ms: since === null ? null : Math.max(0, now - since), slow: false };
+  if (!derived || inNoStep(derived)) return undefined;
   const span = presentSpan(derived.times);
   if (!span || span.from === null) return { ms: null, slow: false };
   const ms = Math.max(0, now - span.from);
@@ -173,9 +179,10 @@ export interface IssueMoments {
   openSince: number | null;
 }
 
-export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Opened | undefined): IssueMoments {
-  const inStep = derived !== undefined && !NO_STEP.has(derived.state);
-  return { issueId, stateSince: inStep ? presentSpan(derived.times)?.from ?? null : null, openSince: openSince(issue) };
+/** `since`: as in `stateTime`, so that a row is sorted by the time it shows. */
+export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Opened | undefined, since?: number | null): IssueMoments {
+  const began = !derived || inNoStep(derived) ? null : presentSpan(derived.times)?.from ?? null;
+  return { issueId, stateSince: since === undefined ? began : since, openSince: openSince(issue) };
 }
 
 const numberOf = (issueId: string) => Number(/\d+$/.exec(issueId)?.[0] ?? 0);

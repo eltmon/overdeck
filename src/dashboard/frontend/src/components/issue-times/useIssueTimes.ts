@@ -39,11 +39,12 @@ export function useIssueTimes(
   const listed = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
   const issue = listed ?? record ?? undefined;
   const closed = derived?.state === 'closed' || (issue !== undefined && isClosedIssue(issue));
-  const time = closed ? undefined : stateTime(derived, now);
+  const words = issueStateWords({ derived, issue, standing, now });
+  const time = closed ? undefined : stateTime(derived, now, words.since);
   return {
     derived, now, closed,
     hasRecord: issue !== undefined,
-    words: issueStateWords({ derived, issue, standing, now }),
+    words,
     time: time?.ms === null ? undefined : time,
     open: openWords(issue ?? opened, closed, now),
     openTime: openTime(issue ?? opened, closed, now),
