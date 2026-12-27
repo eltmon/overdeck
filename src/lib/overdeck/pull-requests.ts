@@ -1,6 +1,6 @@
 
 import { isAdvisoryCheckName } from '../advisory-checks.js';
-import { githubPrLookupSource, lookupPullRequestForBranch } from '../github-pr-lookup.js';
+import { githubPrLookupSource, lookupPullRequestForBranch, type ListBranchPullRequests } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
@@ -195,7 +195,7 @@ export function chooseAmongBranches<T extends { state: string; mergedAt: string 
   })[0] ?? null;
 }
 
-async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string): Promise<
+async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string, list?: ListBranchPullRequests): Promise<
   | { issueId: string; repoArg: string; prNumber: string }
   | { issueId: string; repoArg: null; prNumber: null; error?: string }
 > {
@@ -231,9 +231,9 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
     : defaultCandidates;
 
   try {
-    const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!);
+    const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!, list);
     if (first?.state === 'OPEN') return { issueId: upper, repoArg, prNumber: String(first.number) };
-    const rest = await Promise.all(branchCandidates.slice(1).map((branch) => lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branch)));
+    const rest = await Promise.all(branchCandidates.slice(1).map((branch) => lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branch, list)));
     const candidates = [first, ...rest].filter((pr): pr is NonNullable<typeof pr> => pr !== null);
     const chosen = chooseAmongBranches(candidates);
     if (!chosen) return { issueId: upper, repoArg: null, prNumber: null };
@@ -275,17 +275,17 @@ export function fetchPullRequestByNumber(issueId: string, repoArg: string, prNum
 
 export async function fetchIssuePullRequest(
   issueId: string,
-  options: { preferBranch?: string } = {},
+  options: { preferBranch?: string; listPullRequests?: ListBranchPullRequests } = {},
 ): Promise<IssuePrEndpointResponse> {
   // A branch-specific read is not the PR tab's answer: never serve or store it.
   if (options.preferBranch) {
-    return fetchIssuePullRequestFromRef(await resolveIssuePullRequestRef(issueId, options.preferBranch));
+    return fetchIssuePullRequestFromRef(await resolveIssuePullRequestRef(issueId, options.preferBranch, options.listPullRequests));
   }
   const generation = getIssuePrTabCacheGeneration(issueId);
   const cached = getCachedIssuePrTabResponse<IssuePrEndpointResponse>('pr', issueId, generation);
   if (cached) return cached;
 
-  const prRef = await resolveIssuePullRequestRef(issueId);
+  const prRef = await resolveIssuePullRequestRef(issueId, undefined, options.listPullRequests);
   const result = await fetchIssuePullRequestFromRef(prRef);
   // PAN-4821: a failed read is not an answer. Caching it served the same
   // failure to every later reader for a minute, so close-out read it as "no PR".
