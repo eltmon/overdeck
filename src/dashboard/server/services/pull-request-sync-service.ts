@@ -38,7 +38,10 @@
  *      settled with reason `merge` when its override (else
  *      `conversations.auto_settle_on_merge`, default on) allows it. Never
  *      archives; agent conversations are skipped.
- *   7. Watches (PAN-4943): every watched PR's snapshot comes from this pass's
+ *   7. Watches (PAN-4943): only of PRs that the local GitHub state does not
+ *      hold (reader off, another host, finished long ago). The others are looked
+ *      at when they change (`pull-request-watch-looks.ts`, PAN-7624). A watched
+ *      PR's snapshot comes from this pass's
  *      listing or fallback rows, else one `gh pr view` under the same backoff;
  *      the notifier compares it with the watch's own baseline. `green` is
  *      confirmed with the head's workflow runs first (PAN-6339), for at most
@@ -92,7 +95,7 @@ import { finishedEpicKeys } from './epic-finished.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { readSweepFolders, resetSweepFolders, type SweepFolders } from './pr-sync-folders.js';
-import { readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
+import { isHeldLocally, readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
 import { asAsked } from '../../../lib/network/network-call.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
@@ -102,7 +105,7 @@ export const PR_SYNC_INTERVAL_MS = 60_000;
 export const PR_SYNC_SLOW_INTERVAL_MS = 15 * 60_000;
 /** Consecutive failed reads (a project listing, or `gh pr view` per repository) before it is skipped. */
 export const PR_SYNC_FAILURE_THRESHOLD = 3;
-/** How long a sweep holds its watch notices for checks confirmations; an unfinished one is pending until the next sweep. */
+/** How long a sweep or a look holds its watch notices for checks confirmations; an unfinished one is pending until the next. */
 export const WATCH_CONFIRM_BUDGET_MS = 5_000;
 const BRANCH_READ_CONCURRENCY = 8;
 const LOG_PREFIX = '[pr-sync]';
@@ -491,7 +494,7 @@ async function runWatchPass(
   readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead>,
   watches: WatchPassDeps,
 ): Promise<void> {
-  const keys = await watches.listKeys();
+  const keys = (await watches.listKeys()).filter((key) => !isHeldLocally(key));
   if (keys.length === 0) return;
   for (const key of keys) {
     const id = keyString(key);
@@ -521,7 +524,14 @@ async function runWatchPass(
     ctx.rows.set(id, row);
   }
   await confirmWatchedChecks(ctx, keys, watches.confirmChecks ?? confirmChecks);
-  await watches.notify(ctx.snapshots);
+  // Without those the local state got to know meanwhile, and never all of `ctx.snapshots`: the listing's own of a held PR
+  // are older than what its watch was compared with, and nobody confirmed them.
+  const own = new Map<string, PullRequestSnapshot>();
+  for (const key of keys) {
+    const snapshot = ctx.snapshots.get(keyString(key));
+    if (snapshot && !isHeldLocally(key)) own.set(keyString(key), snapshot);
+  }
+  await watches.notify(own);
 }
 
 /**

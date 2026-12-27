@@ -1,8 +1,9 @@
 /**
  * PR watch notifier (PAN-4943 W-PR1, WI-4): compares each watched PR's fresh
  * snapshot with its watch's own baseline, persists the result, then delivers
- * one message per wake. Called once per sweep pass, at the end of
- * `runPullRequestSyncOnce` (WI-5); never its own timer.
+ * one message per wake. Called by the looks that follow a change of the local
+ * GitHub state (`pull-request-watch-looks.ts`, PAN-7624), and by the minute
+ * sweep (`runPullRequestSyncOnce`) for the PRs which that state does not hold.
  *
  * D-6: the new store state is written under the watch store's file lock
  * first; delivery happens afterwards, outside the lock, so a crash between
@@ -109,7 +110,7 @@ function ownerKey(owner: PullRequestWatchOwner): string {
 }
 
 /**
- * Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5).
+ * Distinct PR keys across every stored watch, for the looks and the minute sweep.
  * `told`: whoever watches it was already told that its checks passed.
  */
 export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string; told: boolean }>> {
@@ -178,7 +179,7 @@ interface PendingDelivery {
   dedupKey: string;
 }
 
-/** One notifier pass: compare, persist, then deliver (D-6). Keyed by the sweep's `host/repository#number` string. */
+/** One notifier pass: compare, persist, then deliver (D-6). Keyed by `keyString`. */
 export async function notifyPullRequestWatches(
   snapshots: ReadonlyMap<string, PullRequestSnapshot>,
   deps: WatchNotifierDeps = defaultDeps,
