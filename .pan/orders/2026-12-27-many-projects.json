@@ -1,7 +1,7 @@
 {
   "id": "2026-12-27-many-projects",
   "name": "Many projects",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 1,
     "posture": "open"
@@ -115,5 +115,5 @@
     }
   ],
   "createdAt": "2026-12-27T22:49:30.231Z",
-  "updatedAt": "2026-12-27T22:50:09.559Z"
+  "updatedAt": "2026-12-27T22:59:41.831Z"
 }
