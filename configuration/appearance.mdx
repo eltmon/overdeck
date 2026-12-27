@@ -1,27 +1,32 @@
 ---
 title: Appearance
-description: "The Overdeck Theme setting (Broadsheet, Ledger or Blueprint), color themes for the dashboard and terminal, and how changes apply live without a restart."
+description: "Choose a dashboard theme, switch between light and dark mode, and customize your terminal and code colors."
 ---
 
-Overdeck ships three complete, named design languages for the dashboard, and the choice between them is a single setting rather than a migration you have to absorb all at once.
+Choose one of eight dashboard themes in **Settings → Appearance → Overdeck Theme**. Each theme has a light and a dark mode. Changing themes keeps your current mode.
 
-## The three themes
+## Dashboard themes
 
-- **Ledger**: the classic dense monitoring style. DM Sans for prose, SF Mono for technical identifiers (code, IDs, hashes), a flat medium-weight cap on everything else, panel-first layout. Display text (the wordmark, project names and a few titles) uses Space Grotesk under Ledger. Ledger is now the **frozen legacy theme**. It keeps working exactly as it does today and continues to receive bug fixes, but it does not gain new visual patterns going forward.
-- **Broadsheet**: the **default** theme. Geist and Geist Mono typefaces, a real type hierarchy (body text through page-level display headings), chips, soft cards, hero placeholders, and dot-metadata lines. New Overdeck UI patterns land here first.
-- **Blueprint**: the look of the xBRIEF plan viewer. A navy header in both modes, a white page (navy in dark mode), blue-gray navigation, teal actions, and a mint fill with a teal rail on the selected row. It uses Broadsheet's typefaces, sizes and patterns.
+- **Ledger** uses the classic dense monitoring style. DM Sans for prose, SF Mono for technical identifiers (code, IDs, hashes), a flat medium-weight cap on everything else, panel-first layout. Display text (the wordmark, project names and a few titles) uses Space Grotesk under Ledger. Ledger is now the **frozen legacy theme**. It keeps working exactly as it does today and continues to receive bug fixes, but it does not gain new visual patterns going forward.
+- **Broadsheet** is the **default** theme. Geist and Geist Mono typefaces, a real type hierarchy (body text through page-level display headings), chips, soft cards, hero placeholders, and dot-metadata lines. New Overdeck UI patterns land here first.
+- **Blueprint** matches the xBRIEF plan viewer. A navy header in both modes, a white page (navy in dark mode), blue-gray navigation, teal actions, and a mint fill with a teal rail on the selected row. It uses Broadsheet's typefaces, sizes and patterns.
+- **Graphite** pairs a neutral gray workspace with blue actions, narrow selection rails and crisp corners.
+- **Iris** uses lavender panels, violet controls and a filled selection. Space Grotesk headings stand out against Geist body text.
+- **Kelp** keeps a deep evergreen header in both modes. Teal actions and a mint selection stand out against green-gray panels.
+- **Kiln** combines a dark brown header with sand or espresso panels, copper controls and square badges.
+- **Rosewood** uses rose or plum surfaces, berry controls, rounded corners and a filled selection.
 
 ![The dashboard in Blueprint, light mode](/images/dashboard/blueprint-light.png)
 
 ![The dashboard in Blueprint, dark mode](/images/dashboard/blueprint-dark.png)
 
-All three themes are fully self-hosted. The dashboard makes zero external font requests in any theme, so switching (or working offline) never depends on a CDN.
+Overdeck bundles the fonts for every theme, so you can switch themes offline.
 
 ## Choosing a theme
 
-Go to **Settings → Appearance**. The **Overdeck Theme** picker shows every theme as a selectable card, each with a one-line description and a live mini-specimen in that theme's own fonts and colors, including its header and a selected row, so you can compare them side by side before choosing.
+The preview shows each theme's header, sidebar, selected row and action button in your current mode. Select a preview to apply it immediately. A check mark identifies the active theme.
 
-Selecting a card applies the theme immediately: no page reload, no rebuild, no restart. Your choice is saved to `~/.overdeck/config.yaml` and mirrored to the browser so it survives a reload.
+Overdeck saves your choice to `~/.overdeck/config.yaml` and keeps a copy in the browser for the next page load.
 
 ## Configuration
 
@@ -29,13 +34,13 @@ The setting is `ui.theme` in `~/.overdeck/config.yaml`:
 
 ```yaml
 ui:
-  theme: broadsheet # or: ledger, blueprint
+  theme: broadsheet
 ```
 
-- Accepted values are `broadsheet`, `ledger` and `blueprint`.
+- Accepted values are `broadsheet`, `ledger`, `blueprint`, `graphite`, `iris`, `kelp`, `kiln` and `rosewood`.
 - Leaving it unset resolves to `broadsheet`.
 - Any other value fails loudly with a clear error naming the field and the allowed values. Overdeck never silently falls back to a default when a config value is invalid.
-- An Overdeck version from before Blueprint does not know `blueprint` and refuses to load a config that names it. Choose Broadsheet or Ledger before you go back to an older version.
+- Before you downgrade, select a theme the older version supports, such as Broadsheet or Ledger. Older versions reject unfamiliar theme names.
 
 The theme applies to the dashboard in a browser, the desktop app and the phone web page at `/m`. The native phone app does not follow it.
 
@@ -52,7 +57,7 @@ Blueprint keeps the meanings but changes two of the colors:
 
 A color theme is a separate, named set of colors (terminal palette, chat code-block syntax colors, and a small UI token subset) layered on top of the Overdeck Theme and mode choices above. Two built-ins ship in the box, `overdeck-dark` and `overdeck-light`; they carry the standard terminal palette and change nothing else.
 
-While a built-in is selected, Blueprint gives terminals its own palette, which matches its navigation color. A color theme you choose yourself always wins: its terminal and interface colors also apply under Blueprint, and only the header and the selected rows keep Blueprint's colors. A tmux session that is already open keeps its old background until it restarts.
+With a built-in color theme, Blueprint, Graphite, Iris, Kelp, Kiln and Rosewood match the terminal background to the sidebar. Broadsheet and Ledger use the standard terminal palette. Custom color themes take priority over dashboard themes for the terminal and any interface colors they define. Existing tmux sessions keep their previous background until they restart.
 
 **Settings → Appearance** shows a **Color theme** block under the Overdeck Theme cards, with a **Light mode** picker and a **Dark mode** picker. Each lists only themes of its own type (the Light mode picker never offers a dark theme). Switching the dashboard's light/dark mode swaps between the two selections immediately, with no reload.
 
