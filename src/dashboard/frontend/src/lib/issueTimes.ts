@@ -10,8 +10,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The step times travel for a day after the issue closed. */
-export const TIMES_NOT_KEPT = 'The step times of this issue are no longer kept.';
 /** What a surface says of a time that nobody knows. */
 export const NOT_KNOWN = 'not known';
 
@@ -76,6 +74,12 @@ export function openTime(issue: OpenedIssue, closed: boolean, now: number): stri
   return since === null || until === null ? NOT_KNOWN : formatSpan(Math.max(0, until - since));
 }
 
+/** What stands in place of the steps when the issue has no times. The server sends them for a day after it closed. */
+export function noStepTimes(issue: OpenedIssue, closed: boolean, now: number): string {
+  const closedAt = momentOf(issue?.completedAt);
+  return closed && (closedAt === null || now - closedAt >= DAY) ? 'The step times of this issue are no longer kept.' : 'The times of its steps are not known.';
+}
+
 /** "open 1d 4h"; "was open 1d 4h" of a closed issue; "open: not known". */
 export function openWords(issue: OpenedIssue, closed: boolean, now: number): string {
   const time = openTime(issue, closed, now);
@@ -110,12 +114,16 @@ export function stepRows(times: DerivedIssueTimes, closed: boolean, now: number)
   const first = Math.min(...reached);
   const last = Math.max(...reached);
   const mergeInTests = times.spans.some((span) => span.includesMerge === true);
+  // The issue went on without a known first build: a later round alone is not the time it was built.
+  const next = times.spans.find((span) => span.step !== 'plan' && span.step !== 'start');
+  const buildNotKnown = next !== undefined && (next.step !== 'build' || next.from === null);
   return STEPS.map((step, index) => {
     const stays = times.spans.filter((span) => span.step === step);
     const presentHere = present?.step === step;
     const usualMs = times.usual?.[step];
     let kind: StepRow['kind'] = 'time';
-    if (stays.length === 0) {
+    if (buildNotKnown && (step === 'start' || step === 'build')) kind = 'not-known';
+    else if (stays.length === 0) {
       if (step === 'merge' && mergeInTests) kind = 'not-known';
       else if (index < first) kind = 'not-known';
       else kind = index > last && !closed ? 'not-yet' : 'none';
@@ -123,7 +131,7 @@ export function stepRows(times: DerivedIssueTimes, closed: boolean, now: number)
     const ms = kind === 'time' ? stays.reduce((sum, span) => sum + Math.max(0, (span.to ?? now) - span.from!), 0) : 0;
     return {
       step, kind, ms, present: presentHere, slow: presentHere && isSlow(present.from === null ? null : now - present.from, usualMs),
-      rounds: stays.filter((span) => span.to !== undefined).length,
+      rounds: kind === 'time' ? stays.filter((span) => span.to !== undefined).length : 0,
       ...(usualMs === undefined ? {} : { usualMs }),
     };
   });
@@ -141,6 +149,10 @@ export function stepsSentence(rows: readonly StepRow[]): string | null {
   if (!longest || total <= 0) return null;
   const waiting = rows.reduce((sum, row) => sum + (WORK_STEPS.has(row.step) ? 0 : row.ms), 0);
   const name = STEP_NAMES[longest.step];
+  // Without the time of the build a share of waiting would be wrong.
+  if (rows.some((row) => row.step === 'build' && row.kind === 'not-known')) {
+    return `The time to build it is not known. Longest of the other steps: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
+  }
   return `Worked on for ${formatSpan(total)}, ${Math.round((waiting / total) * 100)}% of it waiting. `
     + `Longest: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
 }

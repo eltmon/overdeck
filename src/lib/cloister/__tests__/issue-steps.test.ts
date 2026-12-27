@@ -53,6 +53,21 @@ describe('issueSpans', () => {
     expect(read(issueSpans([...approved, e(80, 'merge.completed'), e(85, 'merge.completed'), e(86, 'review.requested')])).slice(-1)).toEqual(['restart 80-']);
   });
 
+  it('drops the wait for a start when nobody wrote down that the work began', () => {
+    const planned = [e(0, 'planning.started'), e(5, 'planning.finalized')];
+    const reviews = [e(30, 'review.requested'), e(36, 'review.verdict', CHANGES), e(50, 'review.requested'), e(60, 'review.verdict', APPROVED)];
+    expect(read(issueSpans([...planned, reviews[0]!]))).toEqual(['plan 0-5', 'review 30-']);
+    expect(read(issueSpans([planned[0]!, reviews[0]!]))).toEqual(['review 30-']);
+    expect(read(issueSpans([...planned, ...reviews, e(80, 'merge.completed')]))).toEqual(['plan 0-5', 'review 30-36', 'build 36-50', 'review 50-60', 'tests 60-80 +merge', 'restart 80-']);
+    expect(read(issueSpans([...planned, e(80, 'merge.completed')]))).toEqual(['plan 0-5', 'restart 80-']);
+  });
+
+  it('does not know since when a review ran whose request was not written down', () => {
+    const finalized = e(5, 'planning.finalized');
+    expect(read(issueSpans([finalized, e(36, 'review.verdict', CHANGES), e(50, 'review.requested')]))).toEqual(['review ?-36', 'build 36-50', 'review 50-']);
+    expect(read(issueSpans([finalized, e(36, 'review.approval-carried')]))).toEqual(['review ?-36', 'tests 36-']);
+  });
+
   it('starts again after a reopen', () => {
     expect(read(issueSpans([...approved, e(80, 'merge.completed'), e(90, 'issue.done'), e(100, 'reopen.reset'), e(110, 'review.requested')]))).toEqual(['review 110-']);
   });
@@ -116,6 +131,17 @@ describe('withDeliveryStart', () => {
     expect(read(withDeliveryStart(spans, [start]))).toEqual(['plan 0-10', 'build 10-25', 'review 30-40', 'closing 40-50']);
     expect(read(withDeliveryStart(spans, [{ ...start, way: 'conversation' }])).slice(0, 1)).toEqual(['build 0-25']);
     expect(read(withDeliveryStart(spans, [{ ...start, openedAt: minute(35) }])).slice(1, 2)).toEqual(['build 10-30']);
+  });
+
+  it('adds the first build after the plan, also before a second round', () => {
+    const merged = issueSpans([
+      e(0, 'planning.started'), e(5, 'planning.finalized'), e(30, 'review.requested'), e(36, 'review.verdict', CHANGES), e(50, 'review.requested'), e(60, 'merge.completed'),
+    ]);
+    const rest = ['review 30-36', 'build 36-50', 'review 50-60', 'restart 60-'];
+    expect(read(withDeliveryStart(merged, [start]))).toEqual(['plan 0-5', 'start 5-10', 'build 10-25', ...rest]);
+    // A conversation that planned and then built: its work began with the plan.
+    expect(read(withDeliveryStart(merged, [{ ...start, way: 'conversation' }]))).toEqual(['plan 0-5', 'build 5-25', ...rest]);
+    expect(withDeliveryStart(merged, [{ ...start, workStartedAt: null }])).toEqual(merged);
   });
 
   it('adds nothing that is not known, or that belongs to a later pull request', () => {

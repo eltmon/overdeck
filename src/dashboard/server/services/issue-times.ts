@@ -9,7 +9,7 @@
 import type { DerivedIssueState, IssueStepSpan } from '@overdeck/contracts';
 
 import { deliveryStartsOfIssue } from '../../../lib/cloister/delivery-timelines.js';
-import { issueSpans, stepEntry, usualRounds, withDeliveryStart, type StepEntry } from '../../../lib/cloister/issue-steps.js';
+import { firstBuildKnown, issueSpans, stepEntry, usualRounds, withDeliveryStart, type StepEntry } from '../../../lib/cloister/issue-steps.js';
 import { readPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
 import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
@@ -109,7 +109,7 @@ function spansOf(state: DerivedIssueState, held: readonly StepEntry[], now: numb
   const workspace = getReviewWorkspacePath(state.issueId);
   const journaled = workspace ? readPipelineJournal(workspace).flatMap((entry) => stepEntry(entry) ?? []) : [];
   const spans = issueSpans([...held, ...journaled], state);
-  return (closed || state.state === 'merged') && !spans.some(({ step }) => step === 'build')
+  return (closed || state.state === 'merged') && !firstBuildKnown(spans)
     ? withDeliveryStart(spans, deliveryStartsOfIssue(state.issueId))
     : spans;
 }

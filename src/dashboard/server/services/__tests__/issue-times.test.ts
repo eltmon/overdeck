@@ -108,6 +108,17 @@ describe('the times of issues', () => {
       .toEqual({ step: 'build', from: NOW - 100 * 60_000, to: NOW - 31 * 60_000 });
   });
 
+  it('never call a build a wait for a start, and take it from the delivery timeline once merged', () => {
+    start([journaled('PAN-1', 90, 'planning.finalized'), journaled('PAN-1', 30, 'review.requested')]);
+    const spansOf = (state: DerivedIssueState) => addIssueTimes(statesOf(state), 'overdeck').get('PAN-1')!.times!.spans;
+    expect(spansOf({ issueId: 'PAN-1', state: 'in-review' })).toEqual([{ step: 'review', from: NOW - 30 * 60_000 }]);
+    emit(journaled('PAN-1', 10, 'merge.completed'));
+    mocks.starts.mockReturnValue([{ way: 'pipeline', startedAt: NOW - 95 * 60_000, workStartedAt: NOW - 80 * 60_000, openedAt: NOW - 31 * 60_000 }]);
+    expect(spansOf({ issueId: 'PAN-1', state: 'merged' }).slice(0, 2)).toEqual([
+      { step: 'plan', from: NOW - 95 * 60_000, to: NOW - 80 * 60_000 }, { step: 'build', from: NOW - 80 * 60_000, to: NOW - 31 * 60_000 },
+    ]);
+  });
+
   it('of a closed issue are kept for 24 hours, and an issue in the backlog has none', () => {
     const closed: DerivedIssueState = { issueId: 'PAN-1', state: 'closed' };
     const backlog: DerivedIssueState = { issueId: 'PAN-2', state: 'backlog' };

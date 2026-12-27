@@ -53,6 +53,15 @@ describe('IssueTimes (PAN-7616)', () => {
     ]);
   });
 
+  it('says "not known" for the wait and the build when nobody wrote down the start, also after a second round', () => {
+    const [plan, ...rest] = stays([['plan', 32], ['start', 5], ['review', 12], ['build', 8], ['review', 3], ['tests', 5]], true);
+    show({ times: { spans: [plan!, ...rest.slice(1)] } });
+    expect(cells('plan').slice(0, 2)).toEqual(['Planned', '32m']);
+    expect(cells('start').slice(0, 3)).toEqual(['Waited for a start', 'not known', '']);
+    expect(cells('build').slice(0, 3)).toEqual(['Built', 'not known', '']);
+    expect(screen.getByTestId('issue-times-summary')).toHaveTextContent('Open 2d 4h. The time to build it is not known. Longest of the other steps: planned, 32m.');
+  });
+
   it('sets a present round of more than twice the usual time in the strong weight', () => {
     show({ times: { spans: stays([['build', 90], ['review', 25]], true), usual: { build: MIN, review: 12 * MIN } } });
     const strong = (step: string) => document.querySelector(`tr[data-step="${step}"] td:nth-child(2)`)!.className.includes('--thread-strong-weight');
@@ -88,6 +97,9 @@ describe('IssueTimes (PAN-7616)', () => {
     expect(screen.getByTestId('issue-times-summary')).toHaveTextContent('Was open 1d 0h. The step times of this issue are no longer kept.');
     expect(screen.queryByRole('img')).toBeNull();
     view.unmount();
+    const lately = show({ state: 'closed' }, { completedAt: new Date(NOW - 5 * MIN).toISOString() });
+    expect(screen.getByTestId('issue-times-summary')).toHaveTextContent('The times of its steps are not known.');
+    lately.unmount();
     const unknown = show({});
     expect(screen.getByTestId('issue-times-summary')).toHaveTextContent('Open 2d 4h. The times of its steps are not known.');
     unknown.unmount();

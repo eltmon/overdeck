@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { IssueStep } from '@overdeck/contracts';
-import { stepRows, stepsSentence, TIMES_NOT_KEPT } from '../../lib/issueTimes';
+import { stepRows, stepsSentence } from '../../lib/issueTimes';
 import { IssueTimesBar } from './IssueTimesBar';
 import { IssueTimesTable } from './IssueTimesTable';
 import type { IssueTimesModel } from './useIssueTimes';
@@ -16,7 +16,7 @@ export function IssueTimes({ model, table = false }: { model: IssueTimesModel; t
   const open = `${model.open.charAt(0).toUpperCase()}${model.open.slice(1)}.`;
   const times = derived?.times && derived.times.spans.length > 0 ? derived.times : undefined;
   const rows = times ? stepRows(times, closed, now) : [];
-  const steps = times ? stepsSentence(rows) : closed ? TIMES_NOT_KEPT : time ? 'The times of its steps are not known.' : null;
+  const steps = times ? stepsSentence(rows) : closed || time ? model.noSteps : null;
   return (
     <div data-testid="issue-times" className="space-y-[8px]">
       <p data-testid="issue-times-summary" className="text-[12px] leading-snug text-muted-foreground">{steps ? `${open} ${steps}` : open}</p>

@@ -75,6 +75,12 @@ export function presentStep(state: DerivedIssueState, open: IssueStep | null): I
   }
 }
 
+/** The first span after the plan and the wait for a start. */
+const firstAfterStart = (spans: readonly IssueStepSpan[]) => spans.find(({ step }) => step !== 'plan' && step !== 'start');
+
+/** Whether the first build has its time; a build after a review is a later round. */
+export const firstBuildKnown = (spans: readonly IssueStepSpan[]) => firstAfterStart(spans)?.step === 'build';
+
 class Spans {
   list: Span[] = [];
   open: Span | null = null;
@@ -94,6 +100,17 @@ class Spans {
   dropOpen(): void {
     this.list = this.list.filter((span) => span !== this.open);
     this.open = null;
+  }
+
+  /** A review or a merge comes while no build is open: nobody wrote down when the work began, so the open `plan` or `start` has no known end. */
+  startNotKnown(): void {
+    if (this.open?.step === 'plan' || this.open?.step === 'start') this.dropOpen();
+  }
+
+  /** A verdict without a request before it: the review was, but nobody knows since when. */
+  reviewNotKnown(at: number): void {
+    this.startNotKnown();
+    if (firstAfterStart(this.list) === undefined) this.list.push({ step: 'review', from: null, to: at });
   }
 
   /** The open `tests` span is the wait for the merge from the moment the tests passed. */
@@ -131,17 +148,24 @@ export function issueSpans(entries: readonly StepEntry[], state?: DerivedIssueSt
         if (!open || open === 'plan' || open === 'start') spans.enter('build', at);
         break;
       case 'review.requested':
-        if (!merged) spans.enter('review', at);
+        if (merged) break;
+        spans.startNotKnown();
+        spans.enter('review', at);
         break;
       case 'review.verdict':
-        if (!merged) spans.enter(entry.approved ? 'tests' : 'build', at);
+        if (merged) break;
+        spans.reviewNotKnown(at);
+        spans.enter(entry.approved ? 'tests' : 'build', at);
         break;
       case 'review.approval-carried':
-        if (!merged) spans.enter('tests', at);
+        if (merged) break;
+        spans.reviewNotKnown(at);
+        spans.enter('tests', at);
         break;
       case 'merge.completed':
         if (merged) break;
         merged = true;
+        spans.startNotKnown();
         if (spans.open?.step === 'tests') {
           if (entry.checksPassedAt === undefined) spans.open.includesMerge = true;
           else spans.testsPassed(Math.min(entry.checksPassedAt, at));
@@ -189,21 +213,23 @@ export function issueSpans(entries: readonly StepEntry[], state?: DerivedIssueSt
 }
 
 /**
- * A merged issue whose journal does not say when it was built: the delivery timeline of its pull request adds what lies
- * before the first span. A conversation built without a separate plan. `starts` are newest first.
+ * A merged issue whose journal does not say when its first build began: the delivery timeline of its pull request adds
+ * it, after the plan that the journal knows. A conversation built from its first moment. `starts` are newest first.
  */
 export function withDeliveryStart(spans: readonly IssueStepSpan[], starts: readonly DeliveryStart[]): IssueStepSpan[] {
-  if (spans.some((span) => span.step === 'build')) return [...spans];
-  const first = spans[0]?.from ?? Infinity;
-  const start = starts.find(({ startedAt }) => startedAt !== null && startedAt < first);
-  if (!start) return [...spans];
-  const end = Math.min(start.openedAt, first);
-  const buildFrom = start.way === 'conversation' ? start.startedAt : start.workStartedAt;
-  const before: IssueStepSpan[] = [];
-  if (buildFrom !== null) {
-    before.push({ step: 'plan', from: start.startedAt, to: Math.min(buildFrom, end) }, { step: 'build', from: buildFrom, to: end });
-  }
-  return [...before.filter(({ from, to }) => from! < to!), ...spans];
+  const next = firstAfterStart(spans);
+  if (next?.step === 'build') return [...spans];
+  const limit = next?.from ?? next?.to ?? Infinity;
+  const start = starts.find(({ startedAt }) => startedAt !== null && startedAt < limit);
+  const began = start && (start.way === 'conversation' ? start.startedAt : start.workStartedAt);
+  if (!start || began == null) return [...spans];
+  const before = next ? spans.slice(0, spans.indexOf(next)) : [...spans];
+  const planned = before.at(-1)?.to;
+  const from = Math.max(began, planned ?? began);
+  const to = Math.min(start.openedAt, limit);
+  if (from >= to) return [...spans];
+  const wait: IssueStepSpan = planned === undefined ? { step: 'plan', from: start.startedAt, to: from } : { step: 'start', from: planned, to: from };
+  return [...before, ...(wait.from! < from ? [wait] : []), { step: 'build', from, to }, ...spans.slice(before.length)];
 }
 
 /** So many finished stays in a step make a usual time. */

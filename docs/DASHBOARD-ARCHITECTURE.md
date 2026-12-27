@@ -6444,8 +6444,8 @@ Only moments go over the wire, so a state changes when a step changes and not wi
 **Source.** `services/issue-times.ts` reads the `pipeline.journal`, `planning.started` and `issue.statusChanged` events
 from the event store once at the start, and `getEventStore().subscribe` keeps that list in memory. The store keeps them for
 7 days, also after a workspace is deleted. The workspace's own journal (`readPipelineJournal`) adds older steps and what a CLI
-process wrote while the server was down. For a merged or closed issue without a `build` step, its `delivery_timelines` row
-gives the begin. There is no request to GitHub, no HTTP route and no stored status. `addIssueTimes` runs where the states are
+process wrote while the server was down. For a merged or closed issue whose first build
+is not known, its `delivery_timelines` row gives the begin. There is no request to GitHub, no HTTP route and no stored status. `addIssueTimes` runs where the states are
 derived (`issue-data-service.ts`) and never throws: without times a surface says `not known`.
 
 **Entry to step** (`issueSpans`, `src/lib/cloister/issue-steps.ts`, pure). Entries are sorted by time, and one that names the
@@ -6463,6 +6463,12 @@ open step changes nothing.
 | `close-out.deploy-observed` | `closing` | `restart` is open |
 | `issue.statusChanged` to `done` (event) | nothing, ends the last step | always; not for a ticket whose status the tracker owns |
 | `reopen.reset` | nothing, drops all steps | always |
+
+**A start that nobody wrote down.** `handoff.started` comes only from the automatic start after planning. An issue that is
+planned inline, built by a conversation or started later has none. So a review, a verdict or a merge drops a `plan` or
+`start` that is still open instead of ending it there: the build would else be shown as a wait. A verdict or a carried
+approval without a request before it puts a `review` with `from: null` in front. The table then says `not known` for the
+wait and the build, also when a later round of building has its time, and the sentence names no share of waiting.
 
 `verification.failed` changes no step: the pull request stays in review while the agent repairs it. `tests` ends and `merge`
 begins at `checksPassedAt`, the newest `completedAt` of the head's check rows. The `merge.completed` entry carries it, because
