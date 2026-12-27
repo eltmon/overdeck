@@ -40,12 +40,12 @@ The primary dashboard server sends its own requests, those of its Deacon and ver
 
 The server listens on `~/.overdeck/sockets/github.sock`, mode 0600 (`src/dashboard/server/github-socket.ts`). A peer dashboard binds nothing, and neither does a home whose path makes the socket's longer than 100 bytes. Every asker then asks GitHub itself.
 
-**The Deacon and the verification workers** send all their requests there (`local-door-client.ts`). They bring their own token, ask their own budget and write their own ledger line; the server only gives the request its turn. Its answer says how many requests and connections that cost.
+**The Deacon and the verification workers** send all their requests there (`local-door-client.ts`). They bring their own token, ask their own budget and write their own ledger line; the server only gives the request its turn. A write that gets no turn in time was not sent, and its caller hears so. Its answer says how many requests and connections that cost.
 
 | What happened | What the asker sees |
 |---|---|
 | GitHub answered | that answer, errors included |
-| The server did not send it: no turn within 20 seconds, an outage, low data | `NetworkPausedError`, so its breaker stays closed |
+| The server did not send it: no turn within half of the asker's time limit (20 seconds at most), an outage, low data | `NetworkPausedError`, so its breaker stays closed |
 | It was sent and no answer came | a lost connection, as from `fetch` |
 | Nobody listens there | it asks GitHub itself, a write too |
 | The server ended meanwhile, or is an older build | a read goes to GitHub directly; a write fails, because it may have arrived |

@@ -4,8 +4,7 @@ import type { IncomingMessage } from 'node:http';
 import { GITHUB_API_HOST } from '../../lib/github-quota/github-door.js';
 import { NetworkPausedError } from '../../lib/network/network-call.js';
 
-/** Shorter than the time limits of the askers: waiting here must not look like a GitHub that does not answer. */
-const WAIT_FOR_TURN_MS = 20_000;
+const WAIT_FOR_TURN_MAX_MS = 20_000;
 const BUSY_RETRY_MS = 30_000;
 /** They belong to one connection, or `fetch` sets them itself. */
 const OWN_HEADERS = /^(?:x-overdeck-.*|host|connection|keep-alive|transfer-encoding|content-length|content-encoding|accept-encoding|expect|sec-fetch-.*)$/;
@@ -19,10 +18,14 @@ export async function wholeAnswer(response: Response): Promise<GitHubAnswer> {
   return { status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) };
 }
 
-/** Gives the call up, unsent, when its turn does not come in time. `call` runs `atTurn` as soon as it has its turn. */
-export async function withinTurnLimit<T>(call: (signal: AbortSignal, atTurn: () => void) => Promise<T>): Promise<T> {
+/**
+ * Gives the call up, unsent, when its turn does not come in time. `call` runs `atTurn` as soon as it has its turn.
+ * The limit of an asker runs while its call waits here. Its end would look like a GitHub that does not answer, so the
+ * call waits for half of it at most, and GitHub has the other half.
+ */
+export async function withinTurnLimit<T>(call: (signal: AbortSignal, atTurn: () => void) => Promise<T>, askerLimitMs = Infinity): Promise<T> {
   const wait = new AbortController();
-  const timer = setTimeout(() => wait.abort(new NetworkPausedError(GITHUB_API_HOST, 'busy', Date.now() + BUSY_RETRY_MS)), WAIT_FOR_TURN_MS);
+  const timer = setTimeout(() => wait.abort(new NetworkPausedError(GITHUB_API_HOST, 'busy', Date.now() + BUSY_RETRY_MS)), Math.min(WAIT_FOR_TURN_MAX_MS, askerLimitMs / 2));
   try {
     return await call(wait.signal, () => { clearTimeout(timer); });
   } finally {

@@ -27,6 +27,8 @@ export const LOCAL_DOOR = {
   /** Request: who asks, and in which lane. */
   from: 'x-overdeck-from',
   lane: 'x-overdeck-lane',
+  /** Request: how long the asker still waits, in ms, when it has a limit. */
+  limit: 'x-overdeck-limit',
   /** Answer: `<requests>,<connections>` that this call sent to GitHub. On every answer of a call that was sent. */
   sent: 'x-overdeck-sent',
   /** Answer 503: not sent. `<reason>,<until in ms>` of the `NetworkPausedError`. */

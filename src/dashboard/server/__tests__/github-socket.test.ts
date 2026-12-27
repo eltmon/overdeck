@@ -207,6 +207,27 @@ describe('what the server did not send', () => {
     await Promise.all(live);
     expect(received.map(({ what }) => what).sort()).toEqual(['GET /1', 'GET /2']);
   });
+
+  it.each([10_000, 15_000])('tells an asker with a limit of %i ms before that limit ends, so it never counts as silence', async (timeout) => {
+    const [server, deacon] = [await newServer(), await newAsker()];
+    deacon.answerGhApiReadsInProcess();
+    handle = hold;
+    const live = [server.send('/1'), server.send('/2')];
+    await eventually(() => { expect(held).toHaveLength(2); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const waiting = expect(deacon.runGh(['api', 'repos/o/r/issues/3'], { fallbackCaller: 'lifecycle', timeout })).rejects.toMatchObject({ name: 'NetworkPausedError', reason: 'busy' });
+    await eventually(() => { expect(server.networkLoad(HOST).waiting).toBe(1); }, { advanceFakeTimers: false });
+    // GitHub keeps half of the limit for its answer.
+    await vi.advanceTimersByTimeAsync(timeout / 2);
+    await eventually(() => { expect(server.networkLoad(HOST).waiting).toBe(0); }, { advanceFakeTimers: false });
+    await vi.advanceTimersByTimeAsync(0);
+    await waiting;
+    vi.useRealTimers();
+    expect(deacon.hostReachability(HOST)).toBe('online');
+    for (const answer of held) answer();
+    await Promise.all(live);
+    expect(received.map(({ what }) => what).sort()).toEqual(['GET /1', 'GET /2']);
+  });
 });
 
 describe('what was sent and lost', () => {

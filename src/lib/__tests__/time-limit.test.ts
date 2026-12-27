@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSettledTtlPromiseCache, SHARED_LOAD_LIMIT_MS, SharedLoadLimitError } from '../concurrency.js';
-import { RequestTimeLimitError, withRequestLimit } from '../time-limit.js';
+import { msUntilRequestLimit, RequestTimeLimitError, withRequestLimit } from '../time-limit.js';
 
 const never = <T>() => new Promise<T>(() => {});
 
@@ -29,6 +29,18 @@ describe('withRequestLimit', () => {
     await expect(withRequestLimit('GET thing', 1_000, async () => 7)).resolves.toBe(7);
     await expect(withRequestLimit('GET thing', 1_000, async () => { throw new Error('HTTP 500'); })).rejects.toThrow('HTTP 500');
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('says what is left of the limit, and nothing once it is over', async () => {
+    const seen: Array<number | undefined> = [msUntilRequestLimit()];
+    const startedAt = Date.now();
+    await withRequestLimit('GET thing', 1_000, async () => {
+      for (const after of [0, 400, 1_000]) {
+        vi.setSystemTime(startedAt + after);
+        seen.push(msUntilRequestLimit());
+      }
+    });
+    expect(seen).toEqual([undefined, 1_000, 600, undefined]);
   });
 });
 

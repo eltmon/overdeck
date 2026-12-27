@@ -11,6 +11,7 @@ import { Agent } from 'undici';
 
 import { NetworkPausedError, type NetworkLane } from '../network/network-call.js';
 import { addToWireTally } from '../network/wire-count.js';
+import { msUntilRequestLimit } from '../time-limit.js';
 import { GITHUB_API_HOST, isWriteMethod, setGitHubTransport, type SendRequest } from './github-door.js';
 import { gitHubSocketPath, LOCAL_DOOR, type LocalDoorAsker } from './local-door-protocol.js';
 
@@ -26,6 +27,8 @@ const toServer = (path: string, init: RequestInit, { agent, from }: NonNullable<
   const headers = new Headers(init.headers);
   headers.set(LOCAL_DOOR.from, from);
   headers.set(LOCAL_DOOR.lane, lane);
+  const limit = msUntilRequestLimit();
+  if (limit !== undefined) headers.set(LOCAL_DOOR.limit, String(limit));
   return fetch(`http://${LOCAL_DOOR.host}${path}`, { ...init, headers, dispatcher: agent } as RequestInit);
 };
 

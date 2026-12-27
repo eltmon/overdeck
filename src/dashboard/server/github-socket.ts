@@ -25,17 +25,17 @@ import { bodyOf, headersOf, wholeAnswer, withinTurnLimit, type GitHubAnswer } fr
 
 const LANES: ReadonlySet<unknown> = new Set<NetworkLane>(['foreground', 'pulse', 'background']);
 
-interface GitHubQuestion { method: string; path: string; headers: Record<string, string>; body: Buffer | null; lane: NetworkLane; signal: AbortSignal }
+interface GitHubQuestion { method: string; path: string; headers: Record<string, string>; body: Buffer | null; lane: NetworkLane; signal: AbortSignal; limitMs: number | undefined }
 
 /** Sends it when its turn comes. `NetworkPausedError`: it was not sent. */
-function askGitHub({ method, path, headers, body, lane, signal }: GitHubQuestion): Promise<GitHubAnswer> {
+function askGitHub({ method, path, headers, body, lane, signal, limitMs }: GitHubQuestion): Promise<GitHubAnswer> {
   return withinTurnLimit((wait, atTurn) => networkCall({ host: GITHUB_API_HOST, lane, signal: AbortSignal.any([signal, wait]), slots: 'connection', maxWaitMs: Infinity }, () => {
     atTurn();
     return withGitHubConnection(
       async () => wholeAnswer(await connectedFetch(`https://${GITHUB_API_HOST}${path}`, { method, headers, signal, ...(body ? { body: new Uint8Array(body) } : {}) })),
       { onlyFirst: lane !== 'foreground' },
     );
-  }));
+  }), limitMs);
 }
 
 /** Aborts when the asker leaves before it has its answer. */
@@ -58,10 +58,11 @@ const sentHeader = ({ requests, connections }: WireTally): Record<string, string
 /** A request of the Deacon or a worker. */
 async function forward(request: IncomingMessage, response: ServerResponse, lane: NetworkLane): Promise<void> {
   const signal = whenGone(response);
+  const limitMs = Number(request.headers[LOCAL_DOOR.limit]) || undefined;
   const body = await bodyOf(request);
   const tally = newWireTally();
   try {
-    const answer = await withWireTally(tally, () => askGitHub({ method: request.method!, path: request.url!, headers: headersOf(request), body, lane, signal }));
+    const answer = await withWireTally(tally, () => askGitHub({ method: request.method!, path: request.url!, headers: headersOf(request), body, lane, signal, limitMs }));
     response.writeHead(answer.status, [...answer.headers, ...Object.entries(sentHeader(tally))].flat()).end(answer.body);
   } catch (error) {
     if (signal.aborted) {
