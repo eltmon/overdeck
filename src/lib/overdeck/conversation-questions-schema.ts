@@ -1,0 +1,21 @@
+/** PAN-7670: what "My questions" stores in overdeck.db. Imports nothing: infra.ts loads it. */
+
+/** `app_settings` key: the first open with this version, in epoch ms. Every older answer counts as seen. */
+export const ANSWERS_BASELINE_SETTING = 'conversations.answers_baseline_at';
+
+/**
+ * Idempotent, and the order matters: the correction runs only while the baseline is missing.
+ *
+ * Agents that cleared `OVERDECK_AGENT_ID` were recorded as the operator. Each of their `pan tell`
+ * processes sent one message, which names an issue or a pull request and asks nothing. The sender
+ * id stays on the row, so a corrected record can be traced.
+ */
+export const CONVERSATION_QUESTIONS_TOP_UPS: readonly string[] = [
+  `UPDATE \`message_origins\` SET \`origin\` = 'agent', \`sender_name\` = 'Another agent'
+    WHERE NOT EXISTS (SELECT 1 FROM \`app_settings\` WHERE \`key\` = '${ANSWERS_BASELINE_SETTING}')
+      AND \`origin\` = 'typed'
+      AND \`sender\` IN (SELECT \`sender\` FROM \`message_origins\` WHERE \`sender\` GLOB 'conv-operator-*' GROUP BY \`sender\` HAVING COUNT(*) = 1)
+      AND (\`preview\` GLOB '*[0-9][0-9][0-9][0-9]*' OR \`preview\` GLOB '*#[0-9]*')
+      AND instr(\`preview\`, '?') = 0`,
+  `INSERT OR IGNORE INTO \`app_settings\` (\`key\`, \`value\`, \`updated_at\`) VALUES ('${ANSWERS_BASELINE_SETTING}', CAST(CAST(strftime('%s','now') AS INTEGER) * 1000 AS TEXT), CAST(strftime('%s','now') AS INTEGER) * 1000)`,
+];

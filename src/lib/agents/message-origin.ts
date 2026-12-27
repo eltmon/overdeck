@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { UserMessageKind } from '@overdeck/contracts';
 
+import { isInsideHarness, UNNAMED_AGENT } from '../harness-process.js';
 import { isOperatorSender, senderFromEnv } from '../terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../terminal-backends/types.js';
 
@@ -60,7 +61,10 @@ export function inferMessageOrigin(caller: string, opts: { origin?: MessageOrigi
   const enclosing = enclosingOrigin.getStore();
   if (enclosing) return enclosing;
   const source = caller.replace(/^messageAgent:/, '');
-  if (source === 'pan-tell') return fromSender(senderFromEnv());
+  if (source === 'pan-tell') {
+    if (!process.env.OVERDECK_AGENT_ID && isInsideHarness(process.env)) return { origin: 'agent', senderId: null, senderName: UNNAMED_AGENT };
+    return fromSender(senderFromEnv());
+  }
   if (TYPED_CALLERS.has(source)) return { origin: 'typed', senderId: null };
   const senderName = AGENT_CALLERS.get(source);
   if (senderName) return { origin: 'agent', senderId: null, senderName };
