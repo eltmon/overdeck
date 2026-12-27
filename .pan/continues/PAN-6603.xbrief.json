@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6603",
   "created": "2026-12-27T23:40:52.100Z",
-  "updated": "2026-12-27T23:53:57.049Z",
+  "updated": "2026-12-27T23:53:57.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "browser-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-27T23:53:57.049Z"
+    },
+    "slack-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:53:57.581Z"
     }
   }
 }
