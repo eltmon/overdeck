@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7624",
   "created": "2026-12-27T16:57:19.350Z",
-  "updated": "2026-12-27T16:58:49.188Z",
+  "updated": "2026-12-27T17:03:25.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -24,9 +24,30 @@
       "doneAt": "2026-12-27T16:58:48.236Z"
     },
     "event-looks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7624",
-      "claimedAt": "2026-12-27T16:58:49.188Z"
+      "claimedAt": "2026-12-27T16:58:49.188Z",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "event-looks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:03:25.009Z"
     }
   }
 }
