@@ -17,7 +17,7 @@ vi.mock('../../../../lib/overdeck/merge-sync-uat.js', () => ({ listUatGeneration
 vi.mock('../../../../lib/overdeck/project-personal.js', () => ({ listProjectPersonal: () => [] }));
 vi.mock('../../../../lib/overdeck/pull-request-watches.js', () => ({ listPullRequestWatches: async () => sources.watches }));
 vi.mock('../../../../lib/overdeck/pr-freshness.js', async (original) => ({ ...await original<object>(), webhooksHealthy: () => sources.healthy }));
-vi.mock('../../../../lib/github-app-installations.js', () => ({ resolveRepoInstallationId: (owner: string, repo: string) => sources.installation(owner, repo) }));
+vi.mock('../../../../lib/github-app-installations.js', () => ({ appSeemsToCover: async (owner: string, repo: string) => await sources.installation(owner, repo) !== null }));
 vi.mock('../../../../lib/projects/project-key.js', () => ({ findProjectKeyByPath: (path: string) => (path === '/work/b' ? 'b' : null) }));
 vi.mock('../../../../lib/projects.js', () => ({ resolveProjectFromIssueSync: (id: string) => (id.startsWith('B-') ? { projectKey: 'b' } : null) }));
 
