@@ -337,11 +337,28 @@ describe('a question back that was marked Done (PAN-7734)', () => {
     expect(waiting(ASK, ['m1'], 61, [...daily, [90, '+ What is new?'], [90.1, `- ${AGAIN}`]])).toEqual(['m6']);
   });
 
-  it('leaves an older one waiting, which a later yes ends', () => {
-    const both = [...ASK, '- The build is green. May I start the release today?'];
-    expect(waiting(both, ['m2'])).toEqual(['m1']);
-    expect(waiting([...both, '+ yes'], ['m2'])).toEqual([]);
-    expect(waiting(both, ['m1', 'm2'])).toEqual([]);
+  it('waits again in a report too, after more than 24 hours', () => {
+    expect(waiting(ASK, ['m1'], 1, [[48, `- ${AGAIN}`]])).toEqual(['m2']);
+  });
+
+  const BOTH = [...ASK, '- The build is green. May I start the release today?'];
+  it('leaves an older one waiting, which a yes after the click ends', () => {
+    expect(waiting(BOTH, ['m2'])).toEqual(['m1']);
+    expect(waiting(BOTH, ['m2'], 1, [[2, '+ yes']])).toEqual([]);
+    expect(waiting(BOTH, ['m1', 'm2'])).toEqual([]);
+  });
+
+  it('leaves an older one waiting when the newer one was answered before the click and asked again', () => {
+    const again = [...BOTH, '+ yes', '- The tests are green. May I start the release today?'];
+    expect(waiting(again, [])).toEqual(['m1', 'm2']);
+    expect(waiting(again, ['m2'])).toEqual(['m1']);
+    expect(waiting(again, ['m2'], 1, [[2, '- The tests are green. May I start the release today?']])).toEqual(['m1']);
+  });
+
+  it('does not list the reply that ended it before the click', () => {
+    const lines = [...ASK, '+ yes please do that', `- ${AGAIN}`];
+    expect(waiting(lines, [])).toEqual(['m1']);
+    expect(rows(lines, { done: new Map([['m1', START + HOUR]]) }).map((row) => [row.id, row.waits])).toEqual([['m0', undefined]]);
   });
 });
 

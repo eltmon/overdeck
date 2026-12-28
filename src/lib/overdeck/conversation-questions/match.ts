@@ -79,17 +79,11 @@ interface QuestionBack extends ReadQuestion {
   section?: number;
   /** The dialog that asks it. Its result ends the waiting. */
   toolId?: string;
+  /** The last text that asked it. */
+  lastAt: string;
   /** Later messages about something else. */
   ignored: number;
   closedAt?: string;
-}
-
-/** A question back that was marked **Done** (PAN-7734). */
-interface DoneBack {
-  asked: Asked;
-  doneAtMs: number;
-  /** The last text that asked it before the operator marked it. */
-  lastAt: string;
 }
 
 type Asked = ReadQuestion & Pick<QuestionBack, 'place' | 'section' | 'toolId'>;
@@ -154,12 +148,30 @@ class Matcher {
   private backs: QuestionBack[] = [];
   private open: QuestionBack[] = [];
   private closed: QuestionBack[] = [];
-  /** Questions back that were marked Done. They never wait. */
-  private done: DoneBack[] = [];
+  /** Questions back with a click on **Done** that is still to come, and those that it closed (PAN-7734). */
+  private clicks: Array<{ back: QuestionBack; doneAtMs: number }> = [];
+  private done: QuestionBack[] = [];
   /** Parts whose answer promises more, for 24 hours. */
   private promised: Array<{ part: Part; since: string }> = [];
 
   constructor(private readonly doneIds: ReadonlyMap<string, number>) {}
+
+  /**
+   * Applies every click on **Done** before `at` (epoch ms). Until the click a question waits like any other, so a reply
+   * from before it keeps the question that it answered.
+   */
+  passTime(at: number): void {
+    if (this.clicks.length === 0) return;
+    const due = this.clicks.filter(({ doneAtMs }) => doneAtMs < at);
+    this.clicks = this.clicks.filter(({ doneAtMs }) => doneAtMs >= at);
+    for (const { back } of due) {
+      this.close(back, back.lastAt);
+      // Only `done` knows it now: it is not opened again as an answered one, and after a day its words are new.
+      this.closed = this.closed.filter((candidate) => candidate !== back);
+      this.backs = this.backs.filter((candidate) => candidate !== back);
+      this.done.push(back);
+    }
+  }
 
   typed(place: Place, text: string): void {
     const plain = plainText(text);
@@ -182,8 +194,9 @@ class Matcher {
 
   answered(place: Place, answer: AnswerText): void {
     const asked = answer.ask && { ...readQuestion(answer.ask.question, answer.ask.about), section: answer.ask.section, place };
-    if (asked) this.reopen(asked, place.at);
-    const isNew = asked !== undefined && !this.joinsOpen(asked) && !this.isDone(asked);
+    const isDone = asked !== undefined && this.isDone(asked);
+    if (asked && !isDone) this.reopen(asked, place.at);
+    const isNew = asked !== undefined && !this.joinsOpen(asked) && !isDone;
     this.keepPromises(place, answer);
     if (this.unanswered.length === 0) {
       // A report on other work. What it asks stands at the report.
@@ -236,13 +249,10 @@ class Matcher {
   }
 
   private askBack(question: Question, asked: Asked): void {
-    const back: QuestionBack = { ...asked, topic: new Set([...asked.words, ...contentWords(question.label)]), ignored: 0 };
+    const back: QuestionBack = { ...asked, topic: new Set([...asked.words, ...contentWords(question.label)]), lastAt: asked.place.at, ignored: 0 };
     this.backs = [...this.backs.slice(1 - REMEMBERED), back];
     const doneAtMs = this.doneIds.get(back.place.messageId);
-    if (doneAtMs !== undefined) {
-      this.done.push({ asked, doneAtMs, lastAt: back.place.at });
-      return;
-    }
+    if (doneAtMs !== undefined) this.clicks.push({ back, doneAtMs });
     question.backs.push(back);
     this.open.push(back);
     if (this.open.length > REMEMBERED) this.close(this.open[0]!, back.place.at);
@@ -259,6 +269,7 @@ class Matcher {
     const repeated = this.open.filter((back) => repeatsQuestion(back, asked));
     for (const back of repeated) {
       back.ignored = 0;
+      back.lastAt = asked.place.at;
       back.about = new Set([...back.about, ...asked.words]);
       if (asked.toolId !== undefined) back.toolId = asked.toolId;
     }
@@ -266,17 +277,15 @@ class Matcher {
   }
 
   /**
-   * Whether this repeats a question that was marked Done. Every repeat until the click was meant by it, and so is one
-   * within 24 hours of the last of them. After that, the same words can be about something else.
+   * Whether this repeats a question that was marked Done, within 24 hours of the last text that asked it before the
+   * click. After that, the same words can be about something else.
    */
   private isDone(asked: Asked): boolean {
     let isDone = false;
-    for (const done of this.done) {
-      const isBeforeClick = Date.parse(asked.place.at) <= done.doneAtMs;
-      if ((!isBeforeClick && msBetween(done.lastAt, asked.place.at) >= DAY_MS) || !repeatsQuestion(done.asked, asked)) continue;
+    for (const back of this.done) {
+      if (msBetween(back.lastAt, asked.place.at) >= DAY_MS || !repeatsQuestion(back, asked)) continue;
       isDone = true;
-      done.asked = { ...done.asked, about: new Set([...done.asked.about, ...asked.words]) };
-      if (isBeforeClick) done.lastAt = asked.place.at;
+      back.about = new Set([...back.about, ...asked.words]);
     }
     return isDone;
   }
@@ -335,11 +344,13 @@ export function matchQuestions(facts: readonly ConversationFact[], options: Matc
   const matcher = new Matcher(done);
   for (const fact of facts) {
     const place = placeOf(fact);
+    matcher.passTime(Date.parse(fact.at));
     if (fact.kind === 'answer') matcher.answered(place, fact.answer);
     else if (fact.kind === 'ask') matcher.asked(place, fact.question, fact.toolId);
     else if (fact.kind === 'settled') matcher.settled(fact.toolId, fact.at);
     else if (fact.kind === 'stopped') matcher.stopped();
     else if (fact.from === 'typed' && !isOldReport(fact)) matcher.typed(place, fact.text);
   }
+  matcher.passTime(Infinity);
   return matcher.questions.flatMap((question) => rowsOf(question, isNew));
 }

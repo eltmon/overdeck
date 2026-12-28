@@ -262,6 +262,8 @@ export interface ReadQuestion {
   about: ReadonlySet<string>;
   /** The bare text after the lead-in. */
   core: string;
+  /** The numbers of what it names: `7111` of `PAN-7111` or `#7111`. A count such as "3 repairs" names nothing. */
+  ids: ReadonlySet<string>;
 }
 
 export const readQuestion = (question: string, about: readonly string[] = []): ReadQuestion => ({
@@ -269,11 +271,17 @@ export const readQuestion = (question: string, about: readonly string[] = []): R
   words: contentWords(question),
   about: new Set(about),
   core: questionCore(question).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(),
+  ids: new Set([...plainText(question).matchAll(/(?:#|\p{L}-?)(\d+)|(\d{3,})/gu)].map((match) => match[1] ?? match[2]!)),
 });
+
+/** "Delete PAN-7111?" and "Delete PAN-7222?" are two questions, however many other words they share. */
+const nameOthers = ({ ids: a }: ReadQuestion, { ids: b }: ReadQuestion): boolean =>
+  a.size > 0 && b.size > 0 && ![...a].some((id) => b.has(id));
 
 /** Two questions back are one: the same text after the lead-in, or most of the same words. */
 export function sameQuestion(a: ReadQuestion, b: ReadQuestion): boolean {
   if (a.core !== '' && a.core === b.core) return true;
+  if (nameOthers(a, b)) return false;
   const shared = sharedWords(a.words, b.words);
   return shared >= 3 && shared >= 0.6 * Math.min(a.words.size, b.words.size);
 }
@@ -284,6 +292,7 @@ export function sameQuestion(a: ReadQuestion, b: ReadQuestion): boolean {
  */
 export function repeatsQuestion(a: ReadQuestion, b: ReadQuestion): boolean {
   if (sameQuestion(a, b)) return true;
+  if (nameOthers(a, b)) return false;
   const shared = sharedWords(a.words, b.words);
   return (shared >= 2 && shared >= 0.6 * Math.min(a.words.size, b.words.size))
     || sharedWords(a.about, b.words) >= 3 || sharedWords(b.about, a.words) >= 3;

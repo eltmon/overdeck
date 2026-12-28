@@ -1368,9 +1368,11 @@ door that does not exist; a real record read door would be a separate change.
     **Done** on a row posts `done` (1 to 200 ids of the texts that asked) to
     `POST /api/conversations/:name/read-state`, which stores them in
     `conversation_done_questions` (`src/lib/overdeck/conversation-done-questions.ts`), a
-    table of its own because **Mark as read** deletes seen answers. The matcher never opens
-    a done question, nor a repeat until `done_at` or within 24 hours of the last text that
-    asked before it. An agent session has no conversation row, so it has no **Done**.
+    table of its own because **Mark as read** deletes seen answers. The matcher closes
+    the question at `done_at`, not at its first text, so a reply from before the click keeps
+    the question it answered. A repeat within 24 hours of the last text that asked before the
+    click does not wait; a later one is a new question, also in a report. Two questions that
+    name different numbers (`PAN-7111`, `PAN-7222`) are never a repeat. An agent session has no conversation row, so it has no **Done**.
     `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
     new user message, for a question in a dialog and its answer, after a finished turn and
     when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from

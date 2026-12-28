@@ -187,6 +187,12 @@ describe('repeatsQuestion', () => {
     ['Should I start them?', pointing, 'Should I start the account of the museum?', [], false],
     ['Shall I publish it?', [], 'Shall I merge it?', [], false],
     ['Shall I order the lamp?', [], 'Shall I order the camera?', [], false],
+    // What has another number is something else. A count is no number of a thing.
+    ['Shall I delete the workspace PAN-7111?', [], 'Shall I delete the workspace PAN-7222?', [], false],
+    ['Shall I delete the workspace PAN-7111?', [], 'May I delete that workspace, #7111?', [], true],
+    ['Shall I delete the old workspace folder PAN-7111 today?', [], 'Shall I delete the old workspace folder PAN-7222 today?', [], false],
+    ['Shall I publish the 3 pages?', [], 'May I publish the 5 pages?', [], true],
+    ['Shall I delete the workspace PAN-7111?', [], 'Shall I delete that workspace now?', [], true],
   ])('%j %j and %j %j: %s', (a, aboutA, b, aboutB, expected) => {
     expect(repeatsQuestion(readQuestion(a, aboutA), readQuestion(b, aboutB))).toBe(expected);
   });
