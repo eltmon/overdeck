@@ -279,6 +279,23 @@ library. For example `queryClient.query` for `prefetchQuery`, `useSelector` for 
 objects. A skill of that size, written from the official docs and tested against the packages, costs little. It can go
 when TanStack ships skills in these packages, because the `tanstack` pack then reads them from the project.
 
+## Packages that a named package brings along
+
+The `tanstack` pack loads skills only from packages that the project's own `package.json` names. It lists the skills of
+other installed TanStack packages as "found, not loaded". We measured both groups in a project with `react-router`
+1.172.1, `react-start` 1.170.3 and `react-table` 9.3.8 (list tokens, estimated as above):
+
+| Group | Packages | Skills | List tokens |
+| --- | --- | --- | --- |
+| Loaded today: named by the project | `react-router`, `react-start`, `react-table` | 9 | about 600 |
+| Asked for by those skills | `router-core`, `start-client-core`, `table-core` | 22 | about 1,470 more |
+| The rest | `router-plugin`, `start-server-core`, `virtual-file-routes` | 3 | about 160 more |
+
+**Recommendation: also load the middle group.** The skills of all three named packages declare that they need skills of
+that group, and some tell the agent to read them first. Without them the agent gets the React part and misses the base:
+data loading, search parameters, server functions, table features. The cost applies only to projects where the
+pack is on, and a person still confirms the text first.
+
 ## If you choose otherwise
 
 - **Tailwind**: pproenca covers version 4 best, but needs its three errors fixed, and a pin cannot do that. For a
