@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { repliesWithoutRequestId, replyKey, surplusEntries } from '../double-count-proof.js';
+import { proofOfSession, replyKey, surplusEntries } from '../double-count-proof.js';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pan-7841-proof-')); });
@@ -18,7 +18,7 @@ const transcript = (name: string, lines: string[]) => {
   return join(dir, name);
 };
 const entries = (...times: number[]) => times.map((ts) => ({ ts }));
-const replyOf = async (...lines: string[]) => (await repliesWithoutRequestId([transcript('main.jsonl', lines)])).get(KEY);
+const replyOf = async (...lines: string[]) => (await proofOfSession([transcript('main.jsonl', lines)])).replies.get(KEY);
 
 describe('which entries a transcript proves to be too many', () => {
   it('all but the first, when they are the lines of one reply', async () => {
@@ -30,8 +30,8 @@ describe('which entries a transcript proves to be too many', () => {
 
   it('none, when two replies have the same counts, also when the second is in a subagent', async () => {
     expect(surplusEntries(entries(1000, 1001), await replyOf(line('msg_1'), line('msg_2')))).toEqual([]);
-    const both = await repliesWithoutRequestId([transcript('main.jsonl', [line('msg_1'), line('msg_1')]), transcript('agent-a.jsonl', [line('msg_2')])]);
-    expect(surplusEntries(entries(1000, 1001), both.get(KEY))).toEqual([]);
+    const both = await proofOfSession([transcript('main.jsonl', [line('msg_1'), line('msg_1')]), transcript('agent-a.jsonl', [line('msg_2')])]);
+    expect(surplusEntries(entries(1000, 1001), both.replies.get(KEY))).toEqual([]);
   });
 
   it('none, when the transcript does not say so', async () => {

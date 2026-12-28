@@ -104,7 +104,8 @@ counted the reply once. Models of other providers that run in Claude Code send n
 counted as a reply of its own. The dashboard corrects this by itself, once on each machine, in the background after the update.
 
 It takes out only what a transcript proves: exactly one reply has the model and the token counts of these entries. Then one
-entry stays and the others go. Costs of past days and issues fall, and so does what spend limits have counted. The Usage page
+entry stays and the others go. It also takes out a reply that `pan cost backfill --write` added once more in 0.102.2 or earlier.
+Costs of past days and issues fall, and so does what spend limits have counted. The Usage page
 then says **Costs from \<date> to \<date> are lower by \<sum>** until you close it.
 
 Entries whose transcript is gone stay as they are (Claude Code deletes transcripts after 30 days by default), so older costs

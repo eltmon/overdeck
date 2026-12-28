@@ -4852,7 +4852,10 @@ root renders so App's first tab is already `usage`.
   30 s after it has read the archive, until it answers `done`. It looks at entries without request id and source, in groups
   with the same session, model and four token counts within one second. A group is one reply when the transcripts of the
   session have exactly one message with these counts and at least as many lines (`double-count-proof.ts`); all entries but
-  the first then go. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
+  the first then go. An entry of `pan cost backfill` (source `reconciler:…`), which stored the first reply of such a session
+  once more until PAN-7848, goes when the recorder has an entry with the same counts, exactly one message has them, and the
+  transcripts are whole: not changed for an hour, not cut off, every line readable, and with the counts of every entry of the
+  session. The time does not matter there: the recorder stored that of its hook, up to a minute later. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
   paced transactions; overwrite the archive lines and the line break before them
   **in place with spaces**; add a finished line. After a stop the next run
   repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.

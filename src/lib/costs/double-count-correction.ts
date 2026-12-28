@@ -26,7 +26,7 @@ import { getSetting, setSetting } from '../overdeck/control-settings.js';
 import { createCostWritePacer, type CostWritePacer } from '../overdeck/cost-batch.js';
 import { costArchivePath, getOverdeckDatabase } from '../overdeck/infra.js';
 import { claudeProjectsRoot, listClaudeSessionSubagentTranscripts } from '../runtimes/storage/claude-code.js';
-import { repliesWithoutRequestId, replyKey, surplusEntries, type TranscriptReplies } from './double-count-proof.js';
+import { proofOfSession, replyKey, surplusOfSession, type SessionProof, type StoredEntry, type TranscriptReplies } from './double-count-proof.js';
 import { doubleCountedPath } from './double-counted-file.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
 
@@ -157,12 +157,15 @@ function changeArchive(lines: readonly ArchiveLine[], action: 'check' | 'blank' 
 
 async function deleteRows({ session, rows }: Batch, pacer: CostWritePacer): Promise<void> {
   const db = getOverdeckDatabase();
-  const remove = db.prepare('DELETE FROM cost_events WHERE id = ? AND session_id = ? AND request_id IS NULL AND source_file IS NULL');
+  const remove = db.prepare('DELETE FROM cost_events WHERE id = ? AND session_id = ? AND request_id IS NULL AND source_file IS ?');
   for (let next = 0; next < rows.length;) {
     const budgetMs = pacer.remainingBudgetMs();
     const [first, start] = [next, pacer.now()];
     db.transaction(() => {
-      do remove.run(rows[next++]!.id, session);
+      do {
+        const { id, source_file: source } = rows[next++]!;
+        remove.run(id, session, source);
+      }
       while (next < rows.length && next - first < pacer.pacing.maxRowsPerTx && pacer.now() - start < budgetMs);
     })();
     await pacer.afterCommit({ heldMs: pacer.now() - start, inserted: next - first, duplicates: 0 });
@@ -202,7 +205,7 @@ function transcriptsBySession(errors: DoubleCountResult['errors']): Map<string, 
   return found;
 }
 
-interface Entry { ts: number; offset: number; length: number }
+interface Entry extends StoredEntry { offset: number; length: number }
 type Groups = Map<string, Entry[]>;
 
 interface ArchiveEvent {
@@ -217,10 +220,17 @@ function pushTo<Value>(groups: Map<string, Value[]>, key: string, value: Value):
   else groups.set(key, [value]);
 }
 
-/** The archive entries of the `wanted` sessions without any id, by session and `replyKey`; only groups of two and more. */
+/** What `pan cost backfill` writes as the source, before the path of the transcript. */
+const BACKFILL = 'reconciler:';
+
+/**
+ * The archive entries of the `wanted` sessions without any id, by session and `replyKey`: of the recorder and of the
+ * backfill. Without an entry of the backfill only groups of two and more are kept.
+ */
 async function groupsInArchive(wanted: { has(session: string): boolean }): Promise<Map<string, Groups>> {
   const sessions = new Map<string, Groups>();
   if (!existsSync(costArchivePath())) return sessions;
+  const withBackfill = new Set<string>();
   await streamCompleteLines(costArchivePath(), (line, endOffset, offset) => {
     // The archive has more than a million lines: look at the id before the line is parsed.
     const session = /"sessionId":"([^"]+)"/.exec(line)?.[1];
@@ -232,33 +242,45 @@ async function groupsInArchive(wanted: { has(session: string): boolean }): Promi
       return;
     }
     const ts = Date.parse(event.ts ?? '');
-    if (event.sessionId !== session || event.source !== undefined || !Number.isFinite(ts)) return;
+    if (event.sessionId !== session || !Number.isFinite(ts)) return;
+    const backfilled = event.source?.startsWith(BACKFILL) === true;
+    if (event.source !== undefined && !backfilled) return;
+    if (backfilled) withBackfill.add(session);
     const groups = sessions.get(session) ?? new Map<string, Entry[]>();
-    pushTo(groups, archiveKey(event), { ts, offset, length: endOffset - 1 - offset });
+    pushTo(groups, archiveKey(event), { ts, backfilled, offset, length: endOffset - 1 - offset });
     sessions.set(session, groups);
   });
   for (const [session, groups] of sessions) {
+    if (withBackfill.has(session)) continue;
     for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
     if (groups.size === 0) sessions.delete(session);
   }
   return sessions;
 }
 
-function rowsOf(session: string): Map<string, Array<Row & { ts: number }>> {
-  const groups = new Map<string, Array<Row & { ts: number }>>();
+interface StoredRow extends StoredEntry { row: Row }
+function rowsOf(session: string): Map<string, StoredRow[]> {
+  const groups = new Map<string, StoredRow[]>();
   const rows = getOverdeckDatabase()
-    .prepare('SELECT * FROM cost_events WHERE session_id = ? AND request_id IS NULL AND source_file IS NULL ORDER BY ts, id')
-    .all(session) as Array<Row & { ts: number }>;
-  for (const row of rows) pushTo(groups, replyKey(row.model as string | null, [row.input, row.output, row.cache_read, row.cache_write] as Array<number | null>), row);
+    .prepare('SELECT * FROM cost_events WHERE session_id = ? AND request_id IS NULL ORDER BY ts, id')
+    .all(session) as Row[];
+  for (const row of rows) {
+    const backfilled = (row.source_file as string | null)?.startsWith(BACKFILL) === true;
+    if (row.source_file !== null && !backfilled) continue;
+    const key = replyKey(row.model as string | null, [row.input, row.output, row.cache_read, row.cache_write] as Array<number | null>);
+    pushTo(groups, key, { ts: row.ts as number, backfilled, row });
+  }
   return groups;
 }
 
 class ArchiveReplaced extends Error {}
 
 /** Step 1 for one session, or null when nothing is proven to be too many. */
-function makeBatch(session: string, groups: Groups, replies: TranscriptReplies): Batch | null {
-  const surplus = [...groups].flatMap(([key, group]) => surplusEntries(group, replies.get(key)).map((entry) => ({ ...entry, key })));
-  const rows = [...rowsOf(session)].flatMap(([key, group]) => surplusEntries(group, replies.get(key)));
+function makeBatch(session: string, groups: Groups, proof: SessionProof): Batch | null {
+  const stored = rowsOf(session);
+  const keys = new Set([...groups.keys(), ...stored.keys()]);
+  const surplus = surplusOfSession(groups, keys, proof);
+  const rows = surplusOfSession(stored, keys, proof);
   if (surplus.length === 0 && rows.length === 0) return null;
   let usd = 0;
   const lines: ArchiveLine[] = [];
@@ -279,14 +301,14 @@ function makeBatch(session: string, groups: Groups, replies: TranscriptReplies):
     closeSync(file);
   }
   const times = [...surplus, ...rows].map(({ ts }) => ts).sort((a, b) => a - b);
-  return { session, lines, rows, usd, from: new Date(times[0]!).toISOString(), to: new Date(times.at(-1)!).toISOString() };
+  return { session, lines, rows: rows.map(({ row }) => row), usd, from: new Date(times[0]!).toISOString(), to: new Date(times.at(-1)!).toISOString() };
 }
 
 /**
  * Corrects as many sessions as fit in `maxMs`, at least one, and goes on after them the next time.
  *
- * `proof` replaces the transcripts: the replies of each session, as `repliesWithoutRequestId` gives them. It is for
- * transcripts that are only in a backup, and it comes after the normal run, so that never two runs write at once.
+ * `proof` replaces the transcripts: the replies of each session, as `proofOfSession` gives them. It says nothing about
+ * entries of the backfill. It is for transcripts that are only in a backup, and it comes after the normal run, so that never two runs write at once.
  */
 export async function correctDoubleCounts(opts: {
   maxMs: number;
@@ -331,7 +353,8 @@ export async function correctDoubleCounts(opts: {
   for (const [i, session] of chosen.entries()) {
     if (i > 0 && now() - start >= opts.maxMs) return { ...result, remaining: chosen.length - i };
     try {
-      const batch = makeBatch(session, sessions.get(session)!, opts.proof?.get(session) ?? await repliesWithoutRequestId(transcripts!.get(session)!));
+      const proof = opts.proof ? { replies: opts.proof.get(session)!, whole: false } : await proofOfSession(transcripts!.get(session)!);
+      const batch = makeBatch(session, sessions.get(session)!, proof);
       if (batch !== null) {
         appendCopy(batch);
         if (!await finish(batch)) return replaced(chosen.length - i);

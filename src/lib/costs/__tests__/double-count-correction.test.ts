@@ -59,9 +59,9 @@ async function load() {
   const db = getOverdeckDatabase();
   expect(ensureCostIssueDayRollup(db)).toBe(true);
   const insert = (e: ReturnType<typeof event>) => db.prepare(`INSERT INTO cost_events
-    (ts, issue_id, agent_id, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(Date.parse(e.ts), e.issueId, e.agentId, e.sessionId, e.sessionType, e.provider, e.model, e.input, e.output, e.cacheRead, e.cacheWrite, e.cost);
+    (ts, issue_id, agent_id, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost, source_file)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(Date.parse(e.ts), e.issueId, e.agentId, e.sessionId, e.sessionType, e.provider, e.model, e.input, e.output, e.cacheRead, e.cacheWrite, e.cost, (e as { source?: string }).source ?? null);
   /** Entries of session `n` as the old recorder wrote them, in both stores. */
   const recorded = (n: number, count: number, over: Record<string, unknown> = {}) => {
     for (let i = 0; i < count; i++) {
@@ -211,6 +211,52 @@ describe('taking out what was counted twice', () => {
     expect([archive(), rows()]).toEqual([newer, rowsBefore]);
     expect(await run()).toMatchObject({ done: true, sessions: 1, errors: [] });
     expect(counted()).toEqual({ ...everywhere(1), archive: 2 });
+  });
+
+  describe('an entry that `pan cost backfill` stored once more', () => {
+    const SOURCE = 'reconciler:/somewhere/session.jsonl';
+    /** The transcript at rest: two replies, the first with two lines. */
+    const atRest = (n: number, change: (path: string) => void = () => undefined) => {
+      transcript(n, ['a', 'a']);
+      const path = transcriptPath(`${id(n)}.jsonl`);
+      writeFileSync(path, transcriptLine('b', 90), { flag: 'a' });
+      change(path);
+      if (n !== 6) utimesSync(path, T0 / 1000, T0 / 1000);
+    };
+    const minuteEarlier = (n: number) => ({ source: SOURCE, ts: new Date(T0 + n * 60_000 - 50_000).toISOString() });
+
+    it('goes out when the whole transcript has only one such reply, and that of the recorder stays', async () => {
+      const { run, recorded, archive, rows, counted, restore } = await load();
+      for (const n of [1, 2]) atRest(n);
+      recorded(1, 1, minuteEarlier(1)); // the reply once in each store, with one entry of the recorder
+      recorded(1, 1);
+      recorded(2, 1, minuteEarlier(2)); // and with two
+      recorded(2, 2);
+      recorded(2, 1, { input: 90 });
+      const before = [archive(), rows()];
+      expect(await run()).toMatchObject({ done: true, sessions: 2, entries: 3, errors: [] });
+      expect(counted()).toEqual(everywhere(3));
+      expect(rows().map((row) => [row.id, row.source_file])).toEqual([[2, null], [4, null], [6, null]]);
+      expect(archive()).not.toContain(SOURCE);
+      expect(await restore({ write: true })).toMatchObject({ rows: 3, lines: 3, missingRows: 0 });
+      expect([archive(), rows()]).toEqual(before);
+    });
+
+    it('stays when the transcript is not whole, has two such replies, or the recorder has none', async () => {
+      const { run, recorded, archive, rows } = await load();
+      atRest(1, (path) => writeFileSync(path, readFileSync(path, 'utf8').trimEnd())); // cut in the last line
+      atRest(2, (path) => writeFileSync(path, '{"type":"assis\n', { flag: 'a' })); // a line that cannot be read
+      atRest(3, (path) => writeFileSync(path, transcriptLine('c', 3), { flag: 'a' })); // two replies with these counts
+      atRest(4); // an entry that is not in the transcript, so there was more
+      atRest(5); // only the entry of the backfill
+      atRest(6); // written just now
+      for (const n of [1, 2, 3, 4, 6]) recorded(n, 1);
+      for (const n of [1, 2, 3, 4, 5, 6]) recorded(n, 1, minuteEarlier(n));
+      recorded(4, 1, { input: 77 });
+      const before = [archive(), rows()];
+      expect(await run()).toMatchObject({ done: true, sessions: 0, errors: [] });
+      expect([archive(), rows()]).toEqual(before);
+    });
   });
 
   it('ends after its time, goes on after the last session, and passes one that it cannot read', async () => {
