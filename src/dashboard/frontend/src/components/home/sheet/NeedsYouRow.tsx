@@ -6,6 +6,7 @@
  *  - one structured Channels permission request offers Allow once (D-1), ahead
  *    of the question branch unless an AskUserQuestion payload is pending;
  *  - start-work, stuck and problems keep today's nudge buttons;
+ *  - an agent that waits for a sign-in gets the button that opens the page (PAN-7797);
  *  - a Flywheel row shows the paragraph that asks and a line to answer it (PAN-7710);
  *  - anything else (a decision, a pane-detected prompt) is Open only.
  * Open on a Flywheel row lands on its card on the Flywheel page; the row's
@@ -21,6 +22,7 @@ import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
+import { openSignIn, openSignInLabel } from '../../signIn/openSignIn';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { TableRow } from './TableRow';
@@ -82,7 +84,11 @@ export function NeedsYouRow({
   // A Channels permission request on an issue's agent gets card kind
   // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
   // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
-  if (item.flywheel) {
+  const signIns = item.decision?.agentRequest?.kind === 'sign-in' ? item.decision.agentRequest : null;
+  if (signIns) {
+    word = 'Sign-in';
+    primary = <RowButton variant="primary" onClick={() => openSignIn(signIns.id)}>{openSignInLabel(signIns)}</RowButton>;
+  } else if (item.flywheel) {
     answer = <div className="mt-2 max-w-[560px]"><FlywheelRequest row={item.flywheel} /></div>;
   } else if (allow && !subject?.pendingAskUserQuestion) {
     word = 'Permission';

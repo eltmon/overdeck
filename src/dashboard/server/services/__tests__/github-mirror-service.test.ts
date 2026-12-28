@@ -5,6 +5,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { GitHubIssueApiError } from '../../../../lib/github-issue-comments.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
 import { startGitHubMirror, TICK_MS, type GitHubMirror, type GitHubMirrorDeps } from '../github-mirror-service.js';
@@ -68,6 +69,18 @@ afterEach(async () => {
 });
 
 describe('GitHub mirror', () => {
+  it('searches and writes the comment of each run as work of its ticket (PAN-7796)', async () => {
+    const other = { ...(await store.get(key))!, key: '9001:acme/web#43', number: 43, runId: 'run-43' };
+    await store.update(other.key, () => other, Date.now());
+    const subjects: Array<string | null> = [];
+    const note = () => { const event = currentGitHubEvent(); subjects.push(event && `${event.kind} ${event.subject}`); };
+    find.mockImplementationOnce(async () => { note(); return null; }).mockImplementationOnce(async () => { note(); return null; });
+    create.mockImplementationOnce(async () => { note(); return 1; }).mockImplementationOnce(async () => { note(); return 2; });
+    // The pass of the timer: no request is around it.
+    await mirror.reconcileNow();
+    expect(subjects).toEqual(['issue-write acme/web#42', 'issue-write acme/web#42', 'issue-write acme/web#43', 'issue-write acme/web#43']);
+  });
+
   it('edits one status, sends one result, and ends on merge', async () => {
     await mirror.reconcileNow(key);
     await vi.advanceTimersByTimeAsync(TICK_MS);

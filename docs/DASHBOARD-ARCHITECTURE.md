@@ -381,8 +381,9 @@ far failed) or known. Only a read of all cached issues counts (`beginFullRead`):
 refreshes one issue and says nothing about the rest of its project. A project's states go out before it counts as known. `GET /api/needs-you` names the gaps
 as `issuesPending` and `issuesFailed`, `list_pending_input` passes both on, and `GET /api/needs-you/feeds` has
 `issueStateGaps`. A change in them raises the revision, so `needs_you.changed` brings it to every page; there is
-no event of its own, because an open page of an older build cannot decode a new one. The pages always show the
-number that is known, as "3+" while a project is missing, and name the project in the tooltip and beside the list
+no event of its own, because an open page of an older build cannot decode a new one. Once every source has answered
+once (PAN-7795, see "One list, one set of rules"), the pages always show the
+number that is known, as "3+" while a project is missing ("–" when nothing is known), and name the project in the tooltip and beside the list
 (`needsYouCount`, `needsYouGapLine`): one project that cannot be reached never hides the number of the others. A
 project whose own read gives no answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. The Loop page's Queue, the
 sidebar and the board strip use the same helpers. `GET /api/command-deck/projects?scan=1` answers `{ projects, scan }`. The phone page lists only questions and approvals, which do not depend on
@@ -1808,6 +1809,12 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
   - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
   - **A page only removes.** `openNeedsYouItems()` takes out what this tab answered or dismissed, and `withNewerAnswers()` (`lib/needsYouNewerAnswers.ts`) what a feed that the page read after the list no longer has, so an answer never waits for the server's next list. A page without a list from the server (an older server, a stream that is down) runs the same function on its own feeds. While the stream is down, `NeedsYouSync` also reads `GET /api/activity/feed`, so that the Activity rows count on every page.
+  - **No number before every source has answered once (PAN-7795).** A source without an answer looks like an empty one, so a page that starts would count 0, then 1, then 4. `beginFirstAnswers()` runs before the first render, and `NeedsYouSync` moves `firstAnswers` in `lib/needsYouPush.ts` through three states, only forward:
+    - `reading`: some source has not answered, or the server's list is on its way. Every surface shows "–" and the line "Still reading what needs you." The page All projects is the exception: its counts also decide its filter and order, so it shows each project's known items at once. The left column shows no amber dot: **Work** has a grey one when there is a last number, and the heads **Conversations** and **Issues** have none.
+    - `partial`: a source failed, or was silent for 5 s (`FIRST_ANSWERS_MS`). What is known shows as "3+", nothing known as "–", and the line names the source: "Not complete: still reading the Flywheel; could not read questions." A page whose event stream never comes up stays here.
+    - `null`: the server's list is in use, or the page's own sources have all answered and no list is on its way. This is final for the page's life: nothing watches any more, and a read that fails later keeps the last rows.
+
+    Never print `countNeedsYou()` of the shared list by itself: `needsYouCount(known, useNeedsYouGaps())` words the number, so that a zero is always a complete one. A new source of the list also needs a row in `lib/needsYouSources.ts`, with its name and the number of errors after which it counts as failed.
   - **Every surface shows the same item.** They read `useNeedsYouItems()` and render `NeedsYouRowActions` (`components/needsYou/`) beside their Open button: Retry start, Open conversation, Start agent, and one button per question when several agents ask about one issue.
   - **The phone** (`MobileNeedsYou`) lists what waits on linked machines apart, under **On other machines**. The number above its first group is what the Live Activity counts for this machine.
   - **Other readers.** `GET /api/needs-you` has the list as `items`, with text and ids only, and `itemsMissing`; `?items=0` leaves both out.
@@ -4258,7 +4265,31 @@ when it comes, and stays until the operator has acted. What comes and goes by it
 goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
-opens Home (`/`). After the brand, left to right, the bar holds:
+opens Home (`/`).
+
+**Version** (`App/topbar/VersionLink.tsx`, PAN-7787). `v<version>` stands directly
+after the brand button, as a sibling and never inside it, and links to that
+version's entry on the changelog page (a canary has none and opens the top). Its
+tooltip says `source checkout` when the server runs from one, and the build
+commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
+the answer `BackendHealthPoller` already holds and never fetches; until the first
+answer it shows the root `package.json` version compiled into the bundle. The
+version hides below 1360 px, so that it goes before the crumb gives way (the
+crumb stays until 768 px). While the network notice shows, the version hides
+below 1760 px: the notice takes up to 360 px, and the bar then has no room for
+both. The Help menu has the version at every width, and the entry **Changelog**.
+
+When a newer version is known, a button takes the link's place and opens the
+updater: `v<newer> available` from 1440 px, `Update` below and beside the network
+notice. Nothing looks for a
+version on its account. In the desktop app the answer comes from the app's own
+updater (`getUpdateStatus`, `onUpdateStatus`). Elsewhere it is `newerVersion` on
+`GET /api/version`, which only reads what an existing `UpdateManager` has found
+(the open updater, an update started from Machines), so it is null before the
+first check and after a restart. Closing the updater reads the route again at
+once.
+
+After the version, left to right, the bar holds:
 
 1. **Crumb** (`App/topbar/Breadcrumb.tsx`). On the Command Deck it reads
    `<project name> / <active Stage pane label>`. The name is the registered
@@ -4298,7 +4329,12 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
-   amber only when N > 0. The menu groups items by project (items without one
+   amber only when N > 0. Until every source has answered once (PAN-7795) it is
+   neutral and shows this browser's last complete number in grey
+   (`lastNeedsYouCount()`, `overdeck.needs-you-count` in `localStorage`), or no
+   number when there is none or it was 0. The digits are tabular and their span
+   is at least one digit wide, so the button keeps its width when the complete
+   number has as many digits. The menu groups items by project (items without one
    under "Other"); a row calls its item's `open()`, and a row with an external
    target also shows an external-link icon. **Open Activity** goes
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
@@ -7217,6 +7253,8 @@ Neither the server nor the dialog repeats a create. After a 504, a lost connecti
 `suggest-github` is offered only to a project that resolves to Linear through its issue prefix alone, is not a multi-repo root, has a github.com origin, and has no polled issue. Its issues can still be in Linear, so nothing is written without a click. The server reads the repository from the origin again and re-checks the entry under the `projects.yaml` lock.
 
 **Repositories the GitHub poller reads** (`services/tracker-config.ts`). Without `GITHUB_REPOS`, every `github_repo` in `projects.yaml`. With it, the `GITHUB_REPOS` entries, then each `projects.yaml` entry that has an explicit `issue_prefix`, is not `tracker: jira`, and whose prefix and `owner/repo` are not listed yet. An entry without `issue_prefix` stays out, because the poller reads every page and such an entry can point at a repository with thousands of open issues.
+
+**Repositories the webhook route accepts** (`webhookRepositories()`, same module, PAN-7792). Every `GITHUB_REPOS` entry and every `github_repo` in `projects.yaml`, with or without `issue_prefix`, Jira or not, with or without a GitHub token. A polyrepo member repository is admitted for some events only (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). Both lists are read from `projects.yaml` at the time of use, so a project that `pan project add` or a hand edit registers counts within about 2 seconds, without a restart. While the file does not parse, the last good lists stay.
 
 ## UI commands (PAN-5349)
 

@@ -3,8 +3,9 @@
  * questions an agent asks the operator through the dashboard, and the 0600
  * file a delivered secret becomes.
  *
- * One store holds every request kind: `secret` (W-SEC1) and `machine-link`
- * (W-LINK1, PAN-4942). A machine-link request asks the operator to link a
+ * One store holds every request kind: `secret` (W-SEC1), `machine-link`
+ * (W-LINK1, PAN-4942) and `sign-in` (PAN-7797): an agent asks the operator to
+ * sign in on its tab in Overdeck's browser. A machine-link request asks the operator to link a
  * machine; it lasts 24 hours and ends `linked` with the new machine's
  * environment id and label. A request that left `pending` is dropped one hour
  * after it ended.
@@ -13,7 +14,7 @@
  * written through to `overdeck.db` (`agent_requests`, door
  * `src/lib/overdeck/agent-request-records.ts`, PAN-5986). The first method call
  * reloads pending requests that have not expired and requests that ended
- * `delivered`, `declined` or `linked` within the last hour. A pending request
+ * within the last hour with any status but `expired`. A pending request
  * that expired while the dashboard was down, or one that ended `expired`, is
  * deleted and answers 404. A stored row whose owner directory is not the
  * agent's or a conversation's is deleted, so a tampered row cannot steer where
@@ -39,14 +40,17 @@ import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import {
   type AgentRequestPersistence,
   agentRequestRecords,
+  type SignInFacts,
   type StoredAgentRequest,
+  type StoredAgentRequestKind,
+  type StoredAgentRequestStatus,
 } from '../../../lib/overdeck/agent-request-records.js';
 import { conversationStateDir } from '../../../lib/overdeck/conversation-pane-role.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { SelfCaller } from '../self-caller.js';
 
-export type AgentRequestKind = 'secret' | 'machine-link';
-export type AgentRequestStatus = 'pending' | 'delivered' | 'declined' | 'expired' | 'linked';
+export type AgentRequestKind = StoredAgentRequestKind;
+export type AgentRequestStatus = StoredAgentRequestStatus;
 
 /** What routes may answer: never the owner directory, never a value. */
 export interface AgentRequestView {
@@ -58,12 +62,14 @@ export interface AgentRequestView {
   /** The caller's issue id, or null. */
   issueId: string | null;
   label: string;
-  /** Secret requests only. */
+  /** The secret's name, or the site of a sign-in. */
   name?: string;
-  /** Secret requests only. */
+  /** What the secret is for, or why the agent needs the sign-in. */
   prompt?: string;
   /** Machine-link requests only (W-LINK1). */
   hint?: string;
+  /** Sign-in requests only (PAN-7797). */
+  signIn?: SignInFacts;
   /** ISO time. */
   createdAt: string;
   /** ISO time. */
@@ -88,6 +94,7 @@ export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 export const SECRET_VALUE_MAX_BYTES = 65_536;
 export const MACHINE_LINK_REQUEST_TIMEOUT_MS = 24 * 60 * 60_000;
 export const MACHINE_LINK_HINT_MAX_LENGTH = 200;
+export const SIGN_IN_REQUEST_TIMEOUT_MS = 24 * 60 * 60_000;
 
 export interface AgentRequests {
   /** D-6: an existing pending request of the same agent and name is answered with created: false. */
@@ -100,6 +107,11 @@ export interface AgentRequests {
     caller: SelfCaller,
     input: { hint: string; label: string },
   ): { ok: true; created: boolean; request: AgentRequestView } | { ok: false; code: 'too-many-requests' };
+  /** PAN-7797: an existing pending sign-in of the same owner on the same tab is answered with created: false. */
+  createSignIn(
+    caller: SelfCaller,
+    input: { site: string; reason: string; label: string } & SignInFacts,
+  ): { ok: true; created: boolean; request: AgentRequestView } | { ok: false; code: 'too-many-requests' };
   /** The caller's own request, or null (unknown, not the caller's). */
   getForCaller(id: string, caller: SelfCaller): AgentRequestView | null;
   /** Resolves when the request leaves pending, timeoutMs (clamped 1..WAIT_CHUNK_MS) or expiry passes, or signal aborts. Null when unknown or not the caller's. */
@@ -110,6 +122,8 @@ export interface AgentRequests {
   getForAnswer(id: string): { view: AgentRequestView; ownerDir: string } | null;
   /** pending → status; resolves waiters. False when the request is unknown or no longer pending. */
   settle(id: string, status: Exclude<AgentRequestStatus, 'pending'>, result?: AgentRequestResult): boolean;
+  /** PAN-7797: a pending sign-in goes on in another tab, because its own is gone. */
+  moveSignIn(id: string, tabId: string): void;
 }
 
 interface HeldRequest {
@@ -153,6 +167,7 @@ function isTrustedOwnerDir(row: Pick<StoredAgentRequest, 'agentId' | 'agentKind'
 /** PAN-5986: a stored row is reloaded when it is pending and not expired, or ended (not `expired`) within the last hour. */
 function isReloadable(row: StoredAgentRequest, at: number): boolean {
   if (!isTrustedOwnerDir(row)) return false;
+  if (row.kind === 'sign-in' && row.signIn === null) return false;
   if (row.status === 'pending') return row.expiresAtMs > at;
   if (row.status === 'expired' || row.endedAtMs === null) return false;
   return at - row.endedAtMs <= ENDED_REQUEST_TTL_MS;
@@ -167,9 +182,11 @@ function settledSignal(): { settled: Promise<void>; settle: () => void } {
 }
 
 function copyView(view: AgentRequestView): AgentRequestView {
-  return view.result
-    ? { ...view, result: { ...view.result, ...(view.result.machine ? { machine: { ...view.result.machine } } : {}) } }
-    : { ...view };
+  return {
+    ...view,
+    ...(view.signIn ? { signIn: { ...view.signIn } } : {}),
+    ...(view.result ? { result: { ...view.result, ...(view.result.machine ? { machine: { ...view.result.machine } } : {}) } } : {}),
+  };
 }
 
 export function createAgentRequests(
@@ -208,6 +225,7 @@ export function createAgentRequests(
       ...(row.name !== null ? { name: row.name } : {}),
       ...(row.prompt !== null ? { prompt: row.prompt } : {}),
       ...(row.hint !== null ? { hint: row.hint } : {}),
+      ...(row.signIn !== null ? { signIn: { ...row.signIn } } : {}),
       createdAt: new Date(row.createdAtMs).toISOString(),
       expiresAt: new Date(row.expiresAtMs).toISOString(),
       status: row.status,
@@ -287,7 +305,7 @@ export function createAgentRequests(
 
   function insert(
     caller: SelfCaller,
-    fields: Pick<AgentRequestView, 'kind' | 'name' | 'prompt' | 'hint'>,
+    fields: Pick<AgentRequestView, 'kind' | 'name' | 'prompt' | 'hint' | 'signIn'>,
     timeoutMs: number,
     label: string,
   ): AgentRequestView {
@@ -318,6 +336,7 @@ export function createAgentRequests(
       name: view.name ?? null,
       prompt: view.prompt ?? null,
       hint: view.hint ?? null,
+      signIn: view.signIn ?? null,
       ownerDir,
       createdAtMs,
       expiresAtMs,
@@ -361,6 +380,21 @@ export function createAgentRequests(
       }
       if (pendingOfOwner >= AGENT_REQUEST_PENDING_LIMIT) return { ok: false, code: 'too-many-requests' };
       const request = insert(caller, { kind: 'machine-link', hint }, MACHINE_LINK_REQUEST_TIMEOUT_MS, input.label);
+      return { ok: true, created: true, request };
+    },
+
+    createSignIn(caller, { site, reason, label, tabId, startOrigin, doneUrl }) {
+      refresh();
+      const ownerKey = ownerKeyOf(caller);
+      let pendingOfOwner = 0;
+      for (const record of records.values()) {
+        if (record.ownerKey !== ownerKey || record.view.status !== 'pending') continue;
+        if (record.view.signIn?.tabId === tabId) return { ok: true, created: false, request: copyView(record.view) };
+        pendingOfOwner += 1;
+      }
+      if (pendingOfOwner >= AGENT_REQUEST_PENDING_LIMIT) return { ok: false, code: 'too-many-requests' };
+      const signIn = { tabId, startOrigin, doneUrl };
+      const request = insert(caller, { kind: 'sign-in', name: site, prompt: reason, signIn }, SIGN_IN_REQUEST_TIMEOUT_MS, label);
       return { ok: true, created: true, request };
     },
 
@@ -418,6 +452,15 @@ export function createAgentRequests(
       if (!record || record.view.status !== 'pending') return false;
       settleHeld(record, status, result);
       return true;
+    },
+
+    moveSignIn(id, tabId) {
+      refresh();
+      const view = records.get(id)?.view;
+      if (view?.status !== 'pending' || !view.signIn) return;
+      const facts = { ...view.signIn, tabId };
+      view.signIn = facts;
+      store(id, (port) => port.moveSignIn(id, facts));
     },
   };
 }

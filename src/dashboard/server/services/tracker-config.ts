@@ -6,6 +6,8 @@
  *
  * NOTE: .overdeck.env content is cached at startup to avoid blocking FS reads
  * during request handling (PAN-70 type issue). See initTrackerConfigCache().
+ * The repositories of projects.yaml are not copied at startup: they are read at
+ * the time of use, so a project another process registers counts (PAN-7792).
  */
 
 import { existsSync } from 'fs';
@@ -19,9 +21,7 @@ interface GitHubRepoEntry { owner: string; repo: string; prefix?: string }
 
 // ─── In-memory cache (populated at startup) ───────────────────────────────────
 let cachedEnvContent: string | null = null;
-let cachedTrackedRepos: GitHubRepoEntry[] | null = null;
-/** PAN-6887: the projects.yaml repos polled beside GITHUB_REPOS; see `mergePrefixedRepos`. */
-let cachedPrefixedRepos: GitHubRepoEntry[] | null = null;
+let initialized = false;
 
 export async function initTrackerConfigCache(): Promise<void> {
   try {
@@ -32,10 +32,35 @@ export async function initTrackerConfigCache(): Promise<void> {
   } catch {
     // If read fails, leave cache as null; functions will fallback to env vars
   }
+  initialized = true;
+}
 
+// ─── Repositories of projects.yaml (read at the time of use) ──────────────────
+
+interface RegisteredRepos {
+  /** Every project with a `github_repo`. */
+  tracked: GitHubRepoEntry[];
+  /** PAN-6887: the ones polled beside GITHUB_REPOS; see `mergePrefixedRepos`. */
+  prefixed: GitHubRepoEntry[];
+}
+
+/** The `projects` object the lists were derived from; a reloaded config is another one. */
+let derivedFrom: object | null = null;
+let registered: RegisteredRepos = { tracked: [], prefixed: [] };
+
+/**
+ * PAN-7792: `pan project add` writes projects.yaml in the CLI process, so no event
+ * reaches the dashboard; the loader's mtime check sees the write. Empty until
+ * initTrackerConfigCache() ran (CLI processes import this module too). While the
+ * file cannot be read or parsed, the last good lists stay: an empty one would
+ * refuse every webhook and drop the polled issues.
+ */
+function registeredRepos(): RegisteredRepos {
+  if (!initialized) return registered;
   try {
-    const projectsConfig = loadProjectsConfigSync();
-    const tracked = Object.values(projectsConfig.projects)
+    const { projects } = loadProjectsConfigSync();
+    if (projects === derivedFrom) return registered;
+    const tracked = Object.values(projects)
       .flatMap((project) => {
         if (!project.github_repo) return [];
         const [owner, repo] = project.github_repo.split('/');
@@ -43,12 +68,38 @@ export async function initTrackerConfigCache(): Promise<void> {
         const entry: GitHubRepoEntry = { owner, repo, prefix: getIssuePrefix(project) ? getIssuePrefix(project) : undefined };
         return [{ entry, jira: project.tracker === 'jira' }];
       });
-    cachedTrackedRepos = tracked.map(({ entry }) => entry);
-    cachedPrefixedRepos = tracked.filter(({ entry, jira }) => entry.prefix && !jira).map(({ entry }) => entry);
+    registered = {
+      tracked: tracked.map(({ entry }) => entry),
+      prefixed: tracked.filter(({ entry, jira }) => entry.prefix && !jira).map(({ entry }) => entry),
+    };
+    derivedFrom = projects;
   } catch {
-    cachedTrackedRepos = null;
-    cachedPrefixedRepos = null;
+    // Keep the last good lists.
   }
+  return registered;
+}
+
+/** The `GITHUB_REPOS` entries of ~/.overdeck.env (`owner/repo[:PREFIX]`, comma-separated). */
+function envGitHubRepos(): GitHubRepoEntry[] {
+  const reposMatch = cachedEnvContent?.match(/GITHUB_REPOS=(.+)/);
+  if (!reposMatch) return [];
+  return reposMatch[1].trim().split(',').map(r => {
+    const [repoPath, prefix] = r.trim().split(':');
+    const [owner, repo] = repoPath.split('/');
+    return { owner, repo, prefix };
+  }).filter(r => r.owner && r.repo);
+}
+
+/**
+ * PAN-7792: the repositories whose GitHub webhooks the dashboard accepts, as
+ * lower-case `owner/repo`: every GITHUB_REPOS entry and every `github_repo` in
+ * projects.yaml, with or without a prefix, Jira or not, no token needed. The
+ * poller's list in getGitHubConfig() is narrower because it reads every page.
+ */
+export function webhookRepositories(): ReadonlySet<string> {
+  return new Set(
+    [...envGitHubRepos(), ...registeredRepos().tracked].map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase()),
+  );
 }
 
 // GitHub configuration
@@ -170,7 +221,6 @@ export function mergePrefixedRepos(env: readonly GitHubRepoEntry[], prefixed: re
  */
 export function getGitHubConfig(): GitHubConfig | null {
   let token: string | undefined;
-  let repos: GitHubRepoEntry[] = [];
 
   // 1. Check config.yaml (Settings page)
   try {
@@ -178,33 +228,20 @@ export function getGitHubConfig(): GitHubConfig | null {
     if (yamlConfig.config.trackerKeys.github) token = yamlConfig.config.trackerKeys.github;
   } catch { /* ignore */ }
 
-  // 2. Check cached ~/.overdeck.env (also get repos from here)
-  if (cachedEnvContent) {
-    if (!token) {
-      const tokenMatch = cachedEnvContent.match(/GITHUB_TOKEN=(.+)/);
-      if (tokenMatch) token = tokenMatch[1].trim();
-    }
-
-    const reposMatch = cachedEnvContent.match(/GITHUB_REPOS=(.+)/);
-    if (reposMatch) {
-      repos = reposMatch[1].trim().split(',').map(r => {
-        const [repoPath, prefix] = r.trim().split(':');
-        const [owner, repo] = repoPath.split('/');
-        return { owner, repo, prefix };
-      }).filter(r => r.owner && r.repo);
-    }
+  // 2. Check cached ~/.overdeck.env
+  if (cachedEnvContent && !token) {
+    const tokenMatch = cachedEnvContent.match(/GITHUB_TOKEN=(.+)/);
+    if (tokenMatch) token = tokenMatch[1].trim();
   }
 
   // 3. Check environment variable
   if (!token) token = process.env.GITHUB_TOKEN;
 
-  // 4. Auto-derive repos from startup-cached projects.yaml if none explicitly configured,
+  // 4. Auto-derive repos from projects.yaml if none explicitly configured,
   // else poll the connected ones beside GITHUB_REPOS (PAN-6887)
-  if (repos.length === 0) {
-    repos = [...(cachedTrackedRepos ?? [])];
-  } else {
-    repos = mergePrefixedRepos(repos, cachedPrefixedRepos ?? []);
-  }
+  const env = envGitHubRepos();
+  const { tracked, prefixed } = registeredRepos();
+  const repos = env.length === 0 ? [...tracked] : mergePrefixedRepos(env, prefixed);
 
   if (!token || repos.length === 0) return null;
   return { token, repos };

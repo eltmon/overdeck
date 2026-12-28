@@ -343,6 +343,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/bot-tasks/:id/claim', scope: 'tell' },
   { method: 'POST', path: '/api/bot-tasks/:id/report', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
+  // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
+  { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },
+  { method: 'POST', path: '/api/agent-requests/:id/sign-in/open', scope: 'admin' },
   // PAN-2608 D-10: the eleven /api/projects/:projectKey/team* routes have no row (admin); their mutations also need a root session.
   // PAN-630: GET /api/projects/:projectKey/team/audit and GET|POST /api/projects/:projectKey/team/dashboard-access and
   // DELETE …/team/dashboard-access/:tokenId have no row (admin), like the PAN-2608 team routes; the POST and DELETE also need a root session.
@@ -574,6 +577,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6048 (D-11): agents list and restart extensions; they never install, turn on or grant.
   { method: 'GET', path: '/api/browser/agent/extensions', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/extensions/:extensionId/reload', scope: 'tell' },
+  // PAN-7797: an agent asks for a sign-in on its tab and waits for the end.
+  { method: 'POST', path: '/api/browser/agent/sign-in', scope: 'tell' },
+  { method: 'GET', path: '/api/browser/agent/sign-in/:id/wait', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
@@ -778,6 +784,9 @@ export const PHONE_BROWSER_ROUTES: ReadonlyArray<{ readonly method: string; read
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId' },
   { method: 'GET', path: '/api/browser/profiles' },
   { method: 'GET', path: '/api/browser/settings' },
+  // PAN-7797: the sign-in screen's Done and Decline, and its page opened again when it is gone.
+  { method: 'POST', path: '/api/agent-requests/:id/sign-in' },
+  { method: 'POST', path: '/api/agent-requests/:id/sign-in/open' },
 ];
 
 /** True when `METHOD pathname` is a {@link PHONE_BROWSER_ROUTES} row. */

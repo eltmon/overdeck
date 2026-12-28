@@ -10,25 +10,42 @@
  * restarted — never before the first fetch, so a request already pending at
  * mount is not mistaken for "gone" (D12). Link a machine… closes this dialog
  * before opening the Link a machine dialog, so the two never stack (D-11).
+ *
+ * A sign-in (PAN-7797) is no dialog: its page fills the window. That screen reads
+ * the list itself and closes itself, so the rule above does not apply to it. It
+ * stays at `z-50`, the layer of the tab viewer's own sheets, which mount later.
  */
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { toast } from 'sonner';
 
 import { useAgentRequestDialogStore } from '../lib/agentRequestDialogStore';
+import { isSignInGroupId } from '@overdeck/contracts';
 import { usePendingAgentRequestDecisions } from '../lib/useDecisions';
 import { AgentRequestAnswer } from './AgentRequestCard';
 import { Modal } from './shared/Modal';
+
+const SignInScreen = lazy(() => import('./signIn/SignInScreen'));
 
 export function AgentRequestDialogHost() {
   const requestId = useAgentRequestDialogStore((s) => s.requestId);
   const close = useAgentRequestDialogStore((s) => s.close);
   const { decisions, isFetched } = usePendingAgentRequestDecisions();
   const decision = decisions.find((d) => d.id === requestId);
+  const signInId = isSignInGroupId(requestId) ? requestId : null;
 
   useEffect(() => {
-    if (requestId && isFetched && !decision) close();
-  }, [requestId, isFetched, decision, close]);
+    if (requestId && !signInId && isFetched && !decision) close();
+  }, [requestId, signInId, isFetched, decision, close]);
 
+  if (signInId) {
+    return (
+      <div className="fixed inset-0 z-50 bg-background">
+        <Suspense fallback={<p role="status" className="px-4 py-3 text-sm text-muted-foreground">Loading the sign-in…</p>}>
+          <SignInScreen key={signInId} groupId={signInId} onClose={close} />
+        </Suspense>
+      </div>
+    );
+  }
   if (!requestId || !decision?.agentRequest) return null;
   const { agentRequest } = decision;
 

@@ -25,6 +25,8 @@ export type PendingInputKind =
   | 'secretRequest'
   /** PAN-4942 — an agent asked the operator to link a machine (link_machine). */
   | 'machineLink'
+  /** PAN-7797 — an agent needs the operator to sign in on its tab in Overdeck's browser (request_sign_in). */
+  | 'signInRequest'
   /** PAN-4946 — an MCP client is waiting on an OAuth sign-in approval decision. */
   | 'mcpSignIn'
   /** PAN-5686 — a bot asks this machine for access; root compares its code and approves or denies. */
@@ -69,6 +71,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   heldKickoff: 'Held handoff — kickoff not sent',
   secretRequest: 'Secret requested',
   machineLink: 'Machine link requested',
+  signInRequest: 'Sign-in needed',
   mcpSignIn: 'MCP sign-in waiting',
   connectorRequest: 'Bot asks to connect',
   diskLow: 'Disk space low',
@@ -104,6 +107,7 @@ export const NEEDS_YOU_ACTION: Record<PendingInputKind, string | null> = {
   heldKickoff: 'Start the handoff, or archive it',
   secretRequest: 'Give the secret, or decline',
   machineLink: 'Link the machine, or decline',
+  signInRequest: 'Sign in, or decline',
   mcpSignIn: 'Approve or deny the sign-in',
   connectorRequest: 'Compare the code, then approve or deny',
   diskLow: 'Free disk space',

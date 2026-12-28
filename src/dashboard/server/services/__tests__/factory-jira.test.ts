@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { JiraTracker } from '../../../../lib/tracker/jira.js';
 import { jiraAutomationRules } from '../../../../lib/triggers/setup.js';
 import { _resetTriggerRateLimitsForTests, deliverTriggerEvent } from '../../../../lib/triggers/deliver.js';
@@ -248,6 +250,22 @@ describe('parseJiraDelivery', () => {
 });
 
 describe('delegateJira intake (PAN-6508)', () => {
+  it('reads and starts as work of its ticket, also in low-data mode (PAN-7796)', async () => {
+    world.jiraA.labelled('WEB-1', '500');
+    const deps = world.deps();
+    const seen: unknown[] = [];
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      const receipt = await delegateJira(world.siteA, label('WEB-1'), {
+        ...deps, workAgentAction: async (issueId) => { seen.push(currentGitHubEvent()?.kind, currentGitHubEvent()?.subject); return deps.workAgentAction(issueId); },
+      });
+      expect(receipt).toEqual({ kind: 'done', outcome: 'started', issue: 'WEB-1' });
+    } finally {
+      resetDataModeForTests();
+    }
+    expect(seen).toEqual(['issue-write', 'WEB-1']);
+  });
+
   it('jira applies the configured behavior', async () => {
     // Two sites use the key WEB with the same history id; only site A's project owns the prefix.
     world.jiraA.labelled('WEB-1', '500');

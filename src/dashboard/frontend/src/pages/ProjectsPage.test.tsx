@@ -11,6 +11,7 @@ vi.mock('../lib/selectors/agentsWorking', () => ({ useAgentsWorking: () => ({ ro
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { navigateToProjects } from '../lib/navigateToProjects';
+import { beginFirstAnswers, useNeedsYouPush } from '../lib/needsYouPush';
 import { useOpenClaims } from '../lib/openProjects';
 import type { ProjectPersonalBody } from '../lib/projectPersonal';
 import { useDashboardStore } from '../lib/store';
@@ -97,6 +98,7 @@ beforeEach(() => {
 afterEach(() => {
   toast.dismiss();
   cleanup();
+  useNeedsYouPush.setState({ firstAnswers: null });
   client.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -104,6 +106,15 @@ afterEach(() => {
 });
 
 describe('the page Projects (PAN-7684)', () => {
+  it('never says 0 or "nothing" of a project with known items while other sources are read (PAN-7795)', async () => {
+    waiting.needsMe = ['shop', 'bank'];
+    beginFirstAnswers();
+    show([project('till'), project('shop'), project('bank')], { search: '?show=needs-me' });
+    await waitFor(() => expect(rows().sort()).toEqual(['bank', 'shop']));
+    expect(heading()).toContain('2 need you');
+    for (const key of ['bank', 'shop']) expect(row(key).getByText('1 needs you')).toBeInTheDocument();
+  });
+
   it('filters by what needs the person and a tag over two owners, and a saved filter does the same after a reload', async () => {
     waiting.needsMe = ['shop', 'bank', 'blog'];
     server.tags = { shop: ['payments'], bank: ['payments'], till: ['payments'] };

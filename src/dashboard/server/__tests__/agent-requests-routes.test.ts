@@ -774,6 +774,26 @@ describe('operator machine-link handlers', () => {
     });
   });
 
+  it('lists a sign-in with its site, reason and tab, and refuses it on /secret, /linked and /decline with 409 wrong-kind (PAN-7797)', async () => {
+    const requests = createAgentRequests();
+    const caller = { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', cwd: '/w', issueId: 'PAN-1', tmuxSession: null } as const;
+    const created = requests.createSignIn(caller, { site: 'Slack', reason: 'why', label: 'a', tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null });
+    if (!created.ok) throw new Error('not created');
+    const { id } = created.request;
+
+    const [row] = (handleAgentRequestList({ requests }).body as { requests: Record<string, unknown>[] }).requests;
+    expect(row).toMatchObject({ id, kind: 'sign-in', name: 'Slack', prompt: 'why', tabId: 'tab-1' });
+    expect(row).not.toHaveProperty('signIn');
+
+    const deps = { requests, hasActiveAgentToken: active, findActiveLink: deskLink };
+    for (const result of [
+      await handleAgentRequestSecret(ROOT, id, JSON.stringify({ value: 'v' }), deps),
+      await handleAgentRequestLinked(ROOT, id, linkedBody, deps),
+      handleAgentRequestDecline(ROOT, id, deps),
+    ]) expect(result).toMatchObject({ status: 409, body: { code: 'wrong-kind' } });
+    expect(requests.listPending()).toHaveLength(1);
+  });
+
   it('answers 409 agent-stopped for a stopped agent, and its wait answers expired', async () => {
     const { requests, requestId } = storeWithLinkRequest();
     await expect(handleAgentRequestLinked(ROOT, requestId, linkedBody, { requests, hasActiveAgentToken: async () => false, findActiveLink: deskLink })).resolves.toEqual({

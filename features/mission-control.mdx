@@ -9,7 +9,7 @@ Command Deck is where you work with a project's agents: the project's conversati
 
 ## Layout
 
-The top bar spans the full window width. It starts with the Overdeck brand, which opens Home. Near its right end, the speaker button mutes text-to-speech with one click, and its arrow opens volume and TTS settings ([Mute and volume from the top bar](/configuration/voice#mute-and-volume-from-the-top-bar)). On a project's deck or the No-project deck the top bar reads the project and the open tab's label. When the open tab is a conversation, the project is that conversation's project, so it changes when you move the conversation. Below it, Command Deck uses a two-panel layout:
+The top bar spans the full window width. It starts with the Overdeck brand, which opens Home, and the version that runs, which opens its [changelog](/changelog) entry (in a window of 1360 px or more, or 1760 px while the bar says something about the network). When a newer version is known, the same place says so and opens the updater. Near its right end, the speaker button mutes text-to-speech with one click, and its arrow opens volume and TTS settings ([Mute and volume from the top bar](/configuration/voice#mute-and-volume-from-the-top-bar)). On a project's deck or the No-project deck the top bar reads the project and the open tab's label. When the open tab is a conversation, the project is that conversation's project, so it changes when you move the conversation. Below it, Command Deck uses a two-panel layout:
 
 - **Left side**: a menu, and beside it the project line and the selected project's conversations and issues
 - **Main panel (right)**: the Stage, with the project's Home pane, conversations, issues and code files in tabs
@@ -23,7 +23,7 @@ The left column is the same on every page. On the Flywheel page, in Settings or 
 The menu is a narrow bar of icons. Point at an icon, or move to it with `Tab`, to see its name. **Show names** at its top opens the names beside the icons, and **Hide names** closes them; your browser remembers the choice. A dot on an icon means something: amber on **Work** when something needs you, blue on **Flywheel** during a run, orange on **Usage** when a plan is at 90 % or more. With names, the same states are words and numbers.
 
 - **At the top:** **Project home** and **Files** (both only when a project is selected; **Files** opens the work dock on Files, the same as `Ctrl+Shift+E`), **Work**, **Flywheel**, **Order books**, **Usage** and **More**. **More** holds every other view, grouped as Operations, Infrastructure, Observability and System. Experimental views appear there only when experimental features are on.
-- **At the bottom:** your [plan usage](/features/usage#the-menu-widget), **Machines** with the number online, **Bots**, **Settings** and **Help**. **Help** holds the keyboard shortcuts, the version (click it to check for updates; its tooltip says when Overdeck runs from a source checkout), **Rebuild** (only in a source checkout; the icon has a blue dot while it builds and a red one when it failed) and how old the data on screen is.
+- **At the bottom:** your [plan usage](/features/usage#the-menu-widget), **Machines** with the number online, **Bots**, **Settings** and **Help**. **Help** holds the keyboard shortcuts, the version (click it to check for updates; its tooltip says when Overdeck runs from a source checkout), the **Changelog** of the version that runs, **Rebuild** (only in a source checkout; the icon has a blue dot while it builds and a red one when it failed) and how old the data on screen is.
 
 ### The project line
 
@@ -206,7 +206,10 @@ surface. A dismissed question is still an open one.
 
 The top bar's **Needs you · N** button counts the same things once each: every
 question, plan, permission request, issue that needs you, Flywheel request and
-system decision. The Home page's "Needs you" card shows the same number. Open
+system decision. The Home page's "Needs you" card shows the same number. While
+the page still reads, the button shows the last number of this browser in grey,
+and the other places show "–"; only the All projects page counts what it already knows. If something cannot be read, the number has a
+plus, such as "3+", and the text beside it names what is missing. Open
 the button to see the items grouped by project, and use **Open Activity** for
 system events. Each row in the menu shows how long the item has waited. The Activity page's
 **Needs you** list shows every item this number counts, Flywheel requests included. It also holds

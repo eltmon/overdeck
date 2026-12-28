@@ -16,7 +16,7 @@ import { Activity, BookOpen, ChevronDown, FolderTree, Gauge, Home, LayoutGrid, M
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
-import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { lastNeedsYouCount, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
@@ -58,6 +58,8 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
   const flywheelRunning = useFlywheelRunning();
   const needsCount = countNeedsYou(useNeedsYouItems());
   const needsGaps = useNeedsYouGaps();
+  const needsReading = stillReading(needsGaps);
+  const [lastNeedsCount] = useState(lastNeedsYouCount);
   const usage = useTightestUsage();
   const [moreOpen, setMoreOpen] = useState(false);
   // A popup must not turn into an unfolded group, nor the other way round.
@@ -104,6 +106,12 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
   };
 
   const needsText = needsYouCount(needsCount, needsGaps);
+  // PAN-7795: until every source has answered, only the last number, in grey.
+  const work = needsReading
+    ? { state: 'still reading what needs you', dot: lastNeedsCount === null ? null : 'bg-state-waiting', count: lastNeedsCount }
+    : needsCount > 0
+      ? { state: `${needsText} ${needsText === 1 ? 'needs' : 'need'} you`, dot: 'bg-state-needs-you', count: needsText }
+      : { state: null, dot: null, count: null };
   const pickMore = (id: Tab) => {
     if (!open) setMoreOpen(false);
     onTabChange(id);
@@ -132,9 +140,9 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         open={open}
         active={isWorkTab(activeTab)}
         onClick={() => onTabChange(lastWorkTab())}
-        state={needsCount > 0 ? `${needsText} ${needsText === 1 ? 'needs' : 'need'} you` : null}
-        dot={needsCount > 0 ? 'bg-state-needs-you' : null}
-        trailing={needsCount > 0 && <span data-testid="sidebar-work-count">{needsText}</span>}
+        state={work.state}
+        dot={work.dot}
+        trailing={work.count !== null && <span data-testid="sidebar-work-count">{work.count}</span>}
       />
       <MenuButton
         testId="sidebar-flywheel"

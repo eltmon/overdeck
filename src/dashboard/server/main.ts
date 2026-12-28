@@ -479,8 +479,6 @@ if (!isPeerDashboard) {
       const { inferMissingProjectTrackers } = await import('../../lib/projects/infer-tracker.js');
       const configured = await inferMissingProjectTrackers();
       if (configured.length === 0) return;
-      // The GitHub issue poller reads its repo list from this startup cache.
-      await initTrackerConfigCache();
       const { getProjectPipelineMembership } = await import('./services/pipeline-membership.js');
       for (const project of configured) {
         console.log(`[overdeck] Configured ${project.name}: github_repo ${project.githubRepo} (from its origin remote)`);
