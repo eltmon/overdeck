@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7684",
   "created": "2026-12-28T02:35:08.773Z",
-  "updated": "2026-12-28T02:47:05.575Z",
+  "updated": "2026-12-28T02:47:06.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "resting-projects.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T02:47:05.574Z"
+    },
+    "resting-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7684",
+      "claimedAt": "2026-12-28T02:47:06.621Z"
     }
   }
 }
