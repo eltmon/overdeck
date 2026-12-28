@@ -101,7 +101,7 @@ function noteWhatChanged(event: string, repository: string, payload: GitHubState
     : event === 'pull_request_review' ? action !== 'submitted' || review?.state?.toLowerCase() !== 'commented' || carriesVerdict(review.body)
       : event === 'issue_comment' && carriesVerdict(comment?.body, changes?.body?.from);
   const approves = approvedCommit(event, payload, sink);
-  notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}), ...(approves ? { approves } : {}) }, now);
+  notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}), ...(approves ? { approves } : {}), ...(takesApprovalBack(event, payload, sink) ? { takesBack: true } : {}) }, now);
 }
 
 const MAY_APPROVE = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -131,6 +131,15 @@ function approvedCommit(event: string, payload: GitHubStatePayload, sink: GitHub
   if (!said || (payload.action !== 'created' && payload.action !== 'submitted') || !mayApprove(said, sink)) return null;
   const marker = parseVerdictMarkerWithSha(said.body);
   return marker?.verdict === 'APPROVED' ? marker.sha : null;
+}
+
+/** Only who may write can dismiss a review. A stranger's "changes requested" takes nothing back, as his approval gives nothing. */
+function takesApprovalBack(event: string, payload: GitHubStatePayload, sink: GitHubStateSink): boolean {
+  if (event === 'pull_request_review' && payload.action === 'dismissed') return true;
+  const said = event === 'issue_comment' ? payload.comment : event === 'pull_request_review' ? payload.review : undefined;
+  if (!said || (payload.action !== 'created' && payload.action !== 'submitted') || !mayApprove(said, sink)) return false;
+  const marker = parseVerdictMarkerWithSha(said.body);
+  return (event === 'pull_request_review' && payload.review?.state?.toLowerCase() === 'changes_requested') || (marker !== null && marker.verdict !== 'APPROVED');
 }
 
 function reducePullRequest(repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {

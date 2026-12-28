@@ -205,6 +205,34 @@ describe('refused by the limit for looks (PAN-7668)', () => {
     expect(heldBackThreadCounts('o/a')).toMatchObject({ countedAt: null });
   });
 
+  it('says no age for a number that was never read, also after a failure and a refusal', async () => {
+    ask.mockRejectedValueOnce(lost());
+    await read();
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockRejectedValueOnce(refused());
+    await read();
+    expect(heldBackThreadCounts('o/a')).toMatchObject({ countedAt: null });
+  });
+
+  it('says that the number is old also after a second refusal, with the time of the next question', async () => {
+    ask.mockResolvedValueOnce(answer(repository([1, [false]])));
+    const countedAt = Date.now() + 100;
+    await read();
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockImplementation(async () => { throw refused(); });
+    await read();
+    await vi.advanceTimersByTimeAsync(46_000);
+    const { againAt, ...held } = heldBackThreadCounts('o/a')!;
+    expect(held).toEqual({ countedAt });
+    const times = ask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(againAt - Date.now() - 300);
+    await read();
+    expect(ask.mock.calls.length).toBe(times);
+    await vi.advanceTimersByTimeAsync(100);
+    await read();
+    expect(ask.mock.calls.length).toBe(times + 1);
+  });
+
   it('refused twice it waits for its next turn', async () => {
     ask.mockImplementation(async () => { throw refused(); });
     await read();

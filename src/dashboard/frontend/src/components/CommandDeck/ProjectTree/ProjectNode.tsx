@@ -16,7 +16,7 @@ import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../../lib/store';
 import { listRowStanding } from '../pipeline-helpers';
 import { SCAN_WORDS, type ProjectScanGap } from '../projectScan';
-import { asLine, useNextTry } from '../useNextTry';
+import { NextTry } from '../NextTry';
 import { FeatureItem, sessionMatchesFilter, type TreeSessionFilter } from './FeatureItem';
 import { FoldedLine } from './FoldedLine';
 import type { Harness } from '../../shared/ModelPicker';
@@ -97,7 +97,6 @@ const NONE_FOUND = { 'needs-you': 'No issue needs you', working: 'No agent works
 export function ProjectNode({
   name, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
 }: ProjectNodeProps) {
-  const nextTry = useNextTry(nextTryAt);
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
   const isSelected = ({ feature }: Row) => feature.issueId === selectedFeature;
@@ -136,7 +135,7 @@ export function ProjectNode({
     <div className={styles.projectNode} data-component="project-node" data-project-name={name}>
       {matching.length === 0 && (
         <p className={columnStyles.empty} data-testid="issues-empty">
-          {features.length === 0 && scan && !keptAt ? (nextTry ? asLine(nextTry) : SCAN_WORDS[scan].line) : none}
+          {features.length === 0 && scan && !keptAt ? (nextTryAt ? <NextTry at={nextTryAt} sentence /> : SCAN_WORDS[scan].line) : none}
         </p>
       )}
       {listed.map(item)}

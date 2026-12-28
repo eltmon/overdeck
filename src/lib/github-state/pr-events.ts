@@ -15,6 +15,8 @@ export interface PrEvent {
   newHead?: string | undefined;
   /** The commit that somebody who may approve approved with it, as they wrote it: it can be shortened (PAN-7499). */
   approves?: string | undefined;
+  /** Somebody who may approve said otherwise, or an approval was dismissed. */
+  takesBack?: boolean | undefined;
 }
 
 interface Said {
@@ -83,9 +85,11 @@ export function isUnjudged(repository: string, number: number, pr: { headSha: st
   return head.decision === (pr.reviewDecision ?? null) && later.some((event) => event.updatedAt === pr.updatedAt) && !later.some(({ touchesVerdict }) => touchesVerdict);
 }
 
-/** Whether an event said that this commit was approved. It proves nothing: it says that a merge may wait for a look. */
+/** Whether an event said that this commit was approved, and none since then took it back. It proves nothing: it says that a merge may wait for a look. */
 export function saidApproved(repository: string, number: number, headSha: string | null): boolean {
-  return headSha !== null && (pullRequests.get(keyOf(repository, number))?.events.some(({ approves }) => approves !== undefined && headSha.startsWith(approves)) ?? false);
+  const events = pullRequests.get(keyOf(repository, number))?.events ?? [];
+  const approved = headSha === null ? -1 : events.findLastIndex(({ approves }) => approves !== undefined && headSha.startsWith(approves));
+  return approved >= 0 && !events.slice(approved + 1).some(({ takesBack }) => takesBack);
 }
 
 export function resetPrEventsForTests(now: number = Date.now()): void {

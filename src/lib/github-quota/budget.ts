@@ -57,6 +57,8 @@ export interface BudgetDoor {
 }
 
 let budgetDoor: BudgetDoor | null = null;
+/** A second try comes up to 5 seconds after the time it was told (`second-try.ts`). */
+const TOLD_KEPT_MS = 5_000;
 let lastCallId = 0;
 
 /** `null` (the default) means that this process has no budget. */
@@ -296,7 +298,8 @@ export class GitHubBudget implements BudgetDoor {
     if (before >= Math.max(first, now)) return before;
     this.#told.delete(key);
     let at = first;
-    for (const told of this.#told.values()) at = Math.max(at, told < this.#startEnds ? this.#firstAfterStart('background') : told + PLACE_RETURNS_MS);
+    // Who did not come at its time, nor within the seconds that a second try may be late, holds no place any more.
+    for (const told of this.#told.values()) if (told >= now - TOLD_KEPT_MS) at = Math.max(at, told < this.#startEnds ? this.#firstAfterStart('background') : told + PLACE_RETURNS_MS);
     this.#told.set(key, at);
     return at;
   }

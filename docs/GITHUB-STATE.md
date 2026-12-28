@@ -131,8 +131,8 @@ A look takes one place when it goes out, more when it sent several requests, and
 | Home | What is there when |
 |---|---|
 | 1 to 3 projects | tickets, pull requests with their checks, main and the pipeline lists within 5 seconds. The CI runs of main after 2 minutes with one project, else after about 5 and a half |
-| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes, the pipeline lists within 8, the CI runs of main within 10 |
-| 1 project with 3,000 tickets | more than half of the tickets at once, all within 7 minutes, the oldest first. The pipeline lists within 10 |
+| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes, the pipeline lists and the CI runs of main within 10, pull requests linked to a conversation within 12 |
+| 1 project with 3,000 tickets | more than half of the tickets at once, all within 7 minutes, the oldest first. The pipeline lists after about 10 |
 
 Each piece of 100 tickets is one look. The page does not say yet that a list is still being read; PAN-7682 changes both.
 

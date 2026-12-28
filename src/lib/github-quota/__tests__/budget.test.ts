@@ -154,6 +154,19 @@ describe('the places of the start (PAN-7648)', () => {
     }
   });
 
+  it('a caller that never came at its time does not send the next one behind the start', () => {
+    const budget = budgetFor(true);
+    vi.setSystemTime(at(2, 10));
+    askTimes(budget, 'pulse', 16);
+    expect(ask(budget, 'background', 'close-out')).toBe(true);
+    expect(budget.enter(callOf('background', 'close-out'))).toBe(at(3));
+    // The place of minute 3 was free, and nobody came. In minute 3 the pulse is made, so minute 4 has one again.
+    vi.setSystemTime(at(3, 10));
+    expect(ask(budget, 'pulse', 'github-state')).toBe(true);
+    vi.setSystemTime(at(3, 20));
+    expect(budget.enter(callOf('background', 'pr-facts'))).toBe(at(4));
+  });
+
   it('a pulse in each minute has its place, whatever background looks take', () => {
     const budget = budgetFor(true);
     for (const minute of [0, 1, 2, 3, 4]) {
