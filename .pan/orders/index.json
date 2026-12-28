@@ -105,12 +105,18 @@
     "id": "2026-12-27-finish-the-software-factory-campaign",
     "name": "Finish the software factory campaign",
     "status": "ready",
-    "updatedAt": "2026-12-28T11:41:47.628Z"
+    "updatedAt": "2026-12-28T14:13:31.026Z"
   },
   {
     "id": "2026-12-27-many-projects",
     "name": "Many projects",
     "status": "ready",
     "updatedAt": "2026-12-27T22:59:41.831Z"
+  },
+  {
+    "id": "2026-12-28-dependencies-up-to-date",
+    "name": "Dependencies up to date",
+    "status": "draft",
+    "updatedAt": "2026-12-28T17:16:25.655Z"
   }
 ]
