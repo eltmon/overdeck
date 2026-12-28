@@ -118,6 +118,10 @@ A look takes one place when it goes out, more when it sent several requests, and
 - **The page of a person** never shares the refused read of a tab. It asks itself: the board of the merge train, the review threads, and the statistics of the Flywheel.
 - **An approval is never refused.** Its message still proves nothing, because anybody can approve in a public repository. A submitted approval of the head commit by an owner, a member, a collaborator or Overdeck's own App makes the next pulse of the repository one that the limit lets through, at most 60 seconds away. A person who waits for the review (`pan pr wait`) has it at once. An approval by anybody else is an event like any other. GitHub's own decision counts, and the merge reads it live.
 
+**Every look says who asked (PAN-7747).** The limit is decided by the ledger, so a line whose `at` has only general names, such as `askGitHub` or `ask<read`, is of no use: five functions are called `askGitHub`. The chain of names ends at a timer, at a question that several share, and where somebody else starts a program. There `rememberCallers` or `withCallersOf` (`src/lib/call-site.ts`) carries it across. `github-start-open-tabs.test.ts` fails for a look without a name of its own (`namesAsker`).
+
+**"There is none" is an answer too (PAN-7747).** What GitHub said about the pull request of an open ticket page is kept over a restart, also that there is none, and stands until the ticket changes (`issue-mr-url.ts`). A pull request that is opened shows in the local state without a question.
+
 `github-start-open-tabs.test.ts` holds this with a start that has only 13 places.
 
 The delivery timeline of a past merge can need many reads, and nobody waits for it. So each of them waits until more than 6 places are free, at most 5 minutes (`whenRoom` in `delivery-timeline-github.ts`, PAN-7573).
