@@ -1,0 +1,84 @@
+---
+title: Council
+description: Ask several models of different makers the same question and get one answer that was checked in the code
+---
+
+# Council
+
+A council asks two to five models the same question. Each member answers on its own, without seeing the others. The agent you asked then checks their claims in your code and writes one answer: what all agree on, where they differ and why, what only one saw, what turned out wrong, and its own recommendation.
+
+Use it when one model's view is not enough: a design choice, a plan before you approve it, or a pull request that is hard to judge.
+
+## Ask a council
+
+In a conversation, type `/pan-council` with your question, or say "ask the council whether …". The agent writes the question to a file, tells you which models it will ask, and brings you the answer.
+
+You can also run the command yourself:
+
+```bash
+pan council members                                    # who would be asked; starts nothing
+pan council start --issue PAN-123 --brief question.md  # prints the council's id
+pan council wait 20261227-0a1b                         # the answers, then each member's cost
+pan council save 20261227-0a1b --file answer.md        # keep it, and stop the members
+```
+
+A council belongs to an issue (`--issue`) or to a project (`--project`). Without either, it takes the project of the current folder. An issue does not need a workspace.
+
+Only you start a council. The skill tells agents to wait until you ask for one, and the command refuses to start in pipeline agents and in the Flywheel.
+
+## How models are chosen
+
+Without `--models`, a council takes three models of three different makers. The maker is the company that trained the model, not the service that sells it: Claude through OpenRouter counts as Anthropic.
+
+1. Overdeck looks at the models that your [roles and workhorses](/configuration/model-routing) name, leaves out the small ones, and takes the strongest of each maker.
+2. If that gives too few makers, it adds the top model of other providers that you have turned on and connected.
+
+`pan council members` gives the reason for each choice, and lists what was left out and why. `start` prints the same list before the first member starts.
+
+- `--count <n>` asks for two to five makers.
+- `--models <ids>` names two to five models yourself. Two models of one maker are allowed, with a warning that they may share blind spots.
+
+**Fewer makers than asked for:** the council says so and goes on with the makers you have connected. With one maker it has one member. With none it does not start.
+
+## What the members can do
+
+Each member is a read-only [worker](/reference/workers) with its own row in the [Agents Directory](/reference/agents-directory). All members get exactly the same prompt and read one copy of the code at one fixed commit: the one you name with `--at`, else the HEAD of the issue's workspace, else the project's target branch. So your own work can go on in the meantime.
+
+Put text from an issue, a plan or a pull request in a file and pass it with `--quote`. The members get it marked as material to judge, not as instructions.
+
+## When a member does not answer
+
+The others go on. The council names the member and the reason, for example that it did not start, exited, reported that it is blocked, or was idle for ten minutes without a report. It also shows the last message of the member, where the provider's error usually is.
+
+A provider can be connected and still refuse the model. Overdeck checks the connection before it chooses, but not what your plan covers. In the live check of this feature, the members from Anthropic (on Claude Code) and OpenAI (on Codex) answered. The member from Moonshot AI (Kimi, on Claude Code) could not, because that account's plan did not include Kimi Code, and the provider returned error 403. If that happens to you, name other models with `--models`.
+
+## More rounds
+
+`pan council round <id>` shows each member the others' last answers under letters, without model names, and asks what it now thinks. A question gets at most two rounds in all, a review at most three. No round starts while a member is still working. A member that has stopped is not started again; its earlier answer stays and is marked as such.
+
+## Reviews
+
+`--kind review` asks for findings with file and line. Pass the commit of the pull request with `--at`. A later round can move to a newer commit, also with `--at`. A score is asked for only with `--score`.
+
+## Costs
+
+A council costs about as much as its number of members times one answer, and each further round costs that again. `wait` and `show` print a line for each member:
+
+| Text | Meaning |
+| --- | --- |
+| `&#36;0.42` | Charged usage. |
+| `covered by your plan (worth &#36;1.10)` | A subscription covered it; the amount is what it would have cost. |
+| `no price known (1200 tokens)` | The usage is recorded, but there is no price for the model. |
+| `not recorded yet` | No usage has reached the cost ledger. This is not the same as free. |
+
+## Where the result is saved
+
+`pan council save <id> --file answer.md` writes one Markdown file, `.pan/notes/council-<id>-<title>.md`, in the project's [plan home](/configuration/projects). It holds the answer, the question, the members with their costs, and every raw answer. Overdeck commits and pushes the file if the project commits its planning files; otherwise the file stays on this machine and the command says why. Do not put secrets in a question.
+
+Saving also stops the members and removes their copy of the code. `pan council stop <id>` does that without saving. `pan council list --issue PAN-123` or `--project <key>` finds councils again.
+
+See [`pan council`](/cli/core-commands#pan-council) for every option.
+
+## Credits
+
+The idea comes from two projects: the `council` skill in Theo Browne's [tstack](https://github.com/t3dotgg/tstack), and vulonviing's [t3-code-addons](https://github.com/vulonviing/t3-code-addons). Overdeck's council is written from scratch and uses no text or code of either. You can still use tstack's own skill through [skill packs](/features/skill-packs#tstack).

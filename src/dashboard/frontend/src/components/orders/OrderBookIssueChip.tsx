@@ -1,10 +1,15 @@
 import type { OrderBook } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 
-async function fetchOrderBooks(): Promise<OrderBook[]> {
+import { withProject } from './projectScope';
+
+/** The server names the project of every book; an older server does not. */
+type ListedBook = OrderBook & { project?: string };
+
+async function fetchOrderBooks(): Promise<ListedBook[]> {
   const response = await fetch('/api/orders');
   if (!response.ok) throw new Error(`GET /api/orders → ${response.status}`);
-  const payload = await response.json() as { books?: OrderBook[] };
+  const payload = await response.json() as { books?: ListedBook[] };
   return payload.books ?? [];
 }
 
@@ -23,7 +28,7 @@ export function OrderBookIssueChip({ issueId, compact = false }: { issueId: stri
   if (!membership?.item) return null;
   return (
     <a
-      href={`/orders?book=${encodeURIComponent(membership.book.id)}`}
+      href={withProject(`/orders?book=${encodeURIComponent(membership.book.id)}`, membership.book.project)}
       data-section="OrderBookIssueChip"
       onClick={(event) => event.stopPropagation()}
       className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground hover:text-primary"

@@ -1,0 +1,169 @@
+{
+  "version": "1",
+  "issueId": "PAN-7669",
+  "created": "2026-12-27T22:43:41.261Z",
+  "updated": "2026-12-27T23:30:34.542Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "council-home": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:43:41.261Z",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-home.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-home.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-home.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-home.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-home.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:46:17.263Z"
+    },
+    "council-roster": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:46:17.848Z",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-roster.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:47:53.943Z"
+    },
+    "council-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:47:54.384Z",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-start.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:55.248Z"
+    },
+    "council-rounds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:53:55.634Z",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-rounds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-rounds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-rounds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-rounds.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-rounds.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:56:12.787Z"
+    },
+    "council-record": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:56:13.214Z",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-record.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:03.590Z"
+    },
+    "council-skill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:58:03.996Z",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    },
+    "council-skill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    },
+    "council-skill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    },
+    "council-skill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    },
+    "council-skill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    },
+    "council-skill.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:30:34.541Z"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 /**
  * `/api/anywhere/integrations` (PAN-6528): the management routes behind Settings → Anywhere →
- * Integrations and `pan integrations`.
+ * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603) and the Jira sign-in.
  *
  * Admin only (no `route-scopes.ts` row, D-1), and never from a channel: one machine must not edit
  * the account's installs through another machine's dashboard. Every answer, refusals included,
@@ -9,13 +9,19 @@
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
  * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
- * delegation opt-in (D-12). When the installs cannot be read it still answers 200 with
+ * delegation opt-ins of Linear and Slack (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
- * single-use install URL (install and reconnect). `GET …/:provider/:workspaceId/members` lists the
- * Linear workspace's members, only on the install's target machine (D-6). `POST …/allowlist`
+ * single-use install URL (install and reconnect). For Slack it first turns on
+ * `integrations.slack.delegation` in this machine's config (`slack-settings.ts`); if that write fails,
+ * the answer is its error, without the URL. `GET …/:provider/:workspaceId/members` lists the
+ * people of the Linear or Slack workspace, only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
  * uninstalls (FR-5).
+ *
+ * `GET` and `POST …/slack/:workspaceId/channels` (PAN-6603) read and set the default project of a Slack
+ * channel. The map is in this machine's config, and only the install's target machine reads it, so both
+ * answer 409 elsewhere (D-4). The POST calls nothing at Slack.
  *
  * Jira (PAN-6924) is a person's sign-in, not a workspace install: it has no members and no allowlist
  * here, and only its target machine may remove it. The list also says whether overdeck.ai offers the
@@ -39,9 +45,12 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstallView, type IntegrationProvider, type IntegrationUser } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
+import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -55,6 +64,7 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
 import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
+import { listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
@@ -74,7 +84,8 @@ export interface IntegrationsResponse {
   readonly installsError: { readonly code: string; readonly message: string } | null;
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
-  readonly delegation: { readonly linear: boolean };
+  /** What this machine runs instead of only recording it. */
+  readonly delegation: { readonly linear: boolean; readonly slack: boolean };
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
@@ -112,6 +123,20 @@ export interface IntegrationMember {
 export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
+}
+
+export interface SlackChannelsResponse {
+  /** The public and private channels the bot is in, by name. */
+  readonly channels: readonly SlackChannel[];
+  readonly truncated: boolean;
+  /** Channel id to project key: the whole map of this machine, which can name channels not listed here. */
+  readonly channelProjects: Readonly<Record<string, string>>;
+  /** The projects registered on this machine, by key. */
+  readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>;
+}
+
+export interface SlackChannelProjectsResponse {
+  readonly channelProjects: Readonly<Record<string, string>>;
 }
 
 const CHANNEL_REFUSAL = 'A linked machine cannot manage this account\'s integrations here';
@@ -156,17 +181,23 @@ export function statusOfIntegrationError(code: string): number {
 
 const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
 
+/** PAN-6603 D-3: until overdeck.ai has the Slack app, its own message says what is missing. */
+const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
+
 /**
- * D-5: an `IntegrationRequestError` or `LinearApiError` answers its own fixed message; a
+ * D-5: an `IntegrationRequestError`, `LinearApiError` or `SlackApiError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
 function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
-    return json({ error: error.message, code: error.code }, statusOfIntegrationError(error.code));
+    const message = provider === 'slack' && error.code === 'integration_not_configured' ? SLACK_NOT_OFFERED : error.message;
+    return json({ error: message, code: error.code }, statusOfIntegrationError(error.code));
   }
+  if (error instanceof IntegrationsConfigError) return json({ error: error.message, code: 'config_invalid' }, 422);
   if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
+  if (error instanceof SlackApiError) return json({ error: error.message, code: `slack_${error.code}` }, 502);
   if (error instanceof ProviderUnauthorizedError) {
     return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
   }
@@ -213,11 +244,12 @@ async function recordedRequests(): Promise<readonly IntegrationRequestRow[]> {
   }
 }
 
-async function linearDelegationEnabled(): Promise<boolean> {
+async function delegationOptIns(): Promise<IntegrationsResponse['delegation']> {
   try {
-    return (await loadConfigNoMigration()).config.integrations.linear.delegation === true;
+    const { linear, slack } = (await loadConfigNoMigration()).config.integrations;
+    return { linear: linear.delegation === true, slack: slack.delegation === true };
   } catch {
-    return false;
+    return { linear: false, slack: false };
   }
 }
 
@@ -257,7 +289,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installs,
     installsError,
     requests: await recordedRequests(),
-    delegation: { linear: await linearDelegationEnabled() },
+    delegation: await delegationOptIns(),
     jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
     jiraBindings: readableJiraBindings(),
   };
@@ -294,14 +326,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Providers that are connected from here. Slack's button comes with its own issue (PAN-6603). */
-const CONNECTABLE = ['linear', 'jira'] as const;
+/** Providers that are connected from here. */
+const CONNECTABLE = ['linear', 'slack', 'jira'] as const;
 type ConnectableProvider = (typeof CONNECTABLE)[number];
 
 /** D-10: the install body is exactly `{ provider }`, with a provider that can be connected from here. */
 function installProviderOf(body: unknown): ConnectableProvider | null {
   if (!isRecord(body) || Object.keys(body).length !== 1) return null;
   return CONNECTABLE.find((provider) => provider === body['provider']) ?? null;
+}
+
+/**
+ * PAN-6603 D-1: the Slack opt-in is written once the URL has arrived, so an install that overdeck.ai
+ * refused changes nothing here, and it is on before the first Slack event can come.
+ */
+async function installAnswer(provider: ConnectableProvider): Promise<HttpServerResponse.HttpServerResponse> {
+  const { url, expiresAt } = await requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider });
+  if (provider === 'slack') await turnOnSlackDelegation();
+  return json({ url, expiresAt } satisfies IntegrationInstallUrlResponse);
 }
 
 /** FR-5: a single-use install URL; the same route reconnects. The URL appears only in this body (NFR-1). */
@@ -314,12 +356,9 @@ const installRoute = HttpRouter.add(
     if (refused) return refused;
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     const provider = installProviderOf(body);
-    if (provider === null) return json({ error: 'The body must be { "provider": "linear" } or { "provider": "jira" }', code: 'bad_request' }, 400);
+    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" } or { "provider": "jira" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider }).then(
-        (answer) => json({ url: answer.url, expiresAt: answer.expiresAt } satisfies IntegrationInstallUrlResponse),
-        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider),
-      ),
+      installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
     );
   }),
 );
@@ -340,28 +379,45 @@ function refuseJiraPeople(provider: IntegrationProvider): HttpServerResponse.Htt
 
 const UNKNOWN_INSTALL = 'This account has no install in that workspace';
 
-function notTargetAnswer(label: string | null): HttpServerResponse.HttpServerResponse {
+/** `what` is what only the target machine can do, such as "read the Slack member list". */
+function notTargetAnswer(label: string | null, what: string): HttpServerResponse.HttpServerResponse {
   const where = label ?? 'the machine this installation sends events to';
-  return json({ error: `Only ${where} can read the Linear member list`, code: 'not_target_machine', targetLabel: label }, 409);
+  return json({ error: `Only ${where} can ${what}`, code: 'not_target_machine', targetLabel: label }, 409);
 }
 
-/** FR-3, D-6: checked locally (install known, this machine is its target) before any token request. */
+/** The workspace apps whose people can be listed; another provider has no install to list for. */
+const MEMBER_LISTERS: Partial<Record<IntegrationProvider, typeof listLinearMembers>> = { linear: listLinearMembers, slack: listSlackMembers };
+
+/** Runs `run` only when the install is known and this machine is its target; checked locally, before any token request. */
+async function onTargetMachine(
+  cache: IntegrationInstalls,
+  { provider, workspaceId, what }: { readonly provider: IntegrationProvider; readonly workspaceId: string; readonly what: string },
+  run: () => Promise<HttpServerResponse.HttpServerResponse>,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const install = await cache.get(provider, workspaceId);
+  if (!install) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
+  if (install.environmentId !== (await ensureEnvironmentIdentity()).environmentId) return notTargetAnswer(label, what);
+  try {
+    return await run();
+  } catch (error) {
+    // The Worker moved the target meanwhile: the same answer as the local check.
+    if (error instanceof IntegrationRequestError && error.code === 'not_target_machine') return notTargetAnswer(null, what);
+    throw error;
+  }
+}
+
+/** FR-3, D-6. */
 async function membersAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
   const cache = currentIntegrationInstalls();
   const tokens = currentIntegrationTokens();
   if (!cache || !tokens) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
-  const install = await cache.get(provider, workspaceId);
-  if (!install) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
-  const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
-  if (install.environmentId !== (await ensureEnvironmentIdentity()).environmentId) return notTargetAnswer(label);
-  try {
-    const { members, truncated } = await listLinearMembers({ tokens }, workspaceId);
+  const listMembers = MEMBER_LISTERS[provider];
+  if (!listMembers) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  return onTargetMachine(cache, { provider, workspaceId, what: `read the ${PROVIDER_NAMES[provider]} member list` }, async () => {
+    const { members, truncated } = await listMembers({ tokens }, workspaceId);
     return json({ members, truncated } satisfies IntegrationMembersResponse);
-  } catch (error) {
-    // The Worker moved the target meanwhile: the same answer as the local check.
-    if (error instanceof IntegrationRequestError && error.code === 'not_target_machine') return notTargetAnswer(null);
-    throw error;
-  }
+  });
 }
 
 const membersRoute = HttpRouter.add(
@@ -379,6 +435,78 @@ const membersRoute = HttpRouter.add(
       membersAnswer(params.provider, params.workspaceId).catch((error: unknown) =>
         errorAnswer(error, 'GET /api/anywhere/integrations/:provider/:workspaceId/members', params.provider),
       ),
+    );
+  }),
+);
+
+const CHANGE_CHANNEL_DEFAULTS = 'change the channel defaults of this workspace';
+
+async function registeredProjects(): Promise<SlackChannelsResponse['projects']> {
+  const projects = (await listProjectsAsync()).map(({ key, config }) => ({ key, name: config.name || key }));
+  return projects.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** PAN-6603 FR-4: the bot's channels, this machine's channel map and the projects to choose from. */
+async function channelsAnswer(workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  const tokens = currentIntegrationTokens();
+  if (!cache || !tokens) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  return onTargetMachine(cache, { provider: 'slack', workspaceId, what: CHANGE_CHANNEL_DEFAULTS }, async () => {
+    const { channels, truncated } = await listSlackChannels({ tokens }, workspaceId);
+    const { channelProjects } = (await loadConfigNoMigration()).config.integrations.slack;
+    return json({ channels, truncated, channelProjects, projects: await registeredProjects() } satisfies SlackChannelsResponse);
+  });
+}
+
+/** Exactly `{ channelId, projectKey }`; a null project clears the channel's default. */
+function channelProjectOf(body: unknown): { readonly channelId: string; readonly projectKey: string | null } | null {
+  if (!isRecord(body) || Object.keys(body).length !== 2) return null;
+  const { channelId, projectKey } = body;
+  if (typeof channelId !== 'string' || !SLACK_CHANNEL_ID_RE.test(channelId)) return null;
+  return projectKey === null || typeof projectKey === 'string' ? { channelId, projectKey } : null;
+}
+
+async function saveChannelAnswer(workspaceId: string, body: unknown): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  const choice = channelProjectOf(body);
+  if (choice === null) return json({ error: 'The body must be { "channelId": a Slack channel id, "projectKey": a project key or null }', code: 'bad_request' }, 400);
+  const { channelId, projectKey } = choice;
+  return onTargetMachine(cache, { provider: 'slack', workspaceId, what: CHANGE_CHANNEL_DEFAULTS }, async () => {
+    if (projectKey !== null && !(await registeredProjects()).some(({ key }) => key === projectKey)) {
+      return json({ error: 'That project is not registered on this machine', code: 'bad_request' }, 400);
+    }
+    return json({ channelProjects: await saveSlackChannelProject(channelId, projectKey) } satisfies SlackChannelProjectsResponse);
+  });
+}
+
+const channelsRoute = HttpRouter.add(
+  'GET',
+  '/api/anywhere/integrations/slack/:workspaceId/channels',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, false);
+    if (refused) return refused;
+    const params = installParams({ ...(yield* HttpRouter.params), provider: 'slack' });
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    return yield* Effect.promise(() =>
+      channelsAnswer(params.workspaceId).catch((error: unknown) => errorAnswer(error, 'GET /api/anywhere/integrations/slack/:workspaceId/channels', 'slack')),
+    );
+  }),
+);
+
+const saveChannelRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/slack/:workspaceId/channels',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const params = installParams({ ...(yield* HttpRouter.params), provider: 'slack' });
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    return yield* Effect.promise(() =>
+      saveChannelAnswer(params.workspaceId, body).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/slack/:workspaceId/channels', 'slack')),
     );
   }),
 );
@@ -634,4 +762,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);

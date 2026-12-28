@@ -1,11 +1,12 @@
 /**
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
  * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
- * (PAN-6924): which sign-in a site uses, and going back to an API token. The wire types mirror
+ * (PAN-6924): which sign-in a site uses, and going back to an API token, and the channel defaults of a
+ * Slack install (PAN-6603). The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
-import type { IntegrationInstallView, IntegrationUser } from '@overdeck/contracts';
+import type { IntegrationInstallView, IntegrationProvider, IntegrationUser } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
@@ -36,7 +37,8 @@ export interface IntegrationsResponse {
   readonly installsError: { readonly code: string; readonly message: string } | null;
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
-  readonly delegation: { readonly linear: boolean };
+  /** `slack` is absent only in the answer of a server older than PAN-6603. */
+  readonly delegation: { readonly linear: boolean; readonly slack?: boolean };
   /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
   readonly jiraSignIn: 'available' | 'unavailable' | 'unknown';
   /** Which sign-in each Jira site uses on this machine; null when the local file cannot be read. */
@@ -72,6 +74,21 @@ export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
 }
+
+export interface SlackChannelsResponse {
+  readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string; readonly isPrivate: boolean }>;
+  readonly truncated: boolean;
+  /** Channel id to project key: the whole map of the machine, which can name channels that are not listed. */
+  readonly channelProjects: Readonly<Record<string, string>>;
+  readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>;
+}
+
+export interface SlackChannelProjectsResponse {
+  readonly channelProjects: Readonly<Record<string, string>>;
+}
+
+/** How each provider is written in the panel. */
+export const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
 
 export const INTEGRATIONS_QUERY_KEY = ['anywhere-integrations'] as const;
 
@@ -120,7 +137,7 @@ export async function loadIntegrations(): Promise<IntegrationsResponse> {
 }
 
 /** Install or reconnect: a single-use URL that opens the provider's approval page. */
-export function startInstall(provider: 'linear' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
+export function startInstall(provider: 'linear' | 'slack' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
 }
 
@@ -148,4 +165,13 @@ export function setAllowlist(
 
 export async function fetchMembers(provider: string, workspaceId: string): Promise<ApiResult<IntegrationMembersResponse>> {
   return readResult(await fetch(`${installPath(provider, workspaceId)}/members`));
+}
+
+export async function fetchSlackChannels(workspaceId: string): Promise<ApiResult<SlackChannelsResponse>> {
+  return readResult(await fetch(`${installPath('slack', workspaceId)}/channels`));
+}
+
+/** Sets a channel's default project; null clears it. */
+export function setSlackChannelProject(workspaceId: string, channelId: string, projectKey: string | null): Promise<ApiResult<SlackChannelProjectsResponse>> {
+  return send('POST', `${installPath('slack', workspaceId)}/channels`, { channelId, projectKey });
 }
