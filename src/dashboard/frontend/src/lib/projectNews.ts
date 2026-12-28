@@ -54,7 +54,7 @@ const READING = {
 } as const;
 
 const NO_NEWS: ReadonlyMap<string, ProjectNews> = new Map();
-const byKey = ({ asOf, projects }: ProjectNewsBody) => ({ nowMs: asOf, byKey: new Map(projects.map((news) => [news.key, news])) });
+const indexed = ({ asOf, projects }: ProjectNewsBody) => ({ nowMs: asOf, byKey: new Map(projects.map((news) => [news.key, news])) });
 
 /** All projects, for a list, in one request. `nowMs` is the server's time of the answer. */
 export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number } {
@@ -62,7 +62,7 @@ export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, P
     ...READING,
     queryKey: PROJECT_NEWS_QUERY_KEY,
     queryFn: ({ signal }) => readNews(NEWS_URL, signal),
-    select: byKey,
+    select: indexed,
     enabled,
   });
   return data ?? { byKey: NO_NEWS, nowMs: 0 };
@@ -159,6 +159,16 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
   }
   const parts = onPage ? [merges, main, waiting] : [waiting, main, merges];
   return [...parts, ...gaps].filter((part): part is NewsPart => part !== null);
+}
+
+/** For a list: what it says about each project, by registry key. */
+export function useListNews(enabled: boolean): (key: string) => NewsPart[] {
+  const { byKey, nowMs } = useProjectNews(enabled);
+  const failingMain = useFailingMains();
+  return (key) => {
+    const news = byKey.get(key);
+    return news ? newsParts(news, failingMain(news), nowMs, 'list') : [];
+  };
 }
 
 async function sendLook({ key, seenToMs }: ProjectNews): Promise<void> {

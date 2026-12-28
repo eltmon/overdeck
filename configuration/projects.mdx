@@ -373,6 +373,23 @@ A project counts as used when you click, press a key or scroll on a page that sh
 
 Stars and last use stay on this machine, in Overdeck's own database. They are not in `projects.yaml`, and nothing is sent to another service. They stay with the project when you change its name or its key.
 
+#### What changed since you were there
+
+Under each project, the switcher says what is new there. [Home](/features/dashboard-views) says the same, and the project page shows it with a list of the pull requests. The most urgent part comes first:
+
+| Text | What it means | The link opens |
+| --- | --- | --- |
+| `2 pull requests to review` | Open pull requests for which GitHub waits for a review. Drafts, approved ones and the ones that Overdeck's own pipeline reviews do not count. Overdeck does not know from whom the review is wanted. | The pull request, or a search on GitHub for several |
+| `main is failing` | The last CI run of the default branch failed. It shows as long as that is true. `main was failing before the restart` means that GitHub has not answered since Overdeck started. | The failing run |
+| `3 merges since you were here` | Pull requests that merged after you last looked at the project page | The pull request, or a search on GitHub for several |
+| `at least 34 merges since you were here` | More can have merged than Overdeck knows | The same |
+
+**What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
+
+**What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories, and `checked 5h ago` says that GitHub last answered more than an hour ago. Commits without a pull request and repositories outside GitHub are not counted.
+
+Your last look stays on this machine, like the stars. It is stored for each person, and it moves along when you rename the project.
+
 ### Owner groups
 
 Each row of the project switcher shows the project's machine count and a status word. When your projects have two or more owners, the switcher groups the projects that are not under **Starred** or **Used lately** by owner, and you can collapse each group. Each project's owner is the first of these that is set:
