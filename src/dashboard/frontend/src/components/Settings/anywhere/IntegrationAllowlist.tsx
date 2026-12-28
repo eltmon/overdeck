@@ -1,11 +1,11 @@
 /**
- * The allowlist editor of one Linear install (PAN-6528 WI-8, FR-4, FR-6).
+ * The allowlist editor of one Linear or Slack install (PAN-6528 WI-8, FR-4, FR-6; PAN-6603 WI-2).
  *
  * The installer is always allowed and has no Remove button. **Add people** opens a member picker
- * only on the install's target machine: the Linear member list needs the install's access token,
+ * only on the install's target machine: the member list needs the install's access token,
  * which overdeck.ai gives only to that machine (D-6). Elsewhere it says where to go instead. Every
  * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
- * Linear names are third-party text and render as React text only.
+ * Linear and Slack names are third-party text and render as React text only.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -13,11 +13,18 @@ import { toast } from 'sonner';
 import type { IntegrationUser } from '@overdeck/contracts';
 
 import { apiError, isOk } from './anywhereApi';
-import { fetchMembers, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
+import { fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
 
 /** `INTEGRATION_ALLOWLIST_MAX` in `@overdeck/contracts`. */
 const ALLOWLIST_MAX = 200;
 const MATCHES_SHOWN = 50;
+
+/** What a list that Slack or Linear cut off says; the CLI can add a person the list leaves out. */
+function truncatedText(provider: string): string {
+  return provider === 'slack'
+    ? 'Showing only some of the people. Add anyone else with pan integrations allow <member id> --name <name>.'
+    : 'Showing the first 1000 members';
+}
 
 const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors disabled:opacity-50';
 const removeButtonClass = 'shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50';
@@ -84,7 +91,7 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
         <p className="text-xs text-destructive pt-2 break-words">Could not load members: {(error as Error).message}</p>
       ) : (
         <>
-          {data?.truncated ? <p className="text-xs text-muted-foreground pt-2">Showing the first 1000 members</p> : null}
+          {data?.truncated ? <p className="text-xs text-muted-foreground pt-2 break-words">{truncatedText(install.provider)}</p> : null}
           {shown.length === 0 ? (
             <p className="text-xs text-muted-foreground pt-2">No member matches.</p>
           ) : (
@@ -124,7 +131,7 @@ export interface IntegrationAllowlistProps {
   onInstalls(installs: readonly IntegrationInstallRow[]): void;
 }
 
-/** Who may delegate to Overdeck in one Linear workspace: the installer plus the allowlist. */
+/** Who may ask Overdeck for work in one Linear or Slack workspace: the installer plus the allowlist. */
 export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowlistProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -182,7 +189,7 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
           <MemberPicker install={install} allowed={allowed} busy={busy} onAllow={(user) => void edit({ add: [user], remove: [] })} onClose={close} />
         ) : (
           <p data-testid="integration-members-elsewhere" className="text-xs text-muted-foreground pt-2 break-words">
-            Only {where} can read the Linear member list. Open Settings there to add people.
+            Only {where} can read the {PROVIDER_NAMES[install.provider]} member list. Open Settings there to add people.
           </p>
         )
       ) : null}

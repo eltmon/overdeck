@@ -10,6 +10,9 @@
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
  *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
  *   because low-data mode refuses the others and a person waits for the start.
+ * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
+ *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
+ *   `SlackWebApi`, which is what the request handler needs.
  *
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
@@ -20,9 +23,11 @@
  * carries a token, a body or Slack's own error text. The connect Worker has its own client
  * (`services/connect/src/integrations/slack-api.ts`); the machine cannot import it.
  */
+import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
+import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
 import { isTransient } from './linear-command-run.js';
 
 const SLACK_API_BASE = 'https://slack.com/api/';
@@ -209,4 +214,87 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       });
     },
   };
+}
+
+/** What Slack advises for one page of a cursor list. */
+export const SLACK_LIST_PAGE_SIZE = 200;
+export const SLACK_LIST_MAX_PAGES = 10;
+/** Slackbot is a person to Slack: its `is_bot` is false. */
+const SLACKBOT_ID = 'USLACKBOT';
+
+/** Every entry of a cursor list, one `withToken` call per page; `truncated` when a cursor is left (PAN-6603 D-9). */
+async function listPages(
+  deps: SlackWebApiDeps,
+  teamId: string,
+  method: string,
+  form: Record<string, string>,
+  key: string,
+): Promise<{ readonly entries: readonly unknown[]; readonly truncated: boolean }> {
+  const fetchFn = deps.fetch ?? fetch;
+  const entries: unknown[] = [];
+  let cursor = '';
+  for (let page = 0; page < SLACK_LIST_MAX_PAGES; page += 1) {
+    const pageForm = { ...form, limit: String(SLACK_LIST_PAGE_SIZE), ...(cursor === '' ? {} : { cursor }) };
+    const body = await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, method, { write: false, form: pageForm }));
+    const listed = body[key];
+    if (!Array.isArray(listed)) throw new SlackApiError('unavailable', 'Slack answered a malformed list');
+    entries.push(...(listed as unknown[]));
+    const metadata = body['response_metadata'];
+    const next = isRecord(metadata) ? metadata['next_cursor'] : undefined;
+    cursor = typeof next === 'string' ? next : '';
+    if (cursor === '') return { entries, truncated: false };
+  }
+  return { entries, truncated: true };
+}
+
+/** D-7, D-8: null for a bot, a deactivated account, or an id or name the allowlist would refuse. */
+function slackMember(value: unknown): LinearMember | null {
+  if (!isRecord(value) || value['deleted'] === true || value['is_bot'] === true) return null;
+  const id = value['id'];
+  if (typeof id !== 'string' || id === SLACKBOT_ID || !INTEGRATION_USER_ID_RE.test(id)) return null;
+  const profile = value['profile'];
+  const displayName = memberText(value['real_name']) || memberText(value['name']);
+  const name = memberText(isRecord(profile) ? profile['display_name'] : undefined) || displayName;
+  return name === '' ? null : { id, name, displayName: displayName || name };
+}
+
+/** The people of a Slack workspace, by name, in the shape of `listLinearMembers` (PAN-6603 FR-3). */
+export async function listSlackMembers(
+  deps: SlackWebApiDeps,
+  teamId: string,
+): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean }> {
+  const { entries, truncated } = await listPages(deps, teamId, 'users.list', {}, 'members');
+  const members = entries.map(slackMember).filter((member) => member !== null);
+  members.sort((a, b) => a.name.localeCompare(b.name));
+  return { members, truncated };
+}
+
+export interface SlackChannel {
+  readonly id: string;
+  readonly name: string;
+  readonly isPrivate: boolean;
+}
+
+/** Null for an entry whose id the config would refuse, or that has no name. */
+function slackChannel(value: unknown): SlackChannel | null {
+  if (!isRecord(value)) return null;
+  const id = value['id'];
+  const name = memberText(value['name']);
+  if (typeof id !== 'string' || !SLACK_CHANNEL_ID_RE.test(id) || name === '') return null;
+  return { id, name, isPrivate: value['is_private'] === true };
+}
+
+/**
+ * The channels the bot is in, by name (PAN-6603 FR-4). Direct messages are left out: the app has no
+ * `im:read` or `mpim:read` scope, and naming their types can fail the whole call (D-6).
+ */
+export async function listSlackChannels(
+  deps: SlackWebApiDeps,
+  teamId: string,
+): Promise<{ readonly channels: readonly SlackChannel[]; readonly truncated: boolean }> {
+  const form = { types: 'public_channel,private_channel', exclude_archived: 'true' };
+  const { entries, truncated } = await listPages(deps, teamId, 'users.conversations', form, 'channels');
+  const channels = entries.map(slackChannel).filter((channel) => channel !== null);
+  channels.sort((a, b) => a.name.localeCompare(b.name));
+  return { channels, truncated };
 }

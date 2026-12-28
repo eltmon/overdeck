@@ -273,8 +273,8 @@ export interface LinearMember {
   readonly displayName: string;
 }
 
-/** D-8: control characters removed, trimmed, cut to 128 characters. */
-function memberText(value: unknown): string {
+/** D-8: control characters removed, trimmed, cut to 128 characters; '' for anything but text. */
+export function memberText(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.replace(CONTROL_CHARS_G, '').trim().slice(0, INTEGRATION_NAME_MAX_CHARS);
 }

@@ -170,6 +170,7 @@
               "configuration/issue-trackers",
               "configuration/github-app",
               "configuration/linear-agent",
+              "configuration/slack",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",
