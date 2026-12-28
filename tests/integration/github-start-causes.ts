@@ -42,6 +42,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'pr-facts', by: 'listPullRequestsForHead', starts: [0, 1], part: 'pullRequests', notShown: 'a look at a pull request that no list holds any more; here a merge asks it, as work' },
   { caller: 'pr-facts', by: 'fetchIssuePullRequestFromRef', starts: [0, 1], part: 'pullRequests', notShown: 'the approval of a pull request that merges by itself; no project here does that' },
   { caller: 'ci-repair', by: 'fillProjectCiObservation', starts: [1, 2], part: 'ciOfMain' },
+  { caller: 'ci-repair', by: 'askMainCiTogether', starts: [0, 4], part: 'ciOfMain', notShown: 'the main branch of up to 10 projects that was failing before the start and moved since; none is here' },
   { caller: 'ci-repair', by: 'ciHeadForSuite', starts: [0, 1], part: 'ciOfMain' },
   { caller: 'ci-repair', by: 'confirmedChecksState', starts: [0, 2], part: 'ciOfMain', notShown: 'asked for since PAN-7641: only while somebody waits for the message' },
   { caller: 'ci-repair', by: 'readMainCiState', starts: [0, 2], part: 'ciOfMain', notShown: 'the watch of main asks only when main is red or its state is not known' },
