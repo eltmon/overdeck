@@ -523,6 +523,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-7679: stars and use are a person's; no agent writes them.
   'POST /api/registered-projects/personal/star': 'refused',
   'POST /api/registered-projects/personal/open': 'refused',
+  // PAN-7685: a look at a project page is a person's.
+  'POST /api/registered-projects/news/seen': 'refused',
   // PAN-7324: only a person repairs a plan home.
   'POST /api/plan-homes/:project/repair': 'refused',
   // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
