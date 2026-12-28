@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7682",
   "created": "2026-12-28T08:09:40.552Z",
-  "updated": "2026-12-28T08:30:15.635Z",
+  "updated": "2026-12-28T08:51:02.342Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T08:51Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T08:51:02.342Z"
+    }
+  ],
   "items": {
     "plan-order": {
       "status": "completed",
@@ -131,5 +137,14 @@
       "status": "completed",
       "doneAt": "2026-12-28T08:30:15.635Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T08:51:02Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7682\n\nPull request: https://github.com/eltmon/overdeck/pull/7757 (head `e4c6f288`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161606925707/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52258338095/job/161606925707  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 60000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/integration/github-start-new-user.test.ts:\u001b[2m160:3\u001b[22m\u001b[39m\n    \u001b[90m158|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m159|\u001b[39m\n    \u001b[90m160|\u001b[39m   it('with 3000 tickets in one project: nearly half at once, the newes…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m161|\u001b[39m     const { shown, newestAt, told } = await firstStart(1, 8, { moreTic…\n    \u001b[90m162|\u001b[39m     \u001b[35mconst\u001b[39m all \u001b[33m=\u001b[39m shown\u001b[33m.\u001b[39m\u001b[34mat\u001b[39m(\u001b[33m-\u001b[39m\u001b[34m1\u001b[39m)\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 1487 to be greater than or equal to 3000\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/integration/github-start-new-user.test.ts:\u001b[2m163:17\u001b[22m\u001b[39m\n    \u001b[90m161|\u001b[39m     const { shown, newestAt, told } = await firstStart(1, 8, { moreTic…\n    \u001b[90m162|\u001b[39m     \u001b[35mconst\u001b[39m all \u001b[33m=\u001b[39m shown\u001b[33m.\u001b[39m\u001b[34mat\u001b[39m(\u001b[33m-\u001b[39m\u001b[34m1\u001b[39m)\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m163|\u001b[39m     \u001b[34mexpect\u001b[39m(all)\u001b[33m.\u001b[39m\u001b[34mtoBeGreaterThanOrEqual\u001b[39m(\u001b[34m3_000\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m164|\u001b[39m     \u001b[34mexpect\u001b[39m(shown[\u001b[34m4\u001b[39m]\u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1208 passed\u001b[39m\u001b[22m\u001b[90m (1209)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
