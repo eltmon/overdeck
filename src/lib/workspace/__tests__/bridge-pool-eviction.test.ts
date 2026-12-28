@@ -129,6 +129,18 @@ describe('selectEvictionCandidates (PAN-6752)', () => {
     expect(selectEvictionCandidates(input)).toEqual([]);
   });
 
+  it('takes the stack of a Rally issue, and not its slot (PAN-6605)', () => {
+    const rally = 'shop-feature-us100';
+    const input = {
+      ...baseSelectInput(),
+      containers: [container(rally, 'dev'), container(`${rally}-slot-2`, 'dev')],
+      networkRows: [network(rally), network(`${rally}-slot-2`)],
+      finishedAt: new Map([[`${rally}-dev-1`, 1], [`${rally}-slot-2-dev-1`, 1]]),
+      composeProjectFor: () => rally,
+    };
+    expect(selectEvictionCandidates(input)).toMatchObject([{ composeProject: rally, issueId: 'US100' }]);
+  });
+
   it('excludes a project that owns no network', () => {
     const input = { ...baseSelectInput(), networkRows: [network(OVERDECK)] };
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);

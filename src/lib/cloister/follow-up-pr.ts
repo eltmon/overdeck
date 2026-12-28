@@ -33,6 +33,7 @@ import { getProjectSync } from '../projects.js';
 import { checkExternalReviewWorktree, forgetExternalReviewWorktree, recordExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
 import { externalReviewCheckout, isPlainBranchName, listExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { RequestReviewStarter } from './request-review-pipeline.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -55,8 +56,8 @@ export type OutsidePrJudgement =
   | { kind: 'waits'; issueId: string; worktreePath: string; other: number; reason: string; fix: string }
   | { kind: 'refused'; issueId: string | null; worktreePath: string | null; reason: string; fix: string };
 
-const PIPELINE_BRANCH = /^(?:feature|strike|bypass)\/[a-z][a-z0-9]*-\d+$/i;
-const FOLLOW_UP_BRANCH = /^feature\/([a-z][a-z0-9]*-\d+)-(.+)$/i;
+const PIPELINE_BRANCH = new RegExp(`^(?:feature|strike|bypass)/(?:${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
+const FOLLOW_UP_BRANCH = new RegExp(`^feature/(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)-(.+)$`, 'i');
 /** Branches Overdeck makes itself: swarm slots, their retries and archives, and worker trees. */
 const OWN_SUFFIX = /^(?:slot|worker)-\d+(?:-|$)/i;
 

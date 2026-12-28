@@ -394,6 +394,27 @@ describe('reconcileClosedIssueAgents', () => {
     rmSync(projectPath, { recursive: true, force: true });
   });
 
+  it('reaps what a closed Rally issue left, and keeps the open one with the same number (PAN-6605)', async () => {
+    const projectPath = mkdtempSync(join(tmpdir(), 'closed-project-'));
+    mkdirSync(join(projectPath, 'workspaces', 'feature-us100'), { recursive: true });
+    mkdirSync(join(projectPath, 'workspaces', 'feature-de100'), { recursive: true });
+    mocks.listProjectsSync.mockReturnValue([{ key: 'shop', config: { name: 'Shop', path: projectPath } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ name: 'Shop', path: projectPath });
+    mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-us100', 'strike-de100']));
+    mocks.isIssueClosed.mockImplementation(async (issueId: string) => issueId === 'US100');
+    mocks.reapIssueResidue.mockResolvedValue(['removed residue US100']);
+
+    await expect(reconcileClosedIssueAgents()).resolves.toEqual([
+      'Reaped strike-us100 — parent issue US100 is closed',
+      'removed residue US100',
+    ]);
+
+    expect(mocks.stopAgent.mock.calls).toEqual([['strike-us100']]);
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'US100', expect.objectContaining({ silentWhenNothingDone: true }));
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
   it('reaps closed pure-disk residue discovered from agent state directories', async () => {
     const projectPath = mkdtempSync(join(tmpdir(), 'closed-project-'));
     mkdirSync(join(overdeckHome, 'agents', 'agent-pan-5556'), { recursive: true });

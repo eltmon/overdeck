@@ -76,6 +76,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('the issue of a codex agent', () => {
+  it('reads it from the name of a dashed agent, a Rally agent and a council worker (PAN-6605, PAN-7669)', async () => {
+    const expected = { 'agent-pan-3743': 'PAN-3743', 'agent-us100-review': 'US100', 'agent-council_overdeck-worker-1': 'COUNCIL_OVERDECK' };
+    for (const name of Object.keys(expected)) {
+      const dir = join(testHome, 'agents', name, 'codex-home', 'sessions');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'rollout.jsonl'), '{}\n');
+    }
+    const { events } = await collectCodexCostEvents({ agentIds: Object.keys(expected) });
+    expect(Object.fromEntries(events.map((event) => [event.agentId, event.issueId]))).toEqual(expected);
+  });
+});
+
 describe('codex reconcile skip cache', () => {
   it('does not parse or emit per-file skip logs for an unchanged cached file', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

@@ -27,6 +27,7 @@ import type { GenerationGitDeps, GenerationStorePort } from './uat-generation-en
 import type { PolyrepoRepoGit } from './uat-polyrepo-engine.js';
 import type { ResolvedProjectRepo } from '../project-repos.js';
 import { throughGitDoor } from '../network/git-network.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -250,7 +251,7 @@ export function buildUatGenerationGitDeps(
       // the local ref may lag.
       const safeFeatureBranch = safeBranchName(featureBranch, 'feature', featurePrefix);
       const issueSuffix = safeFeatureBranch.slice(featurePrefix.length);
-      if (/^[a-z]+-\d+$/i.test(issueSuffix)) mergedIssues.add(issueSuffix.toUpperCase());
+      if (isRallyId(issueSuffix) || /^[a-z]+-\d+$/i.test(issueSuffix)) mergedIssues.add(issueSuffix.toUpperCase());
       const originRef = `origin/${safeFeatureBranch}`;
       // PAN-5786: a pinned commit (the reviewed head) is merged by its SHA, so a
       // push after the reviewed-head check cannot change what lands.

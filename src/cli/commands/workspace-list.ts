@@ -24,6 +24,7 @@ import { resolveIssueWorkspaceDirs, type IssueWorkspaceDir, type IssueWorkspaceS
 import { deleteWorkspace } from '../../lib/workspaces/writer.js';
 import { deleteLocalBranch } from '../../lib/git/branch-delete.js';
 import { issueMemberRoots } from '../../lib/workspaces/closed-issue-workspaces.js';
+import { RALLY_ID } from '../../lib/issue-id-pattern.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -66,7 +67,7 @@ function listByKind(options: ListOptions & { kind: WorkspaceKind }): void {
 
 const VALID_WORKSPACE_KINDS: readonly WorkspaceKind[] = ['main', 'issue', 'scratch'];
 
-const HOME_WORKSPACE_DIR = /^feature-([a-z][a-z0-9]*-\d+)$/i;
+const HOME_WORKSPACE_DIR = new RegExp(`^feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
 
 /** PAN-6944: a listed workspace, with the member worktrees of a spanning issue's home or the home of a member worktree. */
 export interface ListedWorkspace extends WorktreeInfo {

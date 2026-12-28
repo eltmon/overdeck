@@ -50,6 +50,14 @@ describe('stashes', () => {
     vi.useRealTimers();
   });
 
+  it('builds, reads back and refuses stash messages for Rally ids (PAN-6605)', () => {
+    const message = buildStashMessage('salvageable', 'us100', new Date('2026-04-27T14:15:16.123Z'), 'notes');
+    expect(message).toBe('salvageable:US100:2026-04-27T14:15:16Z:notes');
+    expect(parseCanonicalStashMessage(message)).toMatchObject({ kind: 'salvageable', issueId: 'US100', shortDescription: 'notes' });
+    expect(parseCanonicalStashMessage('pre-merge:DE100:2026-04-27T14:15:16Z')).toMatchObject({ kind: 'pre-merge', issueId: 'DE100' });
+    for (const id of ['UPDATE2', 'US100ABC', 'US']) expect(() => buildStashMessage('salvageable', id)).toThrow('Invalid issue ID format');
+  });
+
   // PAN-1531: CanonicalStashKind narrowed to 'salvageable' only.
   // pre-spawn, pre-merge, review-temp are LegacyStashKind — recognized by
   // the parser for cleanup but never created by Overdeck code.

@@ -22,10 +22,11 @@ import { resolveWorkspaceRepoRoots, rootLayout } from '../project-repos.js';
 import { defaultMemberBranch, hasRegisteredMembers, memberSourceBranch, readIssueMembersSync, resolveIssueMembers } from '../workspace-manager/issue-members.js';
 import { workLostByRemoval } from './removal-guard.js';
 import { resolveIssueWorkspaceDirs } from './shapes.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
-const WORKSPACE_ISSUE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i;
+const WORKSPACE_ISSUE_DIR_PATTERN = new RegExp(`^feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)(?:-strike|-slot-\\d+)?$`, 'i');
 
 export interface ClosedIssueWorkspaceRow {
   issueId: string;

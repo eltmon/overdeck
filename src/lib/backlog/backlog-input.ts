@@ -8,6 +8,7 @@ import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
 import { parseSequenceMd, sequenceMdPath } from './sequence-io.js';
 import type { SequenceDoc } from './types.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export type BacklogManifestEntry = {
   id: string;
@@ -180,7 +181,7 @@ export async function collectOpenBacklog(
   if (!opts?.hasSpecFn) {
     if (existsSync(specsDir)) {
       for (const f of readdirSync(specsDir)) {
-        const match = /^[\d-]+-([A-Z]+-\d+)-/i.exec(f);
+        const match = new RegExp(`^[\\d-]+-(${RALLY_ID}|[A-Z]+-\\d+)-`, 'i').exec(f);
         if (match) issuesWithSpecs.add(match[1]!.toUpperCase());
       }
     }

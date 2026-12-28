@@ -12,6 +12,7 @@ import {
   readSwarmCompletionObservation,
   writeSwarmCompletionObservation,
 } from './deacon-swarm-record.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 
 const execAsync = promisify(exec);
 interface SlotCompletionObservation {
@@ -176,7 +177,7 @@ export async function defaultGetSlotBranchAheadCount(
 }
 
 export async function defaultIsSlotWorktreeClean(slotWorkspacePath: string): Promise<boolean> {
-  const match = /feature-([a-z][a-z0-9]*-\d+)-slot-\d+$/.exec(slotWorkspacePath);
+  const match = new RegExp(`feature-(${RALLY_ID_LOWER}|[a-z][a-z0-9]*-\\d+)-slot-\\d+$`).exec(slotWorkspacePath);
   if (!match) return false;
   const issueId = match[1].toUpperCase();
   const roots = resolveWorkspaceRepoRoots(issueId, slotWorkspacePath);
