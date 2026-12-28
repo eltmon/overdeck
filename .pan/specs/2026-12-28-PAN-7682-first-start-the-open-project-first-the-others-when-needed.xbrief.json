@@ -1,0 +1,505 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T08:02:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7682: First start reads the open project first, then those with work, then the others in turn",
+    "updated": "2026-12-28T08:08:57.336Z"
+  },
+  "plan": {
+    "id": "pan-7682",
+    "title": "First start: the open project first, the others when needed",
+    "status": "proposed",
+    "uid": "29ed49b4-290e-4cbb-a37a-5e3ceebc4b82",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T08:02:23Z",
+    "updated": "2026-12-28T08:08:57.336Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7682",
+        "label": "PAN-7682",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-state",
+      "performance",
+      "many-projects",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "One order has to reach every reader that asks GitHub about a cold project: tickets, pipeline lists and CI. If one of them keeps registry order, it uses up the places and the open project waits again. About 800 lines in 5 items; most files get a few lines, a test or a sentence of docs.",
+      "canonicalFilename": "2026-12-28-PAN-7682-first-start-the-open-project-first-the-others-when-needed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On a home that knows nothing Overdeck reads the projects in registry order, so with 11 projects the open one can be the last to have its tickets (336 s) and pipeline lists (486 s), and one that a person opens stays behind the others.",
+      "Proposal": "One order (open, with work, the others) decides who is read first in the ticket poller, the gathers and the CI fill; the others start only while enough places for looks are free, opening reads a project completely at once, and no ranking runs on a list that is not complete.",
+      "NonGoals": "- No change to the limit for looks, its size or its classes, and no setting for the order.\n- No shorter total time for many projects: 12 looks a minute bound it.\n- No new state or text on the pages, and no change to how Linear, Jira and Rally are polled.\n- No change to the order inside one list (PAN-7690), to the pulse, or to the sleep rules (PAN-7684).\n- No change to the lookup of single tickets by number."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The others wait until at least 8 places for looks are free, and one goes anyway after 5 minutes.",
+        "rationale": "PRD D-2 counts it: a list takes 2 places, and a project that opens next needs 6."
+      },
+      {
+        "summary": "With 11 projects and no page open, 2 projects have their tickets at once instead of 8.",
+        "rationale": "PRD D-9: the issue asks for the open project first and the others in turn; what is not used in the start is handed over to the time after it."
+      },
+      {
+        "summary": "The bound of the test for all pipeline lists and CI runs of 11 projects goes from 10 to 12 minutes.",
+        "rationale": "The order changes, not the 12 looks a minute; waiting for free places can cost up to 2 minutes at the end, for projects that nobody has open."
+      },
+      {
+        "summary": "Up to 3 cold projects are read at once as today.",
+        "rationale": "They fit into the 20 places, and the existing test holds everything within 5 seconds."
+      },
+      {
+        "summary": "A refresh of all trackers leaves waiting lists to their turn; a refresh of one project reads its list.",
+        "rationale": "100 unread lists would be 200 and more requests that the limit may not refuse."
+      },
+      {
+        "summary": "A person's sequencer pass is refused too while the list is being read.",
+        "rationale": "A ranking of the oldest half of a backlog is wrong whoever asked; the answer says why and what to do."
+      },
+      {
+        "summary": "No change to the pages.",
+        "rationale": "PAN-7690 shows `Tickets not read yet` for a list that was not begun, and PAN-7681 `not read yet` for a deferred project."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-order",
+        "title": "The plan knows which project comes first and who waits for its turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:02:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7682",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ticket-turns",
+            "open-reads-all",
+            "measure-and-docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/details-plan.ts",
+            "src/dashboard/server/services/room-for-rest.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/dashboard/server/services/resource-warm-up.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/pipeline-membership.ts",
+            "src/dashboard/server/services/__tests__/details-plan.test.ts",
+            "tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue.test.ts",
+            "tests/unit/dashboard/project-details-many.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/details-plan.test.ts tests/unit/dashboard/server/services/resource-warm-up.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts tests/unit/dashboard/project-details-many.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7682.md: give the details plan the ranks and the rule for waiting, and let warm-up, rotation, pipeline lists and CI follow it."
+        },
+        "items": [
+          {
+            "id": "plan-order.ac1",
+            "title": "Given 5 cold projects of which the fourth is on a page and the fifth has a running agent, when the warm-up runs, then it gathers the fourth, then the fifth, then the others in registry order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-order.ac2",
+            "title": "Given 5 cold projects with nothing under way and 7 free places, when the plan is asked, then `waitsForTurn` is true for each and `isDue` and `wantedAtStart` are false; with 8 free places, or without a budget, `waitsForTurn` is false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-order.ac3",
+            "title": "Given 3 cold projects and no free place, or a project with a last good read, when the plan is asked, then `waitsForTurn` is false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-order.ac4",
+            "title": "Given a waiting project whose tickets have just arrived, when it is gathered for `tracker:issues-changed`, then its pipeline lists are not asked for; when it is gathered for `project-opened`, they are.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-order.ac5",
+            "title": "Given 100 cold projects and never more than 7 free places, when the rotation runs with a simulated clock, then one project gets a turn every 5 minutes and none gets a second turn before every other had one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-turns",
+        "title": "Ticket lists that were never read wait for their turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:02:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7682",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/ticket-turns.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/current-details-plan.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/dashboard/server/services/__tests__/ticket-turns.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/ticket-turns.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass, the existing cases unchanged except where 4 or more cold lists were read at once",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7682.md: add the turns, let the schedule and its timer respect them, and read the best list first."
+        },
+        "items": [
+          {
+            "id": "ticket-turns.ac1",
+            "title": "Given 11 repositories that were never read and the last one open, when the first poll runs, then the first two requests are for the last repository, and no list of another begins while 7 or fewer places are free.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-turns.ac2",
+            "title": "Given 100 waiting lists and no free place for 10 minutes, when the clock runs, then the poller polls at most 61 times and begins at most 2 lists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-turns.ac3",
+            "title": "Given a waiting repository of 3,000 tickets, when its turn has read two pieces and 7 or fewer places are free, then the read stops there, the tickets that came stay shown as part of a list that is being read, and the next turn, also after a restart, asks for the third piece.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-turns.ac4",
+            "title": "Given kept rows without a kept poll time, a repository that answers 404 or 403, or one that is asleep, when polls run, then its rows stay, the lists of the others are read, and the daily count does not name it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-turns.ac5",
+            "title": "Given a waiting repository beside one that was read before, when an event or the pulse says that the known one changed, then the known one is read within 60 seconds and the waiting one gets no request from it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-reads-all",
+        "title": "Opening a project reads everything of it at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:02:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7682",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/dashboard/server/services/project-refresh.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "src/dashboard/server/services/__tests__/project-details.test.ts",
+            "src/dashboard/server/services/__tests__/project-refresh.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-details.test.ts src/dashboard/server/services/__tests__/project-refresh.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7682.md: read cold tickets when a project opens or is refreshed, and keep the mark of the person in the refresh queue."
+        },
+        "items": [
+          {
+            "id": "open-reads-all.ac1",
+            "title": "Given a cold project whose tickets wait, when a person uses a page that opens it, then its ticket list is requested as a deliberate call without waiting for the next look, and no other repository gets a deliberate request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-all.ac2",
+            "title": "Given a refresh queue that is gathering project A as own work, when a person opens project B, then B is gathered next and inside the deliberate lane, and a project C that was queued before B is gathered outside of it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-all.ac3",
+            "title": "Given a project whose tickets were read before, when a page opens it, then no ticket request is sent for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-all.ac4",
+            "title": "Given a cold project, when `refreshProject` runs for it, then its ticket list is requested as a deliberate call, also when the project is asleep.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-rank-while-reading",
+        "title": "No sequencer pass ranks a list that is not complete",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:02:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7682",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/tickets-being-read.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/early-pass.ts",
+            "src/lib/backlog/backlog-auto-trigger.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "src/lib/backlog/__tests__/early-pass.test.ts",
+            "src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "tests/unit/dashboard/routes/backlog-regenerate.test.ts",
+            "docs/BACKLOG-SEQUENCING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/spawn-sequencer.test.ts src/lib/backlog/__tests__/early-pass.test.ts src/lib/backlog/__tests__/backlog-auto-trigger.test.ts tests/unit/dashboard/routes/backlog-regenerate.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7682.md: refuse the pass with its own error, hold the automatic one, and answer 409."
+        },
+        "items": [
+          {
+            "id": "no-rank-while-reading.ac1",
+            "title": "Given a project of which 1,684 of 3,000 tickets are read, when a pass is spawned with or without given issues, then `TicketsNotReadError` is thrown and the manifest on disk keeps its content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-rank-while-reading.ac2",
+            "title": "Given that project, when a person posts to `/api/backlog/sequence/regenerate`, then the answer is 409 with `code: 'tickets_not_read'` and a text that names the project and says that opening it reads the tickets; for another project whose list is complete the pass starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-rank-while-reading.ac3",
+            "title": "Given that project, when the automatic trigger fires, then no pass starts, one line is logged without a warning, and it tries again after 5 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-rank-while-reading.ac4",
+            "title": "Given a repository that GitHub does not let this account list (403, 404), when a pass is spawned for its project with other tickets, then it is not refused as not read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "measure-and-docs",
+        "title": "The first start is measured with an open project and with 100 projects",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:02:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "docs",
+          "issueLabel": "pan-7682",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/integration/github-start-world.ts",
+            "tests/integration/github-start-new-user.test.ts",
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/network.mdx",
+            "configuration/projects.mdx",
+            "changelog.d/pan-7682.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-new-user.test.ts",
+            "npx vitest run tests/integration/github-start-budget.test.ts tests/integration/github-start-details.test.ts tests/integration/github-start-open-tabs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the new-user test passes with the new cases",
+            "the other start tests pass with unchanged ceilings",
+            "lint:docs reports no error"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7682.md: extend the start test, set its bounds from 5 runs, and bring the docs and the changelog in line."
+        },
+        "items": [
+          {
+            "id": "measure-and-docs.ac1",
+            "title": "Given 11 projects that know nothing and a page that names the last one from second 3 without use, when the start runs, then its tickets and pipeline lists are there by second 20, and its CI runs of main are there before those of any project of the rest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-docs.ac2",
+            "title": "Given the same home and a person who opens the last project at second 10, when the start runs, then its tickets, pipeline lists and CI runs of main are all there by second 20.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-docs.ac3",
+            "title": "Given 1, 11 and 100 projects that know nothing, when each starts, then it has at most 20 looks; with 100 projects and the last one open, its tickets and pipeline lists are there by second 20 and the poller and the pipeline lists are refused less often than today (93 and 106 times).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-docs.ac4",
+            "title": "Given 1, 2 or 3 projects, when they start, then the existing bounds of that test hold unchanged; with 11 projects and no page open every part of each project is there within 12 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-docs.ac5",
+            "title": "Given the changed docs, when a reader looks up a home that knows nothing in `docs/GITHUB-STATE.md` and the first start in `configuration/network.mdx`, then both name the order (open, work, the others in turn) and the measured times of the new test cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-order",
+        "to": "ticket-turns",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-turns",
+        "to": "open-reads-all",
+        "type": "blocks"
+      },
+      {
+        "from": "open-reads-all",
+        "to": "measure-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
