@@ -4,17 +4,17 @@
     "created": "2026-12-28T19:05:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7721: Google Chat, part 6: register the app, deploy the Workers and check with the real service, private first",
-    "updated": "2026-12-28T19:09:38.861Z"
+    "updated": "2026-12-28T19:10:12.029Z"
   },
   "plan": {
     "id": "pan-7721",
     "title": "Google Chat, part 6: register the app, deploy the Workers and check with the real service, private first",
-    "status": "proposed",
+    "status": "running",
     "uid": "c9fcd5e3-b422-4f53-83f7-c82a94a4c13c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T19:05:37Z",
-    "updated": "2026-12-28T19:09:38.861Z",
+    "updated": "2026-12-28T19:10:12.029Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7721",
@@ -669,5 +669,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
