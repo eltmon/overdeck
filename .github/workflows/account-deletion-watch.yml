@@ -1,0 +1,28 @@
+name: Account deletion watch
+
+# PAN-7698: every six hours, open an issue when an account deletion on overdeck.ai
+# is older than 24 hours. It runs outside the Worker, so a dead cron is noticed too.
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  account-deletion-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - name: Check for overdue account deletions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/account-deletion-watch.mjs
