@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7746",
   "created": "2026-12-28T05:20:15.244Z",
-  "updated": "2026-12-28T05:30:21.127Z",
+  "updated": "2026-12-28T05:30:21.566Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "no-useless-looks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T05:30:21.126Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7746",
+      "claimedAt": "2026-12-28T05:30:21.566Z"
     }
   }
 }
