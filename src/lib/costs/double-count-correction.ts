@@ -6,14 +6,15 @@
  *    rows of cost_events, as one line that is on the disk before anything changes;
  * 2. the rows are deleted, a few in each transaction; the triggers of the four sums follow, and the one for the days adds
  *    up a whole day again for each row, so that all rows of a session at once would hold the lock for seconds;
- * 3. the archive lines are overwritten in place with spaces, only where exactly the copied text stands;
+ * 3. the archive lines are overwritten in place with spaces, only where exactly the copied text stands. The line break before
+ *    them goes too: the spaces are then the end of the line before, which is still the same JSON, and no blank line is left
+ *    that a reader or a script of the user would have to know about;
  * 4. a line says that this session is finished.
  * After a stop the next run does an unfinished session again from its copy; a step that was done changes nothing then.
  * When the archive was replaced before step 2, nothing is changed, step 4 says so, and the next run reads it again.
  *
  * The archive is not replaced by a new file: recorders append to it without a lock, and a line that came between the copy
- * and the rename would be lost. In place all offsets stay valid, and every reader skips a blank line. The readers that
- * keep sums read again when `double-counted.jsonl` has changed, so its last line comes after the last change.
+ * and the rename would be lost. In place all offsets stay valid. The readers that keep sums read again when `double-counted.jsonl` has changed, so its last line comes after the last change.
  *
  * Runs in the database worker.
  */
@@ -59,6 +60,7 @@ export interface DoubleCountResult {
   errors: Array<{ path: string; error: string }>;
 }
 
+/** `text` begins with the line break before the line, except at the start of the archive. */
 interface ArchiveLine { offset: number; text: string }
 type Row = Record<string, string | number | null>;
 /** Step 1: everything that is taken out of one session. */
@@ -263,14 +265,15 @@ function makeBatch(session: string, groups: Groups, replies: TranscriptReplies):
   const file = openSync(costArchivePath(), 'r');
   try {
     for (const { key, offset, length } of surplus) {
-      const text = readAt(file, offset, length).toString('utf8');
+      const before = offset === 0 ? 0 : 1;
+      const text = readAt(file, offset - before, length + before).toString('utf8');
       let event: ArchiveEvent = {};
       try {
         event = JSON.parse(text) as ArchiveEvent;
       } catch { /* another file: the check below says it */ }
-      if (event.sessionId !== session || archiveKey(event) !== key) throw new ArchiveReplaced();
+      if (event.sessionId !== session || archiveKey(event) !== key || (before === 1 && text[0] !== '\n')) throw new ArchiveReplaced();
       usd += event.cost ?? 0;
-      lines.push({ offset, text });
+      lines.push({ offset: offset - before, text });
     }
   } finally {
     closeSync(file);
@@ -385,7 +388,7 @@ export async function restoreDoubleCounts(opts: { write: boolean; now?: () => nu
     result.missingRows += batch.rows.filter((row) => present.get(row.id, batch.session) === undefined).length;
     if (linesAreOut && !changeArchive(batch.lines, 'restore')) {
       // The archive was replaced since: the offsets mean nothing any more, so the lines go to its end.
-      appendFileSync(costArchivePath(), batch.lines.map(({ text }) => `${text}\n`).join(''));
+      appendFileSync(costArchivePath(), batch.lines.map(({ text }) => `${text.trim()}\n`).join(''));
     }
   });
   result.rows = rowIds.size;

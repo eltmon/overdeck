@@ -101,8 +101,10 @@ describe('taking out what was counted twice', () => {
     expect(rows().map((row) => row.id)).toEqual([1, 4]);
     expect(Buffer.byteLength(archive())).toBe(Buffer.byteLength(before)); // the offsets of every reader stay
     const text = before.split('\n');
-    expect(archive().split('\n').map((line) => line.trim())).toEqual([text[0], '', '', text[3], '', '']);
-    expect(copies().map((copy) => copy.finished ?? copy.lines.map((line: { text: string }) => line.text)))
+    // No blank line is left: the spaces are the end of the line before, which is the same JSON.
+    expect(archive().split('\n').map((line) => line.trimEnd())).toEqual([text[0], text[3], '']);
+    expect(archive().split('\n').slice(0, -1).every((line) => line !== '' && JSON.parse(line).cost === 1)).toBe(true);
+    expect(copies().map((copy) => copy.finished ?? copy.lines.map((line: { text: string }) => line.text.trim())))
       .toEqual([[text[1], text[2]], id(1), [text[4]], id(2)]);
     expect(copies()[0].rows).toEqual([rowsBefore[1], rowsBefore[2]]);
     expect(statSync(copyPath).mode & 0o777).toBe(0o600);
@@ -145,7 +147,8 @@ describe('taking out what was counted twice', () => {
       db.exec("DELETE FROM cost_events; DELETE FROM sqlite_sequence WHERE name = 'cost_events'");
       for (const i of [0, 1, 2]) insert(event(1, i));
     };
-    const half = `${before.split('\n')[0]}\n${after.split('\n')[1]}\n${before.split('\n')[2]}\n`;
+    const cut = Buffer.byteLength(before.split('\n').slice(0, 2).join('\n')); // the first of the two lines is overwritten
+    const half = Buffer.concat([Buffer.from(after).subarray(0, cut), Buffer.from(before).subarray(cut)]).toString('utf8');
     const stops: Array<Parameters<typeof stop>[0]> = [
       { copy: batch.slice(0, 50), rows: 'there', archive: before }, // while the copy was written
       { copy: `${batch}\n`, rows: 'there', archive: before },
