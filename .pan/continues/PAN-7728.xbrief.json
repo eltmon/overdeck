@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7728",
   "created": "2026-12-28T03:02:17.227Z",
-  "updated": "2026-12-28T03:03:56.006Z",
+  "updated": "2026-12-28T03:04:01.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "hide-sync-output-at-creation.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "apply-hide-rule-on-every-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7728",
+      "claimedAt": "2026-12-28T03:04:01.409Z"
     }
   }
 }
