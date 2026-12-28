@@ -11,6 +11,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 
+import { getHarnessBehavior } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import { isAgentIsolationActive } from '../../agent-isolation/config.js';
@@ -86,7 +87,7 @@ export async function chromeHelperRefusal(
 ): Promise<{ model: string } | { refusal: string }> {
   const deps = { ...defaultDeps, ...overrides };
   const refuse = (reason: string) => ({ refusal: `${reason} ${USE_OVERDECK_BROWSER}` });
-  if (input.harness !== undefined && input.harness !== 'claude-code') {
+  if (input.harness !== undefined && !getHarnessBehavior(input.harness).capabilities.chromeHelper) {
     return refuse(`A helper in the operator's Chrome runs on claude-code, not on ${input.harness}.`);
   }
   if (deps.isolationActive()) {
