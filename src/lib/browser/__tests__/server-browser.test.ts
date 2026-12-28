@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { BrowserTabSnapshot, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Schema } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { archiveConversation, createConversation } from '../../overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
@@ -389,6 +389,23 @@ describe('finished work makes room at the limit (PAN-7711)', () => {
     const outcomes = await Promise.all([1, 2].map(() => Effect.runPromise(host.openTab({ owner: issue })).then(() => 'ok', (error: { _tag: string }) => error._tag)));
     expect(outcomes.sort()).toEqual(['BrowserTabLimitError', 'ok']);
     expect(await ids()).toHaveLength(32);
+  });
+
+  it('sweeps the restored tabs of work that finished a day ago, and stops with the host', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { harness, recorded, ids, advance } = restarted(18);
+      await harness.host();
+      advance(24 * 60 * 60_000);
+      vi.advanceTimersByTime(10 * 60_000);
+      await settle();
+      expect(recorded).toHaveLength(18);
+      expect(await ids()).toHaveLength(14);
+      await stopServerBrowser();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("knows an archived conversation and keeps its tab's address with the dependencies the server uses", async () => {

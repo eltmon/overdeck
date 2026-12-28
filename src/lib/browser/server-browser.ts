@@ -791,6 +791,7 @@ export const make = (deps: ServerBrowserDeps) =>
       recovery.dispose();
       desktopTabs.dispose();
       memorySaver.dispose();
+      reclaim.dispose();
       partitions.dispose();
       for (const timer of saveTimers.values()) clearTimeout(timer);
       saveTimers.clear();

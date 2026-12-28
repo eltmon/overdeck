@@ -8,9 +8,13 @@
  * or none when there are not enough. A tab closes only after its address is in the closed-tab store,
  * and only when a second look, with no wait before the close, still finds it free.
  *
+ * Every 10 minutes a sweep closes the tabs whose work finished 24 hours ago (D-3). The 24 hours count
+ * from the latest of: the work finished, the tab was opened, the tab was last on a screen. The first
+ * two survive a restart, so a restart starts no new wait.
+ *
  * A tab without a viewer can still be on a screen (D-6): after a restart or a loss of the engine its
- * pane has to attach again. So nothing makes room in the first two minutes of the host, nor does a
- * tab that was on a screen less than two minutes ago.
+ * pane has to attach again. So nothing closes in the first two minutes of the host, nor does a tab
+ * that was on a screen less than two minutes ago.
  *
  * Warnings name the tab id and the error's name only (D-9): an error text can hold the address.
  */
@@ -23,6 +27,10 @@ import { snapshotUrl } from './stored-tabs.js';
 
 /** How long a tab that left a screen, and every tab of a new host, is left alone. */
 export const SCREEN_RETURN_MS = 2 * 60_000;
+
+/** How long a tab stays open after its work finished. */
+export const FINISHED_TAB_GRACE_MS = 24 * 60 * 60_000;
+export const FINISHED_TAB_SWEEP_MS = 10 * 60_000;
 
 export interface TabReclaimDeps {
   readonly tabs: ReadonlyMap<string, ServerTab>;
@@ -37,6 +45,8 @@ export interface TabReclaimDeps {
   readonly now: () => number;
   readonly warn: (message: string) => void;
 }
+
+const errorName = (error: unknown) => (error instanceof Error ? error.name : 'unknown error');
 
 /** What the host's hooks know of a tab; a tab without a page has no viewers. */
 type GoneTab = Pick<BrowserTabSnapshot, 'tabId'> & Partial<Pick<ServerTab, 'viewers' | 'render'>>;
@@ -55,7 +65,7 @@ export function createTabReclaim(deps: TabReclaimDeps) {
   };
 
   const failed = (what: string, tabId: string, error: unknown) =>
-    deps.warn(`[browser] ${what} of tab ${tabId} failed: ${error instanceof Error ? error.name : 'unknown error'}`);
+    deps.warn(`[browser] ${what} of tab ${tabId} failed: ${errorName(error)}`);
 
   const forgetRow = async (tabId: string, closedTabId: string | null) => {
     if (closedTabId === null) return;
@@ -109,7 +119,26 @@ export function createTabReclaim(deps: TabReclaimDeps) {
     return false;
   };
 
+  /** Closes each tab whose work finished long enough ago; one that fails is skipped. */
+  const sweep = async (): Promise<void> => {
+    if (!deps.closedTabs) return;
+    const snapshots = (await deps.listTabs()).filter((tab) => mayClose(tab) && !onScreenLately(tab.tabId));
+    const work = await deps.openTabs.workOf(snapshots);
+    for (const tab of snapshots) {
+      const { work: state, finishedAt } = work(tab);
+      // Without a finish time nobody can say that the grace time is over.
+      if (state !== 'finished' || finishedAt === null) continue;
+      const since = Math.max(finishedAt, Date.parse(tab.createdAt), seen.get(tab.tabId) ?? 0);
+      if (deps.now() - since >= FINISHED_TAB_GRACE_MS) await closeTab(tab);
+    }
+  };
+  const timer = setInterval(() => {
+    void enqueue(sweep).catch((error: unknown) => deps.warn(`[browser] the sweep of finished tabs failed: ${errorName(error)}`));
+  }, FINISHED_TAB_SWEEP_MS);
+  timer.unref?.();
+
   return {
+    dispose: (): void => clearInterval(timer),
     /** Whether one more tab would pass `browser.max_tabs`. Closes a tab of finished work first when that makes room. */
     atLimit: (): Promise<boolean> => enqueue(async () => !(await makeRoom())),
     /** Takes a place for a tab that is about to open, or null at the limit. Call the result once the tab is listed, or did not open. */

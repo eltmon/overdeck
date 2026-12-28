@@ -1,9 +1,9 @@
 import type { BrowserTabOwner, BrowserTabSnapshot, BrowserTabUse } from '@overdeck/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ServerTab } from '../host-types.js';
 import { UNKNOWN_OWNER_WORK, type OwnerWork } from '../owner-work.js';
-import { createTabReclaim, SCREEN_RETURN_MS, type TabReclaimDeps } from '../tab-reclaim.js';
+import { createTabReclaim, FINISHED_TAB_SWEEP_MS, SCREEN_RETURN_MS, type TabReclaimDeps } from '../tab-reclaim.js';
 
 // PAN-7711 D-3 to D-9: the queue that keeps the tab limit and closes tabs of finished work.
 
@@ -194,5 +194,93 @@ describe('making room at the tab limit (PAN-7711)', () => {
     const h = setup({ listTabs: vi.fn(async (): Promise<BrowserTabSnapshot[]> => []).mockRejectedValueOnce(new Error('gone')) });
     await expect(h.reclaim.reserve()).rejects.toThrow('gone');
     expect(await h.reclaim.atLimit()).toBe(false);
+  });
+});
+
+describe('the sweep of finished work (PAN-7711)', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: START }));
+  afterEach(() => void vi.useRealTimers());
+  const sweeping = (over: Partial<TabReclaimDeps> = {}) => setup({ now: Date.now, ...over });
+  const sweep = () => vi.advanceTimersByTimeAsync(FINISHED_TAB_SWEEP_MS);
+
+  it('closes live and unloaded tabs 24 hours after the work finished, and not after 23', async () => {
+    const h = sweeping();
+    h.add('live', { live: true, finishedAt: START - 23 * HOUR });
+    h.add('unloaded', { finishedAt: START - 23 * HOUR, owner: { kind: 'conversation', name: 'conv-a' } });
+    await sweep();
+    expect(h.ids()).toEqual(['live', 'unloaded']);
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(h.ids()).toEqual([]);
+    expect([...h.rows.values()]).toEqual(['live', 'unloaded']);
+  });
+
+  it('keeps the tabs of work that was opened again, is not known, or has no finish time', async () => {
+    const h = sweeping();
+    h.add('again', { finishedAt: START - 23 * HOUR });
+    h.add('unknown', { finishedAt: null });
+    h.add('no-time');
+    h.work.set('no-time', { work: 'finished', finishedAt: null, title: null });
+    await sweep();
+    h.work.set('again', { work: 'open', finishedAt: null, title: null });
+    await vi.advanceTimersByTimeAsync(48 * HOUR);
+    expect(h.ids()).toEqual(['again', 'unknown', 'no-time']);
+  });
+
+  it('counts the 24 hours from the time the tab was opened when that is later', async () => {
+    const h = sweeping();
+    h.add('opened-today', { openedAt: START - HOUR });
+    await vi.advanceTimersByTimeAsync(22 * HOUR);
+    expect(h.ids()).toEqual(['opened-today']);
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect(h.ids()).toEqual([]);
+  });
+
+  it.each(['screen', 'typing', 'agent'] as const)('keeps a tab in use (%s), and closes it 24 hours after it left the screen', async (use) => {
+    const h = sweeping();
+    h.add('a', { live: true });
+    h.use.set('a', use);
+    await vi.advanceTimersByTimeAsync(48 * HOUR);
+    expect(h.ids()).toEqual(['a']);
+    h.use.delete('a');
+    h.reclaim.onViewersChanged({ tabId: 'a', closing: false });
+    await vi.advanceTimersByTimeAsync(23 * HOUR);
+    expect(h.ids()).toEqual(['a']);
+    await vi.advanceTimersByTimeAsync(HOUR + FINISHED_TAB_SWEEP_MS);
+    expect(h.ids()).toEqual([]);
+  });
+
+  it('starts no new wait after a restart, and never closes a stopped tab', async () => {
+    const h = sweeping();
+    h.add('restored', { finishedAt: START - 24 * HOUR });
+    h.add('crashed', { finishedAt: START - 24 * HOUR });
+    h.listed[1] = { ...h.listed[1]!, lifecycle: { _tag: 'Crashed' } as never };
+    await sweep();
+    expect(h.ids()).toEqual(['crashed']);
+  });
+
+  it('skips a tab that fails, closes the others, and logs no address and no title', async () => {
+    const h = sweeping();
+    vi.mocked(h.deps.closedTabs!.record).mockRejectedValueOnce(new Error('Title of a at https://a.test/secret'));
+    h.add('a');
+    h.add('b');
+    await sweep();
+    expect(h.ids()).toEqual(['a']);
+    expect(h.warnings).toEqual(['[browser] closing of tab a failed: Error']);
+    await sweep();
+    expect(h.ids()).toEqual([]);
+  });
+
+  it('goes on after a sweep that failed as a whole, and ends with the host', async () => {
+    const h = sweeping();
+    h.add('a');
+    const listTabs = vi.fn(h.deps.listTabs).mockRejectedValueOnce(new Error('https://a.test/secret'));
+    const other = createTabReclaim({ ...h.deps, listTabs });
+    h.reclaim.dispose();
+    await sweep();
+    expect(h.warnings).toEqual(['[browser] the sweep of finished tabs failed: Error']);
+    expect(h.ids()).toEqual(['a']);
+    other.dispose();
+    await vi.advanceTimersByTimeAsync(48 * HOUR);
+    expect(listTabs).toHaveBeenCalledOnce();
   });
 });
