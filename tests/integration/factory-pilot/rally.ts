@@ -85,6 +85,7 @@ function fakeDeps(home: string, counters: Counters, now: number, port: FakePort)
     store,
     ledger,
     allowedUsers: async () => [ACTOR_ID],
+    missingHome: () => null,
     resolveProject: () => ({ projectKey: 'pilot', projectName: `Pilot ${SENTINEL}`, projectPath: '/pilot', rallyProject: '/project/55504' }),
     trackerOf: () => 'rally',
     pipelineReady: rallyPipelineReady,
