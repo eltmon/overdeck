@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7712",
   "created": "2026-12-28T01:06:20.471Z",
-  "updated": "2026-12-28T01:26:37.064Z",
+  "updated": "2026-12-28T01:26:37.629Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "row-says-why.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "settle-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:26:37.629Z"
     }
   }
 }
