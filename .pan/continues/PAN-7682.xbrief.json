@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7682",
+  "created": "2026-12-28T08:09:40.552Z",
+  "updated": "2026-12-28T08:09:40.552Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "plan-order": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:09:40.551Z"
+    }
+  }
+}
