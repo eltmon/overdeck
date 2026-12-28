@@ -116,15 +116,27 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     expect(life.report.automatic).toBeLessThanOrEqual(20);
   });
 
-  it('with 3000 tickets in one project: more than half at once, all within 7 minutes, every part within 15, and none goes away meanwhile', async () => {
-    const { there, said, shown } = await firstStart(1, 15, 3_000);
+  it('with 3000 tickets in one project: more than half at once, all within 7 minutes, and none goes away meanwhile', async () => {
+    const { shown } = await firstStart(1, 8, 3_000);
     const all = shown.at(-1)!;
     expect(all).toBeGreaterThanOrEqual(3_000);
     expect(shown[4]!).toBeGreaterThan(all / 2);
     expect(shown.indexOf(all)).toBeLessThanOrEqual(7 * 60);
     expect(shown.every((count, i) => i === 0 || count >= shown[i - 1]!)).toBe(true);
-    // They are read 100 at a time too, each time from where the limit stopped them.
-    expect(Math.max(...Object.values(last(there))), JSON.stringify(there)).toBeLessThanOrEqual(15 * 60);
-    expect(said).not.toContain('failed');
+  });
+
+  // The lists are read 100 at a time too, each time from where the limit stopped them. With 3,000 tickets they came between
+  // second 567 and 580, and the linked pull requests up to 631; that many take too long to simulate each time.
+  it('with 1000 tickets in one project: every part within 12 minutes, and the lists go on where the limit stopped them', async () => {
+    const { life, there, said } = await firstStart(1, 13, 1_000);
+    const lists = life.received.filter(({ what }) => what.includes('query Membership'));
+    // 10 pages and more, and not all at once: the limit cut the read off between them.
+    const pages = lists.filter(({ what }) => what.includes('after:'));
+    expect(pages.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(pages.map(({ at }) => Math.round(at / 1_000))).size).toBeGreaterThan(1);
+    // Page one, and what changed meanwhile. More would be a read that began again.
+    expect(lists.filter(({ what }) => what.includes('newest:'))).toHaveLength(2);
+    expect(Math.max(...Object.values(last(there))), JSON.stringify(there)).toBeLessThanOrEqual(12 * 60);
+    expect(said).toEqual(['waiting', 'waiting until']);
   });
 });

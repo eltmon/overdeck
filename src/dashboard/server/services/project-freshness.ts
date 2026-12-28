@@ -11,10 +11,11 @@ import { OLD_FACT_MS, type CheckedFact, type ProjectFreshness, type ProjectFresh
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState, type LocalAnswer } from '../../../lib/github-state/local-state.js';
 import type { GitHubReaderStatus } from '../../../lib/github-state/local-view.js';
-import { ticketTrackerOutsideGitHub, tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
+import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { gitHubReaderStatus } from './github-state-service.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { sleepingProjects } from './project-sleep.js';
 import { projectPlan, readRepositoryDecisions, type RepositoryDecisions } from './repository-facts.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig } from './tracker-config.js';
 
@@ -30,7 +31,8 @@ const defaultDeps = {
   listProjects: listProjectsAsync,
   localState: gitHubLocalStateForDisplay as () => Pick<GitHubLocalState, 'openPullRequests' | 'defaultBranch'> | null,
   readerStatus: gitHubReaderStatus,
-  issuesChecked: (tracker: 'github' | 'linear' | 'rally' | 'jira', repository?: string): CheckedFact => getSharedIssueService().issuesChecked(tracker, repository),
+  sleeping: sleepingProjects,
+  issuesChecked: (tracker: 'github' | 'linear' | 'rally' | 'jira', of: string): CheckedFact => getSharedIssueService().issuesChecked(tracker, of),
   /** The GitHub repositories whose issues are read, and the other trackers that are set up. */
   issueSources: () => ({
     github: (getGitHubConfig()?.repos ?? []).map(({ owner, repo }) => `${owner}/${repo}`),
@@ -57,13 +59,7 @@ function pulseFact(repository: string, answer: LocalAnswer<unknown> | null, stat
   return { at, failure: pulseFailure(repository, at, status) };
 }
 
-/** Where the issues of a project are read, or null for a tracker that has no list here. */
-export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
-  const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
-  return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
-}
-
-function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
+function issuesOf(key: string, config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
   const tracker = issueTrackerOf(config);
   if (tracker === 'github') {
     const read = new Set(sources.github.map((name) => name.toLowerCase()));
@@ -74,7 +70,7 @@ function issuesOf(config: ProjectConfig, repositories: readonly string[], source
     });
     return facts.length > 0 ? together(facts) : null;
   }
-  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) return deps.issuesChecked(tracker);
+  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) return deps.issuesChecked(tracker, key);
   return null;
 }
 
@@ -93,13 +89,13 @@ function mainOf(repositories: readonly string[], local: ReturnType<ProjectFreshn
 export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshnessDeps> = {}): Promise<ProjectLook> {
   const deps = { ...defaultDeps, ...over };
   const [decisions, registered] = await Promise.all([deps.decide(nowMs), deps.listProjects()]);
-  const [local, status, sources] = [deps.localState(), deps.readerStatus(), deps.issueSources()];
+  const [local, status, sources, sleeping] = [deps.localState(), deps.readerStatus(), deps.issueSources(), deps.sleeping()];
   /** Right after a start everything is being read, so nothing counts as old. */
   const isStarting = local !== null && (status === null || (status.lastPulseAt === null && status.failure === null));
 
   const projects = registered.map(({ key, config }): ProjectFreshness => {
     const repositories = [...decisions.projects.get(key) ?? []];
-    const issues = issuesOf(config, repositories, sources, status, deps);
+    const issues = issuesOf(key, config, repositories, sources, status, deps);
     const pullRequests = local && repositories.length > 0
       ? together(repositories.map((repository) => pulseFact(repository, local.openPullRequests(repository), status))) : null;
     const main = mainOf(repositories, local, status);
@@ -109,6 +105,7 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
       repositories,
       gap: old.some((fact) => fact.failure !== null) ? 'failed' : old.length > 0 && !isStarting ? 'old' : null,
       plan: projectPlan(decisions, key),
+      sleep: sleeping.get(key) ?? null,
       facts: { ...(issues ? { issues } : {}), ...(pullRequests ? { pullRequests } : {}), ...(main ? { main } : {}) },
     };
   });

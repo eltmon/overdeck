@@ -32,6 +32,7 @@ const FlywheelPage = lazy(() => import('../pages/FlywheelPage').then((m) => ({ d
 const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').then((m) => ({ default: m.BacklogSequencerPage })));
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
+const ProjectsPage = lazy(() => import('../pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
 const BrowseOrganizationPage = lazy(() => import('../pages/BrowseOrganizationPage').then((m) => ({ default: m.BrowseOrganizationPage })));
 const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
 const EpicPage = lazy(() => import('../components/epics/EpicPage').then((m) => ({ default: m.EpicPage })));
@@ -173,6 +174,11 @@ export function AppRoutes({
             onCancel={() => onTabChange('home')}
             onCreated={onProjectCreated}
           />
+        </div>
+      )}
+      {activeTab === 'projects' && (
+        <div className="w-full h-full overflow-hidden">
+          <ProjectsPage onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'project-browse' && (

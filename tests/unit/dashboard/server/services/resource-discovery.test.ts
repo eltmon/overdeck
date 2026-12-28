@@ -125,6 +125,7 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
 
 import type { ResourceAllocatedIssue } from '../../../../../src/dashboard/server/services/resource-discovery.js';
 import { setKeptListStore } from '../../../../../src/dashboard/server/services/resource-kept-list.js';
+import { NOTHING_RESTS, setResting } from '../../../../../src/lib/projects/resting.js';
 import {
   discoverResourceAllocatedIssues,
   getCachedResourceAllocatedIssues,
@@ -304,6 +305,9 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
     await refreshResourceAllocatedProjects([overdeck]);
     expect(await ids()).toEqual(['PAN-1']);
     expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null, nextTryAt: '2026-12-27T12:00:40.000Z' });
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 60_000);
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null, asleep: true });
+    setResting(NOTHING_RESTS, 0);
     mocks.listsTryAt = null;
   });
 

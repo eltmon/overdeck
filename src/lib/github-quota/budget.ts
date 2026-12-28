@@ -235,7 +235,10 @@ export class GitHubBudget implements BudgetDoor {
     return Math.ceil((this.#startEnds - now) / MINUTE_MS);
   }
 
-  /** While the limit only counts nobody asks again, so this works out what would come of it. One timer, for the next one. */
+  /**
+   * While the limit only counts nobody asks again, so this works out what would come of it: when a place was free for it.
+   * One timer, for the next one.
+   */
   #armTryAgain(now: number): void {
     const next = this.#looks.nextTry();
     if (next === null || (this.#tryAgain && this.#tryAgain.at <= next)) return;
@@ -251,9 +254,10 @@ export class GitHubBudget implements BudgetDoor {
   #tryDue(now: number): void {
     this.#refill(now);
     for (const look of this.#looks.due(now)) {
-      look.tryAt = null;
       const inStart = now < this.#startEnds;
-      if (this.#refusedUntil(look.class, inStart, now) !== null) continue;
+      // Its caller has its answer and does not come back, so without a further try the gap would run to the end of the hour (PAN-7743).
+      look.tryAt = this.#refusedUntil(look.class, inStart, now);
+      if (look.tryAt !== null) continue;
       this.#take(look.requests, inStart);
       this.#looks.placed(look, now, look);
     }

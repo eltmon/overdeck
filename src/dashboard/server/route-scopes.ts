@@ -116,6 +116,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
   { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
   { method: 'POST', path: '/api/registered-projects/personal/open', scope: 'approve' },
+  // PAN-7684: several projects at once, and the saved filters. A person only, as above.
+  { method: 'POST', path: '/api/registered-projects/personal/change', scope: 'approve' },
+  { method: 'POST', path: '/api/registered-projects/personal/filters', scope: 'approve' },
   // PAN-7686: the organizations and repositories the gh account may see. The routes answer only a person.
   { method: 'GET', path: '/api/github/organizations', scope: 'read:state' },
   { method: 'GET', path: '/api/github/organizations/repositories', scope: 'read:state' },

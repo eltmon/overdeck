@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { bookWorkSentence, type BookWork } from '../../../../../lib/orders/book-work.js';
 import { useDashboardStore } from '../../lib/store';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { isFinishedBook } from './bookRows';
 import { bookWorkOf } from './itemStatus';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
 import type { OrderBookView } from './types';
@@ -38,10 +39,7 @@ const TAG_CLASSES: Record<Tone, string> = {
 const BUTTON = 'rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50';
 const PRIMARY = 'rounded-md border border-primary bg-primary px-2.5 py-1.5 text-xs text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
 
-/** A draft with nothing left to start and nothing to fix. A problem wins: it has to be seen first (PAN-7627). */
-function isFinishedDraft(book: OrderBookView, work: BookWork): boolean {
-  return book.phase === 'draft' && work.total > 0 && work.remaining === 0 && !book.validation?.blocks.length;
-}
+const isFinishedDraft = (book: OrderBookView, work: BookWork): boolean => book.phase === 'draft' && isFinishedBook(book, work);
 
 function phaseTag(book: OrderBookView, work: BookWork): { label: string; tone: Tone } {
   if (isFinishedDraft(book, work)) return { label: 'Finished', tone: 'success' };

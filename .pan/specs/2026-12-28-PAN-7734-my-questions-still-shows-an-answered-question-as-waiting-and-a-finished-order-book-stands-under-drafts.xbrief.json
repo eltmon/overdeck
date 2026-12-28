@@ -1,0 +1,389 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T02:57:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7734: My questions still shows an answered question as waiting, and a finished order book stands under Drafts",
+    "updated": "2026-12-28T03:05:46.888Z"
+  },
+  "plan": {
+    "id": "pan-7734",
+    "title": "My questions still shows an answered question as waiting, and a finished order book stands under Drafts",
+    "status": "running",
+    "uid": "7ce2c7d4-b295-4db0-a31f-46db0814668e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T02:57:59Z",
+    "updated": "2026-12-28T03:05:46.888Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7734",
+        "label": "PAN-7734",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "my-questions",
+      "order-books",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "Two small mistakes of one operator report, about 850 changed lines, of which more than half are tests and docs. The file count comes from tests, pictures and documentation; the first two items change the same matcher and list, so sibling issues would edit the same files.",
+      "canonicalFilename": "2026-12-28-PAN-7734-my-questions-still-shows-an-answered-question-as-waiting-and-a-finished-order-book-stands-under-drafts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A question that was answered with a button still says \"Waits for you\" at the wrong message, and a finished order book stands under Drafts.",
+      "Proposal": "Match an answer with every open question about its subject, show a question of a report at that report, add Done for the rest, and group finished books under Finished.",
+      "NonGoals": "- No model call, no new timer and no poll to decide what is answered.\n- A report that says the work has started does not end the waiting; only an answer, five later messages or Done does.\n- No Done button in the session of an issue's agent, and no way to undo Done.\n- No list of the agent's questions that are already answered.\n- No change to pan ask, to the cards under Needs you, or to how an answer is delivered.\n- No new HTTP route, feature flag or setting.\n- No change to the phase of a book on the server, to pan orders, or to which book the Flywheel takes next.\n- The real texts of the conversation are not copied into the repository."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A question in a later report gets a row of its own, listed only while it waits.",
+        "rationale": "PRD D-4: the issue wants the line at the answer that asks."
+      },
+      {
+        "summary": "Two wordings of one question are one row, at the text that asked first.",
+        "rationale": "PRD D-3: the issue names the answer of 19:15."
+      },
+      {
+        "summary": "Done is stored through the read-state route and holds for repeats within 24 hours.",
+        "rationale": "PRD D-5 and D-6."
+      },
+      {
+        "summary": "No Done in the session of an issue's agent.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Finished queued books move to Finished as well; an active book never moves.",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "items": [
+      {
+        "id": "answers-end-the-wait",
+        "title": "An answer by button or text ends every wait it belongs to, and the line stands at the text that asks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:57:59Z",
+        "metadata": {
+          "issueLabel": "pan-7734",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "done-on-the-row"
+          ],
+          "files_scope": [
+            "packages/contracts/src/conversation-questions.ts",
+            "src/lib/overdeck/conversation-questions/text.ts",
+            "src/lib/overdeck/conversation-questions/match.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/text.test.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/match.test.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/longConversation.ts",
+            "src/dashboard/server/services/conversation/transcript-index.ts",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsList.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/QuestionsList.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/marks.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBars.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/useTurnReply.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/marks.test.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/MessageBars.test.tsx",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/dashboard/server/services/conversation/__tests__/transcript-facts.test.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/messageBars.module.css"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/conversation-questions/__tests__/text.test.ts src/lib/overdeck/conversation-questions/__tests__/match.test.ts src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts src/dashboard/server/services/conversation/__tests__/transcript-facts.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/questions/__tests__/QuestionsList.test.tsx src/components/chat/messageBars/__tests__/marks.test.ts src/components/chat/messageBars/__tests__/MessageBars.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all seven test files pass",
+            "typecheck completes without errors",
+            "lint:docs reports no problem"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "acJustification": "The sixth criterion states what the documentation says, because review sees only the criteria.",
+          "parallelSafeReason": "Shares no file with finished-books; done-on-the-row waits for it through the edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7734.md: give a pointing question its subject, close all that an answer fits, list a question of a report as its own row and bar, and update the two documentation pages for it."
+        },
+        "items": [
+          {
+            "id": "answers-end-the-wait.ac1",
+            "title": "Given the long invented conversation (about 600 messages and 1200 finished texts) in which a report asks \"Should I start them?\" under a list of two mistakes and the next report asks the same in full words, matchQuestions returns exactly one waiting row, and after the notice \"Operator answered your question\" about these two mistakes it returns none. Three reports that ask one other question in different words give one row as well.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-end-the-wait.ac2",
+            "title": "Given the same open question, the typed message \"yes, fix the deletion of accounts and the lost phone\" ends the waiting; a notice about closing browser tabs and the message \"My phone shows the wrong picture on the start page today\" both leave it waiting.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-end-the-wait.ac3",
+            "title": "Given a question in a report that answers no message, the list renders a row with the time and the first sentence of that report and \"Waits for you: <question>\", without \"No answer yet\"; the last message of the operator before it has no such line, and the report's row is gone once the question is closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-end-the-wait.ac4",
+            "title": "Given such a report row, the message bars render a bar at the place of the report with data-answer=\"waits\" and the name \"Jump to question: <question>. It waits for you\", and a click on the row or the bar goes to the report.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-end-the-wait.ac5",
+            "title": "Given a transcript that was indexed with version 4, the next read indexes it again, so an existing conversation applies the new rules to its older questions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-end-the-wait.ac6",
+            "title": "The page rendered from features/conversations.mdx shows that a reply or a button under Needs you ends the waiting and that a question of a report has a row at that report; docs/DASHBOARD-ARCHITECTURE.md shows `about`, the `asks` row and index version 5.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-on-the-row",
+        "title": "Done on a row ends the waiting when no answer was recognized",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:57:59Z",
+        "metadata": {
+          "issueLabel": "pan-7734",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-questions-schema.ts",
+            "src/lib/overdeck/conversation-done-questions.ts",
+            "src/lib/overdeck/__tests__/conversation-done-questions.test.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/conversation-questions/match.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/match.test.ts",
+            "src/dashboard/server/routes/conversation-read-state.ts",
+            "src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts",
+            "src/dashboard/server/services/conversation/questions.ts",
+            "src/dashboard/server/services/conversation/questions-job.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/dashboard/frontend/src/components/chat/questions/ConversationQuestions.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsList.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/questions.module.css",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/QuestionsList.test.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/questionsFixture.tsx",
+            "src/dashboard/frontend/tests/pan-7670-my-questions.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/message-bars.ts",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/screenshots/pan-7734/my-questions-*.png",
+            "images/dashboard/conversation-my-questions-*.png",
+            "changelog.d/pan-7734.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-done-questions.test.ts src/lib/overdeck/conversation-questions/__tests__/match.test.ts src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts src/dashboard/server/routes/__tests__/conversation-questions-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/questions/__tests__/QuestionsList.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7670-my-questions.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all five test files pass",
+            "every case of pan-7670-my-questions.spec.ts passes in an isolated browser",
+            "lint:docs reports no problem"
+          ],
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "The sixth criterion states what the documentation says, because review sees only the criteria."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7734.md: store done questions through the read-state route, apply them in the matcher, add the button, and write the changelog, pictures and documentation for it."
+        },
+        "items": [
+          {
+            "id": "done-on-the-row.ac1",
+            "title": "Given a row with \"Waits for you\", a click on its Done button removes the line at once, lowers the number in the header and in \"Waits for me\", and the question still does not wait after a reload and in a second browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-on-the-row.ac2",
+            "title": "Given a question marked Done, it does not wait again when the agent repeats it within 24 hours of the text that asked, also after \"Mark as read\"; a repeat after more than 24 hours that answers a new message waits again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-on-the-row.ac3",
+            "title": "Given two open questions, Done on the newer one leaves the older one waiting with a Done button of its own, and a later \"yes\" closes the older one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-on-the-row.ac4",
+            "title": "POST /api/conversations/:name/read-state returns 400 with \"done must be 1 to 200 message ids\" for an empty list, 201 ids, an empty id or a value that is no list, and stores nothing; when the request fails in the browser, the line comes back with \"Could not save this. Try again.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-on-the-row.ac5",
+            "title": "The Playwright spec passes at 1440 px and 390 px in an isolated browser and saves docs/screenshots/pan-7734/my-questions-light.png and my-questions-dark.png, which show a report row that waits with its Done button; the session of an issue's agent renders no Done button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-on-the-row.ac6",
+            "title": "The page rendered from features/conversations.mdx shows when to use Done and that it cannot be undone; docs/DASHBOARD-ARCHITECTURE.md shows `done` and the table conversation_done_questions; changelog.d/pan-7734.md shows one entry for My questions and one for the order books under Fixed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finished-books",
+        "title": "A finished order book stands under Finished, below the drafts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:57:59Z",
+        "metadata": {
+          "issueLabel": "pan-7734",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/bookRows.ts",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/components/orders/BookHeader.tsx",
+            "src/dashboard/frontend/src/components/orders/useOrderBooks.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookList.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/bookRows.test.ts",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts",
+            "docs/screenshots/pan-7734/order-books-*.png",
+            "configuration/order-books.mdx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/orders/__tests__/BookList.test.tsx src/components/orders/__tests__/bookRows.test.ts src/components/orders/__tests__/BookHeader.test.tsx src/pages/__tests__/OrderBookPage.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7687-order-books.spec.ts tests/pan-7627-orders-finished.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "both Playwright specs pass in an isolated browser",
+            "lint:docs reports no problem"
+          ],
+          "parallelSafeReason": "Shares no file with the two items about My questions.",
+          "traces": [
+            "FR-4"
+          ],
+          "acJustification": "The sixth criterion states what the documentation says, because review sees only the criteria."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7734.md: use one rule for finished in the groups, the row, the header and the folded line, with tests, pictures and the order-books page of the documentation."
+        },
+        "items": [
+          {
+            "id": "finished-books.ac1",
+            "title": "Given a draft whose row says \"Finished · all 9 landed\", the list renders it under the heading \"Finished\", which stands below \"Drafts\" and above \"Archived\", and not under \"Drafts\"; without a finished book there is no such heading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-books.ac2",
+            "title": "Given a draft whose last open issue is merged but still open in the tracker, it stands under \"Finished\"; a draft with nothing left to do and a problem to fix stays under \"Drafts\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-books.ac3",
+            "title": "Given a queued book that is finished, it stands under \"Finished\" and not under \"Queued\", in one project and in All projects, and the sentence \"Every queued book has finished, so the Flywheel follows the backlog.\" still shows when no book is active; an active book stays under \"Active\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-books.ac4",
+            "title": "The folded line counts a finished draft as a book and not as a draft, and without a chosen book the page opens a finished one only when there is no active, queued or draft book.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-books.ac5",
+            "title": "The Playwright case saves docs/screenshots/pan-7734/order-books-light.png and order-books-dark.png, which show the headings Drafts and Finished with a book under each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-books.ac6",
+            "title": "The page rendered from configuration/order-books.mdx shows the group Finished between Drafts and Archived, and that a finished draft and a finished queued book stand there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "answers-end-the-wait",
+        "to": "done-on-the-row",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

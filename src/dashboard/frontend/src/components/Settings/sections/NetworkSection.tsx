@@ -65,6 +65,7 @@ const LOOKED_FOR: Record<string, string> = {
   'tracker-client': 'A ticket outside the list',
   'close-out': 'What the close-out looks for',
   'pr-adoption': 'A pull request that belongs to a ticket',
+  'github-app': 'Whether your GitHub App is installed',
   review: 'What a review looks for',
   merge: 'What a merge looks for',
   lifecycle: 'What a ticket in work looks for',

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import type { PipelineJournalEntry } from '../pipeline-journal.js';
 import {
   __resetOutOfBandMergeStateForTests,
@@ -25,6 +26,12 @@ vi.mock('../../overdeck/gitlab-mr-listing.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../overdeck/gitlab-mr-listing.js')>()),
   readRepoMergeRequests,
 }));
+
+const resting = vi.hoisted(() => ({ issues: [] as string[] }));
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, resolveProjectFromIssueSync: (issueId: string) => (resting.issues.includes(issueId) ? { projectKey: 'resting', projectName: 'Resting', projectPath: '/resting' } : actual.resolveProjectFromIssueSync(issueId)) };
+});
 
 let workspaceDir: string;
 
@@ -84,6 +91,23 @@ describe('tickOutOfBandMerges', () => {
 
     expect(d.verifyMerged).toHaveBeenCalledTimes(2);
     expect(d.runLifecycle).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing about an issue of a project that rests, and finds its merge after the project woke up (PAN-7684)', async () => {
+    const hasOpenMember = vi.fn(async () => false);
+    const d = deps({ hasOpenMember });
+    resting.issues = ['MIN-1142'];
+    setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    try {
+      expect(await tickOutOfBandMerges(d)).toEqual([]);
+      expect(hasOpenMember).not.toHaveBeenCalled();
+      expect(d.verifyMerged).not.toHaveBeenCalled();
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+      resting.issues = [];
+    }
+    await tickOutOfBandMerges(d);
+    expect(d.runLifecycle).toHaveBeenCalledTimes(1);
   });
 
   it('skips GitHub-tracked issues, which the pull_request webhook covers', async () => {

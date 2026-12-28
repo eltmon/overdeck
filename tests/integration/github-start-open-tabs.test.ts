@@ -16,6 +16,7 @@ import type { MergeTrainBoard } from '../../src/dashboard/server/services/merge-
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APPROVED_PR, LABELLED_TICKET, MERGED_PR, NEW_HEAD, PUSHED_PR, sendMessages, TESTED_PR, type SentMessage } from './github-start-events.js';
+import { namesAsker } from '../../src/lib/call-site.js';
 import { START_CAUSES } from './github-start-causes.js';
 import { closeWorld, FIRST, MINUTE, OLD_TICKETS, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
@@ -26,6 +27,8 @@ const THREADS = /nodes\{number reviewThread/;
 let world: StartWorld;
 let start: MeasuredLife;
 /** The same start while GitHub has nothing to tell. */
+/** It learns everything. */
+let first: MeasuredLife;
 let withoutMessages: MeasuredLife;
 let startedAt: number;
 /** The computer was off for a day, so everything that counts by time is due. */
@@ -36,6 +39,8 @@ let allDueWithMerge: MeasuredLife;
 let allDueEnd: { after: unknown; messages: SentMessage[]; boards: MergeTrainBoard[]; told: string[] };
 let mergeAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
+/** An open ticket without a pull request, and nothing about it changes. */
+const WITHOUT_PR = 950;
 let addresses: Array<string | null>;
 let ticketsAt: string[];
 let boards: MergeTrainBoard[];
@@ -81,6 +86,9 @@ async function openTabs(): Promise<() => void> {
   const rows = async () => { addresses.push(...await Promise.all(OPEN_PRS.map((number) => readIssueMrUrl(`STA-${number}`, join(project, 'workspaces', `feature-sta-${number}`))))); };
   const flywheel = async () => { ticketsAt.push((await computeSubstrateStats({ projectPath: project })).issuesAt ?? 'unknown'); };
   void rows();
+  // The open page of a ticket without a pull request asks for one every few seconds (PAN-7747).
+  const withoutPr = () => { void readIssueMrUrl(`STA-${WITHOUT_PR}`, project); };
+  withoutPr();
   void flywheel();
   const board = async () => { boards.push(await getMergeTrainBoard()); };
   void board();
@@ -88,7 +96,7 @@ async function openTabs(): Promise<() => void> {
   void (await import('../../src/lib/github-repo-identity.js')).collectGitHubIdentities();
   // The page of an order book asks for the tickets that the list does not hold.
   void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
-  const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
+  const timers = [setInterval(withoutPr, 5_000), setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
   timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
   // The health strip of the Flywheel page shows the CI of main.
@@ -103,9 +111,10 @@ async function openTabs(): Promise<() => void> {
 beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-tabs-')));
   world.addClosedTickets(CLOSED_TICKETS);
+  world.issues.get(FIRST)!.push({ number: WITHOUT_PR, state: 'open', labels: [], updatedAt: new Date(Date.now() - 24 * 60 * MINUTE).toISOString() }); // wall-clock-ok: the faked clock
   world.relayRuns = true;
   // It learns everything, as a home does in its first hours (`github-start-new-user.test.ts`).
-  await runLife(world, openTabs, { places: 1_000 });
+  first = await runLife(world, openTabs, { places: 1_000 });
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
@@ -193,6 +202,17 @@ describe('a start with open tabs', () => {
   it('gives each row the address of its pull request, and asks GitHub for none', () => {
     expect(addresses.slice(0, OPEN_PRS.length)).toEqual(OPEN_PRS.map((number) => `https://github.com/acme/r1/pull/${number}`));
     expect(start.received.filter(({ call, what }) => call?.caller === 'ui' && !STATISTICS.test(what) && !THREADS.test(what)).map(({ what }) => what)).toEqual([]);
+  });
+
+  it('asks for the pull request of a ticket without one in the first start only, though its page is open in each (PAN-7747)', () => {
+    const asked = (life: MeasuredLife) => life.received.filter(({ what }) => what.includes(`feature/sta-${WITHOUT_PR}`)).length;
+    expect(asked(first)).toBe(1);
+    expect([withoutMessages, allDue, start].map(asked)).toEqual([0, 0, 0]);
+  });
+
+  it('every look of every start says who asked (PAN-7747)', () => {
+    const unnamed = [first, withoutMessages, allDue, allDueWithMerge, start].flatMap((life) => looks(life).filter(({ by }) => !namesAsker(by)));
+    expect(unnamed.length, `these names say nothing: the callers are lost at a timer or a shared question (withCallersOf)\n${unnamed.map(({ call, by }) => `${call!.caller}: ${by}`).join('\n')}`).toBe(0);
   });
 
   it('asks at most one question for the statistics, and shows them', () => {

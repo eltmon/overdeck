@@ -11,7 +11,8 @@ const WRONG_SENDERS = `NOT EXISTS (SELECT 1 FROM \`app_settings\` WHERE \`key\` 
       AND instr(\`preview\`, '?') = 0`;
 
 /**
- * `conversation_seen_answers` has the answers that the operator has seen (`conversation-seen-answers.ts`).
+ * `conversation_seen_answers` has the answers that the operator has seen (`conversation-seen-answers.ts`), and
+ * `conversation_done_questions` the questions back that were marked Done (`conversation-done-questions.ts`, PAN-7734).
  *
  * Idempotent, and the order matters: the correction runs only while the baseline is missing.
  *
@@ -26,4 +27,5 @@ export const CONVERSATION_QUESTIONS_TOP_UPS: readonly string[] = [
     SELECT '${ANSWERS_BASELINE_SETTING}', CAST(CAST(strftime('%s','now') AS INTEGER) * 1000 AS TEXT), CAST(strftime('%s','now') AS INTEGER) * 1000
     WHERE NOT EXISTS (SELECT 1 FROM \`message_origins\` WHERE ${WRONG_SENDERS})`,
   'CREATE TABLE IF NOT EXISTS `conversation_seen_answers` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `seen_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)',
+  'CREATE TABLE IF NOT EXISTS `conversation_done_questions` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `done_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)',
 ];

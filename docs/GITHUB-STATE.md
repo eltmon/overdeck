@@ -120,6 +120,10 @@ A look takes one place when it goes out, more when it sent several requests, and
 - **What is shown meanwhile has its age.** While the number of open review threads is held back, the card of the project in the merge train says how old it is and when Overdeck asks again. No merge reads that number.
 - **An approval is never refused.** Its message still proves nothing, because anybody can approve in a public repository. A submitted approval of the head commit by an owner, a member, a collaborator or Overdeck's own App makes the next pulse of the repository one that the limit lets through, at most 60 seconds away. A person who waits for the review (`pan pr wait`) has it at once. An approval by anybody else is an event like any other. GitHub's own decision counts, and the merge reads it live.
 
+**Every look says who asked (PAN-7747).** The limit is decided by the ledger, so a line whose `at` has only general names, such as `askGitHub` or `ask<read`, is of no use: five functions are called `askGitHub`. The chain of names ends at a timer, at a question that several share, and where somebody else starts a program. There `rememberCallers` or `withCallersOf` (`src/lib/call-site.ts`) carries it across. `github-start-open-tabs.test.ts` fails for a look without a name of its own (`namesAsker`).
+
+**"There is none" is an answer too (PAN-7747).** What GitHub said about the pull request of an open ticket page is kept over a restart, also that there is none, and stands until the ticket changes (`issue-mr-url.ts`). A pull request that is opened shows in the local state without a question.
+
 `github-start-open-tabs.test.ts` holds this with a start that has only 13 places.
 
 **What was refused is not failed (PAN-7499).** A project whose pipeline lists the limit refused stays `waiting`, with `nextTryAt` beside it, and its page says "Waiting for GitHub, next try in 40 seconds" and shows what is known meanwhile. When the lists arrive, the project is gathered at once (`setFirstListsListener`), and then its CI runs of main are read (`setFirstScanListener`). `failed` is only what really failed.
@@ -153,7 +157,7 @@ Work can join a read that a look started (`getPrFacts`). When the budget refuses
 | `wanted` | requests of looks that Overdeck wanted to make. Trying again is the same look |
 | `made` | those that had a place |
 | `refused` | looks that found no place at first. One that then sent nothing is in none of the numbers (PAN-7653) |
-| `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process |
+| `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process. While the limit only counts: until a place was free for it, whichever comes first (PAN-7743) |
 
 A refused look is missing until its caller gets the next place. A record from before PAN-7499 has `enforced: false`: the limit only counted then, and the numbers are an estimate of what it would have done. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
 
@@ -245,7 +249,7 @@ A pulse says which few things need a read of their own. These are REST requests 
 
 ## The check plan (PAN-7680)
 
-The table above has one pace for all repositories. The check plan says for each repository how often it needs a look, and why. **It decides which projects are gathered and when the CI runs of their main branch are read, and not what the pulse asks:** the pulse still asks about every repository, and is the safety net of the quiet ones. The dashboard logs what the plan left out, and what it would leave out of the pulse.
+The table above has one pace for all repositories. The check plan says for each repository how often it needs a look, and why. **It decides which projects are gathered and when the CI runs of their main branch are read, and not what the pulse asks:** the pulse still asks about every repository, and is the safety net of the quiet ones. The dashboard logs what the plan left out, and what it would leave out of the pulse. What sleeps is left out of both (next section).
 
 `decideRepository` (`src/lib/github-state/repository-priority.ts`) is pure. `src/dashboard/server/services/repository-facts.ts` reads its facts, each source once per look, and asks GitHub nothing about a repository. The first row that applies counts:
 
@@ -295,12 +299,43 @@ With 500 projects and an agent in one of them, 6 hours have 578 gathers with the
 [check-plan] last hour: the pulse asked 2556 times about a repository, 2310 would be left out (12 had news: a/b, c/d, e/f and 9 more); details: 120 turns came round, 14 were used, 106 had nothing due; CI of main: 9 reads wait for their project's turn. Now: work 3, open 1, regular 40 (31 only because no events arrive), quiet 169. The pulse left nothing out.
 ```
 
+With sleeping projects the line ends "12 projects are asleep and were not checked." instead, and their repositories count in none of the numbers.
+
 - **The pulse asked:** how often a pulse answered about a repository, summed over all repositories.
 - **Would be left out:** pulse reads that came earlier than one pace (less 30 seconds) after the last read that the plan would have made. The first read after a start always counts as one of the plan. The pulse makes them all the same.
 - **Had news:** reads among those after which an issue, the newest commit or an open pull request differed, in a repository without events. Its news would have come later by the plan. With events the webhook brings it. At most three repositories are named; "more" counts the other repositories, not reads.
 - **Turns:** how often the rotation could give a turn, how many projects got one, and how often no project was due.
 - **CI of main:** how many projects' reads of the CI runs wait now for the next gather of their project.
 - **Now:** the repositories of each kind at the last look. "Only because no events arrive" counts the reason `no-events`.
+
+## Sleeping projects (PAN-7684)
+
+A person can put a project to sleep. It **rests** while it is asleep and nothing keeps it awake, and only a resting project is left out of periodic checks. `src/lib/projects/resting.ts` is the one rule that every loop asks: `isProjectResting(key)`, `isRepositoryResting('owner/name')`, `isLinearResting()` and `withoutResting(projects)`. For a ticket or a path, `src/lib/projects/resting-issue.ts` has `isIssueResting` and `isPathResting`.
+
+- **Who works it out.** `src/dashboard/server/services/project-sleep.ts` looks each minute, before the first pulse, and right after a person changed something. It hands the list to `setResting` for 5 minutes. What keeps a project awake is `SLEEP_BLOCKERS` (`packages/contracts/src/project-freshness.ts`). A source that cannot be read keeps all awake.
+- **How the Deacon gets it.** Every 200 of the local GitHub state (`src/dashboard/server/routes/github-state.ts`) has `resting`, and `src/lib/github-state/remote-local-state.ts` hands it to `setResting` in the Deacon's process for as long as that answer counts (90 s).
+- **A list that is too old counts for nothing.** When the dashboard stops, the Deacon checks everything again.
+- **A repository rests with all its projects.** Linear is one request for all projects, so it rests only when each project with Linear issues does.
+- **Resting is "not due", never "not registered".** Rows, marks and kept answers stay. A missing project would lose its rows, and a missing mark would start the slower fallback reads. So filter where a loop decides what is due, not where it lists what exists.
+- **A person's request is not left out.** Refresh now, opening the project and every deliberate read ask as before. So does a wait, a hold or a webhook event for the repository.
+- **Its age stays its own.** A poll of Jira or Rally that leaves a project out moves the time of the tracker, but not that of the project: `issuesChecked(tracker, key)` in `issue-data-service.ts` answers with the project's last read, also after a restart. So opening it checks it, however recently another project was polled.
+- **Waking up** asks GitHub about the repository at once (`onWoken`).
+
+| Loop | What it leaves out |
+|---|---|
+| `src/lib/github-state/reader.ts` | The repository in the full pulse, in the first checks and in retries that nobody asked for |
+| `src/dashboard/server/services/github-state-service.ts` | Reads of one resting repository; it also wakes them |
+| `github-issue-schedule.ts`, `github-issue-lists.ts` (same folder) | Issue lists |
+| `issue-data-service.ts`, `jira-issue-poller.ts`, `rally-issue-poller.ts` | Polls of Linear, Jira and Rally |
+| `project-resource-refresh-queue.ts`, `resource-warm-up.ts` | Periodic scans of a project's details, and the first scan after a start |
+| `pull-request-sync-service.ts`, `src/lib/overdeck/gitlab-mr-listing.ts`, `src/lib/overdeck/project-ci-fill.ts` | Pull requests, GitLab merge requests, CI of main |
+| `auto-merge-scheduler.ts`, `uat-train.ts`, `strike-review.ts`, `approval-at-head-refresh.ts` | Automatic merges, merge batches, automatic reviews, approvals |
+| `red-main-watch.ts` | Only the repeated read of a run that has not finished. The project stays in the loop, or its Needs-you row would never go |
+| `check-plan-log.ts`, `issue-states-known.ts` | Its part of the numbers and of "not checked lately" |
+| Deacon: `verifying-on-main-listing.ts`, `closed-by-reference.ts`, `auto-close-out-deps.ts` (`src/lib/cloister/`) | Lists of merged and closed tickets, and automatic close-outs |
+| Deacon: `closed-issue-reaper.ts`, `conflict-repair.ts`, `out-of-band-merge-sweep.ts` | Cleanup, conflict repairs, and merges made outside Overdeck |
+
+A new loop that asks another host about a project uses the same functions and gets a row here.
 
 ## Before the first answer
 
@@ -378,7 +413,7 @@ What was known before the stop is still true until the pulse says that something
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
 | `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
 | `kept-ci`, `last:` (dashboard) | The last finished CI of each project, with its commit | Nothing: it is only shown, in the chip, the project line and the Flywheel page, until GitHub was asked or tells something. It is marked `lastKnown`, and whoever decides something (`readProjectCi`) does not see it (PAN-7660) |
-| `app-installations.json`, `repo-notes.json` | Which installation of the GitHub App covers a repository, and which repositories have none | Two lists are read every 6 hours: the installations, and the repositories of each one that has selected ones. A repository in neither is asked about by itself once, because its account may have been renamed; that answer holds while the lists say the same. The events `installation` and `installation_repositories` make Overdeck ask again at once. When both an installation and "not installed" are kept, the newer one counts: a note goes when the App is found (PAN-7657) |
+| `app-installations.json`, `repo-notes.json` | Which installation of the GitHub App covers a repository, and which repositories have none | Two lists are read every 6 hours: the installations, and the repositories of each one that has selected ones. A repository in neither is asked about by itself once, because its account may have been renamed; that answer holds while the lists say the same. The regular question brings the name that a repository has now, and with it a renamed one is found in the lists, also after a "no" under its old name. What looks at every project again and again, the hint whether events arrive and the page that shows who acts on each repository, takes the lists alone: its "no" can be wrong until they are read again, and is stored nowhere (`appSeemsToCover`, PAN-7743). The events `installation` and `installation_repositories` make Overdeck ask again at once. When both an installation and "not installed" are kept, the newer one counts: a note goes when the App is found (PAN-7657) |
 | `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository; the merged pull request of a branch that is older than those | The same and its checks; none, but only while the first pulse reaches back to them; none, a merge is final |
 | `kept-timeline-jobs` (dashboard, PAN-7573) | When the CI jobs of the finished runs of a merge waited and ran, until its delivery timeline is recorded | The `updated_at` of each run |
 | `kept-starts` (dashboard, PAN-7440) | When timed work last ran and what it found: agent program updates, operator memory, the vault | An owner, not a state: the hash of the vault's address, or a fixed mark |
@@ -511,6 +546,7 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |
 | What consumers read; the deacon's copy; the saved file | `src/lib/github-state/local-state.ts`, `remote-local-state.ts`, `saved.ts` |
 | The check plan, its facts, its log | `src/lib/github-state/repository-priority.ts`, `src/dashboard/server/services/repository-facts.ts`, `check-plan-log.ts` |
+| What rests, who works it out | `src/lib/projects/resting.ts`, `resting-issue.ts`, `src/dashboard/server/services/project-sleep.ts` |
 | When a project's details are gathered; the start of all that gathers | `src/dashboard/server/services/details-plan.ts`, `project-details.ts`; the plan for those that ask it: `current-details-plan.ts` |
 | Wiring, published events | `src/dashboard/server/services/github-state-service.ts` |
 | Waits from the store | `src/dashboard/server/services/github-wait/store-source.ts` |

@@ -18,6 +18,7 @@
  * PAN-7668: when the limit for looks refused it, it is asked once more at the time that the limit named. A person who
  * opens the board does not wait for that: the page asks itself.
  */
+import { withCallersOf } from '../call-site.js';
 import { githubGraphqlPartial } from '../github-quota/graphql-partial.js';
 import { askOnceMore, limitRefusedUntil } from '../github-quota/second-try.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
@@ -109,11 +110,11 @@ function askTogether(repoSlug: string): Promise<Answer> {
   const mine = waiting.get(asked) ?? new Map<string, (counts: Answer) => void>();
   if (!waiting.has(asked)) {
     waiting.set(asked, mine);
-    setTimeout(() => {
+    setTimeout(withCallersOf(() => {
       if (waiting.get(asked) === mine) waiting.delete(asked);
       const repos = [...mine.keys()];
       void askGitHub(repos).then((answers) => { for (const [index, repo] of repos.entries()) mine.get(repo)!(answers[index]!); });
-    }, ASK_TOGETHER_MS);
+    }), ASK_TOGETHER_MS);
   }
   return new Promise((resolve) => { mine.set(repoSlug, resolve); });
 }

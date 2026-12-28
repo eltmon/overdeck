@@ -13,6 +13,7 @@
 import type { BackendPane } from '@overdeck/contracts';
 
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 import type { ResourceAllocatedIssue } from './resource-discovery-types.js';
 import type { SharedResourceSignals } from './resource-discovery-shared.js';
 
@@ -32,6 +33,8 @@ export interface ProjectScan {
   nextTryAt?: string;
   /** Only beside `waiting`: not read since the start on purpose, because nothing is under way in it (PAN-7681). */
   deferred?: true;
+  /** Only beside `waiting`: the project rests, so no scan comes until it wakes (PAN-7684). */
+  asleep?: true;
 }
 
 export interface ResourceScan {
@@ -92,8 +95,11 @@ export function buildResourceScan(
     const state = scans.get(config.path) ?? 'waiting';
     const at = state === 'ready' ? scannedAtMs(config.path) : null;
     const from = state === 'ready' ? null : keptAt(config.path);
-    const again = state === 'waiting' ? nextTryAt(config.path) : null;
-    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }), ...(state === 'waiting' && isDeferred(config.path) ? { deferred: true as const } : {}), ...(again === null ? {} : { nextTryAt: new Date(again).toISOString() }) }];
+    // One that rests is not asked again, so it names no time. A time says more than "on purpose": it was asked for already.
+    const again = state === 'waiting' && !isProjectResting(key) ? nextTryAt(config.path) : null;
+    const onPurpose = state !== 'waiting' ? {} : isProjectResting(key) ? { asleep: true as const }
+      : again !== null ? { nextTryAt: new Date(again).toISOString() } : isDeferred(config.path) ? { deferred: true as const } : {};
+    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }), ...onPurpose }];
   });
   return { complete: states.every(([, scan]) => scan.state === 'ready'), projects: Object.fromEntries(states) };
 }

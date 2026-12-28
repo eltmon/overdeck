@@ -622,6 +622,7 @@ export class StartWorld {
     try {
       return done(this.gh.answer(args), ['graphql']);
     } catch (error) {
+      if (args[0] === 'pr' && args[1] === 'view' && !/^\d+$/.test(args[2] ?? '')) return { stdout: '', stderr: `no pull requests found for branch "${args[2]}"\n`, code: 1, urls: ['graphql'] };
       this.#dontKnow(error instanceof Error ? error.message : String(error));
       return { stdout: '', stderr: 'GraphQL: not simulated\n', code: 1, urls: ['graphql'] };
     }

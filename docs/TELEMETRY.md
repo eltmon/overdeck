@@ -645,6 +645,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/registered-projects/news`
 - `/api/registered-projects/news/seen`
 - `/api/registered-projects/personal`
+- `/api/registered-projects/personal/change`
+- `/api/registered-projects/personal/filters`
 - `/api/registered-projects/personal/open`
 - `/api/registered-projects/personal/star`
 - `/api/registered-projects/refresh`
@@ -877,6 +879,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `pipeline`
 - `project-browse`
 - `project-new`
+- `projects`
 - `resources`
 - `sessions`
 - `settings`
@@ -894,6 +897,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `ci_repair`
 - `cli`
 - `close_out`
+- `github_app`
 - `github_state`
 - `issue_poller`
 - `lifecycle`

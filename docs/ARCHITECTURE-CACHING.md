@@ -287,7 +287,7 @@ paused) is in [PIPELINE-GATES.md](PIPELINE-GATES.md#github-quota-policy-pan-4264
   outside the door files.
 - **Callers.** Every call names the subsystem that made it. PAN-6698 added
   `merge`, `review`, `ci-feedback`, `lifecycle`, `pr-facts`, `cli`, `ui`,
-  `plan-usage`, `mirror` and `github-state`, so the old catch-all names
+  `plan-usage`, `mirror` and `github-state`, and PAN-7743 `github-app`, so the old catch-all names
   `other` and `app-rest` mean "a call nobody labelled". Under a test runner
   such a call throws.
 - **Refusals.** A refused call's line keeps what GitHub said: the HTTP

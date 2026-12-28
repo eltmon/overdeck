@@ -72,6 +72,7 @@ const TELEMETRY_GITHUB_CALLERS = [
   "ui",
   "plan_usage",
   "mirror",
+  "github_app",
 ] as const
 
 /** PAN-5016: route kinds (ROUTE_KINDS in ./machines) plus `stored`, the stored-route probe phase. */
@@ -529,6 +530,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/registered-projects/news",
   "/api/registered-projects/news/seen",
   "/api/registered-projects/personal",
+  "/api/registered-projects/personal/change",
+  "/api/registered-projects/personal/filters",
   "/api/registered-projects/personal/open",
   "/api/registered-projects/personal/star",
   "/api/registered-projects/refresh",
@@ -785,6 +788,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "project-browse",
     "workspace",
     "workspaces",
+    "projects",
     "epic",
     "loop",
     "bots",

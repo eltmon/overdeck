@@ -8,7 +8,8 @@
  * ProjectPickerList (PAN-6126 WI-2): Starred, Used lately and the owner groups
  * (PAN-7679), each row with its machine count, its status word and what changed there since the
  * person looked (PAN-7685), then No project, projects on
- * other machines, Add a project, Browse an organization (PAN-7686), New workspace and, for a selected project, its
+ * other machines, Add a project, Manage projects (PAN-7684), Browse an organization (PAN-7686), New workspace and,
+ * for a selected project, its
  * CI, deploy and identity, Review branches, which opens the branch review page
  * in a new window (PAN-6703), Rename (edited in place of the name) and Copy
  * project name. PAN-5343 H-D2: the first menu item selects the All projects
@@ -18,10 +19,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, ChevronsUpDown, Copy, FolderPlus, GitCompare, Pencil, Plus } from 'lucide-react';
+import { Building2, ChevronsUpDown, Copy, FolderPlus, GitCompare, ListChecks, Pencil, Plus } from 'lucide-react';
 import { branchReviewPath } from '@overdeck/contracts';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 import type { Conversation } from '../CommandDeck/ConversationList';
+import { navigateToProjects } from '../../lib/navigateToProjects';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { openOrganizationPage } from '../../lib/organizationCatalog';
 import { useProjectPersonal } from '../../lib/projectPersonal';
@@ -203,6 +205,16 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
             >
               <Plus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
               Add a project
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { close(); navigateToProjects(); }}
+              data-testid="project-switcher-manage-projects"
+              className={ACTION_CLASS}
+            >
+              <ListChecks aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              Manage projects
             </button>
             <button
               type="button"

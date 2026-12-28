@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { beginFullRead, ISSUE_STATES_WAIT_MS, issueStateGaps, NOT_A_FULL_READ, noteCheckedProjects, resetIssueStatesKnownForTests } from '../issue-states-known.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 
 const projects = ['b', 'a', 'c'].map((key) => ({ key, config: { name: key.toUpperCase() } }));
 const keys = () => {
@@ -61,4 +62,15 @@ describe('issueStateGaps', () => {
     read.started('b');
     expect(keys()).toEqual({ waiting: ['b'], failed: [] });
   });
+});
+
+it('a project that rests is in no list, because nothing would ever take it out (PAN-7684)', () => {
+  setResting({ projects: ['b'], repositories: [], linear: false }, 24 * 60 * 60_000);
+  try {
+    beginFullRead(['a', 'b']);
+    expect(issueStateGaps(projects).waiting).toEqual([{ key: 'a', name: 'A' }]);
+  } finally {
+    setResting(NOTHING_RESTS, 0);
+    resetIssueStatesKnownForTests();
+  }
 });
