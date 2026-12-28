@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7734",
   "created": "2026-12-28T03:05:55.026Z",
-  "updated": "2026-12-28T03:11:34.108Z",
+  "updated": "2026-12-28T03:11:35.094Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "answers-end-the-wait.ac6": {
       "status": "completed",
       "doneAt": "2026-12-28T03:11:34.108Z"
+    },
+    "done-on-the-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7734",
+      "claimedAt": "2026-12-28T03:11:35.094Z"
     }
   }
 }
