@@ -190,7 +190,7 @@ describe('why a project cannot be checked (PAN-7746)', () => {
   });
 
   it('has neither gap nor problem once the check works again', async () => {
-    const answer = await project({ ...fresh, status: { repositories: failing(too) } });
+    const answer = await project({ ...never, status: { repositories: failing(too) } });
     expect(answer.gap).toBe('failed');
     const after = await project(fresh);
     expect(after.gap).toBeNull();
