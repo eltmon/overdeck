@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7681",
   "created": "2026-12-28T02:32:30.252Z",
-  "updated": "2026-12-28T02:45:10.167Z",
+  "updated": "2026-12-28T02:45:10.763Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "ci-follows-details.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "deferred-is-shown": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:45:10.763Z"
     }
   }
 }
