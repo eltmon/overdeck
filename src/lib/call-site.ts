@@ -15,7 +15,7 @@ const OWN_PACKAGE = '@overdeck/core/';
 const PLUMBING: ReadonlySet<string> = new Set([
   // Node calls the function of a timer `_onTimeout`; `get` is a shared cache, `caller` a callback without a name of its own.
   '_onTimeout', 'get', 'caller',
-  'callerNames', 'callSite', 'rememberCallers',
+  'callerNames', 'callSite', 'rememberCallers', 'withCallersOf',
   'prepareLedgerAppend', 'enqueueLedgerAppend', 'queueLedgerEntry', 'appendLedgerEntry',
   'runGh', 'runGhOnce', 'withOnceMore', 'sendAppCall', 'sendInTurn', 'sendGraphqlRead', 'sendGraphqlWrite', 'gitHubNetworkCall', 'nameWithoutEvent', 'withGitHubEvent', 'outsideGitHubEvent', 'withGitHubTimeout', 'withRequestLimit', 'recordGitHubRefusal', 'recordRestResponse',
   'appRestFetch', 'finishAppRestCall', 'appAuthFetch', 'recordAppAuthCall', 'recordPatResponse', 'recordOctokitPage', 'recordOctokitFailure',
@@ -64,4 +64,23 @@ export function callSite(): string | undefined {
 /** Runs `work` so that `callSite` inside it also names the callers of this place. */
 export function rememberCallers<T>(work: () => T): T {
   return remembered.run(callerNames(), work);
+}
+
+/**
+ * PAN-7747: `work` for later, with the callers of now: for a timer, or a program that somebody else starts. There the stack
+ * has nothing left of who asked.
+ */
+export function withCallersOf<A extends unknown[], T>(work: (...args: A) => T): (...args: A) => T {
+  const names = callerNames();
+  return (...args) => remembered.run(names, () => work(...args));
+}
+
+/** Functions of many modules are called that. A look whose names are all such says nothing about who asked (PAN-7747). */
+const GENERAL: ReadonlySet<string> = new Set([
+  'ask', 'askGitHub', 'askOnce', 'at', 'get', 'gh', 'githubRest', 'list', 'listRows', 'load', 'networkCall', 'query', 'read', 'request', 'run', 'runPartialGraphql', 'send',
+]);
+
+/** Whether a chain of `callSite` names somebody. */
+export function namesAsker(chain: string | undefined): boolean {
+  return (chain ?? '').split('<').some((name) => name !== '' && !GENERAL.has(name));
 }
