@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7810",
   "created": "2026-12-28T19:01:34Z",
-  "updated": "2026-12-28T19:01:34Z",
+  "updated": "2026-12-28T20:20:47.719Z",
   "gitState": {
     "branch": "feature/pan-7810",
     "sha": "d2acac8",
@@ -49,6 +49,75 @@
       "mitigation": "The first push waits until both are in main."
     }
   ],
-  "items": {},
+  "items": {
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    }
+  },
   "feedback": []
 }
