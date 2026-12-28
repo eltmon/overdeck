@@ -11,6 +11,8 @@
 - Worker: redeployed 2026-12-28 13:36:14 UTC, version `f9b0b998-835d-46cf-84af-acad92fa8c74` (`d9ccbdc7f21`,
   PAN-7699). The `services/connect` commits on main that it lacks are Google Chat (PAN-7672, PAN-7717, PAN-7719).
   No Linear route file changed. Check the active version again right before the change.
+- `q-ef9a98a1` was answered "Done, I signed in" (about 15:38 UTC), but the `agents` profile showed Linear and GitHub
+  still signed out. `q-32a717cb` asks again, with two tabs open. Sign both out of the shared profile after the check.
 - Both test servers are still stopped; start them after the sign-ins.
 
 ## Why it waited
