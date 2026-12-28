@@ -4,12 +4,15 @@
  * refuses each "deprecated" line and each critical or high finding of `npm audit` that `clean-install-exceptions.json`
  * does not name with a reason and a date. An entry that matches nothing any more is refused too.
  *
- *   node scripts/clean-install-check.mjs --pack              the build in dist/ of this checkout
+ *   node scripts/clean-install-check.mjs --pack              this checkout: the build in dist/, and bun.lock
  *   node scripts/clean-install-check.mjs --tarball <file>    a packed package
  *   node scripts/clean-install-check.mjs --version 0.102.0   a published version
  *
  * A lock file alone does not do: npm prints no "deprecated" line for it. Neither does this checkout: the `overrides` of
  * package.json do not reach the person who installs the package.
+ *
+ * PAN-7804: --pack also judges `bun audit` of the lock file, which holds the build tools and what goes into the page, the
+ * desktop app and the phone app. A row with `"lockOnly": true` is for a build tool: only the lock file may have it.
  *
  * Exit code 0: clean. 1: something is refused. 2: it could not be measured.
  */
@@ -22,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const INSTALL_LIMIT_MS = 10 * 60_000;
 
-/** `{ id, package, reason, date }`; `id` is `deprecated` or the GHSA id of an advisory. */
+/** `{ id, package, reason, date, lockOnly? }`; `id` is `deprecated` or the GHSA id of an advisory. */
 export function readExceptions(text) {
   const list = JSON.parse(text);
   for (const entry of list) {
@@ -30,16 +33,28 @@ export function readExceptions(text) {
       if (typeof entry[field] !== 'string' || entry[field].trim() === '') throw new Error(`An exception has no ${field}: ${JSON.stringify(entry)}`);
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) throw new Error(`An exception has no date like 2026-12-28: ${JSON.stringify(entry)}`);
+    if ('lockOnly' in entry && entry.lockOnly !== true) throw new Error(`An exception has no valid lockOnly, which is true or absent: ${JSON.stringify(entry)}`);
   }
   return list;
 }
 
-/** What an install printed and what `npm audit --json` found, against the list. */
+/** `found` by key against the rows that count here; `mayBeStale` says which of them must match something. */
+function compare(found, rows, mayBeStale = () => true) {
+  const keyOf = (entry) => `${entry.id} ${entry.package}`;
+  const listed = new Set(rows.map(keyOf));
+  return {
+    refused: [...found].filter(([key]) => !listed.has(key)).map(([, text]) => text),
+    accepted: [...found].filter(([key]) => listed.has(key)).map(([, text]) => text),
+    stale: rows.filter((entry) => mayBeStale(entry) && !found.has(keyOf(entry))).map(keyOf),
+  };
+}
+
+/** What an install printed and what `npm audit --json` found, against the list. A lockOnly row does not count here. */
 export function judge({ log, audit, exceptions }) {
   const found = new Map();
   for (const [, spec, text] of log.matchAll(/^npm warn deprecated (\S+?): (.*)$/gim)) {
     const name = spec.slice(0, spec.lastIndexOf('@'));
-    found.set(`deprecated ${name}`, { id: 'deprecated', package: name, text: `${spec} is deprecated: ${text}` });
+    found.set(`deprecated ${name}`, `${spec} is deprecated: ${text}`);
   }
   if (!audit?.vulnerabilities || audit.error) throw new Error('npm audit gave no result');
   for (const { via } of Object.values(audit.vulnerabilities)) {
@@ -47,15 +62,25 @@ export function judge({ log, audit, exceptions }) {
       // A name instead of an advisory points to another entry of the same report.
       if (typeof advisory !== 'object' || !['high', 'critical'].includes(advisory.severity)) continue;
       const id = advisory.url.split('/').pop();
-      found.set(`${id} ${advisory.name}`, { id, package: advisory.name, text: `${advisory.name} ${advisory.range} (${advisory.severity}): ${advisory.title} ${advisory.url}` });
+      found.set(`${id} ${advisory.name}`, `${advisory.name} ${advisory.range} (${advisory.severity}): ${advisory.title} ${advisory.url}`);
     }
   }
-  const listed = new Set(exceptions.map((entry) => `${entry.id} ${entry.package}`));
-  return {
-    refused: [...found].filter(([key]) => !listed.has(key)).map(([, { text }]) => text),
-    accepted: [...found].filter(([key]) => listed.has(key)).map(([, { text }]) => text),
-    stale: exceptions.filter((entry) => !found.has(`${entry.id} ${entry.package}`)).map((entry) => `${entry.id} ${entry.package}`),
-  };
+  return compare(found, exceptions.filter((entry) => !entry.lockOnly));
+}
+
+/**
+ * What `bun audit --json` found in the lock file, `{ [package]: advisory[] }`, against the whole list. Only a lockOnly row
+ * can be stale here: the clean install judges the others.
+ */
+export function judgeLock({ audit, exceptions }) {
+  if (!audit || typeof audit !== 'object' || Array.isArray(audit) || !Object.values(audit).every(Array.isArray)) throw new Error('bun audit gave no result');
+  const found = new Map();
+  for (const [name, advisories] of Object.entries(audit)) {
+    for (const { url, severity, title, vulnerable_versions: range } of advisories) {
+      if (['high', 'critical'].includes(severity)) found.set(`${url.split('/').pop()} ${name}`, `${name} ${range} (${severity}): ${title} ${url}`);
+    }
+  }
+  return compare(found, exceptions, (entry) => entry.lockOnly);
 }
 
 function run(command, args, cwd) {
@@ -67,6 +92,15 @@ function run(command, args, cwd) {
     child.on('error', failed);
     child.on('close', (code) => done({ code, stdout, stderr }));
   });
+}
+
+/** null when a tool printed no JSON; judge() and judgeLock() then say that there is no result. */
+function parsed(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 async function pack(folder) {
@@ -88,19 +122,20 @@ async function main(args) {
     const install = await run('npm', ['install', '--ignore-scripts', '--no-fund', '--no-audit', '--loglevel=warn', subject], folder);
     if (install.code !== 0) throw new Error(`npm install failed:\n${install.stderr.slice(-2000)}`);
     const audit = await run('npm', ['audit', '--json'], folder);
-    let report = null;
-    try {
-      report = JSON.parse(audit.stdout);
-    } catch {
-      // judge() says that there is no result.
+    const results = [['Clean install', 'the install', judge({ log: install.stderr + install.stdout, audit: parsed(audit.stdout), exceptions })]];
+    if (args.includes('--pack')) {
+      // It exits with 1 when it finds something, so only its output counts.
+      const lock = await run('bun', ['audit', '--json'], ROOT);
+      results.push(['Lock file', 'bun.lock', judgeLock({ audit: parsed(lock.stdout), exceptions })]);
     }
-    const { refused, accepted, stale } = judge({ log: install.stderr + install.stdout, audit: report, exceptions });
-    for (const text of accepted) console.log(`listed   ${text}`);
-    for (const text of refused) console.error(`REFUSED  ${text}`);
-    for (const text of stale) console.error(`STALE    ${text}: the list names it, and the install does not have it any more. Take it out of the list.`);
-    console.log(`Clean install: ${refused.length} refused, ${accepted.length} listed, ${stale.length} stale.`);
-    if (refused.length > 0) console.error('Replace or raise the package that brings it (npm ls <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md.');
-    return refused.length + stale.length > 0 ? 1 : 0;
+    for (const [name, place, { refused, accepted, stale }] of results) {
+      for (const text of accepted) console.log(`listed   ${text}`);
+      for (const text of refused) console.error(`REFUSED  ${text}`);
+      for (const text of stale) console.error(`STALE    ${text}: the list names it, and ${place} does not have it any more. Take it out of the list.`);
+      console.log(`${name}: ${refused.length} refused, ${accepted.length} listed, ${stale.length} stale.`);
+      if (refused.length > 0) console.error(`Replace or raise the package that brings it (${place === 'bun.lock' ? 'bun why' : 'npm ls'} <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md and docs/DEPENDENCIES.md.`);
+    }
+    return results.some(([, , { refused, stale }]) => refused.length + stale.length > 0) ? 1 : 0;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

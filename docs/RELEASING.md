@@ -384,11 +384,13 @@ Either way: fix it on `main`, then cut the next version through `pan release sta
 
 `scripts/clean-install-check.mjs` packs the package, installs it for real into an empty project and reads what npm says (PAN-7803). It runs in `pan release check`, and on CI on Linux and on a Mac when `package.json` or `bun.lock` changes. It refuses each `deprecated` line and each critical or high finding of `npm audit` that is not on its list. `overrides` in `package.json` do not help: they do not reach the person who installs the package.
 
+With `--pack`, it also audits `bun.lock` with the same list (PAN-7804): the lock file holds the build tools and the versions that we bundle. Its lines come after `Clean install: ...` and end with `Lock file: ...`. For a finding there, `bun why <package>` shows what brings the package; [DEPENDENCIES.md](DEPENDENCIES.md) shows how to raise it without moving others.
+
 1. Find what brings the package: `npm ls <package>` in a folder where `@overdeck/core` is installed.
 2. Raise or replace that dependency, or move it to `devDependencies` when only the build needs it.
-3. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, or the GHSA id), `package`, `reason` and `date`.
+3. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, or the GHSA id), `package`, `reason` and `date`. Add `"lockOnly": true` when only a build tool has it: the row then counts for the lock file alone, and the clean install still refuses the package.
 
-A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
+A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm, Bun or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
 
 ### `pan release check` fails tests on the no-loss matrix
 
