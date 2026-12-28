@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7787",
   "created": "2026-12-28T13:40:15.050Z",
-  "updated": "2026-12-28T13:46:13.753Z",
+  "updated": "2026-12-28T13:46:14.233Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "top-bar-version.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "newer-version": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7787",
+      "claimedAt": "2026-12-28T13:46:14.232Z"
     }
   }
 }
