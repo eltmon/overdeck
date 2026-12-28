@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7830",
   "created": "2026-12-28T19:53:24Z",
-  "updated": "2026-12-28T20:18:52.711Z",
+  "updated": "2026-12-28T20:18:56.744Z",
   "gitState": {
     "branch": "feature/pan-7830",
     "sha": "9361d29",
@@ -72,6 +72,10 @@
     "choose": {
       "status": "completed",
       "doneAt": "2026-12-28T20:18:52.711Z"
+    },
+    "makeup": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:18:56.744Z"
     }
   },
   "feedback": []
