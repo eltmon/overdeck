@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7835",
+  "created": "2026-12-28T19:20:17.793Z",
+  "updated": "2026-12-28T19:20:17.793Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ask-larger-download": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-28T19:20:17.793Z"
+    }
+  }
+}
