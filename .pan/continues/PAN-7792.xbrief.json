@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7792",
   "created": "2026-12-28T14:45:14.963Z",
-  "updated": "2026-12-28T14:45:14.963Z",
+  "updated": "2026-12-28T14:47:24.494Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "live-repositories": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7792",
-      "claimedAt": "2026-12-28T14:45:14.963Z"
+      "claimedAt": "2026-12-28T14:45:14.963Z",
+      "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "live-repositories.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "live-repositories.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "live-repositories.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "live-repositories.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "live-repositories.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:24.494Z"
     }
   }
 }
