@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7681",
+  "created": "2026-12-28T02:32:30.252Z",
+  "updated": "2026-12-28T02:32:30.252Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "plan-decides-turns": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:32:30.252Z"
+    }
+  }
+}
