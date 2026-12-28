@@ -873,20 +873,23 @@ also answer null. A prefix of one project resolves to that project, as before.
   `requireIssueHome(id)` or `requireIssueProjectPath(id)` (`src/lib/issue-home.ts`)
   before their first write. Both throw `IssueHomeMissingError`, which `httpHandler`
   answers as 409. `requireIssueProjectPath` also throws it when no project claims
-  the prefix.
+  the prefix. `requireIssueProjectRoot` gives the registered folder, where the
+  workspaces are, for a project whose `issue_routing` has a default entry.
 - **Facts of the whole prefix** (its tracker, its Jira site, its status owner) come
   from `prefixFacts` (`src/lib/project-tracker-type.ts`), because a ticket without a
   home has them too.
 - `npm run lint:ticket-home` fails on a lookup with a made-up ticket (`<prefix>-1`)
   and on an own scan of `issue_prefixes`.
 
-*Choosing and moving.* `setIssueHome` serves `POST /api/issue-homes`,
-`pan project home` and the start dialog. Creating a workspace stores its project
-as the home, so the home outlives the workspace. A home moves only while no work
-exists. `setIssueHome` refuses when another sharer, or the old home, has the
-ticket's workspace or its branch, when the ticket has attached members, and when
-the old home has an open pull request on that branch. A read that fails refuses too.
-It asks the forge only when a different home is stored.
+*Choosing and moving.* `setIssueHome` stores the choice. It serves
+`POST /api/issue-homes`, which `pan project home` and the order book's **Choose
+homes** dialog call, and the project question of a delegation in Linear. **Start an
+issue** has no home choice: it shows the refusal, which names the command. Creating
+a workspace stores its project as the home, so the home outlives the workspace.
+A home moves only while no work exists. `setIssueHome` refuses when another sharer,
+or the old home, has the ticket's workspace or its branch, when the ticket has
+attached members, and when the old home has an open pull request on that branch. A
+read that fails refuses too. It asks the forge only when a different home is stored.
 `pan project share-prefix` first stores the present project as the home of every
 ticket that already has work, so nothing moves when a second project joins.
 

@@ -591,7 +591,7 @@ Several registered projects can use one Jira project. `ACME-1` can then run in `
    pan project home --suggested ACME-4 ACME-5     # saves the suggested homes
    ```
 
-   In the dashboard, **Start an issue** asks for the project of such a ticket, and an [order book](/configuration/order-books#problems) offers **Choose homes**. Overdeck suggests a project when it is the only one with a workspace or branch of the ticket, with a draft or spec for it, or named by one of the ticket's labels. It never saves a suggestion by itself.
+   In the dashboard, an [order book](/configuration/order-books#problems) offers **Choose homes** for its tickets. For a ticket in no order book, use the command. Overdeck suggests a project when it is the only one with a workspace or branch of the ticket, with a draft or spec for it, or named by one of the ticket's labels. It never saves a suggestion by itself.
 3. **Keep one Jira trigger.** When you use [delegation from Jira](#delegate-work-from-jira-with-status-and-comment-replies), create the trigger in one of the projects. It serves every ticket of the prefix, and each ticket runs in its own home. `pan triggers add` refuses a second trigger for the same prefix in another project.
 
 Until a ticket has a home, Overdeck starts nothing for it and changes nothing in the tracker. `pan start`, `pan plan`, `pan close`, `pan wipe` and the dashboard then name the projects and the command that chooses one. The ticket still shows on the board, once.
