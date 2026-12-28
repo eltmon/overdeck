@@ -72,7 +72,7 @@ describe('computeAgentEnrichment turn-end gated on plannerHasHandedOff (PAN-6144
     const dir = makeAgentDir(role)
     vi.spyOn(agentState, 'getAgentDir').mockReturnValue(dir)
     getAgentStateSyncMock.mockReturnValue(PLANNER_STATE)
-    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0 }))
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0, turnEndedAt: '2026-12-28T00:00:00.000Z' }))
     detectAwaitingInputForAgentMock.mockResolvedValue(null)
     return dir
   }
@@ -173,7 +173,7 @@ describe('computeAgentEnrichment turn-end gated on plannerHasHandedOff (PAN-6144
     dir = makeAgentDir('')
     vi.spyOn(agentState, 'getAgentDir').mockReturnValue(dir)
     getAgentStateSyncMock.mockReturnValue({ id: convId, role: undefined } as ReturnType<typeof agentState.getAgentState>)
-    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state: 'idle', resolution: 'working', resolutionCount: 0 }))
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state: 'idle', resolution: 'working', resolutionCount: 0, turnEndedAt: '2026-12-28T00:00:00.000Z' }))
     detectAwaitingInputForAgentMock.mockResolvedValue(null)
     const convEnrichment = await computeAgentEnrichment(convId, undefined, false, EMPTY_PENDING_INPUTS_SCAN)
     expect(plannerHasHandedOffMock).not.toHaveBeenCalled()
@@ -185,7 +185,7 @@ describe('computeAgentEnrichment turn-end gated on plannerHasHandedOff (PAN-6144
     dir = makeAgentDir('work')
     vi.spyOn(agentState, 'getAgentDir').mockReturnValue(dir)
     getAgentStateSyncMock.mockReturnValue({ id: workId, role: 'work' } as ReturnType<typeof agentState.getAgentState>)
-    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state: 'idle', resolution: 'working', resolutionCount: 0 }))
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state: 'idle', resolution: 'working', resolutionCount: 0, turnEndedAt: '2026-12-28T00:00:00.000Z' }))
     detectAwaitingInputForAgentMock.mockResolvedValue(null)
     await computeAgentEnrichment(workId, undefined, false, EMPTY_PENDING_INPUTS_SCAN)
     expect(plannerHasHandedOffMock).not.toHaveBeenCalled()

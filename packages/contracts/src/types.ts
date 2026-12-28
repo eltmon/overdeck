@@ -278,6 +278,7 @@ export const AgentRuntimeSnapshot = Schema.Struct({
   toolStartedAt: Schema.optional(Schema.String), // PAN-5342: set by PreToolUse, cleared by PostToolUse and every non-working activity
   thinking: Schema.optional(ThinkingState),       // set when activity === "thinking"
   waiting: Schema.optional(WaitingState),         // set when activity === "waiting"
+  turnEndedAt: Schema.optional(Schema.String),    // PAN-7710: the agent really ended its turn then; gone once it works again
   claudeSessionId: Schema.optional(Schema.String),
   sessionModel: Schema.optional(Schema.String),
   sessionHarness: Schema.optional(Schema.String),

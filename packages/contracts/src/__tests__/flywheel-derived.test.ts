@@ -4,11 +4,14 @@ import {
   FlywheelDerivedStatus,
   TickMarker,
   decodeFlywheelDerivedStatus,
+  needsYouAnswerMessage,
   needsYouItemKey,
+  needsYouPlainText,
   needsYouTick,
+  parseNeedsYouAnswer,
   parseNeedsYouTarget,
   splitNeedsYouItems,
-} from "./flywheel-derived"
+} from "../flywheel-derived"
 
 const running = {
   run: "running",
@@ -191,6 +194,13 @@ describe("needsYouTick (PAN-5666)", () => {
     ])
   })
 
+  it("needsYouTick keeps the answer of an item from the run before (PAN-7710)", () => {
+    const answer = { text: "Done", at: "2026-09-23T06:00:00.000Z" }
+    const [item] = previousRun.lastTick.needsYouItems
+    const lastTick = { ...previousRun.lastTick, needsYouItems: [{ ...item!, answer }] }
+    expect(needsYouTick({ lastTick: null, previousRun: { ...previousRun, lastTick } })?.needsYouItems?.[0]?.answer).toEqual(answer)
+  })
+
   it("takes the current run's tick once it exists", () => {
     const current = decodeFlywheelDerivedStatus(running).lastTick
     expect(needsYouTick({ lastTick: current, previousRun })).toBe(current)
@@ -199,5 +209,38 @@ describe("needsYouTick (PAN-5666)", () => {
   it("is null with no tick in either run", () => {
     expect(needsYouTick({ lastTick: null })).toBeNull()
     expect(needsYouTick({ lastTick: null, previousRun: null })).toBeNull()
+  })
+})
+
+describe("needsYouPlainText (PAN-7710)", () => {
+  it("drops marks and addresses and keeps link text", () => {
+    expect(needsYouPlainText("**Read** [the plan](https://x.test/a_(b)?c=1) and `run`  __it__ <https://x.test/y>")).toBe("Read the plan and run it")
+    expect(needsYouPlainText("![a chart](https://x.test/c.png) shows 2 * 3, snake_case and [ ]")).toBe("a chart shows 2 * 3, snake_case and [ ]")
+  })
+})
+
+describe("the answer to a needs-you item (PAN-7710)", () => {
+  const ITEM = "Upload the AAB  <https://play.google.com/console/x>"
+
+  it("parseNeedsYouAnswer reads what needsYouAnswerMessage writes, also inside pasted_content, and returns null for other text", () => {
+    const message = needsYouAnswerMessage(ITEM, " Done.\nIt took\n\ntwo tries. ")
+    expect(message).toBe("Operator answered your needs-you item:\n\nItem: Upload the AAB\nAnswer: Done.\nIt took\n\ntwo tries.")
+    const read = { key: needsYouItemKey(ITEM), answer: "Done.\nIt took\n\ntwo tries." }
+    expect(parseNeedsYouAnswer(message)).toEqual(read)
+    expect(parseNeedsYouAnswer(`<pasted_content id="13bc">\n${message}\n</pasted_content id="13bc">\n\nmore`)).toEqual(read)
+    expect(parseNeedsYouAnswer(`From the operator.\r\n${message.replaceAll("\n", "\r\n")}`)).toEqual(read)
+    expect(parseNeedsYouAnswer("Please merge it.")).toBeNull()
+    // The skill names the header in a sentence.
+    expect(parseNeedsYouAnswer("a message that starts `Operator answered your needs-you item:` and names the item. Item: x Answer: y")).toBeNull()
+  })
+
+  it.each(["send  the\tfile", "x <https://a.test> <https://b.test>", "Merge PR #7 <https://a.test>"])(
+    "an answer to %j is read back as an answer to that item", (item) => {
+      expect(parseNeedsYouAnswer(needsYouAnswerMessage(item, "yes"))).toEqual({ key: needsYouItemKey(item), answer: "yes" })
+    })
+
+  it("keeps an item with marks readable, and ends before a next answer", () => {
+    const text = `${needsYouAnswerMessage("**Pick** a name", "Overdeck")}\n${needsYouAnswerMessage("other", "no")}`
+    expect(parseNeedsYouAnswer(text)).toEqual({ key: "**pick** a name", answer: "Overdeck" })
   })
 })
