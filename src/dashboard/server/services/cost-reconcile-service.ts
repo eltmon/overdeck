@@ -11,6 +11,9 @@
  * PAN-7830: after it, sessions without any figure from the time when the packages
  * had no recorder get their costs (`claude-cost-makeup.ts`), in the same way and
  * until it says that it is done.
+ *
+ * PAN-7841: the very last step takes out replies that were counted twice, where a
+ * transcript proves it (`double-count-correction.ts`), also until it is done.
  */
 import { formatUsd, isAgentPane, paneAgentKey } from '@overdeck/contracts';
 import {
@@ -22,6 +25,7 @@ import {
 import type { CostEvent, SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
 import type { ClaudeCostCorrectionResult } from '../../../lib/costs/claude-cost-correction.js';
 import type { ClaudeCostMakeupResult } from '../../../lib/costs/claude-cost-makeup.js';
+import type { DoubleCountResult } from '../../../lib/costs/double-count-correction.js';
 import { createCostWritePacer } from '../../../lib/overdeck/cost-batch.js';
 import { recordFileReconcileStates } from '../../../lib/costs/skip-cache.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -36,6 +40,7 @@ export const FULL_SWEEP_INTERVAL_MS = 60 * 60_000;
 export const RECENT_AGENT_GRACE_MS = 30 * 60_000;
 const CLAUDE_CORRECTION_MAX_MS = 30_000;
 const CLAUDE_MAKEUP_MAX_MS = 30_000;
+const DOUBLE_COUNT_MAX_MS = 30_000;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight: Promise<void> | null = null;
@@ -44,6 +49,7 @@ let lastFullSweepAtMs: number | null = null;
 let correctionRemaining = 0;
 /** Sessions the last run left because its time was over, and whether none is left for good. */
 let makeup = { remaining: 0, done: false };
+let doubleCount = { remaining: 0, done: false };
 const recentlyLiveAgents = new Map<string, number>();
 
 /** Record the live agent panes and return every agent id seen live within the grace window. */
@@ -88,6 +94,23 @@ async function makeUpMissingClaudeCosts(): Promise<void> {
     for (const err of errors.slice(0, 5)) console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
   } catch (err) {
     console.warn('[cost-reconciler] Adding the missing Claude costs failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+async function takeOutDoubleCounts(): Promise<void> {
+  try {
+    const { done, remaining, sessions, entries, removedUsd, errors } = await runDashboardDbJob<DoubleCountResult>(
+      'costReconcileSweep', { source: 'claude-double-count', maxMs: DOUBLE_COUNT_MAX_MS },
+    );
+    doubleCount = { remaining, done };
+    if (sessions === 0 && errors.length === 0) return;
+    console.log(
+      `[cost-reconciler] Costs that were counted twice: ${sessions} session(s), ${entries} entries and ${formatUsd(removedUsd)} taken out, ` +
+      `${remaining} left, ${errors.length} error(s)`,
+    );
+    for (const err of errors.slice(0, 5)) console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
+  } catch (err) {
+    console.warn('[cost-reconciler] Taking out costs that were counted twice failed:', err instanceof Error ? err.message : err);
   }
 }
 
@@ -175,6 +198,7 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
     if (fullSweep && !sweepFailed) lastFullSweepAtMs = nowMs;
     if (fullSweep || correctionRemaining > 0) await correctPastClaudeCosts();
     if (!makeup.done && (fullSweep || makeup.remaining > 0)) await makeUpMissingClaudeCosts();
+    if (!doubleCount.done && (fullSweep || doubleCount.remaining > 0)) await takeOutDoubleCounts();
   })().finally(() => {
     inFlight = null;
   });
@@ -202,5 +226,6 @@ export function stopCostReconcileService(): void {
   lastFullSweepAtMs = null;
   correctionRemaining = 0;
   makeup = { remaining: 0, done: false };
+  doubleCount = { remaining: 0, done: false };
   recentlyLiveAgents.clear();
 }

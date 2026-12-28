@@ -97,6 +97,23 @@ rise, and spend limits count it. The Usage page then says **Costs since \<date> 
 It cannot add a session whose transcript is gone (Claude Code deletes transcripts after 30 days by default), and it cannot
 say which account paid. For Claude Code sessions that Overdeck does not know, run `pan cost backfill --write`.
 
+#### Replies that were counted twice
+
+Claude Code writes one reply in several lines of its transcript. Claude models send a request id with each line, so Overdeck
+counted the reply once. Models of other providers that run in Claude Code send none, and up to version 0.102.1 each line
+counted as a reply of its own. The dashboard corrects this by itself, once on each machine, in the background after the update.
+
+It takes out only what a transcript proves: exactly one reply has the model and the token counts of these entries. Then one
+entry stays and the others go. It also takes out a reply that `pan cost backfill --write` added once more in 0.102.2 or earlier.
+Costs of past days and issues fall, and so does what spend limits have counted. The Usage page
+then says **Costs from \<date> to \<date> are lower by \<sum>** until you close it.
+
+Entries whose transcript is gone stay as they are (Claude Code deletes transcripts after 30 days by default), so older costs
+of such models can still be too high.
+
+What was taken out is kept in `~/.overdeck/costs/double-counted.jsonl`. `pan cost restore-double-counted` says how much
+it is, and with `--write` it puts everything back. After that, Overdeck does not take it out again.
+
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,
 so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds
 for the Claude Code hook and the Claude, Pi, Grok and Muse sweeps; Pi events also carry an

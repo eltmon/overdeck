@@ -18,6 +18,7 @@ import type { UsageBucket, UsageCoverage, UsageModelRow } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
+import { DoubleCountedNotice, type DoubleCounted } from './DoubleCountedNotice';
 import { MadeUpNotice } from './MadeUpNotice';
 import { ModelDialog } from './ModelDialog';
 import { OverdeckStats } from './OverdeckStats';
@@ -28,7 +29,7 @@ import { UsageChart } from './UsageChart';
 
 
 interface SummaryWindow { totalCost: number }
-interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow; madeUpSince?: string | null }
+interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow; madeUpSince?: string | null; doubleCounted?: DoubleCounted | null }
 
 async function fetchCostSummary(): Promise<CostSummary> {
   const res = await fetch('/api/costs/summary');
@@ -97,6 +98,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
         </div>
       )}
       <MadeUpNotice since={summary.data?.madeUpSince} />
+      <DoubleCountedNotice corrected={summary.data?.doubleCounted} />
 
       <div className="grid grid-cols-1 gap-6 @[768px]/usage:grid-cols-2">
         <div className="flex flex-col gap-2">

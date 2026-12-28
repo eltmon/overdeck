@@ -90,6 +90,7 @@ describe('dashboard DB worker under a source run', () => {
       await expect(runDashboardDbJob('costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }))
         .resolves.toMatchObject({ filesRead: 1, remaining: 0, missingRequests: 7, advisorCalls: 1, errors: [] });
       await expect(runDashboardDbJob('costReconcileSweep', { source: 'claude-makeup', maxMs: 30_000 })).resolves.toMatchObject({ done: true, sessions: 0, errors: [] });
+      await expect(runDashboardDbJob('costReconcileSweep', { source: 'claude-double-count', maxMs: 30_000 })).resolves.toMatchObject({ done: true, sessions: 0, errors: [] });
       expect(db.prepare('SELECT ROUND(SUM(cost), 4) AS total FROM cost_events WHERE session_id = ?').get(session)).toEqual({ total: 2.8061 });
     } finally {
       db.prepare('DELETE FROM cost_events WHERE session_id = ?').run(session);

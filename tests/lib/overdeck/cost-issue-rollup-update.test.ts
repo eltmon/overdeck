@@ -143,3 +143,29 @@ describe('cost_issue_rollup update trigger (PAN-4724)', () => {
     expect(db.prepare(ROLLUP_SELECT).all()).toEqual(before);
   });
 });
+
+describe('cost_issue_rollup delete trigger (PAN-7841)', () => {
+  it('takes a deleted row out of the sums, also the newest and the last one of an issue', () => {
+    const db = getOverdeckDatabase();
+    insertRow(db, { ts: 1000, issueId: 'PAN-1', sessionId: 's1', cost: 0.1, requestId: 'r1' });
+    insertRow(db, { ts: 2000, issueId: 'pan-1', sessionId: 's2', cost: 0.2, requestId: 'r2' });
+    insertRow(db, { ts: 3000, issueId: 'PAN-1', sessionId: 's3', cost: 0.3, requestId: 'r3' });
+    insertRow(db, { ts: 4000, issueId: null, sessionId: 's4', cost: 0.4, requestId: 'r4' });
+    for (const [request, issues] of [['r1', 2], ['r3', 2], ['r4', 1], ['r2', 0]] as const) {
+      db.prepare('DELETE FROM cost_events WHERE request_id = ?').run(request);
+      expectRollupMatchesGrainSelect(db);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM cost_issue_rollup').get<{ n: number }>()?.n).toBe(issues);
+    }
+  });
+
+  it('comes to a database that was made without it, with the same sums', () => {
+    insertRow(getOverdeckDatabase(), { ts: 1000, issueId: 'PAN-1', sessionId: 's1', cost: 0.1, requestId: 'r1' });
+    getOverdeckDatabase().exec('DROP TRIGGER cost_issue_rollup_ad_v1');
+    closeOverdeckDatabase();
+
+    const db = getOverdeckDatabase();
+    expectRollupMatchesGrainSelect(db);
+    db.exec('DELETE FROM cost_events');
+    expectRollupMatchesGrainSelect(db);
+  });
+});

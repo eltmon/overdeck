@@ -665,6 +665,7 @@ pan cost budget check team-monthly
 | `pan cost resume <holdId>` | Raises a paused budget with a logged adjustment and lifts the scope's holds; refused inside an agent session | `--add-usd <n>`, `--add-minutes <n>`, `--add-retries <n>`, `--allow-unpriced`, `--reason <text>` (required) |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
 | `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
+| `pan cost restore-double-counted` | Says how much Overdeck took out because [replies had been counted twice](/features/costs#replies-that-were-counted-twice) | `--write` (puts it back; Overdeck does not take it out again) |
 
 `pan cost` reports Overdeck's own recorded agent cost events; `pan conv cost` instead estimates
 API spend across the Claude Code sessions `pan conv scan` has discovered on this machine. Budget
