@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../repository-facts.js', () => ({
+  readRepositoryDecisions: vi.fn(),
+  projectPlan: (decisions: { repositories: Map<string, { plan: unknown }> }, key: string) => decisions.repositories.get(`o/${key}`)?.plan ?? null,
+}));
+
+import type { GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import { CheckComparison, LINE_MS, LOOK_MS, startCheckPlanLog } from '../check-plan-log.js';
+import type { RepositoryDecisions } from '../repository-facts.js';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const NOW = Date.parse('2026-12-28T12:00:00Z');
+
+describe('CheckComparison (PAN-7680)', () => {
+  const read = (comparison: CheckComparison, minute: number, over: Partial<Parameters<CheckComparison['repository']>[0]> = {}) =>
+    comparison.repository({ repository: 'o/r', readAtMs: NOW + minute * MINUTE, everyMs: 30 * MINUTE, eventsArrive: false, content: 'same', ...over });
+
+  it('counts from the last read that would have run, not from the last real one', () => {
+    const comparison = new CheckComparison();
+    for (let minute = 0; minute < 60; minute += 5) read(comparison, minute);
+    // 12 reads; those at 0 and 30 minutes would run.
+    expect(comparison.takeLine([])).toContain('the pulse asked 12 times about a repository, 10 would be left out (0 had news);');
+  });
+
+  it('a quiet repository read every 5 minutes for an hour keeps one of its 12 reads, and none in the next hour', () => {
+    const comparison = new CheckComparison();
+    for (let minute = 0; minute < 60; minute += 5) read(comparison, minute, { everyMs: 6 * HOUR });
+    expect(comparison.takeLine([])).toContain('asked 12 times about a repository, 11 would be left out');
+    for (let minute = 60; minute < 120; minute += 5) read(comparison, minute, { everyMs: 6 * HOUR });
+    expect(comparison.takeLine([])).toContain('asked 12 times about a repository, 12 would be left out');
+  });
+
+  it('allows a read to come 30 seconds early', () => {
+    const comparison = new CheckComparison();
+    read(comparison, 0);
+    read(comparison, 29.5);
+    read(comparison, 58.9);
+    expect(comparison.takeLine([])).toContain('asked 3 times about a repository, 1 would be left out');
+  });
+
+  it('counts a look without a new read as nothing', () => {
+    const comparison = new CheckComparison();
+    read(comparison, 0);
+    read(comparison, 0, { content: 'a webhook changed it' });
+    expect(comparison.takeLine([])).toContain('asked 1 times');
+  });
+
+  it('names what had news only without events, at most three', () => {
+    const comparison = new CheckComparison();
+    for (const repository of ['a/b', 'c/d', 'e/f', 'g/h', 'i/j']) {
+      read(comparison, 0, { repository });
+      read(comparison, 5, { repository, content: 'new', eventsArrive: repository === 'i/j' });
+      read(comparison, 10, { repository, content: 'new' });
+    }
+    expect(comparison.takeLine([])).toContain('10 would be left out (4 had news: a/b, c/d, e/f and 1 more);');
+  });
+
+  it('counts the details of a project by its plan, and leaves out none without a plan', () => {
+    const comparison = new CheckComparison();
+    for (let minute = 0; minute < 60; minute += 5) {
+      comparison.details('/planned', 30 * MINUTE, NOW + minute * MINUTE);
+      comparison.details('/linear', null, NOW + minute * MINUTE);
+    }
+    expect(comparison.takeLine([])).toContain('details read 24 times, 10 would be left out.');
+  });
+
+  it('says how many repositories have each kind, and starts again after the line', () => {
+    const comparison = new CheckComparison();
+    read(comparison, 0);
+    const plan = { everyMs: 1 };
+    expect(comparison.takeLine([
+      { ...plan, kind: 'work', reason: 'agent' }, { ...plan, kind: 'regular', reason: 'no-events' }, { ...plan, kind: 'regular', reason: 'starred' }, { ...plan, kind: 'quiet', reason: 'none' },
+    ])).toBe('[check-plan] last hour: the pulse asked 1 times about a repository, 0 would be left out (0 had news); details read 0 times, 0 would be left out. '
+      + 'Now: work 1, open 0, regular 2 (1 only because no events arrive), quiet 1. Nothing was left out.');
+    expect(comparison.takeLine([])).toBeNull();
+  });
+});
+
+describe('startCheckPlanLog (PAN-7680)', () => {
+  let log: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  let stop = (): void => undefined;
+  let confirmedAt: number;
+  let sha: string;
+  const decisions = {
+    projects: new Map([['r', ['o/r']]]),
+    repositories: new Map([['o/r', { facts: { eventsArrive: false }, plan: { kind: 'quiet', reason: 'none', everyMs: 6 * HOUR, dueAtMs: 0 } }]]),
+  } as unknown as RepositoryDecisions;
+  const decide = vi.fn(async () => decisions);
+  const localState = () => ({
+    defaultBranch: () => ({ value: { sha, checks: 'none' }, confirmedAt, restored: false }),
+    openPullRequests: () => ({ value: [], confirmedAt, restored: false }),
+    issuesChangedAt: () => null,
+  }) as unknown as GitHubLocalState;
+  const start = (over: Parameters<typeof startCheckPlanLog>[0] = {}) => {
+    const started = startCheckPlanLog({ decide, localState, keyOf: (path) => path.slice(1), ...over });
+    stop = started.stop;
+    return started;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    [confirmedAt, sha] = [NOW, 'a'];
+    log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    decide.mockClear().mockImplementation(async () => decisions);
+  });
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('writes one line for an hour with reads, and none for one without', async () => {
+    start();
+    for (let pulse = 0; pulse < 11; pulse += 1) {
+      confirmedAt = Date.now();
+      if (pulse === 5) sha = 'b';
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    }
+    expect(log).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toContain('the pulse asked 11 times about a repository, 10 would be left out (1 had news: o/r);');
+    await vi.advanceTimersByTimeAsync(2 * LINE_MS);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the turns of the details with the plan of the project', async () => {
+    const { onTurn } = start();
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    for (const path of ['/r', '/r', '/other', '/other']) onTurn({ name: path, path } as ProjectConfig);
+    await vi.advanceTimersByTimeAsync(LINE_MS);
+    expect(log.mock.calls[0]![0]).toContain('details read 4 times, 1 would be left out.');
+  });
+
+  it('a failed look is said once for each reason, and stops nothing', async () => {
+    decide.mockImplementation(async () => { throw new Error('no project list'); });
+    start();
+    await vi.advanceTimersByTimeAsync(5 * LOOK_MS);
+    expect(warn.mock.calls).toEqual([['[check-plan] the plan could not be made: no project list']]);
+    decide.mockImplementation(async () => decisions);
+    await vi.advanceTimersByTimeAsync(LINE_MS);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing after the stop', async () => {
+    start().stop();
+    await vi.advanceTimersByTimeAsync(2 * LINE_MS);
+    expect(decide).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+});
