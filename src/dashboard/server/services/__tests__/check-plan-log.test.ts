@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../project-freshness.js', () => ({ sharedProjectLook: vi.fn() }));
 vi.mock('../repository-facts.js', () => ({
-  readRepositoryDecisions: vi.fn(),
   projectPlan: (decisions: { repositories: Map<string, { plan: unknown }> }, key: string) => decisions.repositories.get(`o/${key}`)?.plan ?? null,
 }));
 
 import type { GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { CheckComparison, LINE_MS, LOOK_MS, startCheckPlanLog } from '../check-plan-log.js';
+import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
+import type { ProjectLook } from '../project-freshness.js';
 import type { RepositoryDecisions } from '../repository-facts.js';
 
 const MINUTE = 60_000;
@@ -89,24 +91,25 @@ describe('startCheckPlanLog (PAN-7680)', () => {
     projects: new Map([['r', ['o/r']]]),
     repositories: new Map([['o/r', { facts: { eventsArrive: false }, plan: { kind: 'quiet', reason: 'none', everyMs: 6 * HOUR, dueAtMs: 0 } }]]),
   } as unknown as RepositoryDecisions;
-  const decide = vi.fn(async () => decisions);
+  let projects: Array<{ key: string; gap: 'old' | 'failed' | null }>;
+  const lookAtProjects = vi.fn(async () => ({ decisions, projects }) as unknown as ProjectLook);
   const localState = () => ({
     defaultBranch: () => ({ value: { sha, checks: 'none' }, confirmedAt, restored: false }),
     openPullRequests: () => ({ value: [], confirmedAt, restored: false }),
     issuesChangedAt: () => null,
   }) as unknown as GitHubLocalState;
   const start = (over: Parameters<typeof startCheckPlanLog>[0] = {}) => {
-    const started = startCheckPlanLog({ decide, localState, keyOf: (path) => path.slice(1), ...over });
+    const started = startCheckPlanLog({ lookAtProjects, localState, keyOf: (path) => path.slice(1), ...over });
     stop = started.stop;
     return started;
   };
 
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
-    [confirmedAt, sha] = [NOW, 'a'];
+    [confirmedAt, sha, projects] = [NOW, 'a', []];
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    decide.mockClear().mockImplementation(async () => decisions);
+    lookAtProjects.mockReset().mockImplementation(async () => ({ decisions, projects }) as unknown as ProjectLook);
   });
   afterEach(() => {
     stop();
@@ -137,12 +140,24 @@ describe('startCheckPlanLog (PAN-7680)', () => {
     expect(log.mock.calls[0]![0]).toContain('details read 4 times, 1 would be left out.');
   });
 
+  it('tells the totals each minute which projects were not checked lately', async () => {
+    projects = [{ key: 'fresh', gap: null }, { key: 'old', gap: 'old' }, { key: 'broken', gap: 'failed' }];
+    const gaps = () => issueStateGaps(['fresh', 'old', 'broken'].map((key) => ({ key, config: {} })));
+    start();
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    expect(gaps()).toMatchObject({ old: [{ key: 'old' }], unreadable: [{ key: 'broken' }] });
+    projects = [];
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    expect(gaps()).toMatchObject({ old: [], unreadable: [] });
+    resetIssueStatesKnownForTests();
+  });
+
   it('a failed look is said once for each reason, and stops nothing', async () => {
-    decide.mockImplementation(async () => { throw new Error('no project list'); });
+    lookAtProjects.mockImplementation(async () => { throw new Error('no project list'); });
     start();
     await vi.advanceTimersByTimeAsync(5 * LOOK_MS);
     expect(warn.mock.calls).toEqual([['[check-plan] the plan could not be made: no project list']]);
-    decide.mockImplementation(async () => decisions);
+    lookAtProjects.mockImplementation(async () => ({ decisions, projects }) as unknown as ProjectLook);
     await vi.advanceTimersByTimeAsync(LINE_MS);
     expect(log).toHaveBeenCalledTimes(1);
   });
@@ -150,7 +165,7 @@ describe('startCheckPlanLog (PAN-7680)', () => {
   it('does nothing after the stop', async () => {
     start().stop();
     await vi.advanceTimersByTimeAsync(2 * LINE_MS);
-    expect(decide).not.toHaveBeenCalled();
+    expect(lookAtProjects).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
 });

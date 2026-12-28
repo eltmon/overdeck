@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedFact, KindReason, ProjectFreshness } from '@overdeck/contracts';
-import { agoWords, freshnessParts, freshnessTooltip } from '../projectFreshness';
+import { agoWords, gapAge, freshnessParts, freshnessTooltip } from '../projectFreshness';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -40,6 +40,19 @@ describe('the age of a fact in words (PAN-7680)', () => {
       { text: 'main could not be checked, last checked 2 days ago', failed: true },
     ]);
     expect(texts({ issues: checked(null, 'offline') })).toEqual(['Issues could not be checked']);
+  });
+});
+
+describe('the age of a project with a gap', () => {
+  const facts = { issues: checked(5 * HOUR), pullRequests: checked(MINUTE) };
+  it('is that of its oldest fact, and says a failure', () => {
+    expect(gapAge(project(facts, { gap: 'old' }), NOW)).toEqual({ checked: 'checked 5 hours ago', failed: false });
+    expect(gapAge(project({ ...facts, main: main(null, null) }, { gap: 'failed' }), NOW)).toEqual({ checked: 'never checked', failed: true });
+  });
+
+  it('is nothing without a gap, and for a project that the server does not name', () => {
+    expect(gapAge(project(facts), NOW)).toBeNull();
+    expect(gapAge(undefined, NOW)).toBeNull();
   });
 });
 

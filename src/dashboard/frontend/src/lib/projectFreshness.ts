@@ -61,6 +61,21 @@ export function agoWords(ms: number): string {
   return hours < 24 ? `${counted(hours, 'hour')} ago` : `${counted(Math.floor(hours / 24), 'day')} ago`;
 }
 
+/** How old the data of a project with a gap is. */
+export interface GapAge {
+  /** "checked 5 hours ago" for its oldest fact, or "never checked". */
+  checked: string;
+  failed: boolean;
+}
+
+/** Null for a project whose facts are young enough for a total. */
+export function gapAge(project: ProjectFreshness | undefined, nowMs: number): GapAge | null {
+  if (!project?.gap) return null;
+  const times = Object.values(project.facts).map((fact) => fact.at);
+  const checked = times.includes(null) ? 'never checked' : `checked ${agoWords(nowMs - Math.min(...times as number[]))}`;
+  return { checked, failed: project.gap === 'failed' };
+}
+
 export interface FreshnessPart {
   text: string;
   failed: boolean;

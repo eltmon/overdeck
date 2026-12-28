@@ -6,13 +6,18 @@
  * It compares the two reads that visit every project: the pulse, seen by the
  * time of the main branch's fact, which only a pulse moves, and the periodic
  * details of a project. docs/GITHUB-STATE.md, "The check plan".
+ *
+ * Its look each minute also tells the totals which projects were not checked
+ * lately (`noteCheckedProjects`).
  */
 import type { CheckPlan } from '@overdeck/contracts';
 
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
-import { projectPlan, readRepositoryDecisions, type RepositoryDecisions } from './repository-facts.js';
+import { noteCheckedProjects } from './issue-states-known.js';
+import { sharedProjectLook, type ProjectLook } from './project-freshness.js';
+import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
 
 const MINUTE = 60_000;
 export const LOOK_MS = MINUTE;
@@ -92,7 +97,7 @@ export interface CheckPlanLog {
   stop: () => void;
 }
 
-const defaultDeps = { decide: (nowMs: number): Promise<RepositoryDecisions> => readRepositoryDecisions(nowMs), localState: gitHubLocalState, keyOf: findProjectKeyByPath };
+const defaultDeps = { lookAtProjects: (nowMs: number): Promise<ProjectLook> => sharedProjectLook(nowMs), localState: gitHubLocalState, keyOf: findProjectKeyByPath };
 
 export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): CheckPlanLog {
   const deps = { ...defaultDeps, ...over };
@@ -116,7 +121,10 @@ export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): Check
     if (looking) return;
     looking = true;
     try {
-      decisions = await deps.decide(Date.now());
+      const { decisions: decided, projects } = await deps.lookAtProjects(Date.now());
+      decisions = decided;
+      const withGap = (gap: string) => projects.flatMap((project) => (project.gap === gap ? [project.key] : []));
+      noteCheckedProjects({ old: withGap('old'), unreadable: withGap('failed') });
       compare(decisions);
       failure = null;
     } catch (error) {

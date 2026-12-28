@@ -112,12 +112,12 @@ describe('NeedsYouSync (PAN-7177)', () => {
   it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
     issueStateGaps = { waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] };
     await open();
-    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] });
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }], old: [], unreadable: [] });
     issueStateGaps = undefined;
     answerRevision = 9;
     await changed(9);
     await wait(100);
-    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [], failed: [] });
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [], failed: [], old: [], unreadable: [] });
   });
 
   it('sends one safety read a minute, where the feeds sent 12 each', async () => {

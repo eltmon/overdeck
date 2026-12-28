@@ -5,6 +5,7 @@ import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
 import { useProjectNeedsYouGap } from '../../lib/needsYouPush'
+import { gapAge, useProjectFreshness } from '../../lib/projectFreshness'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
@@ -148,6 +149,7 @@ export function ProjectHome({
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
   const needsYouGap = useProjectNeedsYouGap(projectKey)
+  const freshness = useProjectFreshness(projectKey)
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -247,6 +249,7 @@ export function ProjectHome({
                 scan,
                 keptAt,
               }}
+              gap={gapAge(freshness.project, freshness.nowMs)}
               changes={changes}
               spend={spend.data ?? null}
               spendUnavailable={!prefix}
