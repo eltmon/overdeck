@@ -4,17 +4,17 @@
     "created": "2026-12-28T16:04:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7797: When an agent needs a sign-in, one button opens the right page in Overdeck's browser",
-    "updated": "2026-12-28T16:04:36.429Z"
+    "updated": "2026-12-28T16:05:02.164Z"
   },
   "plan": {
     "id": "pan-7797",
     "title": "When an agent needs a sign-in, one button opens the right page in Overdeck's browser",
-    "status": "proposed",
+    "status": "running",
     "uid": "cdcaae84-f027-4986-a03d-99bc54eab582",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T16:04:34Z",
-    "updated": "2026-12-28T16:04:36.429Z",
+    "updated": "2026-12-28T16:05:02.164Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7797",
@@ -644,5 +644,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
