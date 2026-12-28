@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7710",
   "created": "2026-12-28T00:57:45.910Z",
-  "updated": "2026-12-28T01:13:02.987Z",
+  "updated": "2026-12-28T01:14:20.415Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,26 @@
       "doneAt": "2026-12-28T01:13:02.069Z"
     },
     "home-and-phone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7710",
-      "claimedAt": "2026-12-28T01:13:02.986Z"
+      "claimedAt": "2026-12-28T01:13:02.986Z",
+      "doneAt": "2026-12-28T01:14:20.415Z"
+    },
+    "home-and-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:20.415Z"
+    },
+    "home-and-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:20.415Z"
+    },
+    "home-and-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:20.415Z"
+    },
+    "home-and-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:20.415Z"
     }
   }
 }
