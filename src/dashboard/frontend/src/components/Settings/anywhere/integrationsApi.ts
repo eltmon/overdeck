@@ -2,7 +2,7 @@
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
  * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
  * (PAN-6924): which sign-in a site uses, and going back to an API token, and the channel defaults of a
- * Slack install (PAN-6603). The wire types mirror
+ * Slack install (PAN-6603) and the space defaults of a Google Chat connection (PAN-7720). The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
@@ -85,6 +85,19 @@ export interface SlackChannelsResponse {
 
 export interface SlackChannelProjectsResponse {
   readonly channelProjects: Readonly<Record<string, string>>;
+}
+
+export interface GoogleChatSpacesResponse {
+  /** By name; `name` is null for a space without one. */
+  readonly spaces: ReadonlyArray<{ readonly id: string; readonly name: string | null }>;
+  readonly truncated: boolean;
+  /** Space id to project key: the whole map of the machine, which can name spaces that are not listed. */
+  readonly spaceProjects: Readonly<Record<string, string>>;
+  readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>;
+}
+
+export interface GoogleChatSpaceProjectsResponse {
+  readonly spaceProjects: Readonly<Record<string, string>>;
 }
 
 /** How each provider is written in the panel. */
@@ -174,4 +187,13 @@ export async function fetchSlackChannels(workspaceId: string): Promise<ApiResult
 /** Sets a channel's default project; null clears it. */
 export function setSlackChannelProject(workspaceId: string, channelId: string, projectKey: string | null): Promise<ApiResult<SlackChannelProjectsResponse>> {
   return send('POST', `${installPath('slack', workspaceId)}/channels`, { channelId, projectKey });
+}
+
+export async function fetchGoogleChatSpaces(workspaceId: string): Promise<ApiResult<GoogleChatSpacesResponse>> {
+  return readResult(await fetch(`${installPath('google-chat', workspaceId)}/spaces`));
+}
+
+/** Sets a space's default project; null clears it. */
+export function setGoogleChatSpaceProject(workspaceId: string, spaceId: string, projectKey: string | null): Promise<ApiResult<GoogleChatSpaceProjectsResponse>> {
+  return send('POST', `${installPath('google-chat', workspaceId)}/spaces`, { spaceId, projectKey });
 }

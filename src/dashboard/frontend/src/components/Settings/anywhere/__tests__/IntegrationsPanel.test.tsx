@@ -593,6 +593,7 @@ describe('IntegrationsPanel with Google Chat (PAN-7720 WI-2)', () => {
     expect(row).toHaveTextContent('1 of 200 people besides the connected person');
     expect(row).not.toHaveTextContent(/install/i);
     expect(within(row).queryByRole('button', { name: 'Channel defaults' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Space defaults' })).toEqual([within(row).getByRole('button', { name: 'Space defaults' })]);
     expect(installRow('ws-acme')).toHaveTextContent('Linear · Events go to this machine · Installed');
     expect(screen.getByTestId('integrations-delegation')).toBeInTheDocument();
     expect(screen.getByTestId('integrations-google-chat-delegation')).toHaveTextContent('Google Chat requests run on this machine.');

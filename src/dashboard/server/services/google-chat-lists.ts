@@ -28,6 +28,11 @@ export class GoogleChatListError extends Error {
   }
 }
 
+export interface GoogleChatSpaceRow {
+  readonly id: string;
+  readonly name: string | null;
+}
+
 export interface GoogleChatListDeps {
   readonly directory: IntegrationDirectoryPort | null;
 }
@@ -53,7 +58,7 @@ async function sharedSpaces(deps: GoogleChatListDeps, workspaceId: string): Prom
 export async function listGoogleChatSpaces(
   deps: GoogleChatListDeps,
   workspaceId: string,
-): Promise<{ readonly spaces: readonly { readonly id: string; readonly name: string | null }[]; readonly truncated: boolean }> {
+): Promise<{ readonly spaces: readonly GoogleChatSpaceRow[]; readonly truncated: boolean }> {
   const { spaces, truncated } = await sharedSpaces(deps, workspaceId);
   const named = spaces.map(({ space, name }) => ({ id: space, name: memberText(name) || null }));
   named.sort((a, b) => Number(a.name === null) - Number(b.name === null) || (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id));

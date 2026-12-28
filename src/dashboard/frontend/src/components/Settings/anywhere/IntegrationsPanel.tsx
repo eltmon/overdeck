@@ -44,6 +44,7 @@ import {
   type IntegrationRequestRow,
   type IntegrationsResponse,
 } from './integrationsApi';
+import { GoogleChatSpaceDefaults } from './GoogleChatSpaceDefaults';
 import { SlackChannelDefaults } from './SlackChannelDefaults';
 
 const RECENT_REQUESTS_SHOWN = 20;
@@ -204,6 +205,7 @@ function InstallRow({ install, showProvider, actions }: { install: IntegrationIn
       </div>
       <IntegrationAllowlist install={install} onInstalls={actions.onInstalls} />
       {install.provider === 'slack' ? <SlackChannelDefaults install={install} /> : null}
+      {install.provider === 'google-chat' ? <GoogleChatSpaceDefaults install={install} /> : null}
     </li>
   );
 }

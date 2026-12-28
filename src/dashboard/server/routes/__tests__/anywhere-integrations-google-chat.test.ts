@@ -4,13 +4,15 @@
  * `GLOBAL_CONFIG_PATH` is fixed when `src/lib/paths.ts` loads, so this file keeps the temporary home
  * that `tests/setup/overdeck-home.ts` gave it and removes config.yaml between the tests.
  */
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decodeDelegation, googleChatForwardBody } from '@overdeck/contracts';
 import type { ConnectErrorCode, DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatResult, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
@@ -30,7 +32,10 @@ vi.mock('../../../../lib/environment-identity.js', async (importOriginal) => ({
 
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { clearConfigCache, getGlobalConfigPath } = await import('../../../../lib/config-yaml/load.js');
+const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
 const { setDirectoryClient } = await import('../../services/directory-client.js');
+const { createGoogleChatHandler } = await import('../../services/factory-google-chat.js');
+const { GoogleChatThreadStore } = await import('../../services/google-chat-threads.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
@@ -285,5 +290,124 @@ describe('GET /api/anywhere/integrations/google-chat/:workspaceId/members (PAN-7
     expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
     setIntegrationInstalls(null);
     expect(await call('GET', PATH)).toMatchObject({ status: 503, json: { code: 'offline' } });
+  });
+});
+
+describe('/api/anywhere/integrations/google-chat/:workspaceId/spaces (PAN-7720 WI-4)', () => {
+  const PATH = '/api/anywhere/integrations/google-chat/1001/spaces';
+  const PROJECTS = 'projects:\n  site:\n    name: The Site\n    path: /work/site\n  krux:\n    name: Krux\n    path: /work/krux\n';
+  const BEFORE = '# mine\nintegrations:\n  google_chat:\n    delegation: true # on\n    space_projects:\n      DDDD: gone\n';
+  const spaces: IntegrationChatResult = {
+    ok: true,
+    answer: { op: 'spaces', spaces: [{ space: 'BBBB', name: null, direct: false }, { space: 'DDDD', name: null, direct: true }, { space: '123456', name: 'Team Secretname', direct: false }] },
+  };
+
+  beforeEach(async () => {
+    expect(dirname(PROJECTS_CONFIG_FILE)).toBe(process.env.OVERDECK_HOME);
+    await writeFile(PROJECTS_CONFIG_FILE, PROJECTS);
+    await writeFile(CONFIG, BEFORE);
+    directory.chat = () => spaces;
+  });
+
+  afterEach(async () => {
+    await rm(PROJECTS_CONFIG_FILE, { force: true });
+  });
+
+  it('lists the spaces without direct messages, the stored map and the registered projects, and logs no name', async () => {
+    const logged = spyConsole();
+    seed(connection());
+    const response = await call('GET', PATH);
+    expect(response).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+    expect(response.json).toEqual({
+      spaces: [{ id: '123456', name: 'Team Secretname' }, { id: 'BBBB', name: null }],
+      truncated: false,
+      spaceProjects: { DDDD: 'gone' },
+      projects: [{ key: 'krux', name: 'Krux' }, { key: 'site', name: 'The Site' }],
+    });
+    expect(logged()).not.toContain('Secretname');
+  });
+
+  /** The project that a request from `space` gets from the real Google Chat handler and its own config read. */
+  async function projectOfRequestFrom(space: string): Promise<string | undefined> {
+    const createConversation = vi.fn(async (_body: { message: string; projectKey: string }) => ({ status: 201, body: { name: 'otter-1' } }));
+    const store = new GoogleChatThreadStore(() => join(dirname(CONFIG), `google-chat-threads-${randomUUID()}.json`));
+    const asks = { click: async () => 'ask_closed', hasOpenCard: async () => false, idle: async () => undefined };
+    const handler = createGoogleChatHandler({ store, api: { post: async () => undefined }, asks, createConversation, conversationLastMessageId: async () => null, log: () => undefined });
+    const person = { name: 'users/1001', displayName: 'Ada', type: 'HUMAN' };
+    const body = googleChatForwardBody({
+      chat: {
+        user: person,
+        messagePayload: {
+          space: { name: `spaces/${space}`, displayName: 'Team', spaceType: 'SPACE' },
+          message: { name: `spaces/${space}/messages/m1`, sender: person, argumentText: ' tidy up the readme', thread: { name: `spaces/${space}/threads/t1` } },
+        },
+      },
+    });
+    const envelope = { v: 2, eventId: randomUUID(), provider: 'google-chat', installationId: '1001', receivedAt: Date.now(), actorId: '1001', body };
+    const decoded = decodeDelegation(envelope, { provider: 'google-chat', installationId: '1001', capabilities: { start: true, steer: true, answer: true } });
+    if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() });
+    await handler.idle();
+    return createConversation.mock.calls[0]?.[0].projectKey;
+  }
+
+  it('saves a default that the next GET and the Google Chat handler read, and clears it with null', async () => {
+    seed(connection());
+    expect(await projectOfRequestFrom('123456')).toBeUndefined();
+
+    const saved = await call('POST', PATH, { spaceId: '123456', projectKey: 'site' });
+    // An object lists whole numbers first.
+    expect(saved).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' }, json: { spaceProjects: { DDDD: 'gone', 123456: 'site' } } });
+    expect((await call('GET', PATH)).json.spaceProjects).toEqual({ DDDD: 'gone', 123456: 'site' });
+    expect(await projectOfRequestFrom('123456')).toBe('site');
+    expect(await readFile(CONFIG, 'utf8')).toBe(`${BEFORE}      "123456": "site"\n`);
+
+    expect((await call('POST', PATH, { spaceId: '123456', projectKey: null })).json).toEqual({ spaceProjects: { DDDD: 'gone' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+    // A stored entry can be cleared though no listed space or project matches it.
+    expect((await call('POST', PATH, { spaceId: 'DDDD', projectKey: null })).json).toEqual({ spaceProjects: {} });
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['a missing field', { spaceId: 'AAAA' }],
+    ['an extra field', { spaceId: 'AAAA', projectKey: 'site', extra: 1 }],
+    ['a full space name', { spaceId: 'spaces/AAAA', projectKey: 'site' }],
+    ['a project that is not text', { spaceId: 'AAAA', projectKey: 7 }],
+    ['an unregistered project', { spaceId: 'AAAA', projectKey: 'nope' }],
+  ])('refuses %s with 400 and writes nothing', async (_name, body) => {
+    seed(connection());
+    expect(await call('POST', PATH, body)).toMatchObject({ status: 400, headers: { 'cache-control': 'no-store' }, json: { code: 'bad_request' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+    expect(directory.sent).toEqual([]);
+  });
+
+  it('refuses an unknown connection, another target machine and a linked machine on both routes', async () => {
+    const expectBoth = async (status: number, body: object) => {
+      for (const response of [await call('GET', PATH), await call('POST', PATH, { spaceId: 'AAAA', projectKey: 'site' })]) {
+        expect(response).toMatchObject({ status, headers: { 'cache-control': 'no-store' }, json: body });
+      }
+    };
+    seed(connection({ workspaceId: '9' }));
+    await expectBoth(404, { code: 'unknown_install' });
+    seed(connection({ environmentId: OTHER_ENV }));
+    await expectBoth(409, { code: 'not_target_machine', targetLabel: 'laptop', error: 'Only laptop can change the space defaults of this connection' });
+    seed(connection());
+    mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
+    await expectBoth(403, { code: 'channel' });
+    mocks.channelOfRequest.mockReturnValue(null);
+    setIntegrationInstalls(null);
+    await expectBoth(503, { code: 'offline' });
+    expect(directory.sent).toEqual([]);
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+  });
+
+  it('answers 422 for a config that does not load, and 502 when Google Chat fails', async () => {
+    seed(connection());
+    directory.chat = () => ({ ok: false, error: 'refused', retryAfterSeconds: null });
+    expect(await call('GET', PATH)).toMatchObject({ status: 502, json: { code: 'google_chat_refused' } });
+    await writeFile(CONFIG, 'integrations: [');
+    expect(await call('POST', PATH, { spaceId: 'AAAA', projectKey: 'site' })).toMatchObject({ status: 422, json: { code: 'config_invalid' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe('integrations: [');
   });
 });
