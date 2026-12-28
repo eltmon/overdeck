@@ -1103,6 +1103,30 @@ read that fails makes the ready set unknown, never empty, so a live batch
 survives an outage. The batch window stays GitHub-only; see
 [MERGE-TRAIN.md](MERGE-TRAIN.md#the-ready-set).
 
+### What a merge asks GitHub (PAN-7523)
+
+One try of an automatic merge asks three times whether the pull request is ready, each time live, and no look takes
+anything from an earlier one. A push, a red check or a withdrawn approval in between stops it at the next look.
+
+| Step | Requests |
+|---|---:|
+| 1. May it merge by itself? (`isAutoMergeEligible`: facts 2, approval 1, labels 1) | 4 |
+| 2. Is it ready? (`askGate`: the facts of step 1, the approval again) | 1 |
+| Is main red, is the ticket closed | 2 |
+| 3. Is it ready? (`forgeMergeGate`, which every merge passes, also one by hand: facts 2, approval 1) | 3 |
+| The pull request of the branch | 1 |
+| 4. Its state, statuses and checks, and all check runs of its head | 4 |
+| Its head, right before the two status marks | 1 |
+| The two marks | 2 |
+| 5. Its state, statuses and checks again, and the merge, which names the head that was approved | 4 |
+
+- **The approval is one question** (`defaultReadGitHubReviews`): the head and every review with its number, its commit and
+  the kind of its author. Only a complete answer counts. A page that is cut off, a review without its state or an error
+  beside the data makes the approval unknown, and nothing merges. The scheduler plans the merge again once GitHub answers
+  in full, with a new window to cancel.
+- **When GitHub refuses the merge** (405, 409, 422), step 5 runs again: 3 or 4 requests more. The ceiling of
+  a merge is 25, so one refusal is not reported and a second one is.
+
 ## Review freshness
 
 A review verdict is a PR review against a specific commit. A push after

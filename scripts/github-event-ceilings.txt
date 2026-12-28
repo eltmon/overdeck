@@ -9,7 +9,7 @@
 4 test-result
 5 verification
 5 planning
-31 merge
+25 merge
 20 after-merge
 40 promote
 40 conflict

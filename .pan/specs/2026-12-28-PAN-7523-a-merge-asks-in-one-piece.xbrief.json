@@ -1,0 +1,279 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T08:28:09Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7523: A merge asks three times whether the pull request is ready: about 25 requests"
+  },
+  "plan": {
+    "id": "pan-7523",
+    "title": "A merge asks three times whether the pull request is ready: about 25 requests",
+    "status": "running",
+    "uid": "252954a5-1d37-48d0-b932-9438e15290c6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T08:28:09Z",
+    "updated": "2026-12-28T08:28:09Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7523",
+        "label": "PAN-7523",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "One try of an automatic merge sends 30 requests (PAN-7690 and PAN-7719 on 2026-12-28, from the ledger). Much of it is no repeated look, but one answer fetched in three pieces: whether the head is approved takes three requests one after the other (the reviews, their numbers, the kind of each author), and a merge asks that three times. And right before the two status marks the merge reads the pull request, its statuses and its check runs, and uses only the head.",
+      "Proposal": "The three looks stay, each live and complete. Each asks in one piece. The approval is one GraphQL question for the head and the reviews with number, author kind and commit. It was compared with the three requests on six pull requests with 1 to 10 reviews: the same in every field, for 1 point. The read before the marks asks for the pull request alone. That makes 22 requests instead of 30: 2 fewer at each of the three looks, and 2 fewer at the marks. When an automatic merge is scheduled, the same look asks 4 instead of 6.",
+      "NonGoals": "- What makes a pull request ready does not change, and neither does the order of the steps.\n- No look takes anything from an earlier one. The first two looks stay two: after this change sharing them saves a single request, and it would be a new way for an old approval to reach a decision.\n- The last look, the search for the pull request of the branch and the read of all check runs stay as they are.\n- Nothing changes for GitLab, and a merge by hand, a strike and a merge set of several repositories keep their steps.\n- The requests of a review request: they are 4 to 6 today and not 12 as when the issue was written.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "one-question",
+        "title": "Whether the head is approved is one question",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:28:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7523",
+          "files_scope": [
+            "src/lib/cloister/forge-approval-at-head.ts",
+            "src/lib/cloister/review-order.ts",
+            "src/lib/cloister/__tests__/forge-approval-one-question.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/forge-approval-one-question.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/forge-approval-at-head.ts: defaultReadGitHubReviews sends one GraphQL query through runGh: pullRequest(number){headRefOid reviews(first:100, after){pageInfo nodes{id fullDatabaseId state submittedAt authorAssociation author{__typename login} commit{oid}}}}. It returns the same GitHubReviewsAtHead as before. More than 100 reviews: the next page, and the head of the last page counts, so a push between two pages leaves the approval unproven. An error, an answer without the pull request or a page without its reviews throws, so the read is unavailable and never says not approved. src/lib/cloister/review-order.ts: readReviewDatabaseIds goes, nothing else uses it."
+        },
+        "items": [
+          {
+            "id": "one-question.ac1",
+            "title": "Given a pull request with reviews of a member, of the App bot and of a stranger, when the approval is read, then one request goes out and the verdict is the one that the three requests gave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-question.ac2",
+            "title": "Given 101 reviews, when the approval is read, then all of them are judged in two requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-question.ac3",
+            "title": "Given a push between two pages, when the approval is read, then it is unproven",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-question.ac4",
+            "title": "Given an error or an answer without the pull request, when the approval is read, then it is unavailable and never not approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "still-refuses",
+        "title": "What changes between two looks still stops the merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:28:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7523",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts: the real merge door with the real gate and the real approval question over a simulated GitHub. After a first look that passed, a push comes, a check turns red, or the approval is withdrawn."
+        },
+        "items": [
+          {
+            "id": "still-refuses.ac1",
+            "title": "Given a push after the first look, when the merge looks for the last time, then it refuses and sends no merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "still-refuses.ac2",
+            "title": "Given a check that turns red after the first look, when the merge looks for the last time, then it refuses and sends no merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "still-refuses.ac3",
+            "title": "Given an approval that is withdrawn after the first look, when the merge looks for the last time, then it refuses and sends no merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "head-alone",
+        "title": "Before the two status marks only the head is read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:28:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7523",
+          "files_scope": [
+            "src/lib/github-app.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-app.ts: getPullRequestHead(owner, repo, number) reads the pull request alone. src/dashboard/server/routes/workspaces/merge-ops.ts: step 4a uses it in place of getPullRequestState, whose statuses and check runs it throws away. What it does with the head stays: another head refuses the merge, an unknown one gets no mark."
+        },
+        "items": [
+          {
+            "id": "head-alone.ac1",
+            "title": "Given a verified head, when the marks are reported, then one request reads the head, and none reads statuses or check runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "head-alone.ac2",
+            "title": "Given a head that moved since the verification, when the marks are due, then none is reported and the merge is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "head-alone.ac3",
+            "title": "Given a read that fails, when the marks are due, then none is reported and the merge goes on, pinned to the verified head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ceiling",
+        "title": "The ceiling of a merge follows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:28:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7523",
+          "files_scope": [
+            "src/lib/github-quota/event.ts",
+            "scripts/github-event-ceilings.txt",
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7523.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/event.ts and scripts/github-event-ceilings.txt: merge 31 to 25: 22 of a merge without trouble, and 3 more when GitHub refuses it once and the last step runs again. docs/GITHUB-STATE.md and docs/MERGE-WORKFLOW.md say what each step asks. changelog.d/pan-7523.md."
+        },
+        "items": [
+          {
+            "id": "ceiling.ac1",
+            "title": "Given the new ceiling, when the lint of the ceilings runs, then the list and the code show the same 25",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ceiling.ac2",
+            "title": "Given docs/MERGE-WORKFLOW.md, when somebody reads it, then it shows the requests of each step of a merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-question",
+        "to": "still-refuses",
+        "type": "blocks"
+      },
+      {
+        "from": "still-refuses",
+        "to": "head-alone",
+        "type": "blocks"
+      },
+      {
+        "from": "head-alone",
+        "to": "ceiling",
+        "type": "blocks"
+      }
+    ]
+  }
+}
