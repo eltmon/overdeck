@@ -17,6 +17,7 @@ import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withGitHubEvent } from '../github-quota/event.js';
+import { closedOutLately, forgetClosedOut } from '../lifecycle/closed-out-lately.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
   collectClosedIssueResidueSnapshot,
@@ -185,7 +186,9 @@ async function reapClosedIssueResidue(
   const key = `${projectPath}:${issueId}`;
   if (reapedIssueKeys.has(key) || await workerWasOnlyTold(issueId, spared)) return;
   reapedIssueKeys.add(key);
-  actions.push(...await reapIssueResidue(projectPath, issueId, options));
+  const merged = closedOutLately(issueId);
+  forgetClosedOut(issueId);
+  actions.push(...await reapIssueResidue(projectPath, issueId, merged ? { ...options, readPullRequest: async () => merged } : options));
   rememberReaped(issueId);
 }
 

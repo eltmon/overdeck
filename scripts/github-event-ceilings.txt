@@ -2,7 +2,7 @@
 # src/lib/github-quota/event.ts holds the same numbers; event-ceilings.test.ts compares the two.
 # A ceiling refuses nothing: the log and `pan doctor` name what went above it. It only goes down: lint-ratchet-audit.sh refuses a raise.
 7 close-out
-18 clean-up
+10 clean-up
 14 review
 6 review-remarks
 17 red-check

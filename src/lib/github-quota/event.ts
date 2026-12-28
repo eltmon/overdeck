@@ -24,7 +24,7 @@ import { recordGitHubEvent } from './event-record.js';
  */
 export const GITHUB_EVENT_CEILINGS = {
   'close-out': 7,
-  'clean-up': 18,
+  'clean-up': 10,
   review: 14,
   'review-remarks': 6,
   'red-check': 17,
