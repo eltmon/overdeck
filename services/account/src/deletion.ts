@@ -30,6 +30,16 @@ export interface DeletionJobRow {
   completed_at: number | null;
 }
 
+/** A job that is open this long is overdue: the admin page flags it and the outside check alerts (PAN-7698). */
+export const DELETION_OVERDUE_MS = 24 * 3_600_000;
+
+export async function hasOverdueDeletion(rc: DeletionContext): Promise<boolean> {
+  const row = await rc.env.DB.prepare('SELECT 1 AS n FROM deletion_jobs WHERE completed_at IS NULL AND requested_at <= ? LIMIT 1')
+    .bind(rc.deps.now() - DELETION_OVERDUE_MS)
+    .first();
+  return row !== null;
+}
+
 export const HOLDER_NAMES = ['billing', 'vault', 'directory'] as const;
 export type HolderName = (typeof HOLDER_NAMES)[number];
 

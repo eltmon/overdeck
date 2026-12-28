@@ -83,6 +83,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | Method | Path | Auth | Request → response |
 | --- | --- | --- | --- |
 | GET | `/healthz` | — | → 200 `{"ok":true,"configured":<bool>,"mcpRelay":<bool>,"gtsEab":<bool>,"mcpGateway":<bool>}`; `mcpRelay` is true when `MCP_RELAY_TICKET_KEY` decodes to 32 bytes; `gtsEab` is true when `GTS_SERVICE_ACCOUNT_JSON` parses into a usable service account (PAN-5495); `mcpGateway` is true when `MCP_GATEWAY_BASE_URL` is an https origin and `MCP_GATEWAY_SECRET` decodes to 32 bytes (PAN-6242) |
+| GET | `/healthz/deletions` | — | → 200 `{"ok":true,"overdue":<bool>}`; `overdue` is true when a deletion job is open for 24 hours or more (PAN-7698); no rate-limit bucket; behind the configuration gate |
 | GET | `/auth/start` | — | PKCE start (see above) → 302 to GitHub, or 400 page |
 | POST | `/auth/confirm` | — | The local sign-in Authorize step (PAN-6231): same-origin, one-time `confirm_token` → the client via a meta refresh, or a 400/403 page |
 | GET | `/auth/mcp-gateway` | — | gateway sign-in start (see "Gateway sign-in") → 302 to GitHub; 400 page; 503 `mcp_gateway_not_configured` |
@@ -330,6 +331,8 @@ Deleting an account (the account page's **Delete account**) first takes the acco
 | `deletion_jobs` | Kept for 30 days after completion, to show that the deletion was done |
 | Restore history, log lines | Kept |
 
+**Overdue alert (PAN-7698).** `.github/workflows/account-deletion-watch.yml` runs `scripts/ci/account-deletion-watch.mjs` every six hours. It reads `GET /healthz/deletions` and, when a deletion is overdue or the route cannot be read, opens one GitHub issue assigned to the repository owner, so GitHub also sends them mail. It runs outside the Worker, so it also works when the Worker's cron is dead; it needs no secret of its own, and the issue holds no account id. While the route answers 404 it only prints a notice.
+
 Grant expiry, operator revoke and deletion are distinct: an **expired grant** keeps the devices and makes `verifyDevice` answer `grant_expired` (re-allowing restores access without a new sign-in); an **operator revoke** deletes the grant, blocks the GitHub id (PAN-5455) and revokes every device of that account (`revoked_by = 'operator'`), keeping the user row, and marks its subscriptions revoked and cancels them in Creem (failed cancels retry hourly); **deletion** is the above.
 
 The hourly cron (`0 * * * *`) also purges expired `auth_requests`, `auth_codes`, `gateway_codes`, `connect_codes` (PAN-6957), `admin_sessions` and `user_sessions`; `device_grants` one hour past expiry; `pending_attempts` 30 days after their last attempt; devices revoked 90 days ago; rate-limit windows older than their bucket's window, and at least an hour (24 hours for `signup` and `signup-global`); and deletion jobs completed 30 days ago; `billing_events` and `billing_unresolved` rows 30 days old; unpaid `checkouts` 7 days after they expired; and subscription rows of a user that no longer exists once their cancel succeeded. When billing is configured it also retries pending Creem cancels.
@@ -454,6 +457,8 @@ Run by the agent for an approved rollout, with `--message` naming the issue and 
 A refund issued in the Creem dashboard does not end access by itself: also revoke the account on the admin screen or cancel the subscription in Creem.
 
 **Open sign-up (PAN-5455).** Apply `0007_open_signup.sql` (`npx wrangler d1 migrations apply overdeck-account --remote`) before deploying this Worker. It rebuilds `grants` so `granted_via` accepts `'open-signup'`, copying every row, and creates `blocked_accounts`. The new Worker reads `blocked_accounts` on every refused sign-in and writes it on Add, Allow and Revoke, so a Worker deployed first answers 500 to those requests. The previous Worker runs fine on the migrated schema. Deploying this Worker does not open sign-up.
+
+**Account deletion (PAN-7698).** No migration, and no order with the connect Worker. After the deployment, `curl https://account.overdeck.ai/healthz/deletions` shows `"overdue":false`, and one hour later this read-only query gives 0: `npx wrangler d1 execute overdeck-account --remote --command "SELECT COUNT(*) FROM org_events WHERE actor_id <> 'deleted-account' AND actor_id NOT IN (SELECT user_id FROM users)"`. A rollback does not bring removed ids back.
 
 ### Opening sign-up
 
