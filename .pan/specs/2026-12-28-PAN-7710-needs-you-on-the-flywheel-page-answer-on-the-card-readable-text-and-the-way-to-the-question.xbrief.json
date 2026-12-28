@@ -1,0 +1,742 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:57:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7710: Needs you on the Flywheel page: answer on the card, readable text, and the way to the question",
+    "updated": "2026-12-28T00:57:13.207Z"
+  },
+  "plan": {
+    "id": "pan-7710",
+    "title": "Needs you on the Flywheel page: answer on the card, readable text, and the way to the question",
+    "status": "proposed",
+    "uid": "00c2a74f-d6cf-4e60-8fcc-3e4b91421576",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T00:57:12Z",
+    "updated": "2026-12-28T00:57:13.207Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7710",
+        "label": "PAN-7710",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flywheel",
+      "needs-you",
+      "dashboard",
+      "mobile"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator report about one card, about 1400 changed lines of which more than half are tests and docs. The text, the answer and the jump all change the same card component, the same contract row and the same transcript reader, so sibling issues would edit the same files at the same time and the answer line would ship before the text it answers. The operator added the fix for \"Answer the agent\" to this issue; it is one small item that shares no file with the others. About half of the files are the tests of the other half, and docs, pictures, the changelog entry and the skill each count as a subsystem of their own.",
+      "canonicalFilename": "2026-12-28-PAN-7710-needs-you-on-the-flywheel-page-answer-on-the-card-readable-text-and-the-way-to-the-question.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A request on the Flywheel page shows the wrong sentence as raw Markdown, gives no place to answer it, and its Show message leaves the page and marks the wrong line, while \"Answer the agent\" items appear for agents that asked nothing.",
+      "Proposal": "Show the paragraph that asks as rendered text, answer it on the card through the existing message route on the Flywheel page, Home and the phone, and mark that paragraph in the conversation beside the card, and raise \"Answer the agent\" only after a real turn end.",
+      "NonGoals": "- No new HTTP route, database table, setting or feature flag.\n- No change to what pan ask does or to how its answers are delivered; a question still takes a choice or its own free text as today.\n- No Show message button on Home or on the phone; Open still leads to the card on the Flywheel page.\n- No answer line in the Activity list, on the issue page, in the board strip or on the Loop page.\n- No answer line on cards that come only from an in-flight row.\n- No second answer or edit after sending; the conversation is the place for more.\n- No change to how conversations render Markdown or to the jumps of bookmarks, bars and links.\n- No waiting time before an item appears, and no change to how permission requests or AskUserQuestion are detected.\n- No change to which agents raise \"Answer the agent\" (planning agents and conversations), and no change to the events that the hooks send.\n- No rewrite of old tick lines, and no conversion of a free-text item into a pan ask question by the dashboard."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Show message scrolls the conversation beside the card and no longer opens the Command Deck.",
+        "rationale": "PRD D-4: the card must stay on the page to report a failed jump."
+      },
+      {
+        "summary": "The paragraph that asks is chosen on the server from ids, words and a question mark near them; the copy of the rule in the frontend is removed.",
+        "rationale": "PRD D-1 and D-5: checked on the 29 different items of the live Flywheel transcript."
+      },
+      {
+        "summary": "The excerpt is the whole Markdown block, cut only above 600 visible characters.",
+        "rationale": "PRD D-3: a cut at 280 source characters can split a link."
+      },
+      {
+        "summary": "An answer is an ordinary message to the Flywheel; \"Sent\" is read from the transcript.",
+        "rationale": "PRD D-6 and NFR-1: it survives a reload and reaches other devices without new stored state or a new route."
+      },
+      {
+        "summary": "One item takes one answer; a second one is refused instead of delivered.",
+        "rationale": "PRD D-7: the issue asks for the case \"an answer sent twice\"."
+      },
+      {
+        "summary": "The answer line also stands on tick items that have a Start button or a link, but not on in-flight rows.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "No \"write again\" button after sending.",
+        "rationale": "PRD D-9: the composer is beside the card, and a reworded item is a new item."
+      },
+      {
+        "summary": "Question cards start open only on the Flywheel page.",
+        "rationale": "PRD FR-6: the issue asks for the buttons on the card there; other lists stay compact."
+      },
+      {
+        "summary": "The mark lasts 6 seconds.",
+        "rationale": "PRD FR-7: the issue asks for \"a few seconds\", and today's 2 seconds are easy to miss."
+      },
+      {
+        "summary": "The flicker of \"Answer the agent\" is fixed at its cause, without a waiting time.",
+        "rationale": "PRD D-10: the stored events show that session starts and compactions raise it, not calls that approve themselves as the issue comment supposed."
+      },
+      {
+        "summary": "The issue stays one plan although it touches more than 25 files.",
+        "rationale": "plan.metadata.sizeJustification: the parts change the same card, contract and list row."
+      }
+    ],
+    "items": [
+      {
+        "id": "asking-text",
+        "title": "The card shows the paragraph that asks, as rendered text",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7710",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/flywheel-long-tick.ts",
+            "src/dashboard/frontend/tests/pan-7710-needs-you-answer.spec.ts",
+            "docs/screenshots/pan-7710/before-*.png",
+            "src/lib/flywheel/tick-marker.ts",
+            "tests/unit/lib/flywheel/tick-marker.test.ts",
+            "packages/contracts/src/flywheel-derived.ts",
+            "packages/contracts/src/flywheel-derived.test.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/dashboard/frontend/src/components/needsYou/FlywheelRequest.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/tick-marker.test.ts packages/contracts/src/flywheel-derived.test.ts packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "npm run typecheck",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7710-needs-you-answer.spec.ts"
+          ],
+          "expected_outputs": [
+            "tick-marker.test.ts, flywheel-derived.test.ts and needs-you-list.test.ts pass",
+            "FlywheelNeedsYouCards.test.tsx passes",
+            "typecheck and build complete without errors",
+            "the picture tests of the new spec pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "answer-on-card",
+            "show-message"
+          ],
+          "parallelSafeReason": "No item runs beside it except turn-end-only, which shares no file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7710.md: take and commit the \"before\" pictures on the unchanged code first, then choose the asking block on the server and render it as Markdown on the card."
+        },
+        "items": [
+          {
+            "id": "asking-text.ac1",
+            "title": "Given LONG_TICK_MESSAGE, whose item names two issue ids that two different bullets carry, resolveNeedsYouItems returns the paragraph \"I'd like to have both fixed … Should I start them?\" as context, and not the bullet about deleting an account.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asking-text.ac2",
+            "title": "Given an item that names no issue id and a message with a question about another issue, the returned context is not that other question; given a message with no block that belongs to the item, the item has no context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asking-text.ac3",
+            "title": "Given an asking block longer than 600 visible characters, the context is plain text of at most 600 characters around the sentence that asks, with \"…\" at each cut edge; a shorter block returns its Markdown source uncut, so no link or bold mark is ever split.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asking-text.ac4",
+            "title": "The card renders bold text as bold and an issue link as a link that opens in a new tab, shows no \"**\" or \"](\", and a click on that link does not start the jump; raw HTML in the message renders as text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asking-text.ac5",
+            "title": "Given the branch history, git log shows that the commit that adds the before-card and before-after-click pictures in light and dark precedes every commit that changes the card, and each picture shows the long message with the raw text on the old card.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-on-card",
+        "title": "Answer a Flywheel request on its card",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7710",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/flywheel-derived.ts",
+            "packages/contracts/src/flywheel-derived.test.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "src/dashboard/frontend/src/lib/flywheelNeedsYou.ts",
+            "src/dashboard/frontend/src/lib/__tests__/flywheelNeedsYou.test.ts",
+            "src/lib/flywheel/tick-marker.ts",
+            "tests/unit/lib/flywheel/tick-marker.test.ts",
+            "src/dashboard/server/services/conversation-message-receipts.ts",
+            "src/dashboard/server/services/__tests__/conversation-message-receipts.test.ts",
+            "src/dashboard/frontend/src/lib/needsYou/flywheelAnswers.ts",
+            "src/dashboard/frontend/src/lib/needsYou/__tests__/flywheelAnswers.test.ts",
+            "src/dashboard/frontend/src/components/needsYou/FlywheelRequest.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/FlywheelRequest.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/AgentQuestionCard.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/tests/pan-7201-needs-you-questions.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/tick-marker.test.ts packages/contracts/src/flywheel-derived.test.ts src/dashboard/server/services/__tests__/conversation-message-receipts.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/needsYou/__tests__/flywheelAnswers.test.ts src/lib/__tests__/flywheelNeedsYou.test.ts src/components/needsYou/__tests__/FlywheelRequest.test.tsx src/components/needsYou/__tests__/AgentQuestionCard.test.tsx src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three root test files pass",
+            "all five frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "home-and-phone",
+            "skill-asks-with-choices"
+          ],
+          "parallelSafeReason": "It runs alone after asking-text; turn-end-only shares no file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7710.md: send the answer through the existing message route with an id derived from the item, read \"answered\" back from the transcript, and open question cards on the Flywheel page."
+        },
+        "items": [
+          {
+            "id": "answer-on-card.ac1",
+            "title": "Given a tick item without choices, the card shows the line \"Your answer to the Flywheel\" with Send; Send posts one message to conv-flywheel whose text starts \"Operator answered your needs-you item:\" and contains the item and the answer, and the card then shows \"Sent, the Flywheel answers in its next look\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-on-card.ac2",
+            "title": "Given that message in the transcript, also inside a pasted_content wrapper or as a queued command, resolveNeedsYouItems returns answer {text, at} for the item until a tick no longer names it, so a reloaded page shows the sent line; an answer from before the item's firstRaisedAt returns no answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-on-card.ac3",
+            "title": "Given two tabs that send for the same item, both use the same clientMessageId: the same text is delivered once, and a different text returns 409 with code \"different-send\" and the second card shows that another answer was sent first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-on-card.ac4",
+            "title": "Given a refused send (also to a stopped Flywheel), an unknown or an unanswered one, the card shows the matching sentence of the WI-2 table and keeps the typed text, and the next try uses the id that the table states.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-on-card.ac5",
+            "title": "On the Flywheel page a pan ask question shows its choice buttons without a click on the title; on Home, the phone and the issue page the same card still starts closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-message",
+        "title": "Show message finds the paragraph and marks it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7710",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouPassage.ts",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouPassage.test.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelConversationPane.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatusPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/needsYouPassage.test.ts src/components/chat/__tests__/MessagesTimeline.test.tsx src/pages/__tests__/FlywheelPage.test.tsx src/components/flywheel/__tests__/FlywheelConversationPane.test.tsx src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all five frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "home-and-phone and skill-asks-with-choices, which can run beside it, share no file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7710.md: jump in the conversation beside the card, mark the asking paragraph for 6 seconds, and report each failure on the card."
+        },
+        "items": [
+          {
+            "id": "show-message.ac1",
+            "title": "A click on Show message keeps the browser on /flywheel, switches the conversation beside the card from Terminal to Conversation when needed, scrolls the asking paragraph into view and marks that paragraph for 6 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-message.ac2",
+            "title": "Given a message that only an older page holds, the card shows \"Looking for the message…\" while pages load, and the paragraph is marked after the page that contains it arrives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-message.ac3",
+            "title": "Given a paragraph that renders up to 2 seconds after its row, or that React replaces during the 6 seconds, the mark appears on the element that is on the page, without a second scroll.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-message.ac4",
+            "title": "Given a message that no page holds, the card shows \"This message could not be found in the conversation.\"; given a found message without a matching paragraph, it shows \"The message is open, but no paragraph in it matches this item.\"; an item from the run before renders no button and says that its message is not in this conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-message.ac5",
+            "title": "When an AskUserQuestion dialog of the Flywheel is pending, a click on its card still opens that dialog again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-and-phone",
+        "title": "The same text and answer line on Home and on the phone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7710",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/needs-you-list.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/Stage/HomePane/HomeNeedsYou.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "needs-you-list.test.ts passes",
+            "all three frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7710.md: carry the Flywheel row on the shared list item and render the shared text and answer components on the three Home views and the phone list."
+        },
+        "items": [
+          {
+            "id": "home-and-phone.ac1",
+            "title": "Given a Flywheel item, Simple Home, Advanced Home and project Home each show the asking paragraph and the answer line, and Send there creates the same message with the same clientMessageId as the Flywheel page does.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-phone.ac2",
+            "title": "The phone list renders the asking paragraph and the answer line for a Flywheel item and no longer shows \"Act on it from the desktop dashboard.\" for it; other text rows still show that sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-phone.ac3",
+            "title": "An item that was answered on one surface shows \"Sent, the Flywheel answers in its next look\" on the other surfaces after their next read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-phone.ac4",
+            "title": "Given a list from an older server without the flywheel field, each row renders as it does today and nothing throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-asks-with-choices",
+        "title": "The Flywheel skill asks with choices and reads card answers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7710",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "tests/unit/skills/pan-flywheel-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/skills/pan-flywheel-skill.test.ts",
+            "npm run lint:prompts",
+            "npm run lint:prompt-trailer"
+          ],
+          "expected_outputs": [
+            "pan-flywheel-skill.test.ts passes",
+            "lint:prompts and lint:prompt-trailer exit with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7710.md: replace the bullet with the quoted text and pin both rules in the skill test."
+        },
+        "items": [
+          {
+            "id": "skill-asks-with-choices.ac1",
+            "title": "When pan-flywheel-skill.test.ts reads the Tick marker section, it returns the rule that needs-you never holds a question that has choices, that yes or no is a choice, and that such a question is asked with pan ask --title before the marker is printed, with the \"Should I start them?\" case as the mistake.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-asks-with-choices.ac2",
+            "title": "The section names the header \"Operator answered your needs-you item:\" and tells the loop to act on it and to drop or reword the item in the next tick; a test fails when that header differs from the first line of needsYouAnswerMessage.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-asks-with-choices.ac3",
+            "title": "The commit that changes SKILL.md carries a Prompt-Change: line in its body, and npm run lint:prompt-trailer exits 0 on the branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proof-and-docs",
+        "title": "Browser proof, pictures before and after, and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7710",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7710-needs-you-answer.spec.ts",
+            "docs/screenshots/pan-7710/after-*.png",
+            "docs/FLYWHEEL.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7710.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7710-needs-you-answer.spec.ts tests/pan-7201-needs-you-questions.spec.ts",
+            "npm run lint:docs",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "both Playwright specs pass",
+            "lint:docs exits with code 0",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7710.md: finish the browser spec, take and look at the after pictures, and update the Flywheel docs and the changelog."
+        },
+        "items": [
+          {
+            "id": "proof-and-docs.ac1",
+            "title": "The Playwright spec shows, with LONG_TICK_MESSAGE, the asking paragraph with rendered links on the card, and marks that paragraph in the conversation when the message is 200 messages up and arrives with an older page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-and-docs.ac2",
+            "title": "The Playwright spec opens two pages that send for the same item, records equal clientMessageId values at the mocked route, and shows the sent line on both pages.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-and-docs.ac3",
+            "title": "At 390 px width the phone list shows the text and the answer line without sideways scroll, and the input and Send are at least 44 px high.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-and-docs.ac4",
+            "title": "docs/screenshots/pan-7710 contains before and after pictures of the card and of the page after Show message in light and dark, plus after-sent, after-home and after-phone, and the mark is visible in both appearances.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-and-docs.ac5",
+            "title": "docs/FLYWHEEL.md states how the asking paragraph is chosen, that Show message stays on the page and how an answer is read back; features/flywheel.mdx tells a user how to answer on the card; changelog.d/pan-7710.md renders one entry under Fixed or Improved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-end-only",
+        "title": "\"Answer the agent\" appears only after a real turn end",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:57:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7710",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/types.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/__tests__/turn-ended-reducer.test.ts",
+            "src/lib/agents/runtime-state.ts",
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/compute-agent-enrichment.test.ts",
+            "src/lib/__tests__/compute-agent-enrichment-planner-handoff.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/turn-ended-reducer.test.ts src/lib/__tests__/compute-agent-enrichment.test.ts src/lib/__tests__/compute-agent-enrichment-planner-handoff.test.ts src/dashboard/server/__tests__/read-model-runtime-seed.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7710.md: record the end of a turn in the runtime snapshot and raise the item only from that, so that a session start or a compaction raises nothing."
+        },
+        "items": [
+          {
+            "id": "turn-end-only.ac1",
+            "title": "Given a planning agent whose session just started and that has no prompt yet, computeAgentEnrichment returns no pending input kinds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-only.ac2",
+            "title": "Given a planning agent that was compacted in the middle of its turn and thinks for minutes without a tool call, computeAgentEnrichment returns no pending input kinds until its turn ends.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-only.ac3",
+            "title": "Given a tool call that the auto-approve hook allows, computeAgentEnrichment returns no pending input kinds before, during and after the call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-only.ac4",
+            "title": "Given a planning agent whose Stop hook reported the end of its turn, the first computation after that event returns agentTurnEnded, and it still does after a compaction at rest; an AskUserQuestion and an open permission prompt are returned on the first computation too, with no added delay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-only.ac5",
+            "title": "After a dashboard restart replaying the stored runtime events returns the same turnEndedAt as the live reducer, and docs/DASHBOARD-ARCHITECTURE.md shows that a session start and a compaction do not count as a turn end.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "asking-text",
+        "to": "answer-on-card",
+        "type": "blocks"
+      },
+      {
+        "from": "asking-text",
+        "to": "show-message",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-on-card",
+        "to": "show-message",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-on-card",
+        "to": "home-and-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "asking-text",
+        "to": "home-and-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-on-card",
+        "to": "skill-asks-with-choices",
+        "type": "blocks"
+      },
+      {
+        "from": "asking-text",
+        "to": "proof-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "show-message",
+        "to": "proof-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "home-and-phone",
+        "to": "proof-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
