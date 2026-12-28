@@ -9,7 +9,7 @@
  * Runs in a worker: one step reads at most `INDEX_STEP_BYTES` and stores how far it came.
  *
  * The outline has one row for each message of the user side and each compaction, with the ids and positions
- * that the parser gives them (`id`, `sequence`).
+ * that the parser gives them (`id`, `sequence`). `transcript-facts.ts` adds what "My questions" needs (PAN-7670).
  */
 import { stat } from 'node:fs/promises';
 import { userMessagePreview, type OutlineRow } from '@overdeck/contracts';
@@ -20,10 +20,11 @@ import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { messageKind } from '../../../../lib/overdeck/message-kinds.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { provisionalKind, renderableUserText } from './message-filters.js';
+import { insertTranscriptFacts, openAskIds, transcriptFactReader, type TranscriptFact } from './transcript-facts.js';
 import type { JsonlEntry } from './types.js';
 
 /** Raise it when the rows of a transcript change, so that every transcript is indexed again. */
-export const INDEX_VERSION = 3;
+export const INDEX_VERSION = 4;
 export const INDEX_STEP_BYTES = 64 * 1024 * 1024;
 
 type OriginFields = Pick<JsonlEntry, 'isMeta' | 'isSidechain' | 'scheduledTaskId' | 'origin' | 'promptSource'>;
@@ -46,8 +47,8 @@ function textsOf(content: unknown): string[] {
     .flatMap((block) => (block?.type === 'text' && typeof block.text === 'string' && block.text ? [block.text] : []));
 }
 
-/** The outline row of a transcript line, or null when it has none. */
-export function outlineRowOf(line: string, position: number): OutlineRow | null {
+/** The outline row of a transcript line with the text of its message, or null when it has none. */
+function outlineEntryOf(line: string, position: number): { row: OutlineRow; text: string | null } | null {
   // Most lines are answers and tool calls: they are passed over without parsing them.
   if (!line.includes('"user"') && !line.includes('"queued_command"') && !line.includes('"compact_boundary"')) return null;
   let record: OutlineRecord;
@@ -60,7 +61,7 @@ export function outlineRowOf(line: string, position: number): OutlineRow | null 
   const at = record.timestamp ?? null;
 
   if (record.type === 'system' && record.subtype === 'compact_boundary') {
-    return { position, messageId: record.uuid ?? `compact-${position}`, at, kind: 'compaction', preview: '' };
+    return { row: { position, messageId: record.uuid ?? `compact-${position}`, at, kind: 'compaction', preview: '' }, text: null };
   }
 
   const queued = record.type === 'attachment' && record.attachment?.type === 'queued_command' && record.attachment.commandMode === 'prompt';
@@ -79,11 +80,14 @@ export function outlineRowOf(line: string, position: number): OutlineRow | null 
     : provisionalKind(queued ? { ...record, origin: record.attachment!.origin } : record, raw.join('\n'));
   const { kind } = messageKind({ text, localCommand: raw.some(isBuiltInSlashCommandRecord), ...(provisional ? { kind: provisional } : {}) }, undefined);
   return {
-    position,
-    messageId: record.uuid ?? `${queued ? 'queued' : 'user'}-${position}`,
-    at,
-    kind: kind === 'system' ? 'injected' : kind,
-    preview: userMessagePreview(text),
+    row: {
+      position,
+      messageId: record.uuid ?? `${queued ? 'queued' : 'user'}-${position}`,
+      at,
+      kind: kind === 'system' ? 'injected' : kind,
+      preview: userMessagePreview(text),
+    },
+    text,
   };
 }
 
@@ -128,9 +132,13 @@ export async function updateTranscriptIndex(
   if (continues && start === info.size) return { transcript, complete: true };
 
   const rows: OutlineRow[] = [];
+  const facts: TranscriptFact[] = [];
+  const factOf = transcriptFactReader(continues ? openAskIds(db, path) : []);
   const read = (endExclusive: number) => streamCompleteLines(path, (line, _end, position) => {
-    const row = outlineRowOf(line, position);
-    if (row) rows.push(row);
+    const entry = outlineEntryOf(line, position);
+    if (entry) rows.push(entry.row);
+    const fact = factOf(line, position, entry === null || entry.text === null ? null : { messageId: entry.row.messageId, at: entry.row.at, text: entry.text });
+    if (fact) facts.push(fact);
   }, { startOffset: start, endExclusive });
   // A line longer than a step gets a wider one, only until it fits.
   let end = start;
@@ -142,9 +150,13 @@ export async function updateTranscriptIndex(
 
   const prefixHash = await readCursorPrefixHash(path, endOffset);
   db.transaction(() => {
-    if (!continues) db.prepare('DELETE FROM transcript_outline WHERE path = ?').run(path);
+    if (!continues) {
+      db.prepare('DELETE FROM transcript_outline WHERE path = ?').run(path);
+      db.prepare('DELETE FROM transcript_facts WHERE path = ?').run(path);
+    }
     const insert = db.prepare('INSERT OR REPLACE INTO transcript_outline (path, position, message_id, at, kind, preview) VALUES (?, ?, ?, ?, ?, ?)');
     for (const row of rows) insert.run(path, row.position, row.messageId, row.at, row.kind, row.preview);
+    insertTranscriptFacts(db, path, facts);
     db.prepare('INSERT OR REPLACE INTO transcript_index (path, dev, ino, byte_offset, prefix_hash, version, epoch) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(path, info.dev, info.ino, endOffset, prefixHash, INDEX_VERSION, epoch);
   })();

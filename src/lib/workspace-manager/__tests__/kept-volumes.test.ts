@@ -147,6 +147,13 @@ describe('a stack goes (PAN-7308)', () => {
     expect((await describeKeptVolumes(kept, docker.run))[0]).toContain('stays until somebody removes it. The Resources page');
   });
 
+  it('keeps the database of a Rally stack for 7 days, because its name gives the issue US100 (PAN-6605)', async () => {
+    docker.volume('pgdata', 'shop-feature-us100');
+    const { kept } = await takeDown('shop-feature-us100');
+    expect(kept[0]!.issueId).toBe('US100');
+    expect(keptUntil(kept[0]!)?.slice(0, 10)).toBe('2026-12-31');
+  });
+
   it('shows no date from the first moment when the issue has no project here, and one when nobody could look', async () => {
     docker.volume('pgdata');
     expect((await takeDown(STACK, { projectPath: async () => null })).steps[0]).toContain('until somebody removes it');

@@ -5,6 +5,7 @@ import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
 import { useProjectNeedsYouGap } from '../../lib/needsYouPush'
+import { gapAge, useProjectFreshness } from '../../lib/projectFreshness'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
@@ -21,11 +22,13 @@ import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
 import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
+import { ProjectFreshnessLine } from './HomePane/ProjectFreshnessLine'
 import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
 import { HomeMessageBox } from './HomePane/HomeMessageBox'
 import { useHomeMessageBox, type CreateFromHome } from './HomePane/useHomeMessageBox'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
+import { ProjectNewsLine } from './HomePane/ProjectNewsLine'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { ExploreSection } from './HomePane/ExploreSection'
@@ -37,6 +40,7 @@ import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
 import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
+import type { ProjectScanGap } from '../CommandDeck/projectScan'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
 import { navigateToUsage } from '../usage/navigateToUsage'
@@ -71,7 +75,7 @@ export interface ProjectHomeProps {
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
-  scan?: 'waiting' | 'failed'
+  scan?: ProjectScanGap
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string
   api: StageApi
@@ -147,6 +151,7 @@ export function ProjectHome({
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
   const needsYouGap = useProjectNeedsYouGap(projectKey)
+  const freshness = useProjectFreshness(projectKey)
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -225,12 +230,15 @@ export function ProjectHome({
             />
           ) : undefined}
           meta={projectKey ? (
-            <HomeMetaLine
-              projectKey={projectKey}
-              repo={repoLink(registered)}
-              path={registered?.path}
-              branch={changes.data?.branch ?? branch}
-            />
+            <>
+              <HomeMetaLine
+                projectKey={projectKey}
+                repo={repoLink(registered)}
+                path={registered?.path}
+                branch={changes.data?.branch ?? branch}
+              />
+              <ProjectFreshnessLine projectKey={projectKey} />
+            </>
           ) : undefined}
           facts={projectKey ? (
             <HomeFacts
@@ -243,6 +251,7 @@ export function ProjectHome({
                 scan,
                 keptAt,
               }}
+              gap={gapAge(freshness.project, freshness.nowMs)}
               changes={changes}
               spend={spend.data ?? null}
               spendUnavailable={!prefix}
@@ -268,6 +277,7 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {projectKey && <ProjectNewsLine key={projectKey} projectKey={projectKey} />}
           {registered?.trackerConflict && (
             <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
               {/* Text between backticks is a setting. */}

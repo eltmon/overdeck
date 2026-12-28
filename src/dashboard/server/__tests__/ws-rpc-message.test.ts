@@ -24,7 +24,6 @@ vi.mock('../../../lib/overdeck/conversation-diffs.js', async (importOriginal) =>
   ...(await importOriginal<object>()),
   lookupConversation: (key: string) => (key === '7' ? { name: 'by-id' } : null),
 }));
-vi.mock('../services/conversation-idle-resurface.js', () => ({ resurfaceIdleSettleAfterMessage: () => [] }));
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';

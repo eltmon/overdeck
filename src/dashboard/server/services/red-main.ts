@@ -66,6 +66,7 @@ import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
 import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 /** How old a verdict may be when a merge asks for it. */
 const STATE_TTL_MS = 30_000;
@@ -316,7 +317,7 @@ const defaultClear = (id: string, message: string): Promise<boolean> =>
 let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;
 
 async function defaultTell(project: WatchedProject, merge: MainMerge, message: string): Promise<boolean> {
-  const issueId = /^[A-Z][A-Z0-9]*-\d+/.exec(merge.title)?.[0] ?? `${project.key}-0`;
+  const issueId = new RegExp(`^(?:${RALLY_ID}(?=:)|[A-Z][A-Z0-9]*-\\d+)`).exec(merge.title)?.[0] ?? `${project.key}-0`;
   const session = await findCommitAuthorConversation(issueId, { readTrailers: async () => merge.conversations, projectKey: project.key });
   if (!session) return false;
   messaging ??= import('../../../lib/agents/messaging.js');

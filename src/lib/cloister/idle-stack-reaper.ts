@@ -7,6 +7,7 @@ import { isStackPinned, workspacePathForIssue } from '../workspace/stack-idle-co
 import { probeContainerUsage } from '../workspace/stack-usage-probe.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { pruneVerificationRunArtifacts } from './verification-artifact.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execAsync = promisify(exec);
 
@@ -65,10 +66,10 @@ const FULL_STACK_GRACE_MS = 2 * 60 * 60 * 1000; // 2 hours
  * `feature-<issue>-(server|frontend)-1` suffix, preceded by start-of-string
  * or a separator, has to match. Mirrors FEATURE_PROJECT_RE's approach below.
  */
-const UI_CONTAINER_RE = /(?:^|[-_.])feature-([a-z0-9]+-\d+)-(server|frontend)-1$/i;
+const UI_CONTAINER_RE = new RegExp(`(?:^|[-_.])feature-(${RALLY_ID}|[a-z0-9]+-\\d+)-(server|frontend)-1$`, 'i');
 
 /** Compose project names end in `feature-<issue>` by construction (stack-health). */
-const FEATURE_PROJECT_RE = /(?:^|[-_])feature-([a-z0-9]+-\d+)$/i;
+const FEATURE_PROJECT_RE = new RegExp(`(?:^|[-_])feature-(${RALLY_ID}|[a-z0-9]+-\\d+)$`, 'i');
 
 /** Never stop the `dev` container — it is the operator's VS Code attach target. */
 const DEV_CONTAINER_RE = /-dev-1$/i;
@@ -115,7 +116,7 @@ function isMainWorkspaceIssue(issueLower: string): boolean {
 }
 
 function issueLowerFromAgentId(agentId: string): string | null {
-  const match = agentId.match(/^agent-([a-z0-9]+-\d+)/i);
+  const match = agentId.match(new RegExp(`^agent-(${RALLY_ID}|[a-z0-9]+-\\d+)`, 'i'));
   return match ? match[1].toLowerCase() : null;
 }
 

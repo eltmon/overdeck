@@ -17,6 +17,10 @@
  * A failed round waits min(1 s × 2^n, 60 s) and tries again; a success resets n. A request that
  * fails to open a channel marks the link lost and starts the loop. The directory showing the
  * machine offline pauses probing; showing it online again probes at once.
+ *
+ * PAN-7699 D-6: a machine that refuses the link key as `unknown-peer` in every round for 5 minutes
+ * has removed this connector, and `onRemoved` is told. One refusal is not enough: a machine that is
+ * starting, or cannot read its token file, refuses too.
  */
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
 
@@ -31,11 +35,17 @@ import type { ConnectorIdentity, ConnectorPairing } from './home.js';
 export const PROBE_TIMEOUT_MS = 15_000;
 export const RECONNECT_INITIAL_MS = 1_000;
 export const RECONNECT_MAX_MS = 60_000;
+/** How long the machine must keep refusing the link key before the connector counts as removed. */
+export const REMOVED_AFTER_MS = 5 * 60_000;
 
 export type ConnectorRoute = 'direct' | 'relay' | 'down';
 
 export function noDirectPathMessage(label: string): string {
   return `No direct path to ${label}. Use the relay plan, or the Tailscale route in the README.`;
+}
+
+export function removedMessage(label: string): string {
+  return `${label} no longer accepts this connector: it was removed there. To use it again, pair it again from Connect a bot.`;
 }
 
 export interface ConnectorLinkInput {
@@ -44,6 +54,8 @@ export interface ConnectorLinkInput {
   rtc: { transport: Pick<RtcTransport, 'close'>; relayRefusal(): string | null };
   directory: Pick<DirectoryWebClient, 'state' | 'machines' | 'onStateChange'>;
   openProbe?: (url: TransportUrl, opts: OpenChannelOptions) => Promise<ChannelSocket>;
+  /** Called after each refused round once the machine has refused the key for `REMOVED_AFTER_MS`. */
+  onRemoved?: () => void;
 }
 
 function errorText(error: unknown): string {
@@ -70,6 +82,9 @@ export class ConnectorLink implements LinkRouteSource {
   private error: string | null = null;
   private errorCode: ChannelOpenErrorCode | null = null;
   private relayNoCandidate = false;
+  /** The first round of the current unbroken run of `unknown-peer` refusals. */
+  private refusedSince: number | null = null;
+  private removed = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly waiters = new Set<(online: boolean) => void>();
   private readonly offDirectory: () => void;
@@ -175,7 +190,10 @@ export class ConnectorLink implements LinkRouteSource {
           if (!refusedByMachine(this.errorCode)) this.errorCode = openErrorCode(error);
         }
       }
+      const removed = this.noteRefusal();
+      if (removed) this.error = removedMessage(this.label);
       this.fail();
+      if (removed) this.input.onRemoved?.();
     } finally {
       this.probing = false;
     }
@@ -196,6 +214,19 @@ export class ConnectorLink implements LinkRouteSource {
     this.wake(false);
   }
 
+  /** Records a failed round; true when the machine has now refused the key long enough. */
+  private noteRefusal(): boolean {
+    if (this.stopped || !this.input.onRemoved) return false;
+    if (!this.machineOnline || this.errorCode !== 'unknown-peer') {
+      this.refusedSince = null;
+      return false;
+    }
+    this.refusedSince ??= Date.now();
+    if (Date.now() - this.refusedSince < REMOVED_AFTER_MS) return false;
+    this.removed = true;
+    return true;
+  }
+
   private async probe(url: TransportUrl, route: ConnectorRoute): Promise<void> {
     const socket = await this.openProbe(url, {
       mode: 'link',
@@ -211,6 +242,8 @@ export class ConnectorLink implements LinkRouteSource {
     this.error = null;
     this.errorCode = null;
     this.relayNoCandidate = false;
+    this.refusedSince = null;
+    this.removed = false;
     this.wake(true);
   }
 
@@ -237,7 +270,9 @@ export class ConnectorLink implements LinkRouteSource {
         this.url = null;
         this.route = 'down';
       }
-      this.error = `${this.label} is offline in the overdeck.ai directory.`;
+      // Time offline is not time refused; without this a restart after a long pause would count.
+      this.refusedSince = null;
+      this.error = this.removed ? removedMessage(this.label) : `${this.label} is offline in the overdeck.ai directory.`;
       return;
     }
     if (cameBack && !this.url) void this.connect();

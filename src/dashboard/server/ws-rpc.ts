@@ -35,6 +35,7 @@ import {
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
 import { readTmuxSessions } from '../../lib/tmux-sessions.js';
+import { issueHasPrefix } from '../../lib/issue-id-pattern.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
@@ -454,8 +455,7 @@ function getProjectIssuePrefixes(projectKey: string): string[] {
 
 /** Check if an issue ID belongs to a project by prefix match. */
 function issueBelongsToProject(issueId: string, prefixes: string[]): boolean {
-  const prefix = issueId.split('-')[0];
-  return prefix ? prefixes.includes(prefix.toUpperCase()) : false;
+  return prefixes.some((prefix) => issueHasPrefix(issueId, prefix));
 }
 
 /** Map a domain event to a session tree delta. Returns null if not relevant. */

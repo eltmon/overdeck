@@ -37,6 +37,7 @@ import { createHandoffPaths, ensureHandoffsDir, type HandoffPaths } from './hand
 import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { getWorkspaceStackHealth } from '../workspace/stack-health.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export type SummaryForkMode = 'summary' | 'plain' | 'handoff';
 export type HandoffAuthor = 'source' | 'external';
@@ -324,7 +325,7 @@ export async function requestHandoffFromAgent(
 
 function workspaceSourceFromCwd(sourceConv: Conversation): { issueId: string; workspacePath: string } | null {
   const normalizedCwd = sourceConv.cwd.replace(/\\/g, '/');
-  const match = normalizedCwd.match(/^((?:(?:.*)\/)?workspaces\/feature-([a-z]+-\d+))(?:\/.*)?$/i);
+  const match = normalizedCwd.match(new RegExp(`^((?:(?:.*)/)?workspaces/feature-(${RALLY_ID}|[a-z]+-\\d+))(?:/.*)?$`, 'i'));
   if (!match?.[1] || !match[2]) return null;
   return {
     issueId: sourceConv.issueId ?? match[2].toUpperCase(),

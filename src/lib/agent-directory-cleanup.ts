@@ -4,6 +4,7 @@
  * Valid directories (preserved):
  *   - agent-<issueId>    — work agents (always preserved)
  *   - planning-<issueId> — planning agents (always preserved)
+ *   - agent-*-worker-<n> — workers, also without an issue id (always preserved)
  *   - conv-*             — conversation directories (ALWAYS preserved: ohmypi
  *                          conversations write their only transcript to
  *                          conv-<name>/sessions/*.jsonl via --session-dir, and
@@ -34,6 +35,7 @@ import { AGENTS_DIR } from './paths.js';
 import { listSessionNames } from './tmux.js';
 import { parseIssueId } from './issue-id.js';
 import { getAgentState } from './agents.js';
+import { isWorkerId } from './agents/worker/ids.js';
 import { hasPrunableFiles, pruneAgentStateDir } from './agents/state-dir-removal.js';
 
 export const CLOSED_ISSUE_AGENT_DIR_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -64,8 +66,13 @@ export const CLOSED_ISSUE_AGENT_DIR_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
  * issue tree.
  * Planning-agent directories are durable session history and are preserved
  * after their terminal exits just like work and strike directories.
+ * Worker directories are kept under any id: a council without an issue runs its
+ * members as agent-council_<project>-worker-<n> (PAN-7669), and for Codex and Pi
+ * the directory holds the only transcript.
  */
 export function isValidAgentDirectoryName(name: string): boolean {
+  if (isWorkerId(name)) return true;
+
   const match = name.match(/^(?:agent|planning|strike)-(.+)$/);
   if (!match) return false;
 
@@ -78,9 +85,9 @@ export function isValidAgentDirectoryName(name: string): boolean {
 
   // Specialist directories: agent-<issueId>-<role> or agent-<issueId>-<role>-<subRole>
   // e.g. agent-pan-457-review-correctness, agent-pan-457-test, agent-pan-457-ship
-  // Also work agents with slots: agent-pan-457-1
+  // Also work agents with slots: agent-pan-457-1. A Rally id is one part: agent-us100-review
   const parts = suffix.split('-');
-  for (let i = 2; i <= parts.length; i++) {
+  for (let i = 1; i <= parts.length; i++) {
     const candidate = parts.slice(0, i).join('-');
     if (parseIssueId(candidate) !== null) {
       const remainder = parts.slice(i).join('-');

@@ -122,6 +122,8 @@ export interface HarnessCapabilities {
   readonly tokenReporting: HarnessTokenReporting
   /** PAN-7020: the harness's own transcript can carry background Bash task launch/notification records (Claude Code only). */
   readonly supportsBackgroundTasks: boolean
+  /** PAN-7712: the transcript, not the runtime state, says whether a turn of a conversation runs now. */
+  readonly transcriptShowsRunningTurn: boolean
 }
 
 /**
@@ -166,6 +168,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "agentIsolation",
   "tokenReporting",
   "supportsBackgroundTasks",
+  "transcriptShowsRunningTurn",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -201,6 +204,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "os-sandbox",
   tokenReporting: "per-request",
   supportsBackgroundTasks: true,
+  transcriptShowsRunningTurn: false,
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -236,6 +240,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "none",
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: false,
 }
 
 /**
@@ -288,6 +293,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "write-sandbox",
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: true,
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -323,6 +329,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: true,
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -360,6 +367,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: false,
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -395,6 +403,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: true,
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -446,6 +455,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "harness-default",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: false,
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -481,4 +491,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
+  transcriptShowsRunningTurn: false,
 }

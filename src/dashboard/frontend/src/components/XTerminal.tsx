@@ -938,7 +938,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       <div className="absolute top-2 right-2 z-10 flex gap-2">
         <button
           onClick={cycleTheme}
-          className="p-1.5 rounded bg-card/80 hover:bg-accent/80 text-muted-foreground transition-colors"
+          className="p-1.5 rounded bg-card hover:bg-muted text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           title={`Terminal theme: ${
             themeOverride === 'auto' ? `auto (following ${isDark ? 'dark' : 'light'})` : themeOverride
           } — click to switch to ${
@@ -953,7 +953,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         {!embedded && (
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className="p-1.5 rounded bg-card/80 hover:bg-accent/80 text-muted-foreground transition-colors"
+            className="p-1.5 rounded bg-card hover:bg-muted text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card"
             title="Terminal settings"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

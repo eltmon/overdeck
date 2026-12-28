@@ -8,6 +8,7 @@
  * issue id has the prefix or its agent id is the session of one of the
  * project's conversations.
  */
+import { issueHasPrefix } from '../../../lib/issue-id-pattern.js';
 
 function underPath(cwd: string, root: string): boolean {
   const base = root.replace(/\/+$/, '');
@@ -49,6 +50,6 @@ export function conversationSessionsForProject(
 
 /** True when the event is the project's spend: its issue id has the prefix, or its agent is a member session. */
 export function inProjectSpend(entry: { issueId?: string; agentId?: string }, prefix: string, sessions: ReadonlySet<string>): boolean {
-  if (typeof entry.issueId === 'string' && entry.issueId.toUpperCase().startsWith(`${prefix.toUpperCase()}-`)) return true;
+  if (typeof entry.issueId === 'string' && issueHasPrefix(entry.issueId, prefix)) return true;
   return typeof entry.agentId === 'string' && sessions.has(entry.agentId);
 }

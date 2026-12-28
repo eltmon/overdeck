@@ -1,0 +1,361 @@
+/**
+ * The machine's Slack Web API client (PAN-6601 WI-3): the posts Overdeck makes in a thread, the one
+ * thread read a start may ask for, and the direct messages of questions and permission requests
+ * (PAN-6602 WI-2).
+ *
+ * Each call runs inside `tokens.withToken('slack', teamId, …)` and goes through the network door:
+ * - `post` is `chat.postMessage` in the thread. `text` is plain text: `&`, `<` and `>` are escaped
+ *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
+ *   and the caller cleans it (`safeAnswer`). Buttons are a `section` and one `actions` block.
+ * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it.
+ * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
+ *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
+ *   because low-data mode refuses the others and a person waits for the start.
+ * - `openDirect` is `conversations.open`. It returns the `D…` channel that the other two need, because
+ *   `chat.update` refuses a user id.
+ * - `postDirect` is `chat.postMessage` at the top level of that channel, and `updateDirect` is
+ *   `chat.update`. Both always send `text` and `blocks`: an update without them would keep the old
+ *   buttons. The details go in a preformatted `rich_text` element, because `mrkdwn` would hide the `*`
+ *   and `_` of a command (D-11). `text` is what a notification shows, so it holds the headline only.
+ * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
+ *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
+ *   `SlackWebApi`, which is what the request handler needs.
+ *
+ * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
+ * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
+ * token. Every other failure is a `SlackApiError`: `rate_limited`, `unavailable` (Slack gave no
+ * usable answer) or `refused` (Slack said no, and will again).
+ *
+ * The 10 s limit covers the wait for the network door, the call and the body read. No error message
+ * carries a token, a body or Slack's own error text. The connect Worker has its own client
+ * (`services/connect/src/integrations/slack-api.ts`); the machine cannot import it.
+ */
+import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
+import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
+import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
+import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
+import { isTransient } from './linear-command-run.js';
+
+const SLACK_API_BASE = 'https://slack.com/api/';
+/** The host the network door knows Slack by. */
+export const SLACK_HOST = hostOf(SLACK_API_BASE);
+/** Every Slack call from the machine is aborted after this long. */
+export const SLACK_CALL_TIMEOUT_MS = 10_000;
+/** What Slack returns at most to an unlisted app in one thread read. */
+export const SLACK_THREAD_LIMIT = 15;
+/** Slack's limit for the text on a button. */
+export const SLACK_BUTTON_LABEL_MAX = 75;
+
+const DEAD_TOKEN_ERRORS: readonly unknown[] = ['invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'not_authed'];
+const RATE_LIMIT_ERRORS: readonly unknown[] = ['ratelimited', 'rate_limited'];
+const OUTAGE_ERRORS: readonly unknown[] = ['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'];
+
+export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused';
+
+/** Fixed messages only: never a token, a body or Slack's error text. */
+export class SlackApiError extends Error {
+  constructor(
+    readonly code: SlackApiErrorCode,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'SlackApiError';
+  }
+}
+
+/** A failure that a later try may not meet: Slack's, or overdeck.ai's, which hands out the token. */
+export function isSlackTransient(error: unknown): boolean {
+  if (error instanceof SlackApiError) return error.code !== 'refused';
+  return isTransient(error);
+}
+
+export interface SlackButton {
+  readonly label: string;
+  /** Comes back as the text of an `answer` command when a person clicks. */
+  readonly value: string;
+  readonly style?: 'primary' | 'danger';
+}
+
+export interface SlackDirectMessage {
+  readonly headline: string;
+  /** Shown as it is, in a fixed-width block. */
+  readonly details: string | null;
+  readonly buttons: readonly SlackButton[];
+}
+
+interface InThread {
+  readonly channel: string;
+  readonly threadTs: string;
+}
+
+export type SlackPost = InThread & ({ readonly text: string; readonly buttons?: readonly SlackButton[] } | { readonly markdown: string });
+
+export interface SlackThreadMessage {
+  /** The Slack user id; null for a post that names no user. */
+  readonly user: string | null;
+  /** As Slack sent it, with its link and mention syntax. */
+  readonly text: string;
+  readonly ts: string;
+  /** Posted by a bot, which in a thread that asked Overdeck is Overdeck itself. */
+  readonly fromBot: boolean;
+}
+
+export interface SlackThread {
+  readonly messages: readonly SlackThreadMessage[];
+  /** Slack has more messages than it returned. */
+  readonly more: boolean;
+}
+
+export interface SlackWebApi {
+  post(teamId: string, message: SlackPost): Promise<void>;
+  postEphemeral(teamId: string, message: InThread & { readonly user: string; readonly text: string }): Promise<void>;
+  /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
+  readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
+  /** The channel id of the app's direct messages with `user`. */
+  openDirect(teamId: string, user: string): Promise<string>;
+  /** Returns the message's `ts`. */
+  postDirect(teamId: string, channel: string, message: SlackDirectMessage): Promise<string>;
+  /** Replaces the whole message, its buttons included. */
+  updateDirect(teamId: string, at: { readonly channel: string; readonly ts: string }, message: SlackDirectMessage): Promise<void>;
+}
+
+export interface SlackWebApiDeps {
+  readonly tokens: Pick<IntegrationTokens, 'withToken'>;
+  readonly fetch?: typeof fetch;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function escapeText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+type SlackRequest =
+  | { readonly write: true; readonly json: Record<string, unknown> }
+  | { readonly write: false; readonly form: Record<string, string> };
+
+/** One Web API call. Failure kinds are those of the module header. */
+async function callSlack(fetchFn: typeof fetch, accessToken: string, method: string, request: SlackRequest): Promise<Record<string, unknown>> {
+  const url = `${SLACK_API_BASE}${method}`;
+  // Slack's read methods take a form, not JSON.
+  const contentType = request.write ? 'application/json; charset=utf-8' : 'application/x-www-form-urlencoded';
+  const sent = request.write ? JSON.stringify(request.json) : new URLSearchParams(request.form).toString();
+  let status: number;
+  let text: string;
+  try {
+    ({ status, text } = await withRequestLimit('Slack Web API', SLACK_CALL_TIMEOUT_MS, (signal) =>
+      outboundCall(url, { signal, write: request.write, lane: 'foreground' }, async () => {
+        const res = await fetchFn(url, {
+          method: 'POST',
+          headers: { 'Content-Type': contentType, Authorization: `Bearer ${accessToken}` },
+          body: sent,
+          signal,
+        });
+        return { status: res.status, text: await res.text() };
+      }),
+    ));
+  } catch (error) {
+    throw new SlackApiError('unavailable', error instanceof RequestTimeLimitError ? 'Slack did not answer in time' : 'Slack could not be reached', { cause: error });
+  }
+  if (status === 401) throw new ProviderUnauthorizedError('Slack refused the integration access token');
+  if (status === 429) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
+  if (status >= 500) throw new SlackApiError('unavailable', `Slack answered HTTP ${status}`);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // No cause: a JSON error's message quotes the body.
+    throw new SlackApiError('unavailable', 'Slack answered a body that is not JSON');
+  }
+  if (isRecord(body) && body['ok'] === true) return body;
+  const reason = isRecord(body) ? body['error'] : undefined;
+  if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
+  if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
+  if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
+  throw new SlackApiError('refused', 'Slack refused the request');
+}
+
+function actionsOf(buttons: readonly SlackButton[]): unknown {
+  return {
+    type: 'actions',
+    elements: buttons.map((button, index) => ({
+      type: 'button',
+      action_id: `overdeck-${index}`,
+      text: { type: 'plain_text', text: button.label.slice(0, SLACK_BUTTON_LABEL_MAX) },
+      value: button.value,
+      ...(button.style ? { style: button.style } : {}),
+    })),
+  };
+}
+
+function blocksOf(text: string, buttons: readonly SlackButton[]): unknown[] {
+  return [{ type: 'section', text: { type: 'mrkdwn', text } }, actionsOf(buttons)];
+}
+
+/** The text and blocks of a direct message. Rich text is literal, so only `text` is escaped. */
+function directBody({ headline, details, buttons }: SlackDirectMessage): Record<string, unknown> {
+  const elements = [
+    { type: 'rich_text_section', elements: [{ type: 'text', text: headline }] },
+    // Slack may refuse an empty text element.
+    ...(details === null || details === '' ? [] : [{ type: 'rich_text_preformatted', elements: [{ type: 'text', text: details }] }]),
+  ];
+  return {
+    text: escapeText(headline),
+    blocks: [{ type: 'rich_text', elements }, ...(buttons.length > 0 ? [actionsOf(buttons)] : [])],
+  };
+}
+
+/** A value that an `ok` answer must carry. */
+function expected(value: unknown): string {
+  if (typeof value !== 'string' || value === '') throw new SlackApiError('unavailable', 'Slack left out a value of its answer');
+  return value;
+}
+
+function threadMessage(value: unknown, appUserId: string): SlackThreadMessage[] {
+  if (!isRecord(value) || typeof value['text'] !== 'string' || typeof value['ts'] !== 'string') return [];
+  const user = typeof value['user'] === 'string' ? value['user'] : null;
+  return [{ user, text: value['text'], ts: value['ts'], fromBot: typeof value['bot_id'] === 'string' || (user !== null && user === appUserId) }];
+}
+
+export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
+  const fetchFn = deps.fetch ?? fetch;
+
+  return {
+    async post(teamId, message) {
+      const json: Record<string, unknown> = {
+        channel: message.channel,
+        thread_ts: message.threadTs,
+        unfurl_links: false,
+        unfurl_media: false,
+      };
+      if ('markdown' in message) {
+        json['markdown_text'] = message.markdown;
+      } else {
+        const text = escapeText(message.text);
+        json['text'] = text;
+        if (message.buttons !== undefined && message.buttons.length > 0) json['blocks'] = blocksOf(text, message.buttons);
+      }
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }));
+    },
+
+    async postEphemeral(teamId, message) {
+      const json = { channel: message.channel, thread_ts: message.threadTs, user: message.user, text: escapeText(message.text) };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postEphemeral', { write: true, json }));
+    },
+
+    readThread(teamId, thread) {
+      const form = { channel: thread.channel, ts: thread.threadTs, latest: thread.before, limit: String(SLACK_THREAD_LIMIT) };
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
+        const messages = Array.isArray(body['messages']) ? body['messages'] : [];
+        return { messages: messages.flatMap((value: unknown) => threadMessage(value, token.appUserId)), more: body['has_more'] === true };
+      });
+    },
+
+    openDirect(teamId, user) {
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const { channel } = await callSlack(fetchFn, token.accessToken, 'conversations.open', { write: true, json: { users: user } });
+        return expected(isRecord(channel) ? channel['id'] : undefined);
+      });
+    },
+
+    postDirect(teamId, channel, message) {
+      const json = { channel, ...directBody(message), unfurl_links: false, unfurl_media: false };
+      return deps.tokens.withToken('slack', teamId, async (token) =>
+        expected((await callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }))['ts']),
+      );
+    },
+
+    async updateDirect(teamId, { channel, ts }, message) {
+      const json = { channel, ts, ...directBody(message) };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
+    },
+  };
+}
+
+/** What Slack advises for one page of a cursor list. */
+export const SLACK_LIST_PAGE_SIZE = 200;
+export const SLACK_LIST_MAX_PAGES = 10;
+/** Slackbot is a person to Slack: its `is_bot` is false. */
+const SLACKBOT_ID = 'USLACKBOT';
+
+/** Every entry of a cursor list, one `withToken` call per page; `truncated` when a cursor is left (PAN-6603 D-9). */
+async function listPages(
+  deps: SlackWebApiDeps,
+  teamId: string,
+  method: string,
+  form: Record<string, string>,
+  key: string,
+): Promise<{ readonly entries: readonly unknown[]; readonly truncated: boolean }> {
+  const fetchFn = deps.fetch ?? fetch;
+  const entries: unknown[] = [];
+  let cursor = '';
+  for (let page = 0; page < SLACK_LIST_MAX_PAGES; page += 1) {
+    const pageForm = { ...form, limit: String(SLACK_LIST_PAGE_SIZE), ...(cursor === '' ? {} : { cursor }) };
+    const body = await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, method, { write: false, form: pageForm }));
+    const listed = body[key];
+    if (!Array.isArray(listed)) throw new SlackApiError('unavailable', 'Slack answered a malformed list');
+    entries.push(...(listed as unknown[]));
+    const metadata = body['response_metadata'];
+    const next = isRecord(metadata) ? metadata['next_cursor'] : undefined;
+    cursor = typeof next === 'string' ? next : '';
+    if (cursor === '') return { entries, truncated: false };
+  }
+  return { entries, truncated: true };
+}
+
+/** D-7, D-8: null for a bot, a deactivated account, or an id or name the allowlist would refuse. */
+function slackMember(value: unknown): LinearMember | null {
+  if (!isRecord(value) || value['deleted'] === true || value['is_bot'] === true) return null;
+  const id = value['id'];
+  if (typeof id !== 'string' || id === SLACKBOT_ID || !INTEGRATION_USER_ID_RE.test(id)) return null;
+  const profile = value['profile'];
+  const displayName = memberText(value['real_name']) || memberText(value['name']);
+  const name = memberText(isRecord(profile) ? profile['display_name'] : undefined) || displayName;
+  return name === '' ? null : { id, name, displayName: displayName || name };
+}
+
+/** The people of a Slack workspace, by name, in the shape of `listLinearMembers` (PAN-6603 FR-3). */
+export async function listSlackMembers(
+  deps: SlackWebApiDeps,
+  teamId: string,
+): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean }> {
+  const { entries, truncated } = await listPages(deps, teamId, 'users.list', {}, 'members');
+  const members = entries.map(slackMember).filter((member) => member !== null);
+  members.sort((a, b) => a.name.localeCompare(b.name));
+  return { members, truncated };
+}
+
+export interface SlackChannel {
+  readonly id: string;
+  readonly name: string;
+  readonly isPrivate: boolean;
+}
+
+/** Null for an entry whose id the config would refuse, or that has no name. */
+function slackChannel(value: unknown): SlackChannel | null {
+  if (!isRecord(value)) return null;
+  const id = value['id'];
+  const name = memberText(value['name']);
+  if (typeof id !== 'string' || !SLACK_CHANNEL_ID_RE.test(id) || name === '') return null;
+  return { id, name, isPrivate: value['is_private'] === true };
+}
+
+/**
+ * The channels the bot is in, by name (PAN-6603 FR-4). Direct messages are left out: the app has no
+ * `im:read` or `mpim:read` scope, and naming their types can fail the whole call (D-6).
+ */
+export async function listSlackChannels(
+  deps: SlackWebApiDeps,
+  teamId: string,
+): Promise<{ readonly channels: readonly SlackChannel[]; readonly truncated: boolean }> {
+  const form = { types: 'public_channel,private_channel', exclude_archived: 'true' };
+  const { entries, truncated } = await listPages(deps, teamId, 'users.conversations', form, 'channels');
+  const channels = entries.map(slackChannel).filter((channel) => channel !== null);
+  channels.sort((a, b) => a.name.localeCompare(b.name));
+  return { channels, truncated };
+}

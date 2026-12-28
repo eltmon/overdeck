@@ -171,8 +171,7 @@ export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: strin
 }
 
 /**
- * D-9: true only when the workspace, branch and spec-file lookups all carry `issueId`. Rally ids
- * (`US100`) fail all three until PAN-6605 lands; then starts work with no change here.
+ * D-9: true only when the workspace, branch and spec-file lookups all carry `issueId`.
  */
 export function rallyPipelineReady(issueId: string): boolean {
   const upper = issueId.toUpperCase();

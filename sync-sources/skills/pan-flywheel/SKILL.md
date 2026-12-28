@@ -370,10 +370,21 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
   link to it. Only `http` and `https` URLs work, and the URL must contain no
   spaces and no `;`. Adding or changing the URL does not make the item look
   newly raised.
-- A question for the operator is not free text: ask it with `pan ask --title`
-  (see "Ask the operator") and name its id in the item, for example
+- **`needs-you` never holds a question that has choices.** Yes or no is a
+  choice. Ask it with `pan ask --title` (see "Ask the operator") before you
+  print the marker, and name its id in the item, for example
   `needs-you=close epic PAN-5848? (q-1a2b3c4d)`. The page shows the question's
-  card with its choices in place of the item.
+  card with its buttons in place of the item. Before you print the marker, read
+  your own message: each sentence that asks the operator to decide needs its
+  `pan ask`. "Should I start them?" in the message and `needs-you=start the two
+  fixes (PAN-1, PAN-2)` in the marker is the mistake; the operator then has a
+  sentence and no button.
+- Free text is only for what has no choices: a detail to write down, a place to
+  act, a fact to know. The card gives such an item a line to write in. The
+  answer arrives as a message that starts
+  `Operator answered your needs-you item:` and names the item. Act on it, and
+  drop the item from the next tick, or word it anew when you still need
+  something: the card says "Sent" for as long as the old wording stays.
 
 The Flywheel page and `pan flywheel status` parse this line from the
 transcript; it is the only status this loop reports. Never `curl` or POST a

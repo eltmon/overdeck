@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const routeMocks = vi.hoisted(() => ({
   getProjectSync: vi.fn(),
@@ -23,6 +23,8 @@ vi.mock('../../../../src/dashboard/server/routes/dashboard-auth.js', () => ({
 }));
 
 import { pipelineMembershipRouteLayer } from '../../../../src/dashboard/server/routes/pipeline-membership.js';
+import { setDetailsPlan } from '../../../../src/dashboard/server/services/current-details-plan.js';
+import type { DetailsPlan } from '../../../../src/dashboard/server/services/details-plan.js';
 
 const project = {
   name: 'route-project',
@@ -104,6 +106,21 @@ describe('pipeline membership routes', () => {
     });
     const response = await runMembershipRoute('/api/pipeline/membership?project=route-project');
     expect(response.headers['retry-after']).toBe('5');
+  });
+
+  describe('with a check plan (PAN-7681)', () => {
+    afterEach(() => { setDetailsPlan(null); });
+
+    it.each([
+      [true, 'Not read since the server started, because nothing is under way in this project. Open it in the dashboard to read it now.'],
+      [false, 'Pipeline membership snapshot is loading'],
+    ])('stays a 503 of the loading kind for a project that is not read on purpose: %s', async (deferred, error) => {
+      setDetailsPlan({ isDeferred: ({ path }: { path: string }) => deferred && path === '/route-project' } as unknown as DetailsPlan);
+      routeMocks.readPipelineMembershipSnapshotsForProjects.mockReturnValue([{ project, error: new Error('Pipeline membership snapshot is loading') }]);
+      await expect(requestMembershipRoute('/api/pipeline/membership?project=route-project')).resolves.toEqual({
+        status: 503, body: { status: 'loading', code: 'snapshot_loading', error, projectKey: 'route-project' },
+      });
+    });
   });
 
   it('PAN-3527: returns HTTP 503 with Retry-After when the forge did not answer on a cold GET', async () => {

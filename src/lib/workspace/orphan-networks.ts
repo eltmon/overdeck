@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 
 import { getDefaultWorkspaceConfig } from '../workspace-config.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -52,7 +53,7 @@ export interface OrphanNetworkDeps {
 }
 
 /** `overdeck-feature-pan-3894`, `myn-feature-min-888-slot-3`, `feature-pan-1`. */
-const WORKSPACE_COMPOSE_PROJECT_RE = /^(?:[a-z0-9][a-z0-9_-]*-)?feature-([a-z]+-\d+)((?:-slot-\d+)?)$/;
+const WORKSPACE_COMPOSE_PROJECT_RE = new RegExp(`^(?:[a-z0-9][a-z0-9_-]*-)?feature-(${RALLY_ID_LOWER}|[a-z]+-\\d+)((?:-slot-\\d+)?)$`);
 
 /** Parses `docker network ls` rows formatted as `name\tproject\tnetwork`. */
 export function parseNetworkRows(stdout: string): DockerNetworkRow[] {

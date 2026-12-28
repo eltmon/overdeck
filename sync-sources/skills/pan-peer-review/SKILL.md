@@ -190,6 +190,8 @@ removing the worktree.
 
 ## Related
 
+- `/pan-council` — an *open question* put to several models at once, each without your view; this
+  skill has one reviewer check an analysis you already have
 - `/pan-handoff` — the underlying command and its full semantics
 - `/pan-code-review` — reviewing a *diff*; this skill reviews an *analysis*
 - `/pan-tell` — the sanctioned way to message a running conversation

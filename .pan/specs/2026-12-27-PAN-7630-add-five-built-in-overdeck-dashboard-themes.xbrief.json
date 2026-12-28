@@ -1,0 +1,115 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:50:01.679Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7630: Add five built-in Overdeck dashboard themes",
+    "updated": "2026-12-27T16:50:52.365Z"
+  },
+  "plan": {
+    "id": "pan-7630",
+    "title": "Add five built-in Overdeck dashboard themes",
+    "status": "proposed",
+    "uid": "e343c339-13bb-4722-9f7a-9985a0e724c5",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-27T16:50:01.679Z",
+    "updated": "2026-12-27T16:50:52.365Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7630",
+        "label": "PAN-7630",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "theme"
+    ],
+    "narratives": {
+      "Problem": "People want more built-in dashboard styles inspired by developer tools.",
+      "Proposal": "Use the design language registry and scoped CSS for Graphite, Iris, Kelp, Kiln and Rosewood. Keep both modes and honor custom terminal palettes.",
+      "NonGoals": "- Change existing palettes, defaults or stored preferences\n- Add new configuration options"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "themes",
+        "title": "Add five built-in Overdeck dashboard themes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T16:50:01.679Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7630",
+          "files_scope": [
+            "packages/contracts/src/design-language.ts",
+            "packages/contracts/src/__tests__/design-language.test.ts",
+            "src/lib/__tests__/config-yaml-ui-theme.test.ts",
+            "src/lib/__tests__/settings-api.test.ts",
+            "tests/unit/dashboard/design-language-route.test.ts",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/themes/studio.css",
+            "src/dashboard/frontend/src/__tests__/*theme-scopes.test.ts",
+            "src/dashboard/frontend/src/__tests__/overlay-tokens.test.ts",
+            "src/dashboard/frontend/src/hooks/__tests__/useDesignLanguage.test.ts",
+            "src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "configuration/appearance.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && npx vitest run src/__tests__/design-language.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/index-css-theme-scopes.test.ts src/__tests__/state-tokens-contrast.test.ts src/components/Settings/__tests__/AppearanceSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "All registry, picker, theme scope and contrast tests pass."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Use the design language registry and scoped CSS for Graphite, Iris, Kelp, Kiln and Rosewood. Keep both modes and honor custom terminal palettes. Update the picker previews, verify configuration and contrast, and document each choice in configuration/appearance.mdx."
+        },
+        "items": [
+          {
+            "id": "themes.ac1",
+            "title": "Each new theme saves, previews and applies in light and dark mode. Broadsheet remains the default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "themes.ac2",
+            "title": "Each mode shows dashboard text, statuses and terminal colors at 4.5:1 contrast with 3:1 focus rings. A custom terminal palette remains active after a theme change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "themes.ac3",
+            "title": "The Appearance page shows all eight theme identifiers and the selection path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7630-add-five-built-in-overdeck-dashboard-themes.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

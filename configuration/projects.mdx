@@ -121,11 +121,22 @@ Single-repo issue workspaces also hide the files Overdeck copies into
 `.claude/` (skills, Overdeck's `pan-*.md` agents, `settings.json`,
 `settings.local.json`, `mcp.json`, and the two Overdeck marker files) through a
 git exclude file private to that workspace. So a fresh workspace starts clean,
-and those files cannot be committed by accident. The exclude file does not
+and those files cannot be committed by accident. This applies with or without a
+`workspace:` block in `projects.yaml`, and `pan start` adds the rule to a
+workspace that an older version created without it. The exclude file does not
 change your main checkout. If your project tracks one of these files,
 Overdeck's edits to it still count as changes. To commit a new file at one of
 these paths from an issue workspace, use `git add -f`. A polyrepo workspace
 uses its root `.gitignore` instead.
+
+The rule does not hide a file that git already tracks. If an older version
+committed Overdeck's files to your feature branch, remove them from the branch
+in the workspace. The files stay on disk:
+
+```bash
+git rm -r --cached <path>
+git commit -m "Remove Overdeck sync files"
+```
 
 Tests and quality gates are **not** detected. Configure those yourself; see
 [Project Configuration](#project-configuration).
@@ -337,9 +348,83 @@ projects:
 
 *Not required if `issue_prefixes` is specified.
 
+### Find a project
+
+The project switcher at the top of the dashboard's left column, the project chip on Home, **Projects** on Advanced Home and the **Project** choice on the [Order books](/configuration/order-books) page show your projects in one order:
+
+1. **Starred**: the projects you starred, by name. Click the star at the end of a row or tile to star the project, and click it again to remove the star.
+2. **Used lately**: the last eight projects you used that have no star, the newest first. It shows when you have more than 8 projects.
+3. All other projects, by [owner](#owner-groups). A long group shows its first 12 projects, and its **more** button adds 40.
+
+A row never moves while you can be about to click it. The new order shows when you open the menu again, or on Home after the pointer and the focus leave the tiles.
+
+With more than 8 projects, the switcher, the chip and the **Project** choice have a search. It understands:
+
+| You type or paste | You get |
+| --- | --- |
+| A GitHub link: a repository, pull request, issue or file, or `git@github.com:owner/repo.git` | The projects with that `github_repo` |
+| A link to a GitHub owner, `https://github.com/owner` | The projects of that owner |
+| An issue ID, `PAN-7679` | The projects with that issue prefix |
+| A number, `7679` or `#7679` | First the projects with a loaded issue of that number, then names and labels that contain it |
+| Any words | The projects that have each word in their name, key, owner, repository or path |
+
+When a project's name does not contain your text, a second line shows what matched. The list shows the first 40 results.
+
+The menus work with the keyboard alone:
+
+| Key | What it does |
+| --- | --- |
+| `Enter` | In the search: opens the first result. On a row: opens it. |
+| `↓`, `↑` | Moves from the search to the rows, between them, and back |
+| `→`, `←` | Moves to the star of the row, and back |
+| `Home`, `End` | Goes to the first or last row |
+| `Esc` | Closes the menu |
+
+A project counts as used when you click, press a key or scroll on a page that shows the project, one of its issues or one of its conversations. Opening a link alone does not count, and neither does an agent that opens a page for you.
+
+Stars and last use stay on this machine, in Overdeck's own database. They are not in `projects.yaml`, and nothing is sent to another service. They stay with the project when you change its name or its key.
+
+#### What changed since you were there
+
+Under each project, the switcher says what is new there. [Home](/features/dashboard-views) says the same, and the project page shows it with a list of the pull requests. The most urgent part comes first:
+
+| Text | What it means | The link opens |
+| --- | --- | --- |
+| `2 pull requests to review` | Open pull requests for which GitHub waits for a review. Drafts, approved ones and the ones that Overdeck's own pipeline reviews do not count. Overdeck does not know from whom the review is wanted. | The pull request, or a search on GitHub for several |
+| `main is failing` | The last CI run of the default branch failed. It shows as long as that is true. `main was failing before the restart` means that GitHub has not answered since Overdeck started. | The failing run |
+| `3 merges since you were here` | Pull requests that merged after you last looked at the project page | The pull request, or a search on GitHub for several |
+| `at least 34 merges since you were here` | More can have merged than Overdeck knows | The same |
+
+**What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
+
+**What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories. How old the answers of GitHub are is on the project page, see [How current a project is](#how-current-a-project-is). Commits without a pull request and repositories outside GitHub are not counted.
+
+Your last look stays on this machine, like the stars. It is stored for each person, and it moves along when you rename the project.
+
+### Browse an organization
+
+You can look through the repositories of a GitHub organization before you download one. Open the project switcher and choose **Browse an organization**, or choose it in the **Add a project** dialog. The page is `/projects/browse?org=<organization>`.
+
+The list is what the GitHub account of this computer sees: the account that `gh auth status` names. To see it as another account, run `gh auth switch`, then **Refresh**. The page shows 100 repositories at a time, the newest change first. Archived repositories and forks are hidden until you turn on **Archived** or **Forks**.
+
+Nothing is downloaded, registered or checked before you choose a repository. Each row has:
+
+| Button | What it does |
+| --- | --- |
+| Star | Puts the repository at the top of this page the next time you open it. It is a star in Overdeck, not on github.com. |
+| **Look on GitHub** | Opens the repository on github.com |
+| **Work on it here** | Opens the clone form with the address filled in. Nothing happens until you press **Clone repository**. **Cancel** brings you back to the list. |
+| **Open** | In place of **Work on it here** when the repository is already a project here |
+
+The search finds each word in the name, the language and the description. It reads the parts of the list that are not here yet, and tells you how far it is. After 1,000 more repositories it stops, and **Search more** goes on. You can also paste a GitHub link to find its repository.
+
+Overdeck saves only your stars, on this machine. A saved star holds GitHub's ID of the repository and the name of its owner, never the name of the repository. When you clone a starred repository from this page, the new project gets the star. The list itself is gone when you leave the page.
+
+If GitHub does not show you the organization, the page says why and removes the list. When the organization uses single sign-on, run `gh auth refresh` and approve the organization in the browser. **Paste a link** and **Open a folder** work without the list.
+
 ### Owner groups
 
-The project switcher at the top of the dashboard's left column lists every project with its machine count and a status word. When your projects have two or more owners, it groups them by owner, and you can collapse each group. Each project's owner is the first of these that is set:
+Each row of the project switcher shows the project's machine count and a status word. When your projects have two or more owners, the switcher groups the projects that are not under **Starred** or **Used lately** by owner, and you can collapse each group. Each project's owner is the first of these that is set:
 
 1. `owner`
 2. The GitHub owner, the first part of `github_repo`
@@ -359,6 +444,22 @@ projects:
 ```
 
 The grouping is display only. Which identity acts on a repository is still resolved per repository.
+
+### How current a project is
+
+Overdeck reads your projects from GitHub, or from your issue tracker, in the background. The Home of a project says below its repository, branch and CI state how old that data is:
+
+- **Issues** and **Pull requests** show when they were last checked. The time is that of the last check that worked, also after a restart of Overdeck.
+- The main branch shows when it last changed, and when it was last checked if that is more than 60 minutes ago.
+- **could not be checked** means that the last try failed, for example while you are offline. The data from before stays on the page.
+
+Point at the line for the exact times, the repositories, the reason of a failure and how often Overdeck reads the project's details, and why. Overdeck reads them every few minutes while something is under way in the project or it is open on a page, every 30 minutes for a project that you starred or used lately, and every 6 hours for the others. News from GitHub, such as a changed issue, brings the next read forward.
+
+When you open a project, Overdeck reads its details at once: branches, pull requests, plans and workspaces. It does not when it read them less than a minute ago. After Overdeck starts, a quiet project shows **not read yet**, or its list from before the start, until you open it or its next read.
+
+Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
+
+A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total.
 
 ### Quality gates
 

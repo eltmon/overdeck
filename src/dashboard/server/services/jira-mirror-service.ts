@@ -28,9 +28,10 @@ import { getProjectSync } from '../../../lib/projects.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
+import { triggerDashboardPort } from '../../../lib/triggers/setup.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
 import { getTrustedOrigins } from '../routes/origin-validation.js';
-import { answerableFromTracker, pendingQuestionsOf, runningAgentOf } from './delegation-agents.js';
+import { answerableFromTracker, pendingQuestionsOf, runningAgentOf, workStartNoticeOf } from './delegation-agents.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import {
   dashboardIssueLink,
@@ -58,6 +59,9 @@ export interface JiraMirrorDeps {
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
   pendingQuestions?: typeof pendingQuestionsOf;
+  /** Whether a start or resume the intake launched has not exited (PAN-7729). */
+  startInFlight?: (issueId: string) => boolean;
+  workStartNotice?: typeof workStartNoticeOf;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -67,9 +71,10 @@ export interface JiraMirror {
   stop(): void;
 }
 
-/** D-19: the issue's dashboard page, from the trusted origins and DASHBOARD_URL. */
+/** D-19: the issue's dashboard page, from the trusted origins, DASHBOARD_URL, else this dashboard's own port. */
 export function jiraIssueLink(issueId: string): string {
-  return dashboardIssueLink(issueId, getTrustedOrigins(), process.env['DASHBOARD_URL'] ?? 'http://localhost:3011');
+  const fallback = process.env['DASHBOARD_URL'] ?? `http://localhost:${triggerDashboardPort()}`;
+  return dashboardIssueLink(issueId, getTrustedOrigins(), fallback);
 }
 
 /** The tracker of a project that is tracked in Jira and still has a Jira trigger. */
@@ -87,6 +92,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
     store, trackerFor = projectTracker, issueLink = jiraIssueLink, now = Date.now, log = console.log,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
     runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
+    startInFlight = () => false, workStartNotice = workStartNoticeOf,
   } = deps;
   const refused = new WeakSet<Run>();
   let stopped = false;
@@ -176,7 +182,9 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
         if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return true;
       }
 
-      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions };
+      // PAN-7729: without an agent or a pull request, `working` may only mean that planning committed.
+      const notice = id && !finished && !agent && !derived?.pr ? (startInFlight(id) ? 'starting' : workStartNotice(id)) : null;
+      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice };
       const body = renderStatus(run, facts, link);
       const statusHash = createHash('sha256').update(body).digest('hex');
       let statusCommentId = run.statusCommentId;

@@ -574,6 +574,7 @@ describe('RallyTracker', () => {
       // First query: get artifact with Discussion
       mockQuery.mockResolvedValueOnce(wsapiResponse([{
         ObjectID: '12345',
+        FormattedID: 'US123',
         _ref: '/hierarchicalrequirement/12345',
         Discussion: { _ref: '/discussion/111' },
       }]))
@@ -612,6 +613,7 @@ describe('RallyTracker', () => {
       // First query: get artifact with no Discussion
       mockQuery.mockResolvedValueOnce(wsapiResponse([{
         ObjectID: '12345',
+        FormattedID: 'US123',
         _ref: '/hierarchicalrequirement/12345',
         Discussion: null,
       }]));

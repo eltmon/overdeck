@@ -46,6 +46,7 @@ import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
 import { jsonResponse } from '../http-helpers.js';
 import { EventStoreService } from '../services/domain-services.js';
 import { httpHandler } from './http-handler.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 type ProjectEntry = { key: string; config: ProjectConfig };
 type ResolvedLayer = ContextEditableLayerRecord & { dir: string };
@@ -132,8 +133,7 @@ function summarizeProject({ key, config }: ProjectEntry): ContextProjectSummary 
 }
 
 function workspaceIssueId(name: string): string | undefined {
-  const match = /^feature-([a-z]+)-(\d+)(?:-.+)?$/i.exec(name);
-  return match ? `${match[1]!.toUpperCase()}-${match[2]}` : undefined;
+  return new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)(?:-.+)?$`, 'i').exec(name)?.[1]?.toUpperCase();
 }
 
 function workspaceBranch(name: string): string | undefined {
@@ -639,7 +639,7 @@ export async function syncContextLayers(
 
 function issueIdFromWorkspacePath(workspacePath: string): string | null {
   const match = /(?:^|[^a-z0-9])([a-z]+-\d+)(?:[^a-z0-9]|$)/i.exec(workspacePath);
-  return match ? match[1]!.toUpperCase() : null;
+  return match ? match[1]!.toUpperCase() : workspacePath.split('/').map(workspaceIssueId).find(Boolean) ?? null;
 }
 
 function readJsonBody() {

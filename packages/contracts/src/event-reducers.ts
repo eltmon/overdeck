@@ -385,6 +385,15 @@ const observedCi = (record: ProjectCiSnapshot | undefined): ProjectCiSnapshot | 
 
 // ─── applyEvent — apply a single domain event ───────────────────────────────
 
+/** Hooks that report `idle` although no turn ended: the session starts, or was compacted, maybe in the middle of a turn (PAN-7710). */
+const NOT_A_TURN_END: ReadonlySet<string> = new Set(['SessionStart', 'PostCompact'])
+
+/** Leaves the key out: an explicit `undefined` is not a valid JSON value in a snapshot. */
+function withoutTurnEnd(snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapshot {
+  const { turnEndedAt: _ended, ...rest } = snapshot
+  return rest
+}
+
 export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModelState {
   switch (event.type) {
     case 'agent.created': {
@@ -1173,8 +1182,11 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       const { agentId, activity, currentTool, toolDescription, hookName } = event.payload
       const prev = state.agentRuntimeById[agentId]
         ?? defaultRuntimeSnapshot(agentId, event.timestamp, event.sequence)
+      const turn = activity === 'idle' && !NOT_A_TURN_END.has(hookName ?? '') ? { ...prev, turnEndedAt: event.timestamp }
+        : activity === 'working' && hookName !== 'PreCompact' ? withoutTurnEnd(prev)
+        : prev
       const next: AgentRuntimeSnapshot = {
-        ...prev,
+        ...turn,
         activity,
         currentTool: activity === 'working' ? currentTool : undefined,
         currentToolDescription: activity === 'working' ? toolDescription : undefined,
@@ -1202,7 +1214,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       const prev = state.agentRuntimeById[agentId]
         ?? defaultRuntimeSnapshot(agentId, event.timestamp, event.sequence)
       const next: AgentRuntimeSnapshot = {
-        ...prev,
+        ...withoutTurnEnd(prev),
         activity: 'thinking',
         currentTool: undefined,
         toolStartedAt: undefined,
@@ -1360,7 +1372,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       const prev = state.agentRuntimeById[agentId]
         ?? defaultRuntimeSnapshot(agentId, event.timestamp, event.sequence)
       const next: AgentRuntimeSnapshot = {
-        ...prev,
+        ...(direction === 'to_agent' ? withoutTurnEnd(prev) : prev),
         lastMessageAt: event.timestamp,
         channelReply: direction === 'to_agent' ? undefined : prev.channelReply,
         lastActivity: event.timestamp,
@@ -1411,7 +1423,8 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ? undefined
         : claudeSessionId ?? prev.claudeSessionId
       const next: AgentRuntimeSnapshot = {
-        ...prev,
+        // The turn belongs to its session: a resume keeps it, a new session does not.
+        ...(prev.claudeSessionId && nextSessionId !== prev.claudeSessionId ? withoutTurnEnd(prev) : prev),
         model,
         claudeSessionId: nextSessionId,
         sessionModel: sessionModel ?? prev.sessionModel,

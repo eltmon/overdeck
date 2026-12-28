@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
@@ -58,6 +58,7 @@ vi.mock('../../XTerminal', () => ({
 import { FlywheelConversationPane } from '../FlywheelConversationPane';
 import { StandaloneFlywheelPopoutRoute } from '../../../App/StandaloneRoutes';
 import { claimFlywheelTranscriptCache, flywheelRunIdentity, FLYWHEEL_CONVERSATION_QUERY_KEY } from '../../../lib/flywheelApi';
+import { consumeNeedsYouPassage, requestNeedsYouPassage } from '../../../lib/needsYouPassage';
 import { useComposerStore } from '../../../lib/composerStore';
 import { flywheelStatus, renderWithQuery, stubFetch } from './fixtures';
 
@@ -91,6 +92,38 @@ describe('FlywheelConversationPane (PAN-3964 FR-13)', () => {
     setup('running');
     renderWithQuery(<FlywheelConversationPane />);
     expect(await screen.findByTestId('flywheel-live-conversation')).toHaveTextContent('claude-code · claude-opus-5-5');
+  });
+
+  it('a message target switches the terminal view back to the conversation, once (PAN-7710)', async () => {
+    setup('running');
+    const onTargetHandled = vi.fn();
+    const target = { messageId: 'm2', nonce: 1 };
+    const { client, rerender } = renderWithQuery(<FlywheelConversationPane />);
+    fireEvent.click(await screen.findByTestId('mock-open-terminal'));
+    expect(await screen.findByTestId('xterminal')).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <FlywheelConversationPane target={target} onTargetHandled={onTargetHandled} />
+      </QueryClientProvider>,
+    );
+    const panel = await screen.findByTestId('conversation-panel');
+    expect(panel).toHaveAttribute('data-target-id', 'm2');
+    expect(panel).toHaveAttribute('data-target-nonce', '1');
+    fireEvent.click(screen.getByTestId('mock-target-handled'));
+    expect(onTargetHandled).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('mock-open-terminal'));
+    expect(await screen.findByTestId('xterminal')).toBeInTheDocument();
+  });
+
+  it('reports the message missing when there is no conversation (PAN-7710)', async () => {
+    setup('idle', { conversation: false });
+    const onOutcome = vi.fn();
+    requestNeedsYouPassage('m2', null, onOutcome);
+    renderWithQuery(<FlywheelConversationPane target={{ messageId: 'm2', nonce: 1 }} />);
+    await waitFor(() => expect(onOutcome).toHaveBeenCalledWith('missing'));
+    consumeNeedsYouPassage('m2');
   });
 
   it('shows no live conversation line when the flywheel is idle', async () => {

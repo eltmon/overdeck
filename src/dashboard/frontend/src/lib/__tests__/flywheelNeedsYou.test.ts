@@ -93,3 +93,14 @@ describe('buildNeedsYouCards (PAN-5283 D14)', () => {
     expect(buildNeedsYouCards(null, [{ ...waiverRow, blocker: null }])).toEqual([]);
   });
 });
+
+describe('buildNeedsYouCards (PAN-7710)', () => {
+  it('a card carries the answer of its item', () => {
+    const answer = { text: 'Yes, both', at: '2026-12-27T19:00:00.000Z' };
+    const [card] = buildNeedsYouCards({
+      tick: 5, pick: null, phase: 'watch', inFlight: [], needsYou: 'which name?', at: '2026-12-27T19:05:00.000Z',
+      needsYouItems: [{ text: 'which name?', firstRaisedTick: 4, firstRaisedAt: '2026-12-27T18:35:00.000Z', answer }],
+    }, []);
+    expect(card?.answer).toEqual(answer);
+  });
+});

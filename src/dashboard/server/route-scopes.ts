@@ -108,6 +108,21 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7680: how old what is known about each project is.
+  { method: 'GET', path: '/api/registered-projects/freshness', scope: 'read:state' },
+  // Only a person checks a project now; the route refuses every other credential.
+  { method: 'POST', path: '/api/registered-projects/refresh', scope: 'approve' },
+  // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
+  { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
+  { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
+  { method: 'POST', path: '/api/registered-projects/personal/open', scope: 'approve' },
+  // PAN-7686: the organizations and repositories the gh account may see. The routes answer only a person.
+  { method: 'GET', path: '/api/github/organizations', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/organizations/repositories', scope: 'read:state' },
+  { method: 'POST', path: '/api/github/organizations/star', scope: 'approve' },
+  // PAN-7685: a person's last look at a project page. Only a person writes it; the route refuses every other credential.
+  { method: 'GET', path: '/api/registered-projects/news', scope: 'read:state' },
+  { method: 'POST', path: '/api/registered-projects/news/seen', scope: 'approve' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },
   // PAN-6896: the phone's Needs-you shows what the GitHub App lacks. POST /api/github/app/connect and
   // POST /api/github/app/check have no row (root credentials only).
@@ -147,6 +162,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
+  { method: 'GET', path: '/api/conversations/:name/questions', scope: 'read:conversations' }, // PAN-7670
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },
@@ -294,6 +310,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
   { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/questions', scope: 'read:conversations' }, // PAN-7670
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
@@ -576,6 +593,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-7711: the tabs of all owners. Not for phones, agents or linked machines.
+  { method: 'GET', path: '/api/browser/open-tabs', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/open-tabs/close-finished', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/closed-tabs', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/closed-tabs/:closedTabId', scope: 'admin' },
   // PAN-6039: browser downloads (P3). admin until P6.
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },

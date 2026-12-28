@@ -10,6 +10,7 @@ import type { PromptSender } from '../../terminal-backends/types.js';
 const mocks = vi.hoisted(() => ({
   home: '',
   recordingFails: false,
+  wakingFails: false,
   sendKeys: vi.fn<(agentId: string, text: string) => void>(),
   resumeAgent: vi.fn<(agentId: string, message?: string) => Promise<{ success: boolean; messageDelivered: boolean }>>(),
 }));
@@ -43,7 +44,19 @@ vi.mock('../../overdeck/message-origins.js', async (importOriginal) => {
     },
   };
 });
+vi.mock('../../overdeck/conversation-wake.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../overdeck/conversation-wake.js')>();
+  return {
+    ...actual,
+    wakeConversation: (...args: Parameters<typeof actual.wakeConversation>) => {
+      if (mocks.wakingFails) throw new Error('wake failed');
+      return actual.wakeConversation(...args);
+    },
+  };
+});
 
+import { createConversation } from '../../overdeck/conversations.js';
+import { getConversationTriage, settleConversation } from '../../overdeck/conversation-triage-store.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../overdeck/infra.js';
 import { senderFromEnv } from '../../terminal-backends/prompt-guard.js';
 import { deliverAgentMessage } from '../delivery.js';
@@ -51,6 +64,7 @@ import { inferMessageOrigin, originOfSender, runWithMessageOrigin, withMessageOr
 import { messageAgent } from '../messaging.js';
 import { writeOhmypiAgentPrompt } from '../runtime-command.js';
 
+const HARNESS_VARIABLES = ['CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE'];
 const AGENT = 'agent-pan-1';
 const OPERATOR = senderFromEnv({});
 const REVIEWER: PromptSender = { id: 'agent-pan-1-review', issue: 'PAN-1', role: 'review' };
@@ -73,7 +87,10 @@ beforeEach(() => {
   mocks.home = mkdtempSync(join(tmpdir(), 'pan-7204-origin-'));
   vi.stubEnv('OVERDECK_HOME', mocks.home);
   vi.stubEnv('OVERDECK_AGENT_ID', '');
+  // The tests often run inside a harness themselves.
+  for (const name of HARNESS_VARIABLES) vi.stubEnv(name, undefined);
   mocks.recordingFails = false;
+  mocks.wakingFails = false;
   mocks.sendKeys.mockReset();
   mocks.resumeAgent.mockReset();
   closeOverdeckDatabase();
@@ -137,6 +154,17 @@ describe('inferMessageOrigin', () => {
     expect(inferMessageOrigin('pan-tell', {})).toEqual({ origin: 'agent', senderId: 'agent-pan-9' });
   });
 
+  it.each(HARNESS_VARIABLES)('PAN-7670: records an agent without its id as an agent when %s is set', (name) => {
+    vi.stubEnv(name, '1');
+    const unnamed = { origin: 'agent', senderId: null, senderName: 'Another agent' };
+    expect(inferMessageOrigin('pan-tell', {})).toEqual(unnamed);
+    expect(inferMessageOrigin('messageAgent:pan-tell', {})).toEqual(unnamed);
+    // The composer of a dashboard that an agent restarted still speaks for a person.
+    expect(inferMessageOrigin('dashboard:user-message', { sender: OPERATOR }).origin).toBe('typed');
+    vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-9');
+    expect(inferMessageOrigin('pan-tell', {})).toEqual({ origin: 'agent', senderId: 'agent-pan-9' });
+  });
+
   it('uses the enclosing origin, but a named sender wins', async () => {
     await runWithMessageOrigin(TYPED, async () => {
       expect(inferMessageOrigin('resumeAgent:resume-prompt', {})).toEqual(TYPED);
@@ -161,6 +189,43 @@ describe('withMessageOrigin', () => {
   it.each([{ ok: false }, { ok: true, deduplicated: true }])('forgets the record after %o', async (result) => {
     expect(await withMessageOrigin('conv-a', 'hello', TYPED, async () => result)).toBe(result);
     expect(stored()).toEqual([]);
+  });
+});
+
+describe('withMessageOrigin on a settled conversation (PAN-7712)', () => {
+  const settled = () => getConversationTriage('lead')?.settledAt !== null;
+
+  beforeEach(() => {
+    createConversation({ name: 'lead', tmuxSession: 'conv-lead', cwd: mocks.home, harness: 'claude-code' });
+    settleConversation('lead', 'merge', 1_000);
+  });
+
+  it('wakes it when a person wrote, before the delivery is answered', async () => {
+    await withMessageOrigin('conv-lead', 'one more thing', TYPED, async () => ({ ok: true }));
+    expect(settled()).toBe(false);
+  });
+
+  it.each(['agent', 'system', 'handoff'] as const)('does not wake it for the origin %s', async (origin) => {
+    await withMessageOrigin('conv-lead', 'PR merged', { origin, senderId: null }, async () => ({ ok: true }));
+    expect(settled()).toBe(true);
+  });
+
+  it.each([{ ok: false }, { ok: true, deduplicated: true }])('does not wake it after %o', async (result) => {
+    await withMessageOrigin('conv-lead', 'one more thing', TYPED, async () => result);
+    expect(settled()).toBe(true);
+  });
+
+  it('does not wake it when the delivery throws', async () => {
+    await expect(withMessageOrigin('conv-lead', 'one more thing', TYPED, async () => { throw new Error('pane gone'); })).rejects.toThrow('pane gone');
+    expect(settled()).toBe(true);
+  });
+
+  it('returns the same result and keeps the record when the wake throws', async () => {
+    mocks.wakingFails = true;
+    const result = { ok: true };
+    expect(await withMessageOrigin('conv-lead', 'one more thing', TYPED, async () => result)).toBe(result);
+    expect(stored()).toHaveLength(1);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('wake failed'));
   });
 });
 

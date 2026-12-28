@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
+import { setDetailsPlan } from '../current-details-plan.js';
+import type { DetailsPlan } from '../details-plan.js';
+import { _resetOpenProjectsForTests, noteOpenProjects } from '../open-projects.js';
 import { keepLastProjectCi } from '../github-wait/project-ci-view.js';
 import {
   markEventStoreProjectionReady,
@@ -18,8 +22,7 @@ describe('project CI refill startup', () => {
     const ready = new Promise<void>((resolve) => {
       markReady = resolve;
     });
-    const timer = { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
-    const start = vi.fn(() => timer);
+    const start = vi.fn(() => ({ fillSoon: vi.fn(), stop: vi.fn() }));
 
     const result = startProjectCiRefillAfterProjectionReady(15 * 60 * 1000, {
       whenReady: () => ready,
@@ -31,10 +34,10 @@ describe('project CI refill startup', () => {
     expect(start).not.toHaveBeenCalled();
 
     markReady();
-    await expect(result).resolves.toBe(timer);
+    await expect(result).resolves.not.toBeNull();
     expect(start).toHaveBeenCalledOnce();
     // PAN-4264: the first fill waits 2 minutes, off the boot burst.
-    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function) });
+    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function), mayAsk: expect.any(Function), onStored: expect.any(Function) });
   });
 
   it('shows the last known CI before the refill starts, for projects that are still the same (PAN-7660)', async () => {
@@ -60,17 +63,53 @@ describe('project CI refill startup', () => {
     await startProjectCiRefillAfterProjectionReady(1, {
       whenReady: async () => { order.push('ready'); }, isPeer: () => false,
       showLast: async () => { order.push('last'); throw new Error('no log'); },
-      start: vi.fn(() => { order.push('refill'); return {} as never; }),
+      start: vi.fn(() => { order.push('refill'); return { fillSoon: vi.fn(), stop: vi.fn() }; }),
     });
     expect(order).toEqual(['ready', 'last', 'refill']);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
 
+  describe('with the plan of the details (PAN-7681)', () => {
+    const refill = { fillSoon: vi.fn(), stop: vi.fn() };
+    const start = vi.fn((_ms: number, _deps?: { mayAsk?: (key: string) => boolean; onStored?: (key: string) => void }) => refill);
+    const begin = () => startProjectCiRefillAfterProjectionReady(1, { whenReady: async () => undefined, showLast: async () => undefined, isPeer: () => false, start });
+    beforeEach(() => {
+      _resetOpenProjectsForTests();
+      for (const mock of [refill.fillSoon, refill.stop, start]) mock.mockClear();
+    });
+    afterEach(() => { setDetailsPlan(null); });
+
+    it('asks the plan at each call, and may always ask without one', async () => {
+      await begin();
+      const { mayAsk, onStored } = start.mock.calls[0]![1]!;
+      expect(mayAsk!('a')).toBe(true);
+      onStored!('a');
+      const plan = { mayAskCi: vi.fn(() => false), noteCiStored: vi.fn() };
+      setDetailsPlan(plan as unknown as DetailsPlan);
+      expect(mayAsk!('a')).toBe(false);
+      onStored!('a');
+      expect(plan.noteCiStored.mock.calls).toEqual([['a']]);
+    });
+
+    it('fills a project that opens, in the lane of the one who opened it, until the stop', async () => {
+      const lanes: unknown[] = [];
+      refill.fillSoon.mockImplementation((key: string) => { lanes.push([key, currentNetworkLane(), isDeliberate()]); });
+      const started = await begin();
+      const open = (seq: number, projects: string[], used: string[]) => withDeliberateLane(() => noteOpenProjects({ page: 'tab', seq, projects, used }, Date.now()));
+      open(1, ['a', 'b'], ['b']);
+      expect(lanes).toEqual([['a', undefined, false], ['b', 'foreground', true]]);
+      started!.stop();
+      open(2, ['c'], []);
+      expect(lanes).toHaveLength(2);
+      expect(refill.stop).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // PAN-3931: a peer shares the primary's event log; the primary runs the refill.
   it('starts no refill in a peer dashboard', async () => {
     const whenReady = vi.fn(async () => undefined);
-    const start = vi.fn(() => ({ unref: vi.fn() }) as unknown as ReturnType<typeof setInterval>);
+    const start = vi.fn(() => ({ fillSoon: vi.fn(), stop: vi.fn() }));
 
     await expect(startProjectCiRefillAfterProjectionReady(15 * 60 * 1000, {
       whenReady,

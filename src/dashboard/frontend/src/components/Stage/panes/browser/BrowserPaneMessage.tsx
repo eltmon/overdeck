@@ -9,11 +9,13 @@
  * "Starting the workspace stack…" while it runs, then reloads the page.
  */
 import type { BrowserExecutionHost, BrowserTabOwner } from '@overdeck/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab, reopenBrowserTabOn } from '../../../../lib/browserTabsApi'
+import { BROWSER_OPEN_TABS_KEY, useBrowserOpenTabs } from '../../../../lib/browserOpenTabsApi'
 import { BrowserEngineInstall, type BrowserEngineInstallReason } from './BrowserEngineInstall'
+import { BrowserOpenTabs } from './BrowserOpenTabs'
 import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import styles from './BrowserPane.module.css'
 import { parseUrl } from '../../../../lib/parseUrl'
@@ -154,6 +156,36 @@ function OpenOnThisMachine({ tabId, onShowTab }: { readonly tabId: string; reado
   )
 }
 
+/** PAN-7711: the limit, with the list of open tabs. Closing one there opens this pane's tab. */
+function TabLimitMessage({ maxTabs, onRetry }: { readonly maxTabs: number; readonly onRetry: () => void }) {
+  const queryClient = useQueryClient()
+  const { data } = useBrowserOpenTabs()
+  const tryAgain = () => {
+    void queryClient.invalidateQueries({ queryKey: BROWSER_OPEN_TABS_KEY })
+    onRetry()
+  }
+  return (
+    <div className={`${styles.message} ${styles.messageWithList}`}>
+      <div role="alert">
+        <p className={styles.messageTitle}>{maxTabs} browser tabs are open, the most this browser allows.</p>
+        {data ? (
+          <p className={styles.messageText}>
+            {data.tabs.some((tab) => tab.closable)
+              ? 'Close a tab and this one opens by itself.'
+              : 'No open tab of finished work can be closed. Close one that you no longer need.'}
+          </p>
+        ) : null}
+      </div>
+      <BrowserOpenTabs onClosed={onRetry} />
+      <div className={styles.messageActions}>
+        <button type="button" className={styles.textButton} onClick={tryAgain}>
+          Try again
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabClosed, owner, executionHost, onShowTab }: BrowserPaneMessageProps) {
   const [checking, setChecking] = useState(false)
   const [stillMissing, setStillMissing] = useState<string | null>(null)
@@ -264,18 +296,7 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
         </div>
       )
     case 'tab-limit':
-      return (
-        <div className={styles.message} role="alert">
-          <p className={styles.messageTitle}>
-            {state.maxTabs} browser tabs are open, the most this browser allows. Close a tab in another browser pane, then try again.
-          </p>
-          <div className={styles.messageActions}>
-            <button type="button" className={styles.textButton} onClick={onRetry}>
-              Try again
-            </button>
-          </div>
-        </div>
-      )
+      return <TabLimitMessage maxTabs={state.maxTabs} onRetry={onRetry} />
     case 'reconnecting':
       return (
         <div className={styles.reconnecting} role="status">

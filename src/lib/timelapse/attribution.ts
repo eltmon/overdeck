@@ -27,6 +27,7 @@ import { getConversationByTmuxSession } from '../overdeck/conversations.js';
 import { getOverdeckHome } from '../paths.js';
 import { readSessionIndexFile, type SessionIndexEntry } from '../session-history.js';
 import type { CommitMeta } from './commit-meta.js';
+import { rallyIdInAgentName } from '../issue-id-pattern.js';
 
 export const ATTRIBUTE_KEYS = ['agent', 'model', 'harness', 'issue'] as const;
 
@@ -131,7 +132,9 @@ export async function attributeCommits(commits: Iterable<CommitMeta>, deps: Part
     values.model = present(session?.model) ?? present(conversation?.model) ?? coAuthor ?? UNKNOWN;
     values.harness = present(session?.harness) ?? present(conversation?.harness) ?? (coAuthor ? 'claude-code' : null) ?? UNKNOWN;
 
-    const agentIssue = attribution?.source === 'agent' ? AGENT_ISSUE.exec(attribution.value)?.[0]?.toUpperCase() : undefined;
+    const agentIssue = attribution?.source === 'agent'
+      ? rallyIdInAgentName(attribution.value) ?? AGENT_ISSUE.exec(attribution.value)?.[0]?.toUpperCase()
+      : undefined;
     values.issue = present(commit.subjectIssue) ?? present(agentIssue) ?? present(conversation?.issueId) ?? NO_ISSUE;
 
     attributes[commit.sha] = values;

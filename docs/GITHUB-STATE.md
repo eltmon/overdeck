@@ -239,6 +239,65 @@ A pulse says which few things need a read of their own. These are REST requests 
 
 **Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads; the question for the first checks is none of them. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
 
+## The check plan (PAN-7680)
+
+The table above has one pace for all repositories. The check plan says for each repository how often it needs a look, and why. **It decides which projects are gathered and when the CI runs of their main branch are read, and not what the pulse asks:** the pulse still asks about every repository, and is the safety net of the quiet ones. The dashboard logs what the plan left out, and what it would leave out of the pulse.
+
+`decideRepository` (`src/lib/github-state/repository-priority.ts`) is pure. `src/dashboard/server/services/repository-facts.ts` reads its facts, each source once per look, and asks GitHub nothing about a repository. The first row that applies counts:
+
+| Kind | Reasons, in this order | Pace |
+|---|---|---|
+| `work` | `agent`: an agent runs in the project, or a conversation works or waits for an answer. `merge`: a merge is scheduled, queued or running. `batch`: a merge batch is being assembled or is ready. `watched`: somebody watches a pull request. `waited-on`: a wait, the deacon or a merge holds the repository. `open-pull-request`: the pipeline's or a followed pull request is open, and events do not arrive. `not-known`: one of these could not be read | 1 min; 2 min in low-data mode; 15 min with events |
+| `open` | `on-screen`: a visible page shows the project | 5 min; 15 min with events or in low-data mode |
+| `regular` | `starred`; `used`: in the last 7 days; `no-events` | 30 min |
+| `quiet` | `none` | 6 h |
+
+"With events" means that the webhook relay is healthy and the GitHub App is installed for the repository. A repository that sent nothing for a day may simply be still, so its silence is no sign. What cannot be read counts as its strongest answer: a failed look never makes a repository quiet. A repository takes the highest kind of all its projects, and a project the highest kind of all its repositories (`projectPlan`). A repository is due one pace after the older of its last answers about pull requests and issues, and at once when it was never read.
+
+**What it decides: the details (PAN-7681).** The details are what a gather reads for one project: branches, pull requests, plans, workspaces and pipeline membership. A **turn** is one gather by the rotation (`startProjectResourceConvergence`). `details-plan.ts` has the rules and `project-details.ts` starts everything that gathers. Each project belongs to one of two groups:
+
+| Group | Projects | A turn |
+|---|---|---|
+| `round` | Plan `work` or `open`, or a page names the project now. Also whatever is not known: before the first look, after a failed look, without a GitHub repository, with a GitLab repository, or with a repository that the local state does not know (always with `github_reader.mode: off`) | in each round of 5 minutes, because local facts change without an event |
+| `pace` | Plan `regular` or `quiet` | only when it is due |
+
+The **last good read** is the older of the last full scan and the last read of the pipeline data; before the first scan, the time of the list kept from before the start. A `pace` project is due when one of these holds:
+
+- it has no last good read, or that lies in the future because the clock was set back;
+- its pace is over, less 30 seconds;
+- the pulse has **news**: an open or finished pull request with a pipeline branch, not from a fork, changed after the last good read less 5 minutes. So a lost event wakes the project, also one from while Overdeck was down;
+- its last turn brought no good read and is 30 minutes old.
+
+No project gets two turns within 5 minutes, less 30 seconds. When both groups have a due project they alternate, and within a group the longest waiting goes first: a project with an agent waits for at most one other turn, also as the last of 500. Events and changed tickets gather a project at once, without a turn. A peer dashboard has no plan and gives every project its turn.
+
+**The CI runs of main follow the details.** The CI refill (`src/lib/overdeck/project-ci-fill.ts`) asks GitHub about a `pace` project at most once after each gather. A read that failed or was refused may be tried in the next pass.
+
+**What it saves.** The most requests of each caller in the first 5 minutes of a start, in the small world of `tests/integration/github-start-budget.test.ts` (11 repositories; the ceilings of `scripts/github-start-ceilings.txt`, the highest of 5 runs):
+
+| Start | Caller | Before | After |
+|---|---|---|---|
+| nothing changed | `github-state` (the pulse) | 2 | 2 |
+| two repositories changed | `ci-repair` | 4 | 2 |
+| two repositories changed | `close-out` | 2 | 2 |
+| two repositories changed | `github-state` (the pulse) | 2 | 2 |
+| two repositories changed | `issue-poller` | 1 | 1 |
+| two repositories changed | `pipeline-membership` | 1 | 1 |
+
+With 500 projects and an agent in one of them, 6 hours have 578 gathers with the plan and 10,650 without it (`tests/unit/dashboard/project-details-many.test.ts`). `tests/integration/github-start-details.test.ts` starts Overdeck with a quiet project of which only main moved, of which a ticket changed, and that a page opens.
+
+**The log.** `check-plan-log.ts` looks each minute, in the primary dashboard only, and hands the decisions to the plan of the details. It writes one line an hour, or none when no pulse answered and no turn came round:
+
+```text
+[check-plan] last hour: the pulse asked 2556 times about a repository, 2310 would be left out (12 had news: a/b, c/d, e/f and 9 more); details: 120 turns came round, 14 were used, 106 had nothing due; CI of main: 9 reads wait for their project's turn. Now: work 3, open 1, regular 40 (31 only because no events arrive), quiet 169. The pulse left nothing out.
+```
+
+- **The pulse asked:** how often a pulse answered about a repository, summed over all repositories.
+- **Would be left out:** pulse reads that came earlier than one pace (less 30 seconds) after the last read that the plan would have made. The first read after a start always counts as one of the plan. The pulse makes them all the same.
+- **Had news:** reads among those after which an issue, the newest commit or an open pull request differed, in a repository without events. Its news would have come later by the plan. With events the webhook brings it. At most three repositories are named; "more" counts the other repositories, not reads.
+- **Turns:** how often the rotation could give a turn, how many projects got one, and how often no project was due.
+- **CI of main:** how many projects' reads of the CI runs wait now for the next gather of their project.
+- **Now:** the repositories of each kind at the last look. "Only because no events arrive" counts the reason `no-events`.
+
 ## Before the first answer
 
 What was known before a stop is kept, and the first pulse says what changed since. So until GitHub has answered it, an automatic read would mostly ask for what is known already (PAN-7441). The **first answer** is the first pulse after a start that GitHub answered for all tracked repositories.
@@ -348,7 +407,7 @@ What was known before the stop is still true until the pulse says that something
   |---|---|
   | The state reader, `pan ci wait` for main | reads, and fills the list |
   | The watch of main | takes the list when that says green and main was not red before; after a start only one of the last 2 minutes. For a red, the end of a red and anything the list does not say, it reads |
-  | The refill of the CI state | takes the commit from the list, and all suites from events when the push came as an event, the pulse agrees and no other commit is as new (`pushedSuites`). An event can still be missing, so this is shown, and the next pass reads the runs of the commit. Else it reads them at once |
+  | The refill of the CI state | takes the commit from the list, and all suites from events when the push came as an event, the pulse agrees and no other commit is as new (`pushedSuites`). An event can still be missing, so this is shown, and the next pass reads the runs of the commit. Else it reads them at once. For a project that is gathered only when it is due, it asks GitHub at most once after each gather, well or not, and before the first gather since the start not at all; what costs no request always runs. A project that a page opens is filled at once ([the check plan](#the-check-plan-pan-7680)) |
   | A `check_suite` event | the ring of commits, else it reads (`ciHeadForSuite`) |
   | A merge, a run that is started again | reads live |
 
@@ -401,6 +460,18 @@ Its first requests count as asked for, so the budget never refuses what they ask
   - Both are kept over a restart (`pages`). Without an answer the last ones stay, and the statistics say when their tickets were checked once that is more than an hour ago.
 - The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 
+## Browsing an organization
+
+`/projects/browse` (PAN-7686) lists the repositories of an organization, most of which are no project here. The reader knows only tracked repositories, so this page asks GitHub itself (`src/lib/github-organizations.ts`):
+
+- **When.** Only when a person opens the page, asks for more, changes a filter, searches or refreshes. No timer, no pulse, no refetch when the window comes back. Both reads run in the foreground lane (`withDeliberateLane`), caller `ui`.
+- **As whom.** The `gh` login of this computer (`getGhUserToken`), not the GitHub App: an installation says what the App may do, not what this person may see. The first page reads the login again, so a changed account shows after a refresh. A list never mixes two accounts.
+- **What it costs.** One GraphQL question for 100 repositories, cost 1. GitHub filters archived repositories and forks. The first page asks for the starred ones in the same question. A search reads the missing pages one after the other, at most 10 for one search.
+- **What is kept.** Nothing: no file, no table, no read model, no log line with a repository's name, `Cache-Control: no-store`, and the browser drops the list with the page. So a list never outlives a lost access. When GitHub refuses the organization, the page removes the list at once.
+- **The one exception is a star.** `github_repository_stars` in `overdeck.db` holds GitHub's node ID and the owner, never a name. `src/lib/overdeck/repository-stars.ts` is the only door. An ID that GitHub no longer answers is not shown and keeps its row, because a lapsed single sign-on comes back. A repository that is a project here uses the project's star.
+
+A read without an answer is a 200 with `problem`, because a 401 or 502 of our own server means something else to the page.
+
 ## Switching it off
 
 ```yaml
@@ -435,5 +506,7 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Store, records, webhook reducers | `src/lib/github-state/store.ts`, `types.ts`, `reducers.ts` |
 | Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |
 | What consumers read; the deacon's copy; the saved file | `src/lib/github-state/local-state.ts`, `remote-local-state.ts`, `saved.ts` |
+| The check plan, its facts, its log | `src/lib/github-state/repository-priority.ts`, `src/dashboard/server/services/repository-facts.ts`, `check-plan-log.ts` |
+| When a project's details are gathered; the start of all that gathers | `src/dashboard/server/services/details-plan.ts`, `project-details.ts`; the plan for those that ask it: `current-details-plan.ts` |
 | Wiring, published events | `src/dashboard/server/services/github-state-service.ts` |
 | Waits from the store | `src/dashboard/server/services/github-wait/store-source.ts` |

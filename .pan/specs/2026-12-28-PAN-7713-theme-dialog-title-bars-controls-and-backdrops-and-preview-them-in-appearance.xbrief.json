@@ -1,0 +1,116 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:02:25.214Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7713: Theme dialog title bars, controls and backdrops and preview them in Appearance",
+    "updated": "2026-12-28T01:02:58.866Z"
+  },
+  "plan": {
+    "id": "pan-7713",
+    "title": "Theme dialog title bars, controls and backdrops and preview them in Appearance",
+    "status": "proposed",
+    "uid": "4ec4deed-0cea-40c7-96d3-5e1627463e82",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-28T01:02:25.214Z",
+    "updated": "2026-12-28T01:02:58.866Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7713",
+        "label": "PAN-7713",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "theme"
+    ],
+    "narratives": {
+      "Problem": "Some dialogs ignore the theme and the picker only previews the workspace.",
+      "Proposal": "Use existing chrome and overlay colors in dialog title bars and controls. Render an isolated sample in Appearance.",
+      "NonGoals": "- Change answer submission or stored theme defaults"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "dialogs",
+        "title": "Theme dialog title bars, controls and backdrops and preview them in Appearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:02:25.214Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7630",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/Modal.tsx",
+            "src/dashboard/frontend/src/components/shared/Modal*.css",
+            "src/dashboard/frontend/src/components/shared/Dialog*.tsx",
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestion*.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/*Appearance*.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/*Dialog*.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "src/dashboard/frontend/src/components/AskUserQuestionDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanApprovalDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.*",
+            "src/dashboard/frontend/src/components/project/new/*.tsx",
+            "src/dashboard/frontend/src/components/search/SearchModal.tsx",
+            "configuration/appearance.mdx",
+            "design/style-guide/STYLE-GUIDE.md",
+            "changelog.d/pan-7713.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/__tests__/AppearanceSection.test.tsx src/components/shared/__tests__/Modal.test.tsx src/components/needsYou/__tests__/AgentQuestionCard.test.tsx src/__tests__/overlay-tokens.test.ts"
+          ],
+          "expected_outputs": [
+            "All preview, keyboard, answer and overlay tests pass."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow work items 1 through 3 of .pan/drafts/pan-7713.md. Use shared dialog styles in the preview and document them."
+        },
+        "items": [
+          {
+            "id": "dialogs.ac1",
+            "title": "Each dialog shows themed title text and controls in both modes. Search and Plan show themed backdrops. Keyboard and phone checks pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialogs.ac2",
+            "title": "Appearance shows a sample for all eight themes and closing it leaves preferences and real answers unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialogs.ac3",
+            "title": "The Appearance page shows the preview steps and the style guide and changelog show the new dialog behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7713-theme-dialog-title-bars-controls-and-backdrops-and-preview-them-in-appearance.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

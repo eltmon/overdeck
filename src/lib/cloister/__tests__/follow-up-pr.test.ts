@@ -41,6 +41,7 @@ beforeEach(() => _resetFollowUpPrsForTests());
 describe('followUpIssue (PAN-7222)', () => {
   it.each([
     ['feature/pan-7199-part-2', 'PAN-7199'], ['feature/PAN-7199-x', 'PAN-7199'], ['feature/pan-7199-slots', 'PAN-7199'],
+    ['feature/us100-2-fix', 'US100'], ['feature/us100', null], ['feature/us100-slot-2', null], ['feature/us100abc-x', null],
     ['feature/pan-7199', null], ['fix/pan-7160-cleanup', null], ['main', null],
     ['feature/pan-7199-slot-2', null], ['feature/pan-7199-slot-2-attempt-3', null], ['feature/pan-7199-slot-2-failed-x', null], ['feature/pan-7199-worker-1', null],
   ])('%s belongs to %s', (branch, issue) => expect(followUpIssue(branch)).toBe(issue));

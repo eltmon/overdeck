@@ -25,7 +25,16 @@ describe('parseWakeHost (PAN-5649)', () => {
     expect(parseWakeHost('FEATURE-MIN-1.myn.localhost')?.domain).toBe('myn.localhost');
   });
 
+  it('parses the host of a Rally issue (PAN-6605)', () => {
+    expect(parseWakeHost('feature-us100.shop.localhost')).toEqual({
+      issueId: 'US100', domain: 'shop.localhost', hostname: 'feature-us100.shop.localhost',
+    });
+    expect(isWakeRouterRequest({ host: 'feature-us100.shop.localhost', 'x-overdeck-wake-router': '1' })).toBe(true);
+  });
+
   it.each([
+    'feature-us100abc.shop.localhost',
+    'feature-update2.shop.localhost',
     'api-feature-pan-1.overdeck.localhost',
     'knowledge-6f.overdeck.localhost',
     'overdeck.localhost',
@@ -94,7 +103,9 @@ describe('renderWorkspaceWakeTraefikConfig (PAN-5649)', () => {
     expect(yaml).toContain('X-Overdeck-Wake-Router: "1"');
     expect(yaml).toContain('- overdeck-workspace-wake-marker');
     expect(yaml).toContain('http://host.docker.internal:3011');
-    expect(yaml).toContain('rule: "HostRegexp(`^feature-[a-z0-9]+-[0-9]+\\\\..+$`)"');
+    expect(yaml).toContain('rule: "HostRegexp(`^feature-(?:(?:f|us|de|ta|tc)[0-9]+|[a-z0-9]+-[0-9]+)\\\\..+$`)"');
+    // Traefik uses Go regular expressions, which reject a lookahead.
+    expect(yaml).not.toMatch(/\(\?[!=]/);
   });
 });
 

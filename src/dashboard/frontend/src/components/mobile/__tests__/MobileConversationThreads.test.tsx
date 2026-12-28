@@ -100,6 +100,23 @@ describe('MobileConversations threads (PAN-7110 WI-12)', () => {
     expect(onOpen).toHaveBeenCalledWith('90');
   });
 
+  it('a settled conversation says when and why, without a link, and shows its relative time again after it woke (PAN-7712)', async () => {
+    const settledAt = new Date();
+    const time = `${String(settledAt.getHours()).padStart(2, '0')}:${String(settledAt.getMinutes()).padStart(2, '0')}`;
+    const settled = { settledAt: settledAt.toISOString(), settleReason: 'merge', settledPullRequest: { number: 7693, url: 'https://x/7693', state: 'merged' } };
+    stubFetch([row(6, 'Wake a conversation', 10, settled)]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} /></QueryClientProvider>);
+    const tree = await openSection('Alpha');
+    expect(rowIn(tree, 'conv-6').querySelector('[data-meta="settled"]')!.textContent).toBe(`Settled ${time}, #7693 merged`);
+    expect(within(rowIn(tree, 'conv-6')).queryByRole('link')).toBeNull();
+
+    stubFetch([row(6, 'Wake a conversation', 10, { settledAt: null, settleReason: null })]);
+    await client.invalidateQueries();
+    await waitFor(() => expect(rowIn(tree, 'conv-6').querySelector('[data-meta="settled"]')).toBeNull());
+    expect(rowIn(tree, 'conv-6').querySelector('[data-meta="activity"]')!.textContent).not.toBe('');
+  });
+
   it('a tap on the needs-you mark opens the conversation', async () => {
     stubFetch([row(5, 'Choose how long exported files are kept', 10, { sessionAlive: true, status: 'active', pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'] })]);
     const onOpen = vi.fn();

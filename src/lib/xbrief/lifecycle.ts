@@ -17,6 +17,7 @@
 
 import { mkdirSync } from 'fs';
 import { join } from 'path';
+import { isRallyId, RALLY_ID } from '../issue-id-pattern.js';
 
 const LEGACY_VBRIEF_ROOT_DIRNAME = 'vbrief';
 
@@ -28,7 +29,8 @@ export const XBRIEF_FILENAME_SUFFIX = '.xbrief.json';
 const LEGACY_VBRIEF_FILENAME_SUFFIX = '.vbrief.json';
 const XBRIEF_FILENAME_SUFFIXES = [XBRIEF_FILENAME_SUFFIX, LEGACY_VBRIEF_FILENAME_SUFFIX] as const;
 
-const FILENAME_STEM_RE = /^(\d{4}-\d{2}-\d{2})-([A-Za-z][A-Za-z0-9]*-\d+)-([a-z0-9-]+)$/;
+// The Rally id comes first: `US100-2-factor` is US100 with the slug `2-factor`.
+const FILENAME_STEM_RE = new RegExp(`^(\\d{4}-\\d{2}-\\d{2})-(${RALLY_ID}|[A-Za-z][A-Za-z0-9]*-\\d+)-([a-z0-9-]+)$`);
 
 /**
  * Slugify an arbitrary string for use in an xBRIEF filename. Lowercases,
@@ -64,7 +66,7 @@ function formatDate(value: Date | string): string {
  * Format: `YYYY-MM-DD-<ISSUE-ID>-<slug>.xbrief.json`
  * Example: `2026-05-03-PAN-946-xbrief-lifecycle.xbrief.json`
  *
- * @param issueId - Issue identifier in the form `PREFIX-NUMBER` (e.g. `PAN-946`).
+ * @param issueId - Issue identifier in the form `PREFIX-NUMBER` (e.g. `PAN-946`) or a Rally id (`US100`).
  *                  Normalized to uppercase in the filename — issue IDs are
  *                  uppercase by convention, and case-preservation let a
  *                  lowercased caller produce a duplicate, case-colliding
@@ -79,7 +81,7 @@ export function generateXBriefFilename(
   slug: string,
   createdDate: Date | string = new Date(),
 ): string {
-  if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) {
+  if (!isRallyId(issueId) && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) {
     throw new Error(`Invalid issue ID for xBRIEF filename: ${issueId} (expected e.g. PAN-946)`);
   }
   // Issue IDs are uppercase by convention (PAN-, MIN-, AUR-). Normalize so a

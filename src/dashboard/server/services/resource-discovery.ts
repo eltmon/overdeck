@@ -12,6 +12,7 @@ import {
 } from './resource-discovery-shared.js';
 
 import { getBackendPanes } from './backend-inventory.js';
+import { detailsPlan } from './current-details-plan.js';
 import type { ResourceSource, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
 import {
   buildFirstList, buildResourceScan, isFirstScan, isScanned, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
@@ -42,6 +43,8 @@ import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
+import { extractPrefix } from '../../../lib/issue-id.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
 
@@ -312,7 +315,7 @@ async function scanWorkspace(
   const panEntries = workspaceEntries.has(PAN_DIRNAME)
     ? new Set(await readdir(join(workspacePath, PAN_DIRNAME)).catch(() => [] as string[]))
     : new Set<string>();
-  const issueMatch = workspaceName.match(/^feature-([a-z]+-\d+)$/i);
+  const issueMatch = workspaceName.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   const issueId = issueMatch ? issueMatch[1].toUpperCase() : null;
   const specEntry = issueId
     ? await Effect.runPromise(findSpecByIssue(projectRoot, issueId)).catch(() => null)
@@ -379,8 +382,7 @@ async function computeResourceAllocatedIssues(
       const project = projectRefFromResolved(resolvedProject);
       if (project) return project;
     }
-    const prefix = issueId.toUpperCase().match(/^([A-Z]+)-\d+$/)?.[1] ?? '';
-    return projectByPrefix.get(prefix) ?? null;
+    return projectByPrefix.get(extractPrefix(issueId) ?? '') ?? null;
   };
 
   const ensureIssue = (issueId: string, preferredProject?: ProjectRef): MutableResourceIssue | null => {
@@ -840,7 +842,8 @@ export async function getCachedResourceAllocatedIssues(withKept = false): Promis
 
 /** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
 export function getResourceScan(withKept = false): ResourceScan {
-  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined);
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined,
+    (path) => detailsPlan()?.isDeferred({ path }) ?? false);
 }
 
 /** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */

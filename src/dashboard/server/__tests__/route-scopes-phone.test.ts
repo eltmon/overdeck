@@ -29,6 +29,8 @@ const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['GET', '/api/conversations'],
   ['GET', '/api/conversations/c1'],
   ['GET', '/api/conversations/c1/messages'],
+  ['GET', '/api/conversations/c1/questions'],
+  ['GET', '/api/agents/a1/conversation/questions'],
   ['GET', '/api/conversations/c1/tool-body/t1'],
   ['GET', '/api/conversations/c1/tool-body/t1/pictures/0'],
   ['GET', '/api/conversations/c1/diffs'],
@@ -86,6 +88,11 @@ describe('phone surface inventory (PAN-4835 WI-6)', () => {
     for (const [method, path] of PHONE_SURFACE_HTTP) {
       expect(scopeSatisfies(PHONE_TOKEN_SCOPES, requiredScopeFor(method, path)), `${method} ${path}`).toBe(true);
     }
+  });
+
+  it.each(['/api/conversations/c1/questions', '/api/agents/a1/conversation/questions'])('%s needs read:conversations (PAN-7670)', (path) => {
+    expect(requiredScopeFor('GET', path)).toBe('read:conversations');
+    expect(scopeSatisfies(PHONE_TOKEN_SCOPES.filter((scope) => scope !== 'read:conversations'), requiredScopeFor('GET', path))).toBe(false);
   });
 
   it('allowedRpcTags(PHONE_TOKEN_SCOPES) contains every inventory-A RPC tag and none of the admin-only tags', () => {

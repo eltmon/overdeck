@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "issueId": "PAN-7705",
+  "created": "2026-12-28T00:12:17Z",
+  "updated": "2026-12-28T00:25:48.836Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The ledger stays a queue that nobody waits for while a process runs. Who ends waits for it.",
+      "recordedAt": "2026-12-28T00:12:17Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A disk that hangs could hold up the shutdown.",
+      "mitigation": "The kept answers are waited for in the same place already, and the supervisor ends a process that does not stop."
+    }
+  ],
+  "items": {
+    "shutdown": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    },
+    "shutdown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    },
+    "shutdown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    },
+    "test": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    },
+    "test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    },
+    "test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:25:48.835Z"
+    }
+  }
+}

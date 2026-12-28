@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { getOverdeckHome } from '../paths.js';
 import { parseDockerSize } from '../workspace/docker-size.js';
 import type { KeptVolume } from './types.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -142,7 +143,7 @@ const recordPath = (volume: string): string => {
   return join(recordsDir(), `${volume}.json`);
 };
 
-const FEATURE = /(?:^|-)(feature-([a-z][a-z0-9]*-\d+)(-slot-\d+|-strike)?)$/i;
+const FEATURE = new RegExp(`(?:^|-)(feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)(-slot-\\d+|-strike)?)$`, 'i');
 
 /** Every volume with a date. A file that cannot be read gives none, so its volume stays. */
 export async function listKeptVolumes(): Promise<KeptVolume[]> {

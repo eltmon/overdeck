@@ -33,6 +33,7 @@ import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { commitIsMerged } from './close-out-holds.js';
 import { atOrInside, ISSUE_WORKSPACE, realOrSelf, uncommittedReason, unpushedReason, worktreeGit } from './handoff-worktree.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export interface ConversationOpenWorkDeps {
   /** `git worktree list --porcelain` of the project, or '' without one. */
@@ -213,7 +214,7 @@ export async function conversationOpenWork(conv: LegacyConversation, file: strin
   const [pullRequest] = deps.openPullRequests(conv.name);
   if (pullRequest) return `its pull request ${pullRequest} is still open`;
 
-  const named = worktrees.flatMap(({ path, branch }) => `${branch ?? ''} ${basename(path)}`.match(/[a-z]+-\d+(?![a-z\d])/gi) ?? []);
+  const named = worktrees.flatMap(({ path, branch }) => `${branch ?? ''} ${basename(path)}`.match(new RegExp(`(?<=(?:feature|strike)[/-])${RALLY_ID}|[a-z]+-\\d+(?![a-z\\d])`, 'gi')) ?? []);
   for (const other of new Set(named.map((id) => id.toUpperCase()))) {
     if (other !== issueId.toUpperCase() && await deps.issueMayBeOpen(other)) return `it works on ${other}, which is not closed`;
   }

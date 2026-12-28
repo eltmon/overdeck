@@ -1,10 +1,14 @@
 /**
- * Sync twins (PAN-3958): `readOrderBook` (async: `readOrderBookAsync`) exists because this caller runs
- * in a synchronous context and cannot await: src/lib/orders/resolver.ts:153 (`listBooks`, the sync
- * order-book read door). Do not add new synchronous callers; server-reachable code uses the async variant.
+ * Sync twins (PAN-3958). Each exists because its callers run in a synchronous context and cannot
+ * await. Do not add new synchronous callers; server-reachable code uses the async variant.
+ * - `readOrderBook` (async: `readOrderBookAsync`): src/lib/orders/resolver.ts (`listBooks`, the sync
+ *   order-book read door).
+ * - `listOrderBookIds` (async: `listOrderBookIdsAsync`): src/lib/orders/resolver.ts (`listBooks`).
+ * - `readOrderBookIndex` (async: `readOrderBookIndexAsync`): `listOrderBookIds` and
+ *   `writeOrderBookState` here, src/lib/orders/resolver.ts (`firstReadyBookInQueue`).
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { OrderBookIndexEntry as OrderBookIndexEntrySchema } from '@overdeck/contracts';
 import type { OrderBook, OrderBookIndexEntry, OrderBookItem } from '@overdeck/contracts';
@@ -73,6 +77,24 @@ export function readOrderBook(panDir: string, bookId: string): OrderBook | null 
   return parsed.book;
 }
 
+/** A path that does not exist, as `existsSync` sees it: also when a parent of it is a file. */
+function isMissingPath(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** `readOrderBookIndex` without sync fs: a missing index is an empty list. */
+export async function readOrderBookIndexAsync(panDir: string): Promise<readonly OrderBookIndexEntry[]> {
+  try {
+    return decodeIndex(JSON.parse(await readFile(orderBookIndexPath(panDir), 'utf8')));
+  } catch (error) {
+    if (isMissingPath(error)) return [];
+    throw new Error(
+      `Could not parse order book index: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 export function readOrderBookIndex(panDir: string): readonly OrderBookIndexEntry[] {
   const path = orderBookIndexPath(panDir);
   if (!existsSync(path)) return [];
@@ -86,15 +108,32 @@ export function readOrderBookIndex(panDir: string): readonly OrderBookIndexEntry
   }
 }
 
-export function listOrderBookIds(panDir: string): string[] {
-  const indexed = readOrderBookIndex(panDir).map((entry) => entry.id);
-  if (indexed.length > 0 || !existsSync(ordersDirectory(panDir))) return [...indexed];
-
-  return readdirSync(ordersDirectory(panDir))
+/** The book IDs among the file names of an orders folder. */
+function bookIdsOf(names: readonly string[]): string[] {
+  return names
     .filter((name) => name !== 'index.json' && name.endsWith('.json'))
     .map((name) => name.slice(0, -'.json'.length))
     .filter((id) => BOOK_ID_PATTERN.test(id))
     .sort();
+}
+
+export function listOrderBookIds(panDir: string): string[] {
+  const indexed = readOrderBookIndex(panDir).map((entry) => entry.id);
+  if (indexed.length > 0 || !existsSync(ordersDirectory(panDir))) return [...indexed];
+
+  return bookIdsOf(readdirSync(ordersDirectory(panDir)));
+}
+
+/** `listOrderBookIds` without sync fs: no index falls back to the folder, no folder is an empty list. */
+export async function listOrderBookIdsAsync(panDir: string): Promise<string[]> {
+  const indexed = (await readOrderBookIndexAsync(panDir)).map((entry) => entry.id);
+  if (indexed.length > 0) return indexed;
+  try {
+    return bookIdsOf(await readdir(ordersDirectory(panDir)));
+  } catch (error) {
+    if (isMissingPath(error)) return [];
+    throw error;
+  }
 }
 
 function preserveOperatorOwnedState(prior: OrderBook | null, next: OrderBook): OrderBook {

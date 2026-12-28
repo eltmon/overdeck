@@ -52,6 +52,22 @@ it. A tab's menu can duplicate it, move it to its own pane, mute it or close it.
 tab** restores the latest closed tab. Page popups, including sign-in windows, appear as ordinary
 tabs in the same strip and become active when they open.
 
+### Open tabs
+
+**⋯ → Open tabs…** lists the open tabs of all conversations and issues, those of finished work first.
+Each row shows the page, the conversation or issue it belongs to, whether that work is archived,
+closed or open, and how long the tab has been open. A tab in use says why, for example **On a
+screen** or **Unsent text**, and closing it asks you first.
+
+**Close the *N* tabs of finished work** closes every tab of an archived conversation or closed issue
+that is not in use. The same list appears in the pane when the most tabs are open: close one, and
+the pane opens its own tab.
+
+Overdeck also closes such tabs itself, 24 hours after you archive the conversation or the issue is
+closed, or earlier when a new tab needs the room. It never closes a tab that is on a screen, that an
+agent uses, that plays sound or that has unsent text, and it does not count a conversation that only
+ended as finished: archive it when you are done.
+
 ## Address bar and search
 
 The address bar shows the current host until you focus it, then shows the full URL. Enter a URL,
@@ -65,6 +81,13 @@ URL under **Settings → Browser → General**.
 Open **⋯ → History** to search visits from all persistent browser profiles. Visits are grouped by
 date. You can remove one row and undo it, or clear the current project's history. Incognito and
 other ephemeral profiles never add history.
+
+### Tabs that Overdeck closed
+
+If Overdeck closed tabs of this conversation or issue because the work was finished, History lists
+them at the top. Click one to open it again in the same profile and on the same machine, or use
+**×** to take it off the list. Overdeck keeps the latest 500. A tab you close yourself is not in this
+list, and neither is an incognito tab.
 
 ## New tab page
 
@@ -113,7 +136,7 @@ when the pane changes size. The tab remembers its setting.
 
 ## Menus
 
-The toolbar **⋯** menu keeps every pane action, including find, history, zoom, appearance, viewport,
+The toolbar **⋯** menu keeps every pane action, including find, history, open tabs, zoom, appearance, viewport,
 downloads, screenshots and recordings, reload, system-browser, mute, picture-in-picture and
 floating-player actions. Right-click
 a page for editing, link, image, navigation and page actions. A page that handles its own context
@@ -656,7 +679,7 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 | Other engine messages | Follow the command shown; see [When the engine cannot start](/configuration/browser#when-the-engine-cannot-start). |
 | Can't reach *host* | The page did not load. Start the server it points to, then click **Retry**. |
 | This page crashed *N* times. | Click **Reload**, or **Close tab**. |
-| *N* browser tabs are open, the most this browser allows. | Close a browser tab in another pane, then click **Try again**. The limit is `browser.max_tabs`. |
+| *N* browser tabs are open, the most this browser allows. | Close a tab in the list below the message, or all [tabs of finished work](#open-tabs) at once. The pane then opens its own tab. The limit is `browser.max_tabs`. |
 | Reconnecting to the browser… | The connection dropped; the pane reconnects by itself. |
 | Your dashboard session ended. | Reload the dashboard to sign in again. |
 | DevTools needs a Chromium-based browser (Chrome, Edge, Brave) or the Overdeck desktop app. | Open the dashboard in one of them to use DevTools. |

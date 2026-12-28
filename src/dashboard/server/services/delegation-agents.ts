@@ -13,6 +13,8 @@ import { isAlive } from '../../../lib/agents/liveness.js';
 import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
 import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
+import { deriveWorkStart, readWorkStartFacts } from '../../../lib/overdeck/work-start-state.js';
+import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
 import { isDeftToolId } from './factory-queue.js';
 
@@ -70,6 +72,50 @@ export async function runningAgentOf(issueId: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * What a status comment says about a work agent that does not run (PAN-7729). `starting`: a start
+ * launched here has not exited; the mirror sets it from its own intake, never `workStartNoticeOf`.
+ */
+export type WorkStartNotice = 'starting' | 'waiting' | 'held' | 'not-started';
+
+/**
+ * PAN-7729: the hand-off after planning, read from the workspace's pipeline journal. The mirrors
+ * read it themselves because the cached derived state is not refreshed by a `handoff.*` entry.
+ * Null when the journal holds no refusal or deferral, or the issue has no project.
+ */
+export function workStartNoticeOf(issueId: string, now: number = Date.now()): WorkStartNotice | null {
+  let projectPath: string | undefined;
+  try {
+    projectPath = resolveProjectFromIssueSync(issueId)?.projectPath;
+  } catch {
+    return null;
+  }
+  if (!projectPath) return null;
+  const facts = readWorkStartFacts(issueId, projectPath);
+  const workStart = facts ? deriveWorkStart(facts, now) : undefined;
+  if (!workStart) return null;
+  if (workStart.status === 'not-started') return 'not-started';
+  return workStart.held ? 'held' : 'waiting';
+}
+
+/**
+ * The first line and first bullet of a status comment whose work agent does not run. `ask` is how a
+ * person asks for a start in that tracker. The recorded error is left out: it can hold local paths.
+ */
+export function stalledStartText(notice: Exclude<WorkStartNotice, 'starting'>, ask: string): { readonly headline: string; readonly bullet: string } {
+  if (notice === 'not-started') {
+    return {
+      headline: 'The agent did not start after planning.',
+      bullet: `${ask} to try again. The Overdeck dashboard shows why it did not start.`,
+    };
+  }
+  const why = notice === 'held' ? 'Automatic starts are paused in Overdeck.' : 'Overdeck tries again by itself.';
+  return { headline: 'Planning is done, and the agent is waiting to start.', bullet: `${why} ${ask} to start it now.` };
+}
+
+/** The request results that a stalled start makes untrue, so its comment leaves them out. */
+export const STARTING_REQUEST_NOTES: ReadonlySet<string> = new Set(['starting', 'resuming', 'already_running']);
+
 /** The agent's open question sets (`getAgentPendingQuestions`). */
 export async function pendingQuestionsOf(agentId: string): Promise<readonly PendingQuestion[]> {
   return (await import('../../../lib/agent-enrichment.js')).getAgentPendingQuestions(agentId);
@@ -78,13 +124,16 @@ export async function pendingQuestionsOf(agentId: string): Promise<readonly Pend
 /**
  * Answers a question set. PAN-6520: a reply from a tracker answers as the host operator, so on a
  * project shared with a team it passes the claim door (one answer per decision, owner check, audit)
- * like every other operator answer.
+ * like every other operator answer. With `exactToolUseId` a question that is gone is refused, and the
+ * next one gets nothing (PAN-6602 D-6).
  */
 export async function answerQuestionAsOperator(
   agentId: string,
   body: { readonly answers: string[]; readonly toolUseId: string },
+  opts: { readonly exactToolUseId?: boolean } = {},
 ): Promise<AnswerPathResult> {
-  return (await import('../routes/agents/permissions.js')).answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId });
+  const { answerQuestionForOperator } = await import('../routes/agents/permissions.js');
+  return answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId }, undefined, opts);
 }
 
 /** The default `MessageAgent`. */
@@ -174,7 +223,7 @@ export class DeliveryQueue {
 }
 
 /** PAN-6149 D-7: an option label when the reply names one (case ignored), else the reply as free text. */
-export function answerFor(set: PendingQuestion, index: number, text: string): string {
+export function answerFor(set: { readonly questions: readonly PendingQuestion['questions'][number][] }, index: number, text: string): string {
   const answer = text.trim().slice(0, ANSWER_MAX_CHARS);
   const options = set.questions[index]?.options ?? [];
   const exact = options.find((option) => option.label === answer);

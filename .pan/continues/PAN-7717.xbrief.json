@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "issueId": "PAN-7717",
+  "created": "2026-12-28T03:10:57.660Z",
+  "updated": "2026-12-28T03:26:15.256Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "chat-app-token": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:10:57.660Z",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-frame": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:12:35.887Z",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-frame.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-frame.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-frame.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-frame.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-frame.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:15:07.532Z"
+    },
+    "chat-google-calls": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:15:08.652Z",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-google-calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-google-calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-google-calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-google-calls.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-google-calls.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:19:24.254Z"
+    },
+    "chat-permissions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:19:25.066Z",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-permissions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-permissions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-permissions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-permissions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-permissions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-expiry-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:22:10.099Z",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-expiry-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    }
+  }
+}

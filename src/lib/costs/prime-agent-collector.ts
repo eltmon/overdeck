@@ -7,6 +7,7 @@
  */
 import { stat } from 'node:fs/promises';
 
+import { councilIdOfWorker } from '../agents/worker/ids.js';
 import { parsePrimeAgentCostEvents } from '../cost-parsers/prime-agent-parser.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { getOverdeckHome } from '../paths.js';
@@ -38,7 +39,7 @@ export interface PrimeAgentCollectedCostEvent {
 
 function issueIdFromAgentName(name: string): IssueId | null {
   const match = name.match(/(?:agent|planning)-((?:[a-z]+-)?\d+)/i);
-  return match?.[1] ? match[1].toUpperCase() as IssueId : null;
+  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(name)) as IssueId | null;
 }
 
 export async function collectPrimeAgentCostEvents(

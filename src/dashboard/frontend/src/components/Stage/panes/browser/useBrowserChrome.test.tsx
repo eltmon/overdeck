@@ -118,3 +118,25 @@ describe('P16 outputs', () => {
     expect(onError).toHaveBeenCalledWith('The recording could not be saved.')
   })
 })
+
+describe('newTab with a profile and a machine (PAN-7711)', () => {
+  const options = { profileId: 'work', executionHost: { kind: 'linked', environmentId: 'env-1', label: 'Desk' } } as const
+
+  it('opens the tab there and then calls onOpened', async () => {
+    answer = { status: 201, body: browserTestSnapshot({ tabId: 'tab-2' }) }
+    const { result } = chrome()
+    const onOpened = vi.fn()
+    act(() => result.current.value.actions.newTab('https://a.test/', { ...options, onOpened }))
+    await waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+    expect(calls[0]).toEqual({ url: '/api/browser/tabs', method: 'POST', body: { owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://a.test/', ...options } })
+  })
+
+  it('never calls onOpened after a refused open', async () => {
+    answer = { status: 409, body: { error: 'tab_limit_reached', message: 'Too many browser tabs are open.' } }
+    const { result, onError } = chrome()
+    const onOpened = vi.fn()
+    act(() => result.current.value.actions.newTab('https://a.test/', { ...options, onOpened }))
+    await waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    expect(onOpened).not.toHaveBeenCalled()
+  })
+})

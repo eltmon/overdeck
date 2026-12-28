@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7728",
+  "created": "2026-12-28T03:02:17.227Z",
+  "updated": "2026-12-28T03:06:28.034Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hide-sync-output-at-creation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7728",
+      "claimedAt": "2026-12-28T03:02:17.227Z",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "hide-sync-output-at-creation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "hide-sync-output-at-creation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "hide-sync-output-at-creation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "hide-sync-output-at-creation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "hide-sync-output-at-creation.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:03:56.006Z"
+    },
+    "apply-hide-rule-on-every-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7728",
+      "claimedAt": "2026-12-28T03:04:01.409Z",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    },
+    "apply-hide-rule-on-every-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    },
+    "apply-hide-rule-on-every-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    },
+    "apply-hide-rule-on-every-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    },
+    "apply-hide-rule-on-every-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    },
+    "apply-hide-rule-on-every-start.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:06:28.034Z"
+    }
+  }
+}

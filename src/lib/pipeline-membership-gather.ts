@@ -35,8 +35,10 @@ import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
 import { keepsIssueRow } from './tracker/foreign-github-issues.js';
 import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
-import { getIssuePrefix, type ProjectConfig } from './projects.js';
-import { tryResolveProjectTrackerType } from './project-tracker-type.js';
+import { issueHasPrefix } from './issue-id-pattern.js';
+import { listRallyIssues, readRallyIssue, readUnlistedIssues, type ProjectTrackerIssueRow } from './pipeline-membership-rally.js';
+import type { ProjectConfig } from './projects.js';
+import { membershipIssuePrefixes, tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
 import { parseIssueIdFromText } from './resource-utils.js';
 import { createTracker } from './tracker/factory.js';
@@ -315,13 +317,8 @@ export function resetMergedHeadsSeenForTests(): void {
   mergedHeadsSeen.clear();
 }
 
-export interface ProjectTrackerIssueRow {
-  issueId: string;
-  state: 'open' | 'closed';
-  labels: string[];
-}
-
 export { tryResolveProjectTrackerType };
+export type { ProjectTrackerIssueRow };
 
 function resolveProjectTrackerType(project: ProjectConfig): TrackerType {
   const trackerType = tryResolveProjectTrackerType(project);
@@ -332,16 +329,30 @@ function resolveProjectTrackerType(project: ProjectConfig): TrackerType {
   );
 }
 
+/** The prefixes whose issues belong to the project, the first one for ids built from a number (PAN-6605). */
+function requireIssuePrefixes(project: ProjectConfig): [string, ...string[]] {
+  const [first, ...rest] = membershipIssuePrefixes(project);
+  if (first) return [first, ...rest];
+  throw new PipelineMembershipUnavailableError(
+    'missing_issue_prefix',
+    `Missing issue_prefix for project ${project.name}`,
+  );
+}
+
+const hasProjectPrefix = (issueId: string, prefixes: readonly string[]): boolean =>
+  prefixes.some((prefix) => issueHasPrefix(issueId, prefix));
+
 async function listProjectTrackerIssues(project: ProjectConfig): Promise<ProjectTrackerIssueRow[]> {
   const trackerType = resolveProjectTrackerType(project);
+  const prefixes = requireIssuePrefixes(project);
+  if (trackerType === 'rally') return projectTrackerIssueRows(await listRallyIssues(project), trackerType, prefixes);
+  // Linear and Jira list one team or project at a time; the others list their repository once.
+  const teams = trackerType === 'linear' || trackerType === 'jira' ? prefixes : [prefixes[0]];
+  const issues = await Promise.all(teams.map((team) => listTeamIssues(project, trackerType, team)));
+  return projectTrackerIssueRows(issues.flat(), trackerType, prefixes);
+}
 
-  const issuePrefix = getIssuePrefix(project)?.toUpperCase();
-  if (!issuePrefix) {
-    throw new PipelineMembershipUnavailableError(
-      'missing_issue_prefix',
-      `Missing issue_prefix for project ${project.name}`,
-    );
-  }
+function listTeamIssues(project: ProjectConfig, trackerType: TrackerType, team: string): Promise<Issue[]> {
   const trackerConfig = loadConfigSync().trackers[trackerType];
   const tracker = createTracker({
     type: trackerType,
@@ -351,24 +362,12 @@ async function listProjectTrackerIssues(project: ProjectConfig): Promise<Project
     tokenEnv: trackerConfig && 'token_env' in trackerConfig
       ? trackerConfig.token_env
       : undefined,
-    team: issuePrefix,
+    team,
     owner: project.github_repo?.split('/')[0],
     repo: project.github_repo?.split('/')[1],
     projectId: project.gitlab_repo,
-    server: trackerType === 'rally' && trackerConfig && 'server' in trackerConfig
-      ? trackerConfig.server
-      : undefined,
-    workspace: trackerType === 'rally' && trackerConfig && 'workspace' in trackerConfig
-      ? trackerConfig.workspace
-      : undefined,
-    project: project.rally_project,
   });
-  const issues = await Effect.runPromise(tracker.listIssues({
-    team: issuePrefix,
-    includeClosed: true,
-  }));
-
-  return projectTrackerIssueRows(issues, trackerType, issuePrefix);
+  return Effect.runPromise(tracker.listIssues({ team, includeClosed: true }));
 }
 
 /**
@@ -379,12 +378,11 @@ async function listProjectTrackerIssues(project: ProjectConfig): Promise<Project
 export function projectTrackerIssueRows(
   issues: readonly Issue[],
   trackerType: TrackerType,
-  issuePrefix: string,
+  issuePrefixes: readonly string[],
 ): ProjectTrackerIssueRow[] {
-  const prefix = issuePrefix.toUpperCase();
   return issues.flatMap((issue) => {
-    const issueId = issueIdFromTrackerIssue(issue, trackerType, prefix);
-    if (!issueId.startsWith(`${prefix}-`)) return [];
+    const issueId = issueIdFromTrackerIssue(issue, trackerType, issuePrefixes[0] ?? '');
+    if (!hasProjectPrefix(issueId, issuePrefixes)) return [];
     return [{
       issueId,
       state: issue.state === 'closed' ? 'closed' as const : 'open' as const,
@@ -457,6 +455,8 @@ export interface PipelineMembershipGatherDeps {
   /** Whether an issue that GitHub named closed, and that a list from `listOpenIssues` lacks, is still closed (`restsOnProven`); without it none is. */
   isOpenListComplete?(issues: ReadonlyArray<{ number: number; labels: string[] }>): boolean;
   listTrackerIssues(project: ProjectConfig): Promise<ProjectTrackerIssueRow[]>;
+  /** One Rally ticket that the listing, which is bounded, did not name (PAN-6605). */
+  readTrackerIssue?(issueId: string): Promise<ProjectTrackerIssueRow>;
   listSpecIssueIds(projectPath: string): Promise<string[]>;
   run(command: string, args: string[], cwd?: string): Promise<string>;
 }
@@ -477,6 +477,7 @@ export const defaultGatherDeps: PipelineMembershipGatherDeps = {
   listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers, undefined, (none) => noteNoIssues(owner, repo, none))),
   isOpenListComplete: restsOnProven,
   listTrackerIssues: listProjectTrackerIssues,
+  readTrackerIssue: readRallyIssue,
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
   run: async (command, args, cwd) => (await backgroundExecFile(command, args, { cwd, ...RUN_LIMITS })).stdout,
@@ -488,10 +489,10 @@ function issueNumber(issueId: string): number {
   return Number(match[1]);
 }
 
-function issueIdFromRef(ref: string, issuePrefix: string): string | null {
+function issueIdFromRef(ref: string, issuePrefixes: readonly string[]): string | null {
   if (!/(?:^|\/)(?:feature|strike)\//.test(ref)) return null;
   const issueId = parseIssueIdFromText(ref);
-  return issueId?.startsWith(`${issuePrefix}-`) ? issueId : null;
+  return issueId && hasProjectPrefix(issueId, issuePrefixes) ? issueId : null;
 }
 
 export interface ProjectRepository {
@@ -716,13 +717,7 @@ async function gatherProjectLensSignalsMetered(
   const usesGitHubIssueTracker = trackerType === 'github';
   const trackerContext = `Resolved ${trackerType} tracker for ${project.name}`;
 
-  const issuePrefix = getIssuePrefix(project)?.toUpperCase();
-  if (!issuePrefix) {
-    throw new PipelineMembershipUnavailableError(
-      'missing_issue_prefix',
-      `Missing issue_prefix for project ${project.name}`,
-    );
-  }
+  const issuePrefixes = requireIssuePrefixes(project);
 
   const githubRepository = project.github_repo?.split('/');
   const owner = githubRepository?.[0];
@@ -773,11 +768,11 @@ async function gatherProjectLensSignalsMetered(
   const mergedBranchWorkIssues = new Set<string>();
   const specIssues = new Set(specIssueIds
     .map((id) => id.toUpperCase())
-    .filter((id) => id.startsWith(`${issuePrefix}-`)));
+    .filter((id) => hasProjectPrefix(id, issuePrefixes)));
 
   for (const issue of trackerIssues) {
     const id = issue.issueId.toUpperCase();
-    if (!id.startsWith(`${issuePrefix}-`)) continue;
+    if (!hasProjectPrefix(id, issuePrefixes)) continue;
     labelsByIssue.set(id, issue.labels);
     knownStateByIssue.set(id, issue.state);
     if (issue.state === 'open' || STALE_PIPELINE_LABELS.some((label) => issue.labels.includes(label))) {
@@ -785,19 +780,19 @@ async function gatherProjectLensSignalsMetered(
     }
   }
   for (const issue of openIssues) {
-    const id = `${issuePrefix}-${issue.number}`;
+    const id = `${issuePrefixes[0]}-${issue.number}`;
     candidates.add(id);
     labelsByIssue.set(id, issue.labels);
     knownStateByIssue.set(id, 'open');
   }
   for (const issue of phaseLabeledIssues) {
-    const id = `${issuePrefix}-${issue.number}`;
+    const id = `${issuePrefixes[0]}-${issue.number}`;
     candidates.add(id);
     labelsByIssue.set(id, issue.labels);
     knownStateByIssue.set(id, issue.state);
   }
   for (const pr of openPrs) {
-    const id = issueIdFromRef(pr.headRefName, issuePrefix);
+    const id = issueIdFromRef(pr.headRefName, issuePrefixes);
     if (id) {
       candidates.add(id);
       openPrIssues.add(id);
@@ -807,7 +802,7 @@ async function gatherProjectLensSignalsMetered(
   // Process GitLab open MRs (flatten from multi-repo array)
   const gitlabMrs = openMrs.flat();
   for (const mr of gitlabMrs) {
-    const id = issueIdFromRef(mr.source_branch, issuePrefix);
+    const id = issueIdFromRef(mr.source_branch, issuePrefixes);
     if (id) {
       candidates.add(id);
       openPrIssues.add(id);
@@ -820,7 +815,7 @@ async function gatherProjectLensSignalsMetered(
     const firstParentShas = new Set(snapshot.firstParentShas.split('\n').map((sha) => sha.trim()).filter(Boolean));
     for (const line of refLines) {
       const { ref } = parseBranchRefLine(line);
-      const id = issueIdFromRef(ref, issuePrefix);
+      const id = issueIdFromRef(ref, issuePrefixes);
       if (id) {
         candidates.add(id);
         branchIssues.add(id);
@@ -861,6 +856,14 @@ async function gatherProjectLensSignalsMetered(
       const state = stateByNumber.get(issueNumber(id));
       if (state) knownStateByIssue.set(id, state);
       else candidates.delete(id);
+    }
+  }
+
+  if (trackerType === 'rally' && deps.readTrackerIssue) {
+    const unlisted = [...candidates].filter((id) => !knownStateByIssue.has(id) && (openPrIssues.has(id) || unmergedBranchIssues.has(id)));
+    for (const issue of await readUnlistedIssues(unlisted, deps.readTrackerIssue)) {
+      labelsByIssue.set(issue.issueId, issue.labels);
+      knownStateByIssue.set(issue.issueId, issue.state);
     }
   }
 

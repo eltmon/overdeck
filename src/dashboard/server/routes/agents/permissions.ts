@@ -3,7 +3,6 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import {
   deliverAgentMessage,
-  deliverAgentPermissionDecision,
   getAgentRuntimeState,
   getAgentState,
 } from '../../../../lib/agents.js';
@@ -25,8 +24,8 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../../../lib/deft/pending.js';
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
 import { guardSessionPermissionAnswer } from '../../../../lib/overdeck/session-permission-guard.js';
-import { recordPermissionAnswer } from '../../../../lib/permission-answer-record.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
+import { answerChannelPermission, permissionActivityId } from '../../services/channel-permission-answer.js';
 import { liveFactoryQueueDeps, submitDecisionAnswer, teamDecisionRef, type FactoryQueueDeps } from '../../services/factory-queue.js';
 import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
@@ -39,8 +38,6 @@ import {
   buildPermissionWaitingMessage,
   normalizePermissionRequestBody,
   parsePermissionResponseBehavior,
-  permissionResolutionVerb,
-  processPermissionResponse,
 } from '../agent-permissions.js';
 import {
   getAgentPendingQuestions,
@@ -243,11 +240,19 @@ export const postAgentAnswerQuestionRoute = HttpRouter.add(
   })),
 );
 
-/** PAN-6520 D-7(b): the host operator's answer. A shared project's decision passes the claim door; any other keeps the main path. */
-export async function answerQuestionForOperator(id: string, body: Record<string, unknown>, deps: FactoryQueueDeps = liveFactoryQueueDeps()) {
+/**
+ * PAN-6520 D-7(b): the host operator's answer. A shared project's decision passes the claim door, which is always
+ * exact; any other keeps the main path, where `exactToolUseId` is the caller's choice (PAN-6602 D-6).
+ */
+export async function answerQuestionForOperator(
+  id: string,
+  body: Record<string, unknown>,
+  deps: FactoryQueueDeps = liveFactoryQueueDeps(),
+  opts: { exactToolUseId?: boolean } = {},
+) {
   const toolUseId = typeof body['toolUseId'] === 'string' ? body['toolUseId'] : undefined;
   const ref = await teamDecisionRef(id, toolUseId, deps);
-  if (ref === null) return handlePostAgentAnswerQuestion(id, body);
+  if (ref === null) return handlePostAgentAnswerQuestion(id, body, opts);
   const ownerRevision = typeof body['ownerRevision'] === 'number' && Number.isInteger(body['ownerRevision']) ? body['ownerRevision'] : null;
   return submitDecisionAnswer({ kind: 'operator' }, ref, {
     ownerRevision,
@@ -312,11 +317,6 @@ export const postAgentPlanActionRoute = HttpRouter.add(
     return jsonResponse({ success: true, agentId: id, action });
   })),
 );
-
-/** One row per request: the answer replaces the request, which takes it out of Needs you. */
-function permissionActivityId(requestId: string): string {
-  return `permission-request:${requestId}`;
-}
 
 export const postInternalAgentPermissionRequestRoute = HttpRouter.add(
   'POST',
@@ -418,63 +418,17 @@ export const postAgentPermissionResponseRoute = HttpRouter.add(
     if (!behaviorResult.ok) {
       return jsonResponse({ ok: false, error: behaviorResult.error }, { status: 400 });
     }
-    const behavior = behaviorResult.value;
 
     const readModel = yield* ReadModelService;
-    const eventStore = yield* EventStoreService;
-    const result = yield* Effect.promise(() => processPermissionResponse(
+    const result = yield* Effect.promise(() => answerChannelPermission(
       {
         getPendingRequest: (permissionRequestId) =>
           Effect.runPromise(readModel.getChannelPermissionRequest(permissionRequestId)),
         getResolvedDecision: (permissionRequestId) =>
           Effect.runPromise(readModel.getResolvedChannelPermissionDecision(permissionRequestId)),
-        appendResolutionEvents: async (pendingRequest, decisionBehavior) => {
-          const timestamp = new Date().toISOString();
-          await Effect.runPromise(eventStore.append({
-            type: 'agent.permission_resolved',
-            timestamp,
-            payload: {
-              requestId: pendingRequest.requestId,
-              agentId: pendingRequest.agentId,
-              issueId: pendingRequest.issueId,
-              behavior: decisionBehavior,
-            },
-          } as never));
-          await Effect.runPromise(eventStore.append({
-            type: 'agent.waiting_cleared',
-            timestamp,
-            payload: {
-              agentId: pendingRequest.agentId,
-              clearedBy: 'tool_resumed',
-            },
-          } as never));
-        },
-        deliverDecision: (agentId, permissionRequestId, decisionBehavior) =>
-          deliverAgentPermissionDecision(agentId, permissionRequestId, decisionBehavior),
-        emitResolvedActivity: (pendingRequest, decisionBehavior) => {
-          // PAN-7057: the answer's row carries no command; the same id takes the request out of Needs you.
-          recordPermissionAnswer({
-            subject: pendingRequest.agentId,
-            kind: 'agent',
-            issueId: pendingRequest.issueId,
-            toolName: pendingRequest.toolName,
-            since: pendingRequest.createdAt,
-            answeredAt: new Date().toISOString(),
-            answer: permissionResolutionVerb(decisionBehavior),
-            via: permissionAnswerPathOf(request),
-          }, (entry) => emitActivityEntry({
-            ...entry,
-            id: permissionActivityId(pendingRequest.requestId),
-            level: decisionBehavior === 'allow' ? 'success' : 'warn',
-          }));
-        },
       },
-      {
-        agentId: id,
-        requestId,
-        behavior,
-        confirmedSince: body['confirmedSince'],
-      },
+      { agentId: id, requestId, behavior: behaviorResult.value, confirmedSince: body['confirmedSince'] },
+      permissionAnswerPathOf(request),
     ));
 
     return jsonResponse(result.body, { status: result.status });

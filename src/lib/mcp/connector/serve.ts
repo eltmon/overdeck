@@ -10,7 +10,8 @@
  * goes to stderr.
  *
  * Every tool call travels to the paired machine with the connector token over a link channel
- * (`channel-api.ts`). The tool list is the shared one minus `list_machines`, and the three start
+ * (`channel-api.ts`). When that machine has removed this connector, `serve` sends `forget-client`,
+ * so the record on overdeck.ai goes too (PAN-7699). The tool list is the shared one minus `list_machines`, and the three start
  * tools lose their `machine` and `needs` arguments: a connector reaches only its paired machine.
  *
  * Both modes label their traffic `connector_http` or `connector_stdio` for MCP usage telemetry
@@ -28,7 +29,7 @@ import type { DashboardApi } from '../dashboard-api.js';
 import { ALL_TOOLS, createOverdeckMcpServer } from '../server.js';
 import { errorResult, type OverdeckTool } from '../tool.js';
 import type { ConnectorIo } from './account.js';
-import { ConnectorLink, type ConnectorRoute, createConnectorDashboardApi } from './channel-api.js';
+import { ConnectorLink, type ConnectorRoute, createConnectorDashboardApi, removedMessage } from './channel-api.js';
 import { machineInDirectory, waitDirectoryOnline } from './directory.js';
 import { readAccount, readIdentity, readLocalToken, readPairing } from './home.js';
 import { connectorLabel, type ConnectorDeps, defaultConnectorDeps } from './pair.js';
@@ -278,7 +279,22 @@ export async function runConnectorServe(
 
   const rtc = deps.createRtc(directory);
   setRtcDialer(rtc.dialer);
-  const link = new ConnectorLink({ pairing, identity, rtc, directory, openProbe: deps.openPairingChannel });
+  let removalReported = false;
+  const link = new ConnectorLink({
+    pairing,
+    identity,
+    rtc,
+    directory,
+    openProbe: deps.openPairingChannel,
+    // PAN-7699: a connector its machine removed deletes its own directory record. A lost frame is
+    // sent again after the next refused round.
+    onRemoved: () => {
+      directory.send({ type: 'forget-client' });
+      if (removalReported) return;
+      removalReported = true;
+      io.err(removedMessage(pairing.machineLabel));
+    },
+  });
   void link.connect();
   const api = createConnectorDashboardApi(link, deps.linkFetch ? { linkFetch: deps.linkFetch } : {});
   const shutdown = (): void => {

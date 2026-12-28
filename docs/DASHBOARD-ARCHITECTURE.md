@@ -325,11 +325,12 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
-  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`. A
+  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`; for a
+  project that is not read on purpose its text says why (PAN-7681). A
   cold snapshot whose gather failed because the forge did not answer (rate
   limit, 429/5xx, timeout, network error: reason `forge_transient`) also
-  returns 503, with `Retry-After: 30`; the 5-minute periodic-convergence
-  refresh re-gathers it. A forge that answered "no" (404, a 403
+  returns 503, with `Retry-After: 30`; the project's next periodic refresh
+  (every 5 minutes, later with more than 150 projects) re-gathers it. A forge that answered "no" (404, a 403
   without a rate limit, no App installation) stays `forge_unavailable`. Those
   503s, a failed or timed-out request, and a proxy 502/503/504 are transient:
   the banner keeps retrying them (backoff capped at 30s, never sooner than
@@ -339,24 +340,30 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   button. The membership query also joins the reconnect refetch above.
 
 **The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
-each project. A start scans every project once (`boot-warm`), which takes minutes on a machine with many, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+each project. The first scans after a start (`boot-warm`) take minutes on a machine with many projects, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
 inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
 detailed list, and a project's own scan replaces them. The scans wait for the first pulse of the GitHub state,
 at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
-with a live agent are scanned first, together; the others follow one at a time, each when the queue is idle. A
+with a live agent are scanned first, together. Of the others only those follow that need it (PAN-7681), one at a
+time, each when the queue is idle: the ones that are worked on or open, that were never read, that have an open
+pull request of the pipeline, or of which the pulse has news. The rotation scans the rest when they are due
+([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). While that cannot be decided, a start scans every project. A
 project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
 confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
-parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
+parameter the body stays the plain list, for tabs opened before an update. A `waiting` project that is not read on
+purpose, because nothing is under way in it and it is not due, has `deferred: true` beside it (PAN-7681). A page
+that opens it reads it at once, so the page does not poll for it. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
-"loading" or "not known" for it, never a zero.
+"loading", "not read yet" (deferred) or "not known" for it, never a zero. The picker shows the age or "idle" for a
+deferred project instead.
 
 **The list from before the start (PAN-7251).** After every full scan of a project `keepProjectList()`
 (`services/resource-kept-list.ts`) stores its rows in `cache.db`. Until the project's first full scan after a
 start, a reader that asks with `?scan=1&kept=1` gets these rows at once, each marked `kept`, and
 `scan.projects[<key>].keptAt` has the time of that scan. The pages show them as "as of 06:12, being checked"
-(`keptWords`); the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
+(`keptWords`), or "read again when you open it" for a deferred project; the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
 A row of a live agent wins over the old one. A scan that could not read the pipeline data neither removes the old
 rows ("could not be checked") nor overwrites the stored ones. A kept row has no derived state, agent, session,
 container or conversation, so no merge, close or "needs you" can follow from it, and `pipeline-helpers.ts` never
@@ -410,8 +417,8 @@ sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
 names the Enter route and the project; Advanced adds the terminal and Codex
 chords, Simple adds a "Not sure yet? Talk it through first" link. The project
 chip's menu renders through `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-PAN-6126): the same rows, owner groups, filter and `useProjectStatus` status
-word as the project switcher, over registered projects only, with
+PAN-6126): the same rows, sections, stars, search and status word as the
+project switcher, over registered projects only, with
 `Not in a project` and `Add a project…` below. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
@@ -1251,20 +1258,53 @@ door that does not exist; a real record read door would be a separate change.
   boot +2 min then every 15 min, non-overlapping, skipped while the Deacon is
   frozen and with `OVERDECK_DISABLE_IDLE_SETTLE=1`, and invalidates the
   conversation-list cache after a settle. `services/conversation-sweeps.ts` is the
-  host for PR sync, schedules, and idle-settle. The days come from app_settings
+  host for PR sync, schedules, idle-settle and the settle pass. The days come from app_settings
   `conversations.auto_settle_idle_days` (default 3, `0` = off), read and written by
   `GET/PUT /api/conversations/triage/auto-settle` and `pan conv auto-settle-idle-days`.
-  PAN-5611 reverses an `idle` settle (never `manual` or `merge`) on new activity,
-  through two paths that both write with the guarded door
-  `resurfaceIdleSettledConversation` (`conversation-triage-store.ts`, guarded on
-  `settle_reason = 'idle'`) and both emit `conversation.schedules_changed`:
-  `resurfaceIdleSettleAfterMessage` (`services/conversation-idle-resurface.ts`),
-  called from the message route's receipt callback on a 2xx response, targeting
-  the messaged conversation and its display root (`displayRootNameOf`); and
-  `resurfaceActiveIdleSettles` (`conversation-idle-settle.ts`), run by the
-  idle-settle service immediately before the settle pass on each tick, for
-  idle-settled groups with a live member whose transcript activity is newer
-  than `settled_at`.
+- Waking and settling on merge (PAN-7712). Only the root of a thread is settled;
+  `src/lib/overdeck/conversation-groups.ts` finds it and the thread's own members
+  (the root and its successors, not lanes or critics).
+  - **A person's message** wakes at delivery, whatever the settle reason:
+    `withMessageOrigin` (`src/lib/agents/message-origin.ts`), which every delivery
+    passes in the server and the CLI, calls `wakeConversation`
+    (`conversation-wake.ts`) after a delivery with the origin `typed`. It wakes the
+    row and its root. A delivered schedule does the same.
+    `conversation-wake.ts` must not import the delivery code or the conversation
+    list, so it only calls the listeners of `onSettleChanged`;
+    `services/conversation-sweeps.ts` registers one that drops the list cache and
+    emits `conversation.schedules_changed`.
+  - **The settle pass** (`conversation-settle-pass.ts`) finds the rest. Its host is
+    `services/conversation-settle-service.ts`, started by `conversation-sweeps.ts`
+    in the primary dashboard: boot +45 s, then every 60 s, never two at once. It is
+    not part of the PR sweep, which stops during a GitHub pause, and it runs while
+    the Deacon is frozen. It first wakes, then settles.
+  - **Wake:** a settled thread with a live member wakes when `wroteSince`
+    (`conversation-wrote.ts`) says that somebody wrote after `settled_at`: a person,
+    or an agent or Overdeck when the turn of that message ran for 2 minutes. A
+    thread settled by `merge` also wakes when an issue of its finished PRs needs
+    somebody (`services/issue-needs-somebody.ts`: a close-out with `needsYou`, or
+    `not-live` with a failed deployment of the project).
+  - **Settle on merge:** a rule over stored facts, asked again in every pass, so a
+    restart loses nothing. The questions, cheapest first; the first "no" ends it:
+    the root may settle (not the Flywheel, not released, no fork in progress, not
+    settled, `autoSettlesOnMerge`); every PR of the thread's own members is finished,
+    and the last one finished after `idle_reset_at` and after `snoozed_until`, because
+    a snooze that ends by itself opens the thread too but writes nothing
+    (`conversation-finished-prs.ts`; a PR linked after its finish does not count);
+    no issue of them needs somebody; no stored message of a person since that
+    finish; no member owns a PR watch; no member works, compacts or has a background
+    task, and no worker of a member runs without a report; `wroteSince` that finish
+    is empty, where the notice of the finished PR does not count; no member is in
+    the pending-input feed. `settleMergedConversation` checks the row once more in
+    its `UPDATE`.
+  - Every wake writes `idle_reset_at`, so a thread that woke stays open until a
+    later PR finishes. A read that fails changes nothing; the next pass asks again.
+    A transcript is opened only for a thread still in question, and only when the
+    file changed since the last look.
+  - **The row:** `conversation-thread-fields.ts` adds `issueNeed` to an open root and
+    `settledPullRequest` to one that a merge settled. `settledText`
+    (`CommandDeck/conversation-triage.ts`) writes the words. `ConversationList` keeps
+    a root that wakes under the mouse in Settled until the mouse leaves it.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
@@ -1309,6 +1349,24 @@ door that does not exist; a real record read door would be a separate change.
     once for each transcript and once more after a gap. The timeline writes the range on
     screen to a small store (`visibleRange.ts`) at most once a frame, and only the bars
     subscribe to it, so scrolling renders no timeline row.
+  - My questions (PAN-7670): `GET /api/conversations/:name/questions` and
+    `GET /api/agents/:id/conversation/questions` answer `{ complete, tracksSeen, rows }`
+    (`packages/contracts/src/conversation-questions.ts`). Ask again while `complete` is
+    false. For a Claude transcript the `conversationQuestions` worker job
+    (`services/conversation/questions-job.ts`) advances the transcript index, reads
+    `transcript_facts` and pairs them; for other harnesses `questions.ts` builds the same
+    facts from the parsed messages, the turn ends of the file (`turn-ends.ts`), and the
+    messages before the window of a long Codex rollout. The rules are pure, in
+    `src/lib/overdeck/conversation-questions/` (`text.ts`, `match.ts`), and call no model.
+    `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
+    new user message, for a question in a dialog and its answer, after a finished turn and
+    when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
+    a context of its own.
+  - Sender rule (PAN-7670): an agent can clear `OVERDECK_AGENT_ID`, so `pan tell` from
+    inside a harness (`isInsideHarness`, `src/lib/harness-process.ts`) without that id is
+    recorded as `agent` with the name "Another agent", never as typed. Use the check only in
+    the CLI: a dashboard that an agent restarted has the same variables. Older records were
+    corrected once (`conversation-questions-schema.ts`).
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
     DirectoryTranscript and SessionTranscript read it whole). `?window=initial` and
     `?before=<cursor>&limit=<n>` window and page it like the conversations route, and
@@ -1717,7 +1775,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
     | --- | --- | --- |
     | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
-    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
@@ -3110,6 +3168,15 @@ the arrival of the report, and the `UPDATE` repeats that condition, so any numbe
 write per finished turn. `useConversationReadReports` (`lib/conversationReadReports.ts`) sends the
 reports from `ConversationPanel`; the list hides the mark of a conversation in view.
 
+**New answers (PAN-7670).** `conversation_seen_answers` holds the message ids of the answers that were
+on screen for a second in a viewed conversation (`useSeenAnswers.ts`). They arrive as `answers` in a
+`seen` report; **Mark as read** sends `"all"`, which leaves one row with an empty id. An answer is new when it
+came after the latest of `app_settings` `conversations.answers_baseline_at`, the conversation's start and
+that row, and its id is not stored (`src/lib/overdeck/conversation-seen-answers.ts`). The list row's
+`newAnswerCount` lives in memory (`services/new-answer-counts.ts`): the list answers with what is known and
+starts a background round for conversations active in the last 7 days and since their last count, at most 50
+in a round and 2 at a time. A `seen` report counts its conversation again.
+
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.
 The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `work` or `strike`.
@@ -3132,7 +3199,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 | 14 | otherwise | agent stopped | Idle | waiting |
 
 `deriveIssueState`'s fourth attention value, `work-not-started` (PAN-4399, a
-gave-up or stalled post-planning auto-start read from the workspace journal —
+gave-up, refused or stalled post-planning auto-start read from the workspace journal —
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
 here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
@@ -4830,6 +4897,110 @@ and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clea
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 
+## Which project is open (PAN-7679)
+
+The server knows which projects the visible dashboard pages name, and when a person last used each
+project. `src/dashboard/server/services/open-projects.ts` holds the open projects in memory
+(`listOpenProjects(nowMs)` answers `{ key, sinceMs }[]`); `project_personal` in `overdeck.db` holds the
+stars and the last use (`src/lib/overdeck/project-personal.ts`, the only door to the table). Everything
+is keyed by registry key. Nothing here asks another host for anything.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/personal` | `read:state` | none |
+| `POST /api/registered-projects/personal/star` | `approve` | `{ key, starred }` |
+| `POST /api/registered-projects/personal/open` | `approve` | `{ page, seq, projects, used }` |
+
+All three answer `{ stars, lastUsed, open }` for registered projects. A conversation agent's token holds
+`approve` too, so both writes also ask for a person's credential (`isPersonCredential`): a dashboard
+session, a paired device or a paired phone. Every other credential gets 403.
+
+**What a page names.** A surface adds a claim while it is mounted (`useOpenClaim`,
+`src/dashboard/frontend/src/lib/openProjects.ts`). The page names the union of its claims, at most 20
+projects, while the document is visible. It does not need focus: a page on a second monitor is open.
+
+| Surface | Claim |
+| --- | --- |
+| The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
+| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
+
+All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
+the left column of another page claim nothing. A new surface that shows one project adds its own claim.
+
+**What counts as used.** Only input on the page: a pointer press, a key or the wheel, at most 5 s before
+the project opened or at any time while it is open. It counts for every project the page then names.
+Selecting, restoring and loading alone do not count, so a direct link counts at the first input.
+`useUiCommands` forgets earlier input before it acts, so `pan open` from an agent never counts by itself.
+
+**Rhythm.** `ProjectOpenSync` reports at once when the set or the visibility changes and at the first use
+of an open project, then every 40 s while the page names something. A page that hides or closes sends one
+note with no projects. The server drops a page after 90 s of silence, so a restarted server knows all open
+projects again after at most 40 s. `seq` counts up for each page, and a note that arrives after a later one
+is ignored. After a 401, 403 or 404 the page stops reporting until it loads again.
+
+The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
+(`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
+that calls a method it does not know.
+
+## What changed since you were there (PAN-7685)
+
+The project page, the switcher and both Homes say how many pull requests merged since the person was last
+there, that the default branch is failing, and how many pull requests wait for a review. Everything is
+counted from what this machine already knows: reading or storing it asks no other host, does not count as a
+page opening and does not wake the GitHub reader. It is for display only; no decision, merge or review reads it.
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `GET /api/registered-projects/news` | `read:state` | All registered projects, counted from the last look. Writes nothing |
+| `GET /api/registered-projects/news?project=<key>` | `read:state` | One project, counted from the look before this visit, with at most 20 merges and 20 reviews. 404 for an unknown key |
+| `POST /api/registered-projects/news/seen` | `approve` | Stores a look, body `{ key, seenToMs }`. Only a person's credential, as for the stars |
+
+`src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
+projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
+
+**Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
+table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
+what one visit is. `seen_to` says up to when the answer on the screen was complete, and merges are counted
+from it: a merge at 10:00 that GitHub confirms at 10:05 is still new for a person who looked at 10:02. It
+never moves back and is never after the server time. The person is `operator` today, because a teammate does
+not reach these pages.
+
+**A visit** ends 30 minutes after its last look. The first look of the next visit copies both clocks to
+`before_at` and `before_to`, and the project page counts from those while the visit lasts. So its news stays
+over a reload, a second tab and a server restart. The lists count from `seen_to`, so a project goes quiet
+there as soon as the person has looked.
+
+| Fact | Source | What it cannot see |
+| --- | --- | --- |
+| Merges | The finished pull requests of the local GitHub state (`gitHubLocalStateForDisplay()`) | Commits without a pull request, and what lies further back than the list |
+| More merges | `delivery_timelines`, only when that list does not reach back to the look | Merges that Overdeck did not make |
+| Reviews | The open pull requests of the same state: no draft, not approved, a review requested or required, and no branch that Overdeck's own pipeline reviews | From whom the review is wanted |
+| Default branch | The browser: `ciByProjectKey` and the red-main rows. `quietMain` mutes a red branch that Overdeck leaves alone | A repository without CI |
+
+**How far back the merges are complete.** GitHub is asked for the 30 finished pull requests changed last, and
+a row is kept for 7 days. So a list is complete for 7 days, and with 30 rows or more only back to the
+`updatedAt` of its 30th newest row. It proves nothing when the repository is unread, when GitHub confirmed it
+more than an hour ago, or when all lists together hold `MAX_PR_RECORDS` rows. Then `merges.atLeast` is true and
+the count is a lower limit; `knownFromMs` says from when on it is right, if anything is. Accepted: more than
+30 merges while the machine was offline can be counted short.
+
+## Browsing an organization (PAN-7686)
+
+`/projects/browse` asks three routes, in `src/dashboard/server/routes/github-organizations.ts`:
+
+| Route | Scope | Input |
+| --- | --- | --- |
+| `GET /api/github/organizations` | `read:state` | none |
+| `GET /api/github/organizations/repositories` | `read:state` | `?org=&after=&archived=1&forks=1` |
+| `POST /api/github/organizations/star` | `approve` | `{ id, owner, starred }` |
+
+Agents, linked machines and team members hold these scopes too, and the lists show what the operator's own
+GitHub account sees. So all three also ask for a person's credential (`isPersonCredential`), and every other
+one gets 403. The star route asks GitHub nothing. When the page asks GitHub, as whom, and why nothing is kept:
+"Browsing an organization" in [GITHUB-STATE.md](GITHUB-STATE.md).
+
 ## Left column (PAN-5293, PAN-7480)
 
 One left column, `components/frame/LeftColumn.tsx`, stands beside every desktop
@@ -4939,12 +5110,15 @@ the other at the same size. `display: none` would measure its virtual rows as
 
 1. **Project switcher** (`ProjectSwitcher.tsx`), at the left of the project line.
    The button shows the project's colored initials mark (`ProjectMark.tsx`) and
-   its name; the tooltip has the path with the home directory as `~`. Its rows, owner groups, filter and status word come
+   its name; the tooltip has the path with the home directory as `~`. Its rows, sections, stars, search and status word come
    from the shared `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-   PAN-6126): `useProjectStatus` is the one count source, shared with the Home
-   composer's project chip — `<n> working`, else `<n> in review`, else `idle`.
-   The filter matches a project's name or key, case-insensitive, and appears
-   above 8 projects; Enter picks the first visible match. Then come **No
+   PAN-6126, PAN-7679), as in the Home composer's project chip and the Order books
+   page: `useProjectStatusWords` is the one count source, `<n> working`, else
+   `<n> in review`, else `idle`. `arrangeProjects` (`lib/projectOrder.ts`) gives
+   the order and `useSteadyOrder` holds it while the menu is open. The search
+   (`lib/projectSearch.ts`) appears above 8 projects; Enter picks the first
+   match. A caller also calls `useProjectPersonal(hasProjects)` itself, so that
+   the stars are there before its menu opens. Then come **No
    project**, projects on other machines (`OtherMachineProjects`, which get no
    mark) and **Add a project** (opens the Add-project dialog). Under the selected
    project's name come its CI, deploy and GitHub identity (`ProjectFactsLine.tsx`),
@@ -5637,7 +5811,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
   then drop the rows and ask without `after`. The index holds only what the transcript
-  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). The same pass
+  fills `transcript_facts` (PAN-7670): the user side's texts, the finished answers with
+  their first sentence, headings and question back, and the AskUserQuestion calls. Other
   harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
@@ -6815,6 +6991,35 @@ The git and attribution layers share one in-memory LRU of 6 targets; nothing is 
 
 **Timelapse shares (PAN-6708).** The pane's **Share** opens the Shared Sessions dialog for `{ kind: 'timelapse', targetId: 'project:<key>' | 'workspace:<id>' }`. The host hub sends the build's export data (`src/lib/timelapse/export-data.ts`, the same sanitizer as the HTML export) on the share's `timelapse` channel through `sharing/timelapse-bridge.ts`, which waits for the build; `sharing/timelapse-share.ts` builds the read-only hub. The viewer renders `components/chat/sharing/SharedTimelapseView.tsx`, which lazy-loads `TimelapsePlayer`. Details in `docs/SHARED-SESSIONS.md`, "Timelapse shares (PAN-6708)".
 
+## How old a project's facts are (PAN-7680)
+
+The dashboard shows what it last read, and it can be hours old. The line below the metadata of a project Home says how old the issues, the pull requests and the main branch are. `src/dashboard/server/services/project-freshness.ts` collects the times; it asks GitHub nothing.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/freshness` | `read:state` | none |
+| `POST /api/registered-projects/refresh` | `approve`, and only a person's credential | `{ key }` |
+
+The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`): the server's clock (`asOf`), and for each registered project its repositories, its facts, a `gap` and the check plan ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan").
+
+| Fact | Time | Source |
+| --- | --- | --- |
+| `issues` | The rows are known to be right up to then | `IssueDataService.issuesChecked`: for GitHub one repository's last read, or the last pulse that saw no change since; for Linear, Rally and Jira the tracker's last good poll |
+| `pullRequests` | The last pulse that listed them | The local GitHub state |
+| `main` | The last pulse that read the branch; `changedAt` is the date of its newest commit | The local GitHub state |
+
+- **A time is a success.** A failed read leaves it as it was and adds `failure`. An answer restored from disk after a restart keeps its time.
+- **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
+- **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
+- **`gap`** is `old` when a fact is older than 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. Nothing is `old` until the first pulse after a start came or failed.
+- **Clocks.** The page counts an age from `asOf` plus the time since it got the body, because the clock of a phone and that of the server can differ (`src/dashboard/frontend/src/lib/projectFreshness.ts`).
+- **Totals.** `check-plan-log.ts` looks once a minute and hands the keys with a gap to `issue-states-known.ts` (`noteCheckedProjects`). `issueStateGaps` then lists them as `old` and `unreadable`, `GET /api/needs-you` as `projectsOld` and `projectsUnreadable`. A project whose issue states are still `waiting` or `failed` is in neither. These lists hold no time, because they are compared every 5 seconds and a difference sends `needs_you.changed`. Such a project keeps its numbers, without a "+": old data can show too much as well as too little.
+- **News.** `projectFreshness` is a watched answer of `GET /api/page-status`, checked every minute. A time counts as changed in steps of 5 minutes, so a page can show a fact as older than it is, never as younger.
+
+One look answers all readers for 10 seconds (`sharedProjectLook`).
+
+**Refresh now** (`src/dashboard/server/services/project-refresh.ts`) checks one project at once. It asks the local GitHub state for a pulse of each repository in the lane of a person's request, queues the scan of the project's details with the reason `operator-refresh`, and polls Linear, Rally or Jira for a project that keeps its issues there. It answers `{ project, refreshed }` after at most 45 seconds, because two early pulses are at least 30 seconds apart. `refreshed` is true only when the time of each repository's main branch moved: `refresh()` also resolves when GitHub was not asked at all, as while offline. A second press for the same project gets the answer of the first. An agent, a conversation and a linked machine get 403.
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:
@@ -6825,7 +7030,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | Registered project, no issues loaded | The full header band, Needs you (when non-empty), the merge train card, Recent changes, then Browser beside Explore. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 
-**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine` and `ProjectFreshnessLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
 **Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 
@@ -7943,6 +8148,39 @@ folder is recognized by `webkitGetAsEntry().isDirectory` and skipped, and
 nothing walks its contents. Files over 100 MiB are skipped before sending. An
 existing name is refused with a toast and never overwritten. The files of one
 drop form one undo op.
+
+## Order books of all projects (PAN-7687)
+
+`GET /api/orders?all=1` answers with a row for every book of every registered project, from
+`src/dashboard/server/services/order-books-overview.ts`. The module keeps what it knows of each project's
+`.pan/orders/` in memory only: it is derived from files, so nothing is stored, and after a restart the first request
+fills it again in the background.
+
+**When a project is read again.** A request reads a project's books when:
+
+- it has not read the project yet, or its last read is 10 minutes old;
+- the project has books, and the time or size of `index.json` changed: the write door and the merge of plan files both
+  rewrite that file with every change;
+- the last read failed and the project has an `index.json`; or
+- this server made a book in the project since (`bookCreated`).
+
+A project known to have no books is not touched in between, so opening the page does not read the folder of every
+project. The price: the first book that the CLI or a `git pull` adds to such a project can take 10 minutes to appear.
+At most 8 projects are read at once, and a project has at most one running read.
+
+**What an answer waits for.** At most 400 ms for those reads, 400 ms for the tracker and 100 ms for merge proofs. The
+rest is there at the next request. `reading` counts the projects whose first read is not over. `failed` names the
+projects that could not be read; they never hide the others. A draft carries `validation` only when every issue in it
+has a row in the issue store, because a missing row says nothing about the issue. An archived row carries its issue IDs
+and no progress. Two registered projects that share a plan home are listed once, under the first one.
+
+**The page.** `useOrderBooks.ts` keeps `all`, `project` and `book` in the address. The open book always comes from the
+full read of its own project (`GET /api/orders?project=<key>`), and every write and side read names that project. The
+rows of the open project come from its full read, the others from `all=1`, which is asked every 15 seconds and every
+second while `reading` is above 0. An answer to a write changes the cached reads of the project it was sent to, also
+when another book is open by then. Project and ID together identify a book (`bookKey`), because an ID is a date and a
+name. `useBookLink.ts` resolves a link: a project that is not registered gets no order request, and a book without a
+project is looked for once through `GET /api/orders/<id>` when the server's own project does not have it.
 
 ## Overlays inside the issue drawer (PAN-6321)
 

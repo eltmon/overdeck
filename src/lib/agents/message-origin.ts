@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { UserMessageKind } from '@overdeck/contracts';
 
+import { isInsideHarness, UNNAMED_AGENT } from '../harness-process.js';
 import { isOperatorSender, senderFromEnv } from '../terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../terminal-backends/types.js';
 
@@ -60,7 +61,10 @@ export function inferMessageOrigin(caller: string, opts: { origin?: MessageOrigi
   const enclosing = enclosingOrigin.getStore();
   if (enclosing) return enclosing;
   const source = caller.replace(/^messageAgent:/, '');
-  if (source === 'pan-tell') return fromSender(senderFromEnv());
+  if (source === 'pan-tell') {
+    if (!process.env.OVERDECK_AGENT_ID && isInsideHarness(process.env)) return { origin: 'agent', senderId: null, senderName: UNNAMED_AGENT };
+    return fromSender(senderFromEnv());
+  }
   if (TYPED_CALLERS.has(source)) return { origin: 'typed', senderId: null };
   const senderName = AGENT_CALLERS.get(source);
   if (senderName) return { origin: 'agent', senderId: null, senderName };
@@ -76,6 +80,15 @@ function reportRecordingFailure(session: string, error: unknown): void {
   console.warn(`[message-origin] sender not recorded for ${session}: ${error instanceof Error ? error.message : String(error)}`);
 }
 
+/** PAN-7712: a person wrote here, so the conversation is no longer settled. Loaded on first use, like the store. */
+async function wakeAfterTypedMessage(session: string): Promise<void> {
+  try {
+    (await import('../overdeck/conversation-wake.js')).wakeConversation(session);
+  } catch (error) {
+    console.warn(`[message-origin] ${session} not woken: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 function wasDelivered(result: unknown): boolean {
   if (typeof result !== 'object' || result === null) return true;
   const { ok, deduplicated } = result as { ok?: boolean; deduplicated?: boolean };
@@ -86,6 +99,7 @@ function wasDelivered(result: unknown): boolean {
  * Records the sender, then delivers. The record comes first because the
  * transcript can show the message before `run` returns; it is removed again
  * when nothing was delivered. A recording failure never stops the delivery.
+ * A delivered message from a person takes its conversation out of Settled.
  */
 export async function withMessageOrigin<T>(
   session: string,
@@ -111,6 +125,7 @@ export async function withMessageOrigin<T>(
   try {
     const result = await run();
     delivered = wasDelivered(result);
+    if (delivered && info.origin === 'typed') await wakeAfterTypedMessage(session);
     return result;
   } finally {
     if (!delivered && recordId !== null) {

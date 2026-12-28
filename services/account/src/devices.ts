@@ -6,7 +6,7 @@
  * with no cache in front of it, so a revoked token is refused on the very next request (FR-5).
  */
 import type { DeviceStatusResult, SignOutResult, VerifyError, VerifyResult } from './contract.ts';
-import { pushDeviceRevocation } from './directory-view.ts';
+import { forgetInDirectory } from './directory-forget.ts';
 import { randomHex, sha256Hex } from './crypto.ts';
 import { billingStateFor, type SubscriptionAccessRow } from './billing/access.ts';
 import { entitlementFor, type Entitlement } from './entitlement.ts';
@@ -39,6 +39,8 @@ export interface DeviceRow {
   last_used_at: number | null;
   revoked_at: number | null;
   revoked_by: RevokedBy | null;
+  /** When the directory confirmed that it deleted this revoked device's records (migration 0015). */
+  directory_forgotten_at: number | null;
 }
 
 export function isValidPlatform(platform: string): boolean {
@@ -329,7 +331,8 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
   // PAN-5490 FR-10: a revoked device's MCP relay hostname is released.
   if (revoked) await releaseHostnamesForDevice(rc, deviceId).run();
   // PAN-5701: a revoked device loses its open directory sockets now, not at its next reconnect.
-  if (revoked) await pushDeviceRevocation(rc.env, userId, deviceId);
+  // PAN-7699: and its directory records.
+  if (revoked) await forgetInDirectory(rc, userId, deviceId);
   return revoked;
 }
 
@@ -354,6 +357,6 @@ export async function revokeAllForUser(rc: DeviceContext, userId: string, revoke
   const result = await revokeAllForUserStatement(rc, userId, revokedBy).run();
   // PAN-5490 FR-10: every MCP relay hostname of the user is released; releasing nothing is harmless.
   await releaseHostnamesForUser(rc, userId).run();
-  if (result.meta.changes > 0) await pushDeviceRevocation(rc.env, userId, null);
+  if (result.meta.changes > 0) await forgetInDirectory(rc, userId, null);
   return result.meta.changes;
 }

@@ -16,8 +16,9 @@ import { voidUatGeneration } from '../services/uat-generation-void.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { readJsonBody } from './misc/shared.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
-const ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+const ISSUE_ID = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`);
 
 // POST /api/merge-train/strikes/:issueId/merge — PAN-4750: the operator's strike Merge button.
 const postStrikeMergeRoute = HttpRouter.add(

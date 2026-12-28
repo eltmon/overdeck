@@ -37,6 +37,15 @@ export interface RegisteredProjectLite {
   gitlabRepo?: string | null;
   /** PAN-5161: projects.yaml `owner`, the sidebar group label, or null. */
   owner?: string | null;
+  /** Every issue prefix of the project, upper case (PAN-6887). */
+  issuePrefixes?: string[];
+  /** The main issue prefix; the only one an older server sends. */
+  linearTeam?: string | null;
+}
+
+/** The project's issue prefixes, also from a server that sends only the main one. */
+export function issuePrefixesOf(project: RegisteredProjectLite): string[] {
+  return project.issuePrefixes ?? (project.linearTeam ? [project.linearTeam] : []);
 }
 
 /**
@@ -167,10 +176,13 @@ export interface ProjectData {
   gitlabRepo?: string | null;
   /** PAN-5161: the projects.yaml `owner` label for registered projects. */
   owner?: string | null;
+  /** Every issue prefix of a registered project; the search finds `PAN-7679` by it (PAN-7679). */
+  issuePrefixes?: string[];
   /**
    * PAN-7251: set while `features` may miss issues, so "none" must not be shown.
-   * `waiting`: the server has not scanned the project since its start. `failed`:
-   * its scans failed so far. Absent: scanned, or a server that does not say.
+   * `waiting`: the server has not scanned the project since its start. `deferred`:
+   * nor will it soon, because nothing is under way in it (PAN-7681). `failed`: its
+   * scans failed so far. Absent: scanned, or a server that does not say.
    */
   scan?: ProjectScanGap;
   /** With `scan`: `features` has rows of this earlier scan, marked `kept`. */
@@ -318,7 +330,7 @@ async function readMembershipError(
 }
 
 interface ResourceScanBody {
-  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string }>;
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string; deferred?: boolean }>;
 }
 
 /** The `queryFn` of `['command-deck-projects']`; TanStack passes `client`. */
@@ -346,9 +358,9 @@ export async function fetchProjects({ client }: { client: QueryClient }): Promis
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const { state, keptAt } = scans?.[proj.key] ?? {};
-    const scan = state === 'waiting' || state === 'failed' ? { scan: state, ...(keptAt ? { keptAt } : {}) } : {};
-    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, ...scan };
+    const { state, keptAt, deferred } = scans?.[proj.key] ?? {};
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state === 'waiting' && deferred ? 'deferred' as const : state, ...(keptAt ? { keptAt } : {}) } : {};
+    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, issuePrefixes: issuePrefixesOf(proj), ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }
       : { key: proj.key, name, path: proj.path, ...repos, features: [] });

@@ -1,0 +1,711 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:54:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7711: Browser tabs of finished work stay open until none can be opened, and nobody can see them",
+    "updated": "2026-12-28T00:54:33.816Z"
+  },
+  "plan": {
+    "id": "pan-7711",
+    "title": "Browser tabs of finished work stay open until none can be opened, and nobody can see them",
+    "status": "running",
+    "uid": "931cc51e-4671-4677-ab70-46e1a14b3b28",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T00:54:00.000Z",
+    "updated": "2026-12-28T00:54:33.816Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7711",
+        "label": "PAN-7711",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "dashboard",
+      "tab-limit"
+    ],
+    "narratives": {
+      "Problem": "Browser tabs of archived conversations and closed issues stay open and use up the 32 places, and no view shows which tabs are open.",
+      "Proposal": "Show all open tabs in the pane, close tabs of finished work after 24 hours or when a new tab needs the place, and keep their addresses in the History sheet of their owner.",
+      "NonGoals": "- Do not raise browser.max_tabs or change its range or its counting.\n- Do not add a setting, an environment variable or a feature flag.\n- Do not close tabs of open work, or of a conversation whose session ended but which is not archived.\n- Do not close tabs of linked conversations, of conversations without a row, or of issues of unknown state by themselves.\n- Do not change the 30-minute rule for idle agent tabs, the 8-tab limit of an agent, or Memory Saver.\n- Do not open closed tabs again by themselves when a conversation is unarchived or an issue is reopened.\n- Do not store or cache whether work is finished.\n- Do not treat an issue as finished that is done only in shadow mode while its tracker says open.\n- Do not write a tab's address or title to a log, the activity or an error message.\n- No list of open tabs in the CLI, in the phone app or for agents.\n- A person's own Close writes no closed-tab row."
+    },
+    "metadata": {
+      "sizeJustification": "The plan touches more than 25 files because four small admin routes each need rows in the scope, no-loss and telemetry lists, and almost every source file has its own test file. The behaviors cannot ship alone: closing tabs by themselves without the closed-tab record loses addresses, and both closers and the button share one definition of finished and in use.",
+      "canonicalFilename": "2026-12-28-PAN-7711-browser-tabs-of-finished-work-stay-open-until-none-can-be-opened-and-nobody-can-see-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Finished work means an archived conversation or a closed issue; a conversation whose session only ended is open work.",
+        "rationale": "PRD D-1: it gives exactly the 18 tabs that the issue counts, and the issue says tabs of open work are never closed by themselves."
+      },
+      {
+        "summary": "Finished work is derived at each check, with no hook on archive or close and no tracker question before a close.",
+        "rationale": "PRD D-1: at least five paths archive a conversation, an unarchive must win, and a closed tab can be reopened."
+      },
+      {
+        "summary": "The grace time is 24 hours, checked every 10 minutes, as constants and not as settings.",
+        "rationale": "PRD D-3: the issue leaves the time to the plan; the operator does not want settings nobody asked for."
+      },
+      {
+        "summary": "Making room ignores the grace time but takes only unloaded tabs.",
+        "rationale": "PRD D-4: the issue says the oldest unloaded tab of finished work makes room at the limit."
+      },
+      {
+        "summary": "Closed tabs get their own small table and a section in the History sheet.",
+        "rationale": "PRD D-5: browser history has no owner, so it cannot show the history of one conversation."
+      },
+      {
+        "summary": "Nothing is closed in the first 2 minutes after a start, or within 2 minutes after a tab left a screen.",
+        "rationale": "PRD D-6: after a restart a tab on a screen has no viewer until its pane attaches again."
+      },
+      {
+        "summary": "The bulk button asks for no confirmation; Close on a tab in use does.",
+        "rationale": "PRD WI-5 and WI-6: the button closes nothing in use, and its addresses stay in History."
+      },
+      {
+        "summary": "Linked conversations and conversations without a row count as unknown: listed, closable by hand, never closed by themselves.",
+        "rationale": "PRD D-1: a missing row does not prove that the work is over."
+      }
+    ],
+    "items": [
+      {
+        "id": "open-tabs-list",
+        "title": "Serve the list of all open tabs with owner, age, work state and use",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/browser.ts",
+            "src/lib/browser/owner-work.ts",
+            "src/lib/browser/open-tabs.ts",
+            "src/lib/browser/memory-saver.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/stored-tabs.ts",
+            "src/lib/cloister/issue-state-index.ts",
+            "src/dashboard/server/services/issue-service-singleton.ts",
+            "src/dashboard/server/routes/browser-open-tabs.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/lib/browser/__tests__/owner-work.test.ts",
+            "src/lib/browser/__tests__/open-tabs.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/owner-work.test.ts src/lib/browser/__tests__/open-tabs.test.ts src/lib/browser/__tests__/memory-saver.test.ts src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "owner-work.test.ts, open-tabs.test.ts, memory-saver.test.ts and browser-open-tabs.test.ts pass",
+            "the route-list, telemetry and fence tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "closed-tabs-history",
+            "make-room",
+            "finished-sweep",
+            "open-tabs-pane",
+            "bulk-close"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7711.md: add the owner-work resolver, the in-use check and GET /api/browser/open-tabs."
+        },
+        "items": [
+          {
+            "id": "open-tabs-list.ac1",
+            "title": "Given tabs of an archived conversation, a closed issue, an ended but unarchived conversation, a linked conversation and an issue of unknown state, when GET /api/browser/open-tabs is called with admin scope, then it returns work finished, finished, open, unknown and unknown, each with the owner title and openedAt, and closable tabs first, oldest first in each group.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-list.ac2",
+            "title": "Given a live tab of finished work with a viewer, an agent hold, a load in flight, unsent input (also after a POST), playing media or a probe that does not answer in 2 s, when the list is read, then it returns use screen, agent, loading, typing, audio or unknown and closable false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-list.ac3",
+            "title": "Given the issue service that the dashboard starts holds a closed issue, when the list is read through the default resolver, then it returns work finished with the title and the close time of that issue; an issue it does not hold returns unknown and requests at most one background tracker read per hour.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-list.ac4",
+            "title": "Given a tab is in the list, when the list is read, then the read preserves its last-viewed time and its Memory Saver idle time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-list.ac5",
+            "title": "Given a phone token, a machine token or an agent token, when it calls the route, then the server rejects it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed-tabs-history",
+        "title": "Keep the address of a tab that Overdeck closed and show it in the History sheet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser.ts",
+            "src/lib/browser/closed-tab-store.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/profile-store.ts",
+            "src/dashboard/server/routes/browser-open-tabs.ts",
+            "src/dashboard/server/routes/browser-history.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/browserHistoryApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/lib/browser/__tests__/closed-tab-store.test.ts",
+            "src/lib/browser/__tests__/profile-store.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-history.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/closed-tab-store.test.ts src/lib/browser/__tests__/profile-store.test.ts src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts src/dashboard/server/routes/__tests__/browser-history.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserHistoryDialog.test.tsx",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "the store, route and dialog tests pass",
+            "the route-list, telemetry and fence tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "make-room",
+            "finished-sweep",
+            "bulk-close"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7711.md: add the closed-tab store, its two routes and the section in the History sheet."
+        },
+        "items": [
+          {
+            "id": "closed-tabs-history.ac1",
+            "title": "Given a closed tab was recorded for a conversation, when the database is opened again and the History sheet of a pane of that conversation opens, then it renders the tab under \"Tabs that Overdeck closed\", and the sheet of another conversation does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-tabs-history.ac2",
+            "title": "Given a recorded tab, when a person clicks its row, then the pane opens a tab at that address in the same profile and on the same machine and the row disappears; when the open is refused, the row persists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-tabs-history.ac3",
+            "title": "Given an incognito tab, a hidden tab, a blank tab or an extension page, when it is passed to the store, then the store creates no row; given a local document, then the row persists its file:/// address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-tabs-history.ac4",
+            "title": "Given recorded tabs, when browser history is cleared or their profile is deleted, then their rows are removed too; and at 501 rows the store removes the oldest one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "make-room",
+        "title": "At the limit, the oldest unloaded tab of finished work makes room",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/tab-reclaim.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/host-errors.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/lib/browser/__tests__/tab-reclaim.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/lib/browser/__tests__/popups.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-reclaim.test.ts src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/popups.test.ts src/lib/browser/__tests__/agent-sessions.test.ts src/lib/browser/extensions/__tests__/page-adoption.test.ts src/dashboard/server/routes/__tests__/browser-agent.test.ts src/dashboard/server/routes/__tests__/browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass, \"counts an open once\" included",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "finished-sweep",
+            "bulk-close"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7711.md: add tab-reclaim.ts with one queue for the limit check and the reservation, and use it for panes, popups, extension pages and agents."
+        },
+        "items": [
+          {
+            "id": "make-room.ac1",
+            "title": "Given 32 open tabs of which 18 are unloaded tabs of finished work, when a person, a popup or an agent opens one more, then the oldest of the 18 closes, its address persists in the closed tabs of its owner, and the new tab opens with 32 tabs in total, and no idle tab of another agent closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "make-room.ac2",
+            "title": "Given 32 tabs that are all in use or belong to open work, when one more is opened, then the server rejects it with 409 tab_limit_reached, closes nothing, and the message names \"Open tabs…\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "make-room.ac3",
+            "title": "Given a host built with the ownerWork and closedTabs of defaultServerBrowserDeps on a temporary OVERDECK_HOME that holds an archived conversation, when a tab is opened at the limit, then the tab of that conversation closes and the browser_closed_tabs table contains its address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "make-room.ac4",
+            "title": "Given a host that started less than 2 minutes ago, or a tab that lost its viewer less than 2 minutes ago, when a tab is opened at the limit, then no such tab is closed; after 2 minutes a restored tab of finished work makes room.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "make-room.ac5",
+            "title": "Given two opens at the same time with one tab of finished work left to close, when both run, then exactly one opens and the other is rejected, and a tab that gets a viewer between the check and the close survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finished-sweep",
+        "title": "Close the tabs of finished work 24 hours after the work finished",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-reclaim.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/tab-reclaim.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-reclaim.test.ts src/lib/browser/__tests__/server-browser.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-reclaim.test.ts and server-browser.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7711.md: add the 10-minute sweep to tab-reclaim.ts."
+        },
+        "items": [
+          {
+            "id": "finished-sweep.ac1",
+            "title": "Given a conversation archived 24 hours ago, or an issue closed 24 hours ago, when the sweep runs, then its tabs close and their addresses persist in its closed tabs; at 23 hours they stay open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-sweep.ac2",
+            "title": "Given a conversation that is unarchived, or an issue that is reopened, before the 24 hours end, when the sweep runs, then its tabs stay open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-sweep.ac3",
+            "title": "Given a tab of a closed issue that is on a screen, has unsent input, or is held by an agent, when the sweep runs, then it stays open; once it is free, 24 hours after it was last on a screen, the sweep closes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-sweep.ac4",
+            "title": "Given the dashboard restarted after the work finished, when the sweep runs after the restart, then it applies the same finish time and closes the restored tab without a new 24-hour wait.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-sweep.ac5",
+            "title": "Given the sweep closes tabs or fails to close one, when the captured log and activity output is read, then it contains no address and no title, and the other due tabs still close.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-tabs-pane",
+        "title": "Show the open tabs in the limit message and from the browser menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/lib/browserOpenTabsApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserOpenTabs.test.tsx src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx src/components/Stage/panes/BrowserPane.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "screenshots of the message and the panel in light, dark and at 320 px, taken in an isolated Playwright browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7711.md: add the BrowserOpenTabs list, use it in the tab-limit message and as a panel of the pane."
+        },
+        "items": [
+          {
+            "id": "open-tabs-pane.ac1",
+            "title": "Given the server answers 409 tab_limit_reached, when a browser pane opens, then it renders \"32 browser tabs are open, the most this browser allows.\" with the list below it, each row with title, owner, state of the work, age and Close, finished work on top; when the list request fails, it renders \"The list of open tabs could not be loaded.\" and \"Try again\" still opens the tab once there is room.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-pane.ac2",
+            "title": "Given that message, when a person closes one tab in the list, then the tab closes and the pane opens its own tab without a click on \"Try again\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-pane.ac3",
+            "title": "Given a pane below the limit, when a person selects \"Open tabs…\" in the ⋯ menu, then a panel renders the same list, tabs of other conversations and issues included.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-pane.ac4",
+            "title": "Given a row that is in use, when a person clicks Close, then the pane shows a confirmation that names the use; when they cancel, the tab survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-tabs-pane.ac5",
+            "title": "Given 32 rows in a 320 px wide pane, in light and in dark, when the list renders, then it scrolls inside the pane, no text overlaps, and every Close button can be reached by keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bulk-close",
+        "title": "Close all tabs of finished work with one button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-reclaim.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/dashboard/server/routes/browser-open-tabs.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/browserOpenTabsApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.module.css",
+            "src/lib/browser/__tests__/tab-reclaim.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOpenTabs.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-reclaim.test.ts src/lib/browser/__tests__/server-browser.test.ts src/dashboard/server/routes/__tests__/browser-open-tabs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserOpenTabs.test.tsx",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "the host, route and component tests pass",
+            "the route-list, telemetry and fence tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7711.md: add closeFinished, its route and the button in the list."
+        },
+        "items": [
+          {
+            "id": "bulk-close.ac1",
+            "title": "Given 32 tabs of which 18 belong to finished work and are free, when a person clicks \"Close the 18 tabs of finished work\", then those 18 close, the 14 others stay open, and the 18 addresses persist in the closed tabs of their owners.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-close.ac2",
+            "title": "Given 18 tabs of finished work of which 2 are in use, when the list renders, then the button says \"Close the 16 tabs of finished work\"; with none to close, the list renders no button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-close.ac3",
+            "title": "Given a tab came on a screen or its conversation was unarchived after the list was read, when the button is clicked, then the route returns its id in kept, the tab stays open, and the pane shows how many tabs were kept.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-close.ac4",
+            "title": "Given a body without tabIds, with an empty list or with more than 64 ids, when the route is called, then it returns 400 and closes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe finished work, the open-tabs list and the closed tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:54:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "configuration/browser.mdx",
+            "features/browser.mdx",
+            "changelog.d/pan-7711.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7711.md: update the architecture, configuration and feature pages and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given a reader of features/browser.mdx, when they open the section \"Open tabs\", then it names the ⋯ menu item, the bulk button, the 24-hour rule and what is never closed, and the troubleshooting row shows the new limit message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given a reader of configuration/browser.mdx, when they read max_tabs, then it says that an unloaded tab of finished work makes room first and that open work is never closed for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given a reader of docs/BROWSER-ARCHITECTURE.md, when they look for the tab limit, then it shows what counts as finished and as in use, the four new routes and the browser_closed_tabs table; and changelog.d/pan-7711.md creates one entry in the format of its README.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "open-tabs-list",
+        "to": "closed-tabs-history",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-tabs-history",
+        "to": "make-room",
+        "type": "blocks"
+      },
+      {
+        "from": "make-room",
+        "to": "finished-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-tabs-history",
+        "to": "open-tabs-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "finished-sweep",
+        "to": "bulk-close",
+        "type": "blocks"
+      },
+      {
+        "from": "open-tabs-pane",
+        "to": "bulk-close",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -12,7 +12,7 @@ import { countBookWork, type BookWork } from '../../../../../lib/orders/book-wor
 import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import type { DerivedIssueState } from '../../types';
-import type { OrderBookProgressItemView, OrderBookView } from './types';
+import type { BookListRow, OrderBookProgressItemView, OrderBookView } from './types';
 
 export type ItemStatusTone = 'success' | 'warning' | 'info' | 'neutral';
 export type ItemStatusKind = 'abandoned' | 'landed' | 'parked' | 'review' | 'working' | 'waiting' | 'ready';
@@ -96,8 +96,8 @@ export function unmetPrerequisites(context: OrderBookContext, item: OrderBookIte
 }
 
 /** What is left to do in a book, counted from live state, so every number on the page agrees with its rows. */
-export function bookWorkOf(book: OrderBookView, derivedById: Readonly<Record<string, DerivedIssueState>>): BookWork {
-  const progress = new Map(book.progress.items?.map((entry) => [entry.issue.toUpperCase(), entry]));
+export function bookWorkOf(book: Pick<BookListRow, 'items' | 'progress'>, derivedById: Readonly<Record<string, DerivedIssueState>>): BookWork {
+  const progress = new Map(book.progress?.items?.map((entry) => [entry.issue.toUpperCase(), entry]));
   return countBookWork(
     book.items.map((item) => progress.get(item.issue.toUpperCase()) ?? { issue: item.issue }),
     (issue) => (derivedById[issue] ?? derivedById[issue.toUpperCase()])?.state,

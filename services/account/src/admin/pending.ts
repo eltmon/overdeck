@@ -1,15 +1,13 @@
 /**
  * Admin screen: pending sign-in attempts and account deletions in progress (PRD PAN-4293 §7.12 parts 5–6; D-10, D-14, D-16; FR-10).
  */
-import type { DeletionJobRow } from '../deletion.ts';
+import { DELETION_OVERDUE_MS, type DeletionJobRow } from '../deletion.ts';
 import type { Handler, RequestContext } from '../env.ts';
 import { addGrant, getPendingAttempt, listPendingAttempts } from '../grants.ts';
 import { redirect } from '../http.ts';
 import { errorPage, escapeHtml } from '../pages.ts';
 import { ALLOW_SEMANTICS_MESSAGE, formatDateTime } from './screen.ts';
 import { requireOwnerSession, type AdminSession } from './session.ts';
-
-export const OVERDUE_AFTER_MS = 24 * 3_600_000;
 
 async function pendingSection(rc: RequestContext, session: AdminSession): Promise<string> {
   const rows = await listPendingAttempts(rc);
@@ -43,7 +41,7 @@ async function deletionsSection(rc: RequestContext): Promise<string> {
     .map((j) => {
       const ageMs = now - j.requested_at;
       const hours = Math.floor(ageMs / 3_600_000);
-      const age = ageMs >= OVERDUE_AFTER_MS ? `<span class="warn">${hours} h, overdue</span>` : `${hours} h`;
+      const age = ageMs >= DELETION_OVERDUE_MS ? `<span class="warn">${hours} h, overdue</span>` : `${hours} h`;
       return `<tr>
 <td>${escapeHtml(j.user_id)}</td>
 <td>${escapeHtml(formatDateTime(j.requested_at))}</td>

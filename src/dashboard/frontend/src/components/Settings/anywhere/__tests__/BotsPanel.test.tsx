@@ -115,7 +115,7 @@ describe('BotsPanel (PAN-4951 WI-7)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Remove' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('The connector loses access at once.')).toBeInTheDocument();
+    expect(within(dialog).getByText('The connector loses access at once. If the bot no longer runs, also revoke it on your account page: account.overdeck.ai/account')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));

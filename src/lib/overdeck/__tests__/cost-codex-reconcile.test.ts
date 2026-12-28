@@ -123,6 +123,12 @@ describe('CostWriter.reconcile — codex per-turn update-on-growth', () => {
     expect(globalEvents.every((event) => event.effort === null)).toBe(true);
   });
 
+  it('records a council member without an issue under its council id', async () => {
+    seedCodexAgent(odb, { input: 12000, cached: 4000, output: 800 }, 'agent-council_overdeck-worker-2');
+    const result = await collectCodexCostEvents({ agentIds: ['agent-council_overdeck-worker-2'] });
+    expect(result.events.map(({ issueId }) => issueId)).toEqual(['COUNCIL_OVERDECK']);
+  });
+
   it('returns cold-sweep events in bounded batches', async () => {
     const rolloutFile = seedCodexAgent(odb, { input: 12000, cached: 4000, output: 800 });
     appendTokenCount(rolloutFile, { input: 18000, cached: 6000, output: 1500 });
@@ -159,8 +165,8 @@ function makeWriterLayer(odb: OverdeckTestDb) {
   );
 }
 
-function seedCodexAgent(odb: OverdeckTestDb, usage: { input: number; cached: number; output: number }): string {
-  const agentDir = join(odb.home, 'agents', 'agent-pan-9999');
+function seedCodexAgent(odb: OverdeckTestDb, usage: { input: number; cached: number; output: number }, agentId = 'agent-pan-9999'): string {
+  const agentDir = join(odb.home, 'agents', agentId);
   const dayDir = join(agentDir, 'codex-home', 'sessions', '2026', '07', '05');
   mkdirSync(dayDir, { recursive: true });
   writeFileSync(join(agentDir, 'state.json'), JSON.stringify({ issueId: 'PAN-9999', role: 'work' }), 'utf8');
