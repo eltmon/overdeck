@@ -41,6 +41,7 @@ function secretRecord(overrides: Partial<StoredAgentRequest> = {}): StoredAgentR
     name: 'SIGN_IN_CODE',
     prompt: 'The one-time sign-in code',
     hint: null,
+    signIn: null,
     ownerDir: '/home/op/.overdeck/agents/agent-pan-1',
     createdAtMs: T0,
     expiresAtMs: T0 + 3_600_000,
@@ -63,6 +64,7 @@ function machineRecord(overrides: Partial<StoredAgentRequest> = {}): StoredAgent
     name: null,
     prompt: null,
     hint: 'My Desk Mac',
+    signIn: null,
     ownerDir: '/home/op/.overdeck/conversations/conv-a',
     createdAtMs: T0 + 1_000,
     expiresAtMs: T0 + 86_400_000,
@@ -136,13 +138,45 @@ describe('agentRequestRecords (PAN-5986)', () => {
     expect(getOverdeckDatabase().prepare('SELECT id FROM agent_requests WHERE id = ?').get('req-bogus')).toBeUndefined();
   });
 
-  it('the table has 17 columns and none named value', async () => {
+  it('the table has 18 columns and none named value', async () => {
     const { agentRequestRecords } = await import('../agent-request-records.js');
     const { getOverdeckDatabase } = await import('../infra.js');
     agentRequestRecords.loadAll();
 
     const columns = getOverdeckDatabase().prepare('PRAGMA table_info(agent_requests)').all<{ name: string }>();
-    expect(columns).toHaveLength(17);
+    expect(columns).toHaveLength(18);
     expect(columns.map((column) => column.name)).not.toContain('value');
+  });
+
+  const signInRecord = (overrides: Partial<StoredAgentRequest> = {}): StoredAgentRequest => secretRecord({
+    id: 'req-sign-in',
+    kind: 'sign-in',
+    name: 'Slack',
+    prompt: 'To create the Slack app',
+    signIn: { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null },
+    ...overrides,
+  });
+
+  it('adds the sign_in column to a table of an older version, and a sign-in row survives loadAll (PAN-7797)', async () => {
+    const { agentRequestRecords } = await import('../agent-request-records.js');
+    const { getOverdeckDatabase } = await import('../infra.js');
+    const db = getOverdeckDatabase();
+    db.exec('CREATE TABLE agent_requests (id text PRIMARY KEY NOT NULL, kind text NOT NULL, agent_id text NOT NULL, agent_kind text NOT NULL, issue_id text, label text NOT NULL, name text, prompt text, hint text, owner_dir text NOT NULL, created_at integer NOT NULL, expires_at integer NOT NULL, status text NOT NULL, ended_at integer, result_file text, result_machine_environment_id text, result_machine_label text)');
+    db.prepare(`
+      INSERT INTO agent_requests (id, kind, agent_id, agent_kind, label, owner_dir, created_at, expires_at, status)
+      VALUES ('req-old', 'secret', 'agent-pan-1', 'agent', 'PAN-1 work', '/x', ?, ?, 'pending')
+    `).run(T0 - 1, T0 + 1_000);
+
+    agentRequestRecords.insert(signInRecord());
+
+    expect(agentRequestRecords.loadAll()).toEqual([expect.objectContaining({ id: 'req-old', signIn: null }), signInRecord()]);
+    expect(agentRequestRecords.loadAll()).toHaveLength(2);
+  });
+
+  it.each(['signed-in', 'done', 'tab-closed'] as const)('keeps a sign-in that ended %s', async (status) => {
+    const { agentRequestRecords } = await import('../agent-request-records.js');
+    agentRequestRecords.insert(signInRecord());
+    agentRequestRecords.settle('req-sign-in', status, T0 + 5_000, null);
+    expect(agentRequestRecords.loadAll()).toEqual([signInRecord({ status, endedAtMs: T0 + 5_000 })]);
   });
 });

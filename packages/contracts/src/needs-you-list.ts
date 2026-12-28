@@ -203,6 +203,7 @@ function subjectsAsk(subjects: readonly PendingInputSubject[], resolution: Needs
 
 function decisionAsk(decision: NeedsYouDecision): string {
   const { agentRequest: request, agentQuestion: question } = decision;
+  if (request?.kind === 'sign-in') return request.signIns[0]?.reason ?? describePendingInput(decision.kinds);
   if (request) return request.kind === 'secret' ? `Secret requested: ${request.name}` : `Machine link requested: ${request.hint}`;
   return question ? question.context : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? needsYouAction(decision.kinds) ?? describePendingInput(decision.kinds);
 }

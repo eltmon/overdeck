@@ -121,18 +121,20 @@ export function namedQuestionIds(text: string, feed: AgentQuestionFeed): string[
 /** PAN-4941, PAN-4942 — a pending agent request as `GET /api/agent-requests` serves it (never a value). */
 export interface AgentRequestRow {
   id: string;
-  kind: 'secret' | 'machine-link';
+  kind: 'secret' | 'machine-link' | 'sign-in';
   agentId: string;
   agentKind: 'agent' | 'conversation';
   /** The caller's issue id, or null. */
   issueId?: string | null;
   label: string;
-  /** Secret requests only. */
+  /** The secret's name, or the site of a sign-in. */
   name?: string;
-  /** Secret requests only. */
+  /** What the secret is for, or why the agent needs the sign-in. */
   prompt?: string;
   /** Machine-link requests only. */
   hint?: string;
+  /** Sign-in requests only. */
+  tabId?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -168,6 +170,32 @@ export interface PlanUsageAlert {
 }
 
 // ─── The decision ────────────────────────────────────────────────────────────
+
+interface AgentRequestAsker {
+  agentId: string;
+  agentKind: 'agent' | 'conversation';
+}
+
+/** PAN-7797 — one pending sign-in on one tab of Overdeck's browser. */
+export interface NeedsYouSignIn extends AgentRequestAsker {
+  id: string;
+  site: string;
+  reason: string;
+  tabId: string;
+}
+
+/**
+ * PAN-7797 — the pending sign-ins of one issue, or of one agent or conversation without an issue. `id` names
+ * the group, so it stays the same when another sign-in joins; every other field is the oldest sign-in's.
+ */
+export interface NeedsYouSignInGroup extends AgentRequestAsker {
+  id: string;
+  kind: 'sign-in';
+  issueId: string | null;
+  expiresAt: string;
+  /** Oldest first, never empty. */
+  signIns: NeedsYouSignIn[];
+}
 
 export interface NeedsYouDecision {
   /** The subject id `requestReopen` routes on: an agent id or a conversation name. */
@@ -211,10 +239,11 @@ export interface NeedsYouDecision {
   machineLabel?: string;
   /** PAN-4651 — the subject lives on a linked machine: open it there; no inline answer here. */
   remote?: boolean;
-  /** PAN-4941, PAN-4942 — set on an agent request row; DecisionCard renders AgentRequestCard for it. */
+  /** PAN-4941, PAN-4942, PAN-7797 — set on an agent request row; DecisionCard renders AgentRequestCard for it. */
   agentRequest?:
     | { id: string; kind: 'secret'; name: string; prompt: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
-    | { id: string; kind: 'machine-link'; hint: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string };
+    | { id: string; kind: 'machine-link'; hint: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
+    | NeedsYouSignInGroup;
   /** PAN-4946 — set on an MCP OAuth sign-in waiting for a decision. */
   mcpSignIn?: McpSignInApproval;
   /** PAN-5093 — set on the disk alert decision; the card ignores `source`. */
@@ -275,6 +304,8 @@ const BLOCKING_KINDS = new Set([
   'secretRequest',
   // PAN-4942 — the agent is parked in link_machine_wait until the operator links or dismisses.
   'machineLink',
+  // PAN-7797 — the agent keeps off its tab until the operator signed in or declined.
+  'signInRequest',
   // PAN-4946 — an MCP client cannot proceed until its sign-in is approved or denied.
   'mcpSignIn',
   // PAN-5686 — a bot's connector waits on this machine until root approves or denies its request.
@@ -293,7 +324,52 @@ export function isBlockingDecision(kinds: ReadonlyArray<string>): boolean {
 
 // ─── One builder per feed ────────────────────────────────────────────────────
 
-/** Pending secret and machine-link requests as blocking decisions, one row per request (D-9). Other kinds are skipped. */
+/** "Sign in to Slack and GitHub for PAN-6604": each site once, and only their number from three on. */
+function signInTitle(sites: readonly string[], who: string): string {
+  const named = [...new Map(sites.map((site) => [site.toLowerCase(), site])).values()];
+  return `Sign in to ${named.length > 2 ? `${named.length} sites` : named.join(' and ')} for ${who}`;
+}
+
+/** PAN-7797: one blocking decision per group of pending sign-ins. */
+function signInDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision[] {
+  const groups = new Map<string, AgentRequestRow[]>();
+  for (const row of [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const id = `sign-in:${row.issueId ? row.issueId.toUpperCase() : `${row.agentKind}:${row.agentId}`}`;
+    groups.set(id, [...(groups.get(id) ?? []), row]);
+  }
+  return [...groups].map(([id, group]) => {
+    const oldest = group[0]!;
+    return {
+      id,
+      source: oldest.agentKind,
+      label: signInTitle(group.map((row) => row.name ?? ''), oldest.issueId?.toUpperCase() ?? oldest.label),
+      kinds: ['signInRequest'],
+      since: oldest.createdAt,
+      blocking: true,
+      agentRequest: {
+        id,
+        kind: 'sign-in',
+        agentId: oldest.agentId,
+        agentKind: oldest.agentKind,
+        issueId: oldest.issueId ?? null,
+        expiresAt: oldest.expiresAt,
+        signIns: group.map((row) => ({
+          id: row.id,
+          site: row.name ?? '',
+          reason: row.prompt ?? '',
+          tabId: row.tabId ?? '',
+          agentId: row.agentId,
+          agentKind: row.agentKind,
+        })),
+      },
+    };
+  });
+}
+
+/**
+ * Pending agent requests as blocking decisions: one per secret and machine-link request (D-9), and one per
+ * group of sign-ins (PAN-7797). Other kinds are skipped.
+ */
 export function agentRequestDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision[] {
   const out: NeedsYouDecision[] = [];
   for (const row of rows) {
@@ -335,7 +411,7 @@ export function agentRequestDecisions(rows: ReadonlyArray<AgentRequestRow>): Nee
       });
     }
   }
-  return out;
+  return [...out, ...signInDecisions(rows.filter((row) => row.kind === 'sign-in'))];
 }
 
 /** PAN-4946 — pending MCP OAuth sign-ins as blocking decisions, one row per approval. */
@@ -565,7 +641,7 @@ export function usageLimitHoldLabel(snapshot: UsageLimitHoldSnapshot): string {
  * menu, which the hold row already shows; only kinds with their own structured
  * payload stay.
  */
-const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'secretRequest', 'machineLink']);
+const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'secretRequest', 'machineLink', 'signInRequest']);
 
 export function heldSubjectKinds(kinds: ReadonlyArray<string>): string[] {
   return kinds.filter((kind) => HELD_SUBJECT_KINDS.has(kind));

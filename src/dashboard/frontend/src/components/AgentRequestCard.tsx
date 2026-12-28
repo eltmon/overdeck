@@ -19,6 +19,9 @@
  * machine dialog with the request id so the dialog resolves it after linking,
  * and **Dismiss**, which declines it. No pairing code passes through here.
  *
+ * A sign-in (`request_sign_in`, PAN-7797) shows its title and reasons, for every
+ * viewer: it is answered on the page itself, so it never gets a password input.
+ *
  * PAN-5541 WI-3: `AgentRequestAnswer` is the answer body alone (no frame, no
  * testid), so the agent-request dialog and the pinned terminal-view cards can
  * reuse it without duplicating state. `onAnswered`/`onLinkOpened` let a
@@ -111,6 +114,14 @@ export function AgentRequestAnswer({
   const [error, setError] = useState<string | null>(null);
 
   if (!request) return null;
+  if (request.kind === 'sign-in') {
+    return (
+      <>
+        <p className={styles.prompt}>{decision.label}</p>
+        {request.signIns.map((signIn) => <p key={signIn.id} className={styles.meta}>{signIn.reason}</p>)}
+      </>
+    );
+  }
   const base = `/api/agent-requests/${encodeURIComponent(request.id)}`;
 
   async function answer(path: string, body: Record<string, unknown>, outcome: 'sent' | 'declined') {

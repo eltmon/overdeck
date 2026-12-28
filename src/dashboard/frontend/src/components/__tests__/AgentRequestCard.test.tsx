@@ -76,6 +76,24 @@ describe('AgentRequestCard', () => {
     expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   });
 
+  it.each(['root-session', 'device'] as const)('shows a %s viewer the title and the reasons of a sign-in, without a password input (PAN-7797)', (viewer) => {
+    const asker = { agentId: 'agent-pan-1', agentKind: 'agent' } as const;
+    const signIn: Decision = {
+      ...decision,
+      id: 'sign-in:PAN-1',
+      label: 'Sign in to Slack for PAN-1',
+      kinds: ['signInRequest'],
+      agentRequest: {
+        ...asker, id: 'sign-in:PAN-1', kind: 'sign-in', issueId: 'PAN-1', expiresAt: '2026-12-29T00:00:00.000Z',
+        signIns: [{ ...asker, id: REQUEST_ID, site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+      },
+    };
+    const { container } = renderAs(viewer, <AgentRequestAnswer decision={signIn} />);
+    expect(screen.getByText('Sign in to Slack for PAN-1')).toBeInTheDocument();
+    expect(screen.getByText('To create the Slack app')).toBeInTheDocument();
+    expect(container.querySelector('input')).toBeNull();
+  });
+
   it('posts { value } to the secret route and clears the input on success', async () => {
     const fetchMock = mockFetch(200, { requestId: REQUEST_ID, status: 'delivered' });
     renderAs('root-session');
