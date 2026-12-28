@@ -29,7 +29,7 @@ export type BrowserTabRecording = NonNullable<Extract<BrowserViewerOutput, { typ
 /** PAN-6052: the local document the shown tab shows, from the latest `documentPage` output. */
 export type BrowserDocumentPage = NonNullable<Extract<BrowserViewerOutput, { type: 'documentPage' }>['document']>
 
-export type BrowserChromePanel = 'find' | 'device' | 'history' | null
+export type BrowserChromePanel = 'find' | 'device' | 'history' | 'openTabs' | null
 
 /** PAN-6048: the shown tab's extension toolbar, from the latest `extensionToolbar` output. */
 export type BrowserExtensionToolbar = Omit<Extract<BrowserViewerOutput, { type: 'extensionToolbar' }>, 'type'>

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { DialogProvider } from '../../../DialogProvider'
 import { BrowserPaneMessage, type BrowserPaneMessageProps, type BrowserPaneMessageState } from './BrowserPaneMessage'
 
 // PAN-6038 (WI-19): every pane message renders its copy and its action.
@@ -13,6 +14,8 @@ vi.mock('../../../../lib/wsTransport', () => ({
 
 let calls: Array<{ method: string; url: string }>
 let engineOk = false
+// PAN-7711: GET /api/browser/open-tabs; null answers 500.
+let openTabs: unknown[] | null = []
 // PAN-6047: GET /api/workspaces/PAN-1 and the stack start answer.
 let workspaceBody: unknown = {}
 let releaseStart: (() => void) | null = null
@@ -20,6 +23,7 @@ let releaseStart: (() => void) | null = null
 beforeEach(() => {
   calls = []
   engineOk = false
+  openTabs = []
   workspaceBody = {}
   releaseStart = null
   vi.stubGlobal(
@@ -47,6 +51,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({ ok: true }), { status: 200 })
       }
       if (url === '/api/workspaces/PAN-1') return new Response(JSON.stringify(workspaceBody), { status: 200 })
+      if (url === '/api/browser/open-tabs') return openTabs ? new Response(JSON.stringify({ maxTabs: 32, tabs: openTabs })) : new Response('{}', { status: 500 })
       if (init.method === 'DELETE') return new Response(null, { status: 204 })
       return new Response(JSON.stringify({}), { status: 200 })
     }),
@@ -61,7 +66,9 @@ const renderMessage = (state: BrowserPaneMessageState, props: Partial<BrowserPan
   const handlers = { onRetry: vi.fn(), onReloadPage: vi.fn(), onTabClosed: vi.fn() }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BrowserPaneMessage state={state} tabId="tab-1" {...handlers} {...props} />
+      <DialogProvider>
+        <BrowserPaneMessage state={state} tabId="tab-1" {...handlers} {...props} />
+      </DialogProvider>
     </QueryClientProvider>,
   )
   return handlers
@@ -143,11 +150,42 @@ describe('BrowserPaneMessage', () => {
     await waitFor(() => expect(handlers.onRetry).toHaveBeenCalled())
   })
 
-  it('names the tab limit and tries again', () => {
-    const handlers = renderMessage({ kind: 'tab-limit', maxTabs: 32 })
-    expect(screen.getByText('32 browser tabs are open, the most this browser allows. Close a tab in another browser pane, then try again.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(handlers.onRetry).toHaveBeenCalled()
+  describe('the tab limit (PAN-7711)', () => {
+    const openTab = (closable: boolean) => ({
+      tabId: 'other', url: 'https://a.test/', title: 'Old report', owner: { kind: 'conversation', name: 'conv-old' }, ownerTitle: 'Old work',
+      work: closable ? 'finished' : 'open', finishedAt: closable ? '2026-12-01T00:00:00.000Z' : null, openedAt: '2026-11-01T00:00:00.000Z',
+      loaded: false, hidden: false, use: null, closable,
+    })
+
+    it('names the limit, lists the open tabs, and opens its own tab once one is closed', async () => {
+      openTabs = [openTab(true)]
+      const handlers = renderMessage({ kind: 'tab-limit', maxTabs: 32 })
+      expect(screen.getByText('32 browser tabs are open, the most this browser allows.')).toBeTruthy()
+      expect(await screen.findByText('Close a tab and this one opens by itself.')).toBeTruthy()
+      expect(handlers.onRetry).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Close Old report' }))
+      await waitFor(() => expect(handlers.onRetry).toHaveBeenCalledOnce())
+      expect(calls).toContainEqual({ method: 'DELETE', url: '/api/browser/tabs/other' })
+    })
+
+    it('says so when no tab of finished work can be closed', async () => {
+      openTabs = [openTab(false)]
+      renderMessage({ kind: 'tab-limit', maxTabs: 32 })
+      expect(await screen.findByText('No open tab of finished work can be closed. Close one that you no longer need.')).toBeTruthy()
+    })
+
+    it('keeps Try again when the list cannot be loaded, and loads the list again with it', async () => {
+      openTabs = null
+      const handlers = renderMessage({ kind: 'tab-limit', maxTabs: 32 })
+      expect(await screen.findByText('The list of open tabs could not be loaded.')).toBeTruthy()
+      const reads = () => calls.filter((call) => call.url === '/api/browser/open-tabs').length
+      const before = reads()
+      openTabs = [openTab(true)]
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(handlers.onRetry).toHaveBeenCalled()
+      expect(await screen.findByText('Old report')).toBeTruthy()
+      expect(reads()).toBe(before + 1)
+    })
   })
 
   it('shows a reconnect over the stream and an ended session', () => {
