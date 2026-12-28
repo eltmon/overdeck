@@ -1466,3 +1466,10 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **"After 21:36" was no condition.** A daily job runs in the old server as soon as it is due, so a restart after that time does not contain it (#7572). To count a start with a daily job in it, restart between the due time and the next check of the old server.
 - **A restart waits for the newest tested commit, not for the newest commit.** With a merge every ten minutes the newest one is never tested; take the newest green run of `main`.
 - **Browser tabs of finished work** filled the browser to 31 of 32 (#7711). **A settled conversation** stayed settled although it worked for four days (#7712).
+
+### 2026-12-28, night
+
+- **The limit for GitHub looks acts since 02:17** (#7499, build efbb532c; the way back is the build before it, f8c622081). First start: 14 looks, none held back.
+- **Test a held change together with the current `main` before it is merged.** #7689 and #7681 were both green alone; together every project ended as "failed" on a first start.
+- **Measure every part of a page by name.** "Everything within 5 seconds" was true for four parts of six; the other two came after 10 minutes or never.
+- **Read which part of a split issue is merged before reporting.** Google Chat was reported as merged after part 1 of 6.
