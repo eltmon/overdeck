@@ -157,6 +157,14 @@ describe('agentRequestRecords (PAN-5986)', () => {
     ...overrides,
   });
 
+  it('stores the new tab of a sign-in (PAN-7797)', async () => {
+    const { agentRequestRecords } = await import('../agent-request-records.js');
+    const facts = { tabId: 'tab-2', startOrigin: 'https://slack.com', doneUrl: null };
+    agentRequestRecords.insert(signInRecord());
+    agentRequestRecords.moveSignIn(signInRecord().id, facts);
+    expect(agentRequestRecords.loadAll()).toEqual([signInRecord({ signIn: facts })]);
+  });
+
   it('adds the sign_in column to a table of an older version, and a sign-in row survives loadAll (PAN-7797)', async () => {
     const { agentRequestRecords } = await import('../agent-request-records.js');
     const { getOverdeckDatabase } = await import('../infra.js');

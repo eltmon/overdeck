@@ -10,7 +10,7 @@ const START = 'https://slack.com/signin';
 const INSIDE = 'https://app.slack.com/client';
 
 const signIn = (id: string, tabId = `tab-${id}`, extra: Partial<WatchedSignIn> = {}): WatchedSignIn => ({
-  id, agentId: 'agent-pan-1', agentKind: 'agent', site: 'Slack', facts: { tabId, startOrigin: 'https://slack.com', doneUrl: null }, ...extra,
+  id, agentId: 'agent-pan-1', agentKind: 'agent', issueId: 'PAN-1', site: 'Slack', facts: { tabId, startOrigin: 'https://slack.com', doneUrl: null }, ...extra,
 });
 
 function fakeTab(tabId: string, url: string) {
@@ -53,9 +53,11 @@ function setup(stored: WatchedSignIn[] = []) {
   const ifLive = vi.fn(async (tabId: string, work: (tab: ServerTab) => Promise<unknown>) => {
     const live = tabs.get(tabId);
     if (live) return { live: true, value: await work(live.tab) };
-    return { live: false, exists: unloaded.has(tabId) };
+    return { live: false };
   });
   const protect = vi.fn(async () => unprotect);
+  const move = vi.fn();
+  const openAgain = vi.fn(async () => { open('tab-new', START); return 'tab-new'; });
   const make = () => new SignInWatch({
     store: {
       pending: () => [...pending.values()],
@@ -68,11 +70,13 @@ function setup(stored: WatchedSignIn[] = []) {
         settled.push([id, outcome]);
         return true;
       },
+      move,
     },
     tabs: {
       list: async () => [...tabs.keys(), ...unloaded].map((tabId) => ({ tabId, ...(openers.has(tabId) ? { openerTabId: openers.get(tabId) } : {}) }) as BrowserTabSnapshot),
       ifLive: ifLive as never,
       protect,
+      openAgain,
     },
     askerEnded,
     notify,
@@ -88,7 +92,7 @@ function setup(stored: WatchedSignIn[] = []) {
     pending.set(request.id, request);
     await watch.start(request, release);
   };
-  return { make, open, ask, tabs, unloaded, pending, settled, log, unprotect, askerEnded, notify, ifLive, protect };
+  return { make, open, ask, tabs, unloaded, pending, settled, log, unprotect, askerEnded, notify, ifLive, protect, move, openAgain };
 }
 
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1_000);
@@ -246,7 +250,7 @@ describe('telling the agent', () => {
     expect(env.notify).not.toHaveBeenCalled();
     await seconds(60);
     expect(env.notify).toHaveBeenCalledOnce();
-    expect(env.notify).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), signInMessage('done', 'Slack'));
+    expect(env.notify).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), signInMessage('done', 'Slack', 'tab-a'));
   });
 });
 
@@ -301,11 +305,39 @@ describe('without a request, and after a restart', () => {
     expect(env.settled).toEqual([['a', 'signed-in']]);
   });
 
-  it('settles tab-closed for a stored request whose tab is gone', async () => {
+  it('keeps a stored request whose tab is gone, opens its site once for all who ask, and goes on there', async () => {
     const env = setup([signIn('a')]);
-    env.make();
+    const watch = env.make();
+    await seconds(120);
+    expect(env.settled).toEqual([]);
+    expect(env.openAgain).not.toHaveBeenCalled();
+
+    expect(await Promise.all([watch.tabFor('a'), watch.tabFor('a')])).toEqual(['tab-new', 'tab-new']);
+    expect(env.openAgain).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a' }));
+    expect(env.move).toHaveBeenCalledExactlyOnceWith('a', 'tab-new');
+    expect([watch.holds('tab-new'), watch.holds('tab-a')]).toEqual([true, false]);
+    expect(await watch.tabFor('a')).toBe('tab-new');
+
+    const tab = env.tabs.get('tab-new')!;
+    tab.personTakes();
     await seconds(1);
-    expect(env.settled).toEqual([['a', 'tab-closed']]);
+    tab.goes(INSIDE);
+    await seconds(5);
+    expect(env.settled).toEqual([['a', 'signed-in']]);
+    await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS);
+    expect(env.notify).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), signInMessage('signed-in', 'Slack', 'tab-new'));
+    expect(await watch.tabFor('a')).toBeNull();
+  });
+
+  it('opens nothing for a tab that is there but has no page, and tries again after a refusal', async () => {
+    const env = setup([signIn('a'), signIn('b')]);
+    env.unloaded.add('tab-a');
+    const watch = env.make();
+    expect(await watch.tabFor('a')).toBe('tab-a');
+    expect(env.openAgain).not.toHaveBeenCalled();
+    env.openAgain.mockRejectedValueOnce(new Error('limit'));
+    await expect(watch.tabFor('b')).rejects.toThrow('limit');
+    expect(await watch.tabFor('b')).toBe('tab-new');
   });
 });
 

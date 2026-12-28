@@ -35,8 +35,8 @@ const credentialOf = (request: HttpServerRequest.HttpServerRequest) => {
   return typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null;
 };
 
-export function signInHarness(bridge: () => string | null = () => null) {
-  const harness = hostHarness();
+/** The agent's routes and the person's answer route over `host`, as HTTP calls. */
+export function signInCalls(host: () => Promise<ServerBrowser['Service']>, bridge: () => string | null = () => null) {
   const deps: BrowserAgentRouteDeps = {
     credential: (request) => credentialOf(request) as BrowserCallerCredential | null,
     trustedLocal: () => false,
@@ -67,7 +67,7 @@ export function signInHarness(bridge: () => string | null = () => null) {
       ...(caller.header ? { [BROWSER_AGENT_HEADER]: caller.header } : {}),
     };
     const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method, headers, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }));
-    const service = await harness.host();
+    const service = await host();
     const response = await Effect.runPromise(
       Effect.scoped(
         Effect.flatMap(HttpRouter.toHttpEffect(routes), (app) =>
@@ -78,6 +78,13 @@ export function signInHarness(bridge: () => string | null = () => null) {
     const raw = (response.body as { body?: Uint8Array } | null)?.body;
     return { status: response.status, body: JSON.parse(raw && raw.length > 0 ? new TextDecoder().decode(raw) : '{}') as Record<string, unknown> };
   }
+
+  return { call, runtime: async () => runtimeFor(await host(), deps) };
+}
+
+export function signInHarness(bridge: () => string | null = () => null, options: Parameters<typeof hostHarness>[0] = {}) {
+  const harness = hostHarness(options);
+  const { call, runtime } = signInCalls(harness.host, bridge);
 
   /** A tab of PAN-1 that shows `url`; its page has `fields.count` visible sign-in fields. */
   async function openTab(url: string | null = 'https://slack.com/signin') {
@@ -100,7 +107,7 @@ export function signInHarness(bridge: () => string | null = () => null) {
     await settle();
   }
 
-  return { harness, call, openTab, personOpens, runtime: async () => runtimeFor(await harness.host(), deps) };
+  return { harness, call, openTab, personOpens, runtime };
 }
 
 export function resetSignInAuth(): void {

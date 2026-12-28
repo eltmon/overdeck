@@ -411,6 +411,10 @@ describe('persistence (PAN-5986)', () => {
         const row = rows.get(id);
         if (row) rows.set(id, { ...row, status, endedAtMs });
       },
+      moveSignIn(id, signIn) {
+        const row = rows.get(id);
+        if (row) rows.set(id, { ...row, signIn });
+      },
       remove(ids) {
         calls.remove.push([...ids]);
         for (const id of ids) rows.delete(id);
@@ -560,6 +564,19 @@ describe('persistence (PAN-5986)', () => {
     const store = createAgentRequests({ persistence: port });
     expect(store.listPending()).toMatchObject([{ id: 'kept', kind: 'sign-in', name: 'Slack', signIn }]);
     expect(calls.remove).toEqual([['broken']]);
+  });
+
+  it('keeps the new tab of a pending sign-in over a restart, and moves no other request (PAN-7797)', () => {
+    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null };
+    const { port, rows } = fakePersistence([
+      stored({ id: 'waiting', kind: 'sign-in', signIn }),
+      stored({ id: 'ended', kind: 'sign-in', signIn, status: 'done', endedAtMs: START_MS - 1_000 }),
+    ]);
+    const store = createAgentRequests({ persistence: port });
+    for (const id of ['waiting', 'ended', 'unknown']) store.moveSignIn(id, 'tab-2');
+    expect(store.getForAnswer('waiting')?.view.signIn).toEqual({ ...signIn, tabId: 'tab-2' });
+    expect(createAgentRequests({ persistence: port }).listPending()).toMatchObject([{ id: 'waiting', signIn: { ...signIn, tabId: 'tab-2' } }]);
+    expect(rows.get('ended')?.signIn).toEqual(signIn);
   });
 
   it('answers a wait on a reloaded pending request when it is settled', async () => {

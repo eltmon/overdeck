@@ -4,10 +4,11 @@
  *   POST /api/browser/agent/sign-in           → 201, or 200 if pending  tell        request_sign_in, pan browser sign-in
  *   GET  /api/browser/agent/sign-in/:id/wait  → the status (≤ 50 s)     read:state  sign_in_wait
  *   POST /api/agent-requests/:id/sign-in      → { outcome }             a person    Done and Decline
+ *   POST /api/agent-requests/:id/sign-in/open → { tabId? }              a person    the screen, when the tab is gone
  *
  * The first two go through `agentRoute`, so the access gate, the tab scope and the caller are those
  * of every browser tool; an agent whose browser is on another machine gets 501, because the paths
- * are not on the bridge's list. The third takes only a person's session (`isPersonCredential`): an
+ * are not on the bridge's list. The other two take only a person's session (`isPersonCredential`): an
  * agent outside the sandbox can read the internal token, and must not end its own sign-in.
  *
  * No answer names more of the page than the agent gave itself (NFR-1): of the tab's address only
@@ -28,7 +29,7 @@ import { isPersonCredential } from '../person-credential.js';
 import type { SelfCaller } from '../self-caller.js';
 import { AGENT_REQUEST_PENDING_LIMIT, agentRequests, type AgentRequestView } from '../services/agent-requests.js';
 import { watchedSignIn } from '../services/sign-ins.js';
-import { agentRoute, type AgentAnswer, type AgentRuntime, type BrowserAgentRouteDeps, browserAgentRouteDeps, json, type Operation, runtimeFor } from './browser-agent.js';
+import { agentErrorAnswer, agentRoute, type AgentAnswer, type AgentRuntime, type BrowserAgentRouteDeps, browserAgentRouteDeps, json, type Operation, runtimeFor } from './browser-agent.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { parseWaitTimeoutMs } from './self-jobs.js';
@@ -111,7 +112,8 @@ function requestAnswer(view: AgentRequestView): Record<string, unknown> {
     };
   }
   const status = view.status as Parameters<typeof signInMessage>[0];
-  return { requestId: view.id, status, message: signInMessage(status, site) };
+  const tabId = view.signIn?.tabId ?? '';
+  return { requestId: view.id, status, tabId, message: signInMessage(status, site, tabId) };
 }
 
 const create: Operation = async ({ caller: anyCaller, runtime, body }) => {
@@ -155,6 +157,33 @@ const wait: Operation = async ({ caller: anyCaller, runtime, query, params }) =>
   return json(requestAnswer(view));
 };
 
+const UNKNOWN_REQUEST: AgentAnswer = { status: 404, body: { error: 'no such request', code: 'unknown-request' } };
+const WRONG_KIND: AgentAnswer = { status: 409, body: { error: 'request is not a sign-in request', code: 'wrong-kind' } };
+
+/**
+ * `POST /api/agent-requests/:id/sign-in/open`: the tab to sign in on, opened again when it is gone.
+ * A request that has ended answers its status without a tab.
+ */
+export async function handleSignInOpen(
+  credential: DashboardCredential | null,
+  id: string,
+  signIns: () => Pick<AgentRuntime['signIns'], 'tabFor'>,
+): Promise<AgentAnswer> {
+  if (!isPersonCredential(credential)) return PERSON_ONLY;
+  const held = agentRequests.getForAnswer(id)?.view;
+  if (!held) return UNKNOWN_REQUEST;
+  if (held.kind !== 'sign-in') return WRONG_KIND;
+  try {
+    const tabId = held.status === 'pending' ? await signIns().tabFor(id) : null;
+    const status = agentRequests.getForAnswer(id)?.view.status ?? 'expired';
+    return json({ requestId: id, status, ...(tabId === null ? {} : { tabId }) });
+  } catch (error) {
+    const { status, body } = agentErrorAnswer(error);
+    const { error: code, message } = body as { error: string; message?: string };
+    return { status, body: { error: message ?? code, code } };
+  }
+}
+
 /** `POST /api/agent-requests/:id/sign-in` with `{ outcome: 'done' | 'declined' }`. */
 export async function handleSignInAnswer(
   credential: DashboardCredential | null,
@@ -171,8 +200,8 @@ export async function handleSignInAnswer(
   }
   if (outcome !== 'done' && outcome !== 'declined') return { status: 400, body: { error: "outcome must be 'done' or 'declined'", code: 'bad-outcome' } };
   const held = agentRequests.getForAnswer(id)?.view;
-  if (!held) return { status: 404, body: { error: 'no such request', code: 'unknown-request' } };
-  if (held.kind !== 'sign-in') return { status: 409, body: { error: 'request is not a sign-in request', code: 'wrong-kind' } };
+  if (!held) return UNKNOWN_REQUEST;
+  if (held.kind !== 'sign-in') return WRONG_KIND;
   if (held.status === 'pending') await signIns().end(id, outcome);
   const status = agentRequests.getForAnswer(id)?.view.status ?? 'expired';
   if (held.status !== 'pending' || status !== outcome) return { status: 409, body: { error: `request is ${status}`, code: 'not-pending', status } };
@@ -187,9 +216,10 @@ export function makeBrowserAgentSignInRouteLayer(
   deps: BrowserAgentRouteDeps = browserAgentRouteDeps,
   personCredential: (request: HttpServerRequest.HttpServerRequest) => DashboardCredential | null = resolveRequestCredential,
 ) {
-  const answerRoute = HttpRouter.add(
+  type Handle = (credential: DashboardCredential | null, id: string, bodyText: string, signIns: () => AgentRuntime['signIns']) => Promise<AgentAnswer>;
+  const personRoute = (path: '/api/agent-requests/:id/sign-in' | '/api/agent-requests/:id/sign-in/open', handle: Handle) => HttpRouter.add(
     'POST',
-    '/api/agent-requests/:id/sign-in',
+    path,
     httpHandler(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -199,7 +229,7 @@ export function makeBrowserAgentSignInRouteLayer(
         const params = yield* HttpRouter.params;
         const bodyText = yield* request.text;
         const answer = yield* Effect.promise(() =>
-          handleSignInAnswer(personCredential(request), params['id'] ?? '', bodyText, () => runtimeFor(service, deps).signIns));
+          handle(personCredential(request), params['id'] ?? '', bodyText, () => runtimeFor(service, deps).signIns));
         return HttpServerResponse.setHeader(jsonResponse(answer.body, { status: answer.status }), 'Cache-Control', 'no-store');
       }),
     ),
@@ -207,7 +237,8 @@ export function makeBrowserAgentSignInRouteLayer(
   return Layer.mergeAll(
     agentRoute('POST', '/api/browser/agent/sign-in', create, deps),
     agentRoute('GET', '/api/browser/agent/sign-in/:id/wait', wait, deps),
-    answerRoute,
+    personRoute('/api/agent-requests/:id/sign-in', handleSignInAnswer),
+    personRoute('/api/agent-requests/:id/sign-in/open', (credential, id, _body, signIns) => handleSignInOpen(credential, id, signIns)),
   );
 }
 

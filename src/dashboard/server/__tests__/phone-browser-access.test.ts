@@ -54,6 +54,7 @@ const PHONE_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/browser/settings'],
   // PAN-7797: Done and Decline on the sign-in screen.
   ['POST', '/api/agent-requests/r1/sign-in'],
+  ['POST', '/api/agent-requests/r1/sign-in/open'],
 ];
 
 /** Admin browser routes outside the list: a phone stays refused there. */
@@ -134,8 +135,8 @@ afterEach(async () => {
 });
 
 describe('the phone browser route list (D-1)', () => {
-  it('lists the nine HTTP rows of the D-1 table and the sign-in answer (PAN-7797), and keeps each at admin in the scope table', () => {
-    expect(PHONE_BROWSER_ROUTES).toHaveLength(10);
+  it('lists the nine HTTP rows of the D-1 table and the two of the sign-in screen (PAN-7797), and keeps each at admin in the scope table', () => {
+    expect(PHONE_BROWSER_ROUTES).toHaveLength(11);
     for (const [method, path] of PHONE_ROWS) {
       expect(isPhoneBrowserRoute(method, path), `${method} ${path}`).toBe(true);
       expect(requiredScopeFor(method, path), `${method} ${path}`).toBe('admin');

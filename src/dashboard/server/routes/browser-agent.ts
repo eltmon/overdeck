@@ -237,7 +237,9 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
       return () => listeners.delete(listener);
     },
   };
-  const signIns = makeSignInWatch(service);
+  const agentProfile = deps.agentProfile ?? ((owner: BrowserTabOwner) => agentProfileFor(owner));
+  const signIns = makeSignInWatch(service, agentProfile);
+  service.keepOpen((tabId) => signIns.holds(tabId));
   const sessions = new AgentSessions({
     tabs: async () => {
       const [tabs, viewers] = await Promise.all([host.listTabs(), host.viewerCounts()]);
@@ -262,7 +264,7 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     sessions,
     policy: defaultNavigationPolicyInput,
     publishReveal,
-    agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)),
+    agentProfile,
     // PAN-6047 D-10/D-24: new agent tabs run on the owner's default machine.
     defaultExecutionHost: deps.defaultExecutionHost ?? ((owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps)),
     environmentOf,

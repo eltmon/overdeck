@@ -313,11 +313,13 @@ export class AgentSessions {
     const cutoff = this.now() - AGENT_TAB_IDLE_MS;
     for (const [agentId, record] of this.agents) {
       for (const tabId of [...record.tabsOpened]) {
+        // The wait for a person is not idle time: after it the agent has the full 30 minutes to come back.
+        if (this.host.held?.(tabId)) record.usedAt.set(tabId, this.now());
         if (!viewers.has(tabId)) {
           this.forgetTab(tabId);
           continue;
         }
-        if ((record.usedAt.get(tabId) ?? 0) <= cutoff && viewers.get(tabId) === 0 && !this.reclaiming.has(tabId) && !this.host.held?.(tabId)) {
+        if ((record.usedAt.get(tabId) ?? 0) <= cutoff && viewers.get(tabId) === 0 && !this.reclaiming.has(tabId)) {
           this.releaseClaim(agentId, tabId);
           await this.host.closeTab(tabId).catch(() => undefined);
           this.forgetTab(tabId);

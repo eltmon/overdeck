@@ -2,7 +2,12 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../lib/agents/messaging.js', () => ({ messageAgent: vi.fn(async () => ({ delivered: true })) }));
+// The watch asks every minute whether the asker still works; these tests hold for longer.
+vi.mock('../../services/agent-questions.js', () => ({ liveAsker: async () => ({ ended: false }) }));
 
+import type { StoredTabRow } from '../../../../lib/browser/stored-tabs.js';
+import { ownerKey } from '../../../../lib/browser/owner-work.js';
+import { stopServerBrowser } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { agentRequests } from '../../services/agent-requests.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { BY_HEADER, BY_TOKEN, OPERATOR, OTHER_AGENT, resetSignInAuth, signInHarness, stopSignInHarness } from './sign-in-harness.js';
@@ -87,8 +92,8 @@ describe('asking for a sign-in', () => {
 
 describe('waiting for the end', () => {
   it.each([
-    ['signed-in', 'The page left the sign-in to Slack. Take a snapshot to check, then go on.'],
-    ['done', 'The operator says the sign-in to Slack is done. Take a snapshot to check, then go on.'],
+    ['signed-in', 'The page left the sign-in to Slack. Take a snapshot of tab {tab} to check, then go on.'],
+    ['done', 'The operator says the sign-in to Slack is done. Take a snapshot of tab {tab} to check, then go on.'],
     ['declined', 'The operator declined the sign-in to Slack.'],
     ['tab-closed', 'The tab was closed before the sign-in to Slack was done. Open a new tab and ask again if you still need it.'],
     ['expired', 'Nobody signed in to Slack in 24 hours.'],
@@ -98,7 +103,7 @@ describe('waiting for the end', () => {
     const { requestId } = (await call(BY_TOKEN, 'POST', ASK, { tabId, ...slack })).body as { requestId: string };
     const waiting = call(BY_TOKEN, 'GET', `${ASK}/${requestId}/wait?timeoutMs=50000`);
     await (await runtime()).signIns.end(requestId, outcome);
-    expect(await waiting).toEqual({ status: 200, body: { requestId, status: outcome, message } });
+    expect(await waiting).toEqual({ status: 200, body: { requestId, status: outcome, tabId, message: message.replace('{tab}', tabId) } });
   });
 
   it("answers 404 for another agent's request and 400 for a wait of more than 50 s", async () => {
@@ -159,5 +164,92 @@ describe('Done and Decline', () => {
     expect(requiredScopeFor('POST', '/api/agent-requests/r1/sign-in')).toBe('admin');
     expect(requiredScopeFor('POST', ASK)).toBe('tell');
     expect(requiredScopeFor('GET', `${ASK}/r1/wait`)).toBe('read:state');
+  });
+});
+
+describe('the tab while the sign-in waits', () => {
+  const OWNER = { kind: 'issue', issueId: 'PAN-1' } as const;
+  const MINUTE = 60_000;
+
+  /** The restore list as a restart finds it: `stored` of the tabs that were open. */
+  const restoreList = (rows: StoredTabRow[]) => ({ listRows: async () => rows, insert: async () => {}, update: async () => {}, remove: async () => {} });
+  const rowOf = (tabId: string): StoredTabRow => ({
+    tab_id: tabId, owner_kind: 'issue', owner_ref: 'PAN-1', profile_id: 'default', url: 'https://slack.com/signin', title: 'Sign in',
+    history_json: null, scroll_json: null, viewport_json: '{"width":1280,"height":800}', hidden: 0, opener_tab_id: null,
+    position: 1, created_at: 1, updated_at: 1,
+  });
+  /** A host with room for one tab, whose issue finished long ago: the strictest rules for closing a tab. */
+  const strict = (rows: StoredTabRow[] = []) => signInHarness(() => null, {
+    config: { maxTabs: 1 },
+    deps: {
+      store: restoreList(rows),
+      ownerWork: async () => new Map([[ownerKey(OWNER), { work: 'finished', finishedAt: 1, title: null }]]),
+      closedTabs: { record: async () => 'row', list: async () => [], remove: async () => true },
+    },
+  });
+  const tabIds = async (host: Awaited<ReturnType<ReturnType<typeof signInHarness>['harness']['host']>>) =>
+    (await Effect.runPromise(host.listTabs({ includeHidden: true }))).tabs.map((tab) => tab.tabId);
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('stays open for 40 minutes at the tab limit and over a restart, and the button still opens it', async () => {
+    const before = strict();
+    const { tabId } = await before.openTab();
+    const { requestId } = (await before.call(BY_TOKEN, 'POST', ASK, { tabId, ...slack })).body as { requestId: string };
+    const open = `/api/agent-requests/${requestId}/sign-in/open`;
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    expect((await before.call(OTHER_AGENT, 'POST', '/api/browser/agent/open', { url: 'https://a.test/', reuse: false })).status).toBe(409);
+    expect(await tabIds(await before.harness.host())).toEqual([tabId]);
+    await stopServerBrowser();
+
+    const after = strict([rowOf(tabId)]);
+    await after.runtime();
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    expect((await after.call(OTHER_AGENT, 'POST', '/api/browser/agent/open', { url: 'https://a.test/', reuse: false })).status).toBe(409);
+    expect(await tabIds(await after.harness.host())).toEqual([tabId]);
+    expect(await after.call(PERSON, 'POST', open)).toEqual({ status: 200, body: { requestId, status: 'pending', tabId } });
+    await after.personOpens(tabId);
+    const controller = await Effect.runPromise((await after.harness.host()).withLiveTab(tabId, async (tab) => tab.control.controller));
+    expect(controller).not.toBeNull();
+  });
+
+  it('is opened again when it is gone after a restart, and the agent gets the new tab', async () => {
+    const before = strict();
+    const { tabId } = await before.openTab();
+    const { requestId } = (await before.call(BY_TOKEN, 'POST', ASK, { tabId, ...slack })).body as { requestId: string };
+    await stopServerBrowser();
+
+    const after = signInHarness(() => null, { deps: { conversationExists: async () => true } });
+    await after.runtime();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const open = `/api/agent-requests/${requestId}/sign-in/open`;
+    const { body } = await after.call(PERSON, 'POST', open);
+    expect(body).toEqual({ requestId, status: 'pending', tabId: expect.any(String) });
+    expect(body.tabId).not.toBe(tabId);
+    const [tab] = (await Effect.runPromise((await after.harness.host()).listTabs({}))).tabs;
+    expect(tab).toMatchObject({ tabId: body.tabId, owner: { kind: 'conversation', name: 'abc' } });
+    expect(agentRequests.listPending()).toMatchObject([{ id: requestId, signIn: { tabId: body.tabId } }]);
+    expect(await after.call(BY_TOKEN, 'POST', '/api/browser/agent/screenshot', { tabId: body.tabId })).toMatchObject({ status: 409, body: { error: 'browser_sign_in_pending' } });
+
+    await after.call(PERSON, 'POST', `/api/agent-requests/${requestId}/sign-in`, { outcome: 'done' });
+    expect((await after.call(BY_TOKEN, 'GET', `${ASK}/${requestId}/wait?timeoutMs=1`)).body).toMatchObject({ status: 'done', tabId: body.tabId });
+    expect(await after.call(PERSON, 'POST', open)).toEqual({ status: 200, body: { requestId, status: 'done' } });
+  });
+
+  it('opens it only for a person, and says why it could not', async () => {
+    const before = signInHarness();
+    const { tabId } = await before.openTab();
+    const { requestId } = (await before.call(BY_TOKEN, 'POST', ASK, { tabId, ...slack })).body as { requestId: string };
+    const open = `/api/agent-requests/${requestId}/sign-in/open`;
+    expect((await before.call(BY_TOKEN, 'POST', open)).status).toBe(403);
+    expect((await before.call(OPERATOR, 'POST', open)).status).toBe(403);
+    expect((await before.call(PERSON, 'POST', '/api/agent-requests/nope/sign-in/open')).status).toBe(404);
+    await stopServerBrowser();
+
+    const full = signInHarness(() => null, { config: { maxTabs: 1 }, deps: { conversationExists: async () => true } });
+    await full.openTab();
+    expect(await full.call(PERSON, 'POST', open)).toMatchObject({ status: 409, body: { error: expect.stringMatching(/tab/), code: expect.any(String) } });
+    expect(agentRequests.listPending()).toMatchObject([{ id: requestId }]);
   });
 });

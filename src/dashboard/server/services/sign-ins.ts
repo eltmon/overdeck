@@ -2,8 +2,10 @@
  * The dashboard's wiring of the sign-in watch (PAN-7797): the stored requests, the browser host's
  * tabs, whether the asker still exists, and the message that tells it the result.
  */
+import type { BrowserTabOwner } from '@overdeck/contracts';
 import { Cause, Effect, Exit } from 'effect';
 
+import type { ResolveOwnerProfile } from '../../../lib/browser/agent-profile.js';
 import { BrowserTabNotFoundError, BrowserTabNotLiveError, type ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { SignInWatch, type WatchedSignIn } from '../../../lib/browser/sign-in/watch.js';
 import { type AgentRequests, agentRequests, type AgentRequestView } from './agent-requests.js';
@@ -11,14 +13,28 @@ import { type AgentRequests, agentRequests, type AgentRequestView } from './agen
 /** The request as the watch sees it, or null for another kind. */
 export function watchedSignIn(view: AgentRequestView): WatchedSignIn | null {
   if (view.kind !== 'sign-in' || !view.signIn) return null;
-  return { id: view.id, agentId: view.agentId, agentKind: view.agentKind, site: view.name ?? '', facts: view.signIn };
+  return { id: view.id, agentId: view.agentId, agentKind: view.agentKind, issueId: view.issueId, site: view.name ?? '', facts: view.signIn };
 }
 
-export function makeSignInWatch(service: ServerBrowser['Service'], requests: AgentRequests = agentRequests): SignInWatch {
+/** Whose tab a sign-in opens in when its own is gone: the first owner its agent reaches. */
+function ownerOf({ agentKind, agentId, issueId }: WatchedSignIn): BrowserTabOwner {
+  if (agentKind === 'conversation') return { kind: 'conversation', name: agentId };
+  return issueId === null ? { kind: 'floating' } : { kind: 'issue', issueId };
+}
+
+/** Runs a host effect as a promise that rejects with the typed error itself. */
+async function runHost<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+  const exit = await Effect.runPromiseExit(effect);
+  if (Exit.isSuccess(exit)) return exit.value;
+  throw Cause.squash(exit.cause);
+}
+
+export function makeSignInWatch(service: ServerBrowser['Service'], agentProfile: ResolveOwnerProfile, requests: AgentRequests = agentRequests): SignInWatch {
   return new SignInWatch({
     store: {
       pending: () => requests.listPending().flatMap((view) => watchedSignIn(view) ?? []),
       settle: (id, outcome) => requests.settle(id, outcome),
+      move: (id, tabId) => requests.moveSignIn(id, tabId),
     },
     tabs: {
       list: async () => (await Effect.runPromise(service.listTabs({ includeHidden: true }))).tabs,
@@ -26,11 +42,19 @@ export function makeSignInWatch(service: ServerBrowser['Service'], requests: Age
         const exit = await Effect.runPromiseExit(service.withTab(tabId, (tab) => Effect.promise(() => work(tab)), { lane: 'observe' }));
         if (Exit.isSuccess(exit)) return { live: true, value: exit.value };
         const error = Cause.squash(exit.cause);
-        if (error instanceof BrowserTabNotLiveError) return { live: false, exists: true };
-        if (error instanceof BrowserTabNotFoundError) return { live: false, exists: false };
+        if (error instanceof BrowserTabNotLiveError || error instanceof BrowserTabNotFoundError) return { live: false };
         throw error;
       },
       protect: (tabId, reason) => Effect.runPromise(service.protect(tabId, reason)),
+      openAgain: async (request) => {
+        const owner = ownerOf(request);
+        const { startOrigin } = request.facts;
+        // `server`: the sign-in screen shows a streamed tab, also in the desktop app.
+        const tab = await runHost(service.openTab({
+          owner, profileId: await agentProfile(owner), render: 'server', opener: 'agent', ...(startOrigin === null ? {} : { url: startOrigin }),
+        }));
+        return tab.tabId;
+      },
     },
     askerEnded: async (request) => {
       const { liveAsker } = await import('./agent-questions.js');

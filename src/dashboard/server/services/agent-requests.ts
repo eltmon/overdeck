@@ -122,6 +122,8 @@ export interface AgentRequests {
   getForAnswer(id: string): { view: AgentRequestView; ownerDir: string } | null;
   /** pending → status; resolves waiters. False when the request is unknown or no longer pending. */
   settle(id: string, status: Exclude<AgentRequestStatus, 'pending'>, result?: AgentRequestResult): boolean;
+  /** PAN-7797: a pending sign-in goes on in another tab, because its own is gone. */
+  moveSignIn(id: string, tabId: string): void;
 }
 
 interface HeldRequest {
@@ -450,6 +452,15 @@ export function createAgentRequests(
       if (!record || record.view.status !== 'pending') return false;
       settleHeld(record, status, result);
       return true;
+    },
+
+    moveSignIn(id, tabId) {
+      refresh();
+      const view = records.get(id)?.view;
+      if (view?.status !== 'pending' || !view.signIn) return;
+      const facts = { ...view.signIn, tabId };
+      view.signIn = facts;
+      store(id, (port) => port.moveSignIn(id, facts));
     },
   };
 }

@@ -72,6 +72,8 @@ export interface AgentRequestPersistence {
     endedAtMs: number,
     result: { file?: string; machine?: { environmentId: string; label: string } } | null,
   ): void;
+  /** PAN-7797: a pending sign-in goes on in another tab. */
+  moveSignIn(id: string, facts: SignInFacts): void;
   remove(ids: readonly string[]): void;
 }
 
@@ -209,6 +211,10 @@ export const agentRequestRecords: AgentRequestPersistence = {
       result?.machine?.label ?? null,
       id,
     );
+  },
+
+  moveSignIn(id, facts) {
+    database().prepare('UPDATE agent_requests SET sign_in = ? WHERE id = ?').run(JSON.stringify(facts), id);
   },
 
   remove(ids) {

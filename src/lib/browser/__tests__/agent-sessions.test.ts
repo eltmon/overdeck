@@ -184,9 +184,14 @@ describe('claims (D-5)', () => {
     await sessions.sweep();
     await sessions.prepareOpen(agent('b'));
     expect(fake.host.closeTab).not.toHaveBeenCalled();
+    // The wait was no idle time: the agent has 30 minutes from its end to come back.
     held.clear();
+    now += AGENT_TAB_IDLE_MS - 1;
     await sessions.sweep();
-    expect(fake.host.closeTab).toHaveBeenCalledExactlyOnceWith('t1');
+    expect(fake.host.closeTab).not.toHaveBeenCalledWith('t1');
+    now += 1;
+    await sessions.sweep();
+    expect(fake.host.closeTab).toHaveBeenCalledWith('t1');
   });
 
   it('closes an idle unwatched agent tab on the sweep and keeps a watched one', async () => {

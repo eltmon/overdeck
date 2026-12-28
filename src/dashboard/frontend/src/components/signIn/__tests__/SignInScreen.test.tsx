@@ -65,7 +65,7 @@ async function open(rows: AgentRequestRow[]) {
   await settle(10);
 }
 
-const control = (controller: 'you' | 'none' | 'agent') =>
+const control = (controller: 'you' | 'unclaimed' | 'agent') =>
   act(() => stream.props!.onControl?.({ type: 'control', canOperate: true, controller, agent: null, generation: 1, dialog: null } as unknown as Extract<BrowserViewerOutput, { type: 'control' }>));
 const taken = (tabId: string) => stream.sent.filter((sent) => sent.tabId === tabId && sent.input.type === 'takeControl').length;
 
@@ -116,7 +116,7 @@ describe('SignInScreen', () => {
   it('does not take control when the first control message says that this viewer has it', async () => {
     await open([SLACK]);
     control('you');
-    control('none');
+    control('unclaimed');
     expect(taken('tab-slack')).toBe(0);
   });
 
@@ -144,7 +144,7 @@ describe('SignInScreen', () => {
     await open([SLACK]);
     control('you');
     listed = [];
-    control('none');
+    control('unclaimed');
     await settle(10);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -154,7 +154,7 @@ describe('SignInScreen', () => {
     control('you');
     act(() => stream.props!.onOutput?.({ type: 'popup', tabId: 'tab-window' } as BrowserViewerOutput));
     expect(screen.getByTestId('stream')).toHaveTextContent('tab-window');
-    control('none');
+    control('unclaimed');
     expect(taken('tab-window')).toBe(1);
 
     act(() => stream.props!.onGone?.());
@@ -177,6 +177,30 @@ describe('SignInScreen', () => {
     await settle(10);
     expect(toasts.plain).toHaveBeenCalledExactlyOnceWith('The page was closed.');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a new page once when the tab was lost, and shows the one the list then names', async () => {
+    await open([SLACK]);
+    listed = [{ ...SLACK, tabId: 'tab-again' }];
+    act(() => stream.props!.onGone?.());
+    await settle(10);
+    expect(answers).toEqual([{ url: '/api/agent-requests/request-slack/sign-in/open', body: {} }]);
+    expect(screen.getByTestId('stream')).toHaveTextContent('tab-again');
+    control('unclaimed');
+    expect(taken('tab-again')).toBe(1);
+
+    listed = [];
+    await settle(SIGN_IN_READ_MS);
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Signed in. The agent goes on.');
+  });
+
+  it('says why a lost page could not be opened again, and stays open', async () => {
+    await open([SLACK]);
+    answerStatus = 409;
+    act(() => stream.props!.onGone?.());
+    await settle(10);
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 409: no such request');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it.each([

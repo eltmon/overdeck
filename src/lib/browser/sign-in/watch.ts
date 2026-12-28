@@ -12,6 +12,9 @@
  * the person's control ends and the page's console and network entries go (a redirect carries
  * codes), only then the request is settled, which lets agents in again.
  *
+ * No rule closes a tab that waits for a person (`holds`), also not after a restart. If it is gone all
+ * the same, the request stays, and `tabFor` opens the site again for whoever wants to sign in.
+ *
  * Nothing here logs or passes on an address, a title or a value of the page: a warning names only
  * the kind of an error, and the message to the agent only the site it named itself.
  */
@@ -42,11 +45,12 @@ export interface WatchedSignIn {
   readonly id: string;
   readonly agentId: string;
   readonly agentKind: 'agent' | 'conversation';
+  readonly issueId: string | null;
   readonly site: string;
   readonly facts: SignInFacts;
 }
 
-export type LiveTabResult<A> = { readonly live: true; readonly value: A } | { readonly live: false; readonly exists: boolean };
+export type LiveTabResult<A> = { readonly live: true; readonly value: A } | { readonly live: false };
 
 export interface SignInWatchDeps {
   readonly store: {
@@ -54,12 +58,16 @@ export interface SignInWatchDeps {
     readonly pending: () => readonly WatchedSignIn[];
     /** False when the request had already ended. */
     readonly settle: (id: string, outcome: SignInOutcome) => boolean;
+    /** The request goes on in another tab. */
+    readonly move: (id: string, tabId: string) => void;
   };
   readonly tabs: {
     readonly list: () => Promise<readonly BrowserTabSnapshot[]>;
     /** Runs `work` on the tab's page if it has one. Never loads the tab. */
     readonly ifLive: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Promise<LiveTabResult<A>>;
     readonly protect: (tabId: string, reason: string) => Promise<() => void>;
+    /** Opens the site of the request in a new tab that its agent reaches; the id of the tab. */
+    readonly openAgain: (request: WatchedSignIn) => Promise<string>;
   };
   readonly askerEnded: (request: WatchedSignIn) => Promise<boolean>;
   /** Sends the result to an agent that is not waiting for it. */
@@ -69,7 +77,7 @@ export interface SignInWatchDeps {
 }
 
 interface Armed {
-  readonly request: WatchedSignIn;
+  request: WatchedSignIn;
   /** The tab and every tab opened from it, directly or not. */
   readonly family: Set<string>;
   /** Tabs of the family that were open before the sign-in, so they say nothing about it. */
@@ -83,16 +91,17 @@ interface Armed {
   quiet: { readonly since: number; readonly generation: number } | null;
   askerCheckedAt: number;
   looking: boolean;
+  opening: Promise<string> | null;
   ending: Promise<void> | null;
 }
 
 /** What the agent is told, by `sign_in_wait` or by message. */
-export function signInMessage(outcome: SignInOutcome, site: string): string {
+export function signInMessage(outcome: SignInOutcome, site: string, tabId: string): string {
   switch (outcome) {
     case 'signed-in':
-      return `The page left the sign-in to ${site}. Take a snapshot to check, then go on.`;
+      return `The page left the sign-in to ${site}. Take a snapshot of tab ${tabId} to check, then go on.`;
     case 'done':
-      return `The operator says the sign-in to ${site} is done. Take a snapshot to check, then go on.`;
+      return `The operator says the sign-in to ${site} is done. Take a snapshot of tab ${tabId} to check, then go on.`;
     case 'declined':
       return `The operator declined the sign-in to ${site}.`;
     case 'tab-closed':
@@ -174,7 +183,7 @@ export class SignInWatch {
     return blocked;
   }
 
-  /** Whether a pending sign-in needs this tab, so it must not be closed for being idle. */
+  /** Whether a pending sign-in needs this tab, so no rule may close it. */
   holds(tabId: string): boolean {
     return [...this.armed.values()].some((entry) => entry.family.has(tabId));
   }
@@ -185,6 +194,18 @@ export class SignInWatch {
 
   tabClosed(tabId: string): void {
     for (const { request } of this.armed.values()) if (request.facts.tabId === tabId) void this.end(request.id, 'tab-closed');
+  }
+
+  /**
+   * The tab to sign in on, or null when the request is not pending. A tab that is gone is opened
+   * again, once for everybody who asks at the same time.
+   */
+  async tabFor(id: string): Promise<string | null> {
+    const entry = this.armed.get(id);
+    if (!entry || entry.ending) return null;
+    entry.opening ??= this.findOrOpen(entry).finally(() => { entry.opening = null; });
+    const tabId = await entry.opening;
+    return entry.ending ? null : tabId;
   }
 
   /** Ends a pending sign-in. Resolves once it is settled; at once when it is not pending. */
@@ -214,6 +235,7 @@ export class SignInWatch {
       quiet: null,
       askerCheckedAt: this.now(),
       looking: false,
+      opening: null,
       ending: null,
     };
     this.armed.set(request.id, entry);
@@ -268,12 +290,28 @@ export class SignInWatch {
       return away && tab.navigationGeneration === generation ? generation : null;
     });
     if (!looked.live) {
+      // Not loaded, or lost over a restart: the request waits. A tab that is closed says so (`tabClosed`).
       entry.quiet = null;
-      return looked.exists ? undefined : this.end(id, 'tab-closed');
+      return;
     }
     if (looked.value === null) entry.quiet = null;
     else if (entry.quiet?.generation !== looked.value) entry.quiet = { since: this.now(), generation: looked.value };
     else if (this.now() - entry.quiet.since >= SIGN_IN_QUIET_MS) await this.end(id, 'signed-in');
+  }
+
+  private async findOrOpen(entry: Armed): Promise<string> {
+    const { id, facts } = entry.request;
+    if ((await this.deps.tabs.list()).some(({ tabId }) => tabId === facts.tabId)) return facts.tabId;
+    const tabId = await this.deps.tabs.openAgain(entry.request);
+    this.deps.store.move(id, tabId);
+    entry.request = { ...entry.request, facts: { ...facts, tabId } };
+    entry.family.clear();
+    entry.family.add(tabId);
+    entry.openBefore.clear();
+    entry.startedOnSignIn = null;
+    entry.personSeen = false;
+    entry.quiet = null;
+    return tabId;
   }
 
   private async isOnSignIn(tab: ServerTab): Promise<boolean> {
@@ -306,7 +344,7 @@ export class SignInWatch {
   private tellLater(request: WatchedSignIn, outcome: SignInOutcome): void {
     const timer = setTimeout(() => {
       this.untold.delete(request.id);
-      this.deps.notify(request, signInMessage(outcome, request.site)).catch((error: unknown) => this.warn('could not tell the agent', error));
+      this.deps.notify(request, signInMessage(outcome, request.site, request.facts.tabId)).catch((error: unknown) => this.warn('could not tell the agent', error));
     }, SIGN_IN_TELL_AFTER_MS);
     timer.unref?.();
     this.untold.set(request.id, timer);

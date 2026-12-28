@@ -7,7 +7,7 @@
  * takes its place, and the first page comes back when that one is gone.
  *
  * The server notices the end, so the screen only reads the list again: every 3 s, when control is lost and
- * when the tab is gone. With no sign-in left it closes itself. Closing it by hand keeps the request.
+ * when the tab is gone; for a tab that is gone it asks for a new one first. With no sign-in left it closes itself. Closing it by hand keeps the request.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
@@ -52,8 +52,8 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
-  const lastShown = useRef<string | null>(null);
-  const goneRequest = useRef<string | null>(null);
+  const lastShown = useRef<NeedsYouSignIn | null>(null);
+  const goneTab = useRef<string | null>(null);
   const declinedRequest = useRef<string | null>(null);
   const ended = useRef(false);
 
@@ -66,8 +66,8 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
   const readAgain = () => void queryClient.invalidateQueries({ queryKey: AGENT_REQUESTS_KEY });
 
   useEffect(() => {
-    if (activeId !== null) lastShown.current = activeId;
-  }, [activeId]);
+    if (active) lastShown.current = active;
+  }, [active]);
 
   useEffect(() => {
     const before = document.activeElement;
@@ -82,8 +82,8 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
     ended.current = true;
     const last = lastShown.current;
     if (last === null) toast('This sign-in is not waiting any more.');
-    else if (goneRequest.current === last) toast('The page was closed.');
-    else if (declinedRequest.current === last) toast('Declined. The agent gets the answer.');
+    else if (goneTab.current === last.tabId) toast('The page was closed.');
+    else if (declinedRequest.current === last.id) toast('Declined. The agent gets the answer.');
     else toast.success('Signed in. The agent goes on.');
     onClose();
   }, [nothingLeft, onClose]);
@@ -102,12 +102,29 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
     readAgain();
   };
 
+  /** A closed tab has ended its request; one that was lost gets a new tab, which the list then names. */
+  const openAgain = async (signIn: NeedsYouSignIn) => {
+    try {
+      const failure = await postAnswer(`/api/agent-requests/${encodeURIComponent(signIn.id)}/sign-in/open`, {});
+      if (failure) setError(failure);
+    } catch {
+      setError('Could not reach the dashboard');
+    }
+    readAgain();
+  };
+
   const showPopup = (requestId: string, tabId: string) =>
     setPopups((current) => ({ ...current, [requestId]: [...(current[requestId] ?? NO_POPUPS).filter((id) => id !== tabId), tabId] }));
 
   const tabGone = (signIn: NeedsYouSignIn, tabId: string) => {
-    if (tabId === signIn.tabId) goneRequest.current = signIn.id;
-    else setPopups((current) => ({ ...current, [signIn.id]: (current[signIn.id] ?? NO_POPUPS).filter((id) => id !== tabId) }));
+    if (tabId === signIn.tabId) {
+      // The viewer reports a tab that is gone on every render.
+      if (goneTab.current === tabId) return;
+      goneTab.current = tabId;
+      void openAgain(signIn);
+      return;
+    }
+    setPopups((current) => ({ ...current, [signIn.id]: (current[signIn.id] ?? NO_POPUPS).filter((id) => id !== tabId) }));
     readAgain();
   };
 
@@ -151,12 +168,14 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
                 Back to the first page
               </button>
             )}
-            <button type="button" disabled={sending} onClick={() => void answer(active, 'declined')} className={cn(BUTTON, 'border-border text-foreground hover:bg-accent')}>
-              Decline
-            </button>
-            <button type="button" disabled={sending} onClick={() => void answer(active, 'done')} className={cn(BUTTON, 'border-transparent bg-primary text-primary-foreground hover:opacity-90')}>
-              Done
-            </button>
+            <div className="ml-auto flex shrink-0 gap-3">
+              <button type="button" disabled={sending} onClick={() => void answer(active, 'declined')} className={cn(BUTTON, 'border-border text-foreground hover:bg-accent')}>
+                Decline
+              </button>
+              <button type="button" disabled={sending} onClick={() => void answer(active, 'done')} className={cn(BUTTON, 'border-transparent bg-primary text-primary-foreground hover:opacity-90')}>
+                Done
+              </button>
+            </div>
           </div>
         )}
         {error && <p role="alert" className="text-xs text-destructive-foreground">{error}</p>}

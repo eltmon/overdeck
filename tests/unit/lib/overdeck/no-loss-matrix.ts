@@ -1079,6 +1079,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/agent/sign-in', kind: 'http', disposition: 'WRITE', door: 'services/agent-requests.createSignIn, then SignInWatch.start (PAN-7797)' },
   { surface: 'GET /api/browser/agent/sign-in/:id/wait', kind: 'http', disposition: 'READ', door: 'services/agent-requests.wait (at most 50 s), owner-only (PAN-7797)' },
   { surface: 'POST /api/agent-requests/:id/sign-in', kind: 'http', disposition: 'WRITE', door: 'SignInWatch.end, a person credential only (PAN-7797)' },
+  { surface: 'POST /api/agent-requests/:id/sign-in/open', kind: 'http', disposition: 'WRITE', door: 'SignInWatch.tabFor, a person credential only (PAN-7797)' },
   { surface: 'POST /api/browser/agent/dialog', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/resize', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/appearance', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
