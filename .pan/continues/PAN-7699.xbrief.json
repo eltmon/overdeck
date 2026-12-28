@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-7699",
+  "created": "2026-12-28T00:56:53.042Z",
+  "updated": "2026-12-28T01:02:37.315Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "revoke-deletes-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7699",
+      "claimedAt": "2026-12-28T00:56:53.042Z",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "account-confirms-forget": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7699",
+      "claimedAt": "2026-12-28T00:58:59.178Z",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "account-confirms-forget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "account-confirms-forget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "account-confirms-forget.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "account-confirms-forget.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "account-confirms-forget.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:38.540Z"
+    },
+    "bot-forgets-itself": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7699",
+      "claimedAt": "2026-12-28T01:00:39.612Z",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    }
+  }
+}
