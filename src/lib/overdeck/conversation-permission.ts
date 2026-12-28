@@ -335,11 +335,58 @@ const PERMISSION_CHOICES: readonly PermissionChoice[] = ['allow-once', 'allow-al
 const KEYSTROKE_GAP_MS = 60;
 const DELIVERY_CONFIRM_WAIT_MS = 700;
 
+export interface PermissionPromptAnswer {
+  choice: PermissionChoice;
+  signature: string;
+  confirmedSince?: unknown;
+}
+
+/**
+ * Answers the permission prompt on a pane. Re-reads the pane and refuses,
+ * sending no keys, when the prompt is gone or is not the one with this
+ * signature; after the keys it re-reads and succeeds only when that prompt
+ * left the screen. Throws when the pane cannot be read or keyed.
+ */
+export async function answerPermissionPromptOnPane(
+  io: Pick<AgentPaneIo, 'read' | 'sendKey'>,
+  body: PermissionPromptAnswer,
+  guardFor: (prompt: PermissionPrompt, choice: PermissionChoice, confirmedSince: unknown) => Promise<PermissionAnswerGuard>,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): Promise<{ body: Record<string, unknown>; status?: number }> {
+  const { choice, signature } = body;
+  const prompt = parsePermissionPrompt(await io.read(PANE_CAPTURE_LINES));
+  if (!prompt) {
+    return { body: { error: 'The permission prompt is no longer on screen', code: 'prompt-gone' }, status: 409 };
+  }
+  if (prompt.signature !== signature) {
+    return { body: { error: 'The permission prompt changed since the dialog was rendered — refresh and re-answer', code: 'prompt-changed' }, status: 409 };
+  }
+  const keys = permissionKeystrokes(prompt, choice);
+  if (!keys) {
+    return { body: { error: `This prompt does not offer ${choice}`, code: 'choice-not-offered' }, status: 400 };
+  }
+
+  const guard = await guardFor(prompt, choice, body.confirmedSince);
+  if (guard.refusal) return guard.refusal;
+
+  for (const key of keys) {
+    await io.sendKey(key);
+    await sleep(KEYSTROKE_GAP_MS);
+  }
+
+  await sleep(DELIVERY_CONFIRM_WAIT_MS);
+  const after = parsePermissionPrompt(await io.read(PANE_CAPTURE_LINES));
+  if (after && after.signature === signature) {
+    guard.failed();
+    return { body: { error: 'The keys were sent but the prompt is still up — answer it in the terminal', code: 'delivery-unconfirmed' }, status: 409 };
+  }
+  guard.answered();
+  return { body: { ok: true, answered: choice } };
+}
+
 /**
  * POST /api/conversations/:id/permission — answer the permission prompt on
- * the conversation's pane. Re-reads the pane and refuses, sending no keys,
- * when the prompt is gone or is not the one the dialog rendered; after the
- * keys it re-reads and succeeds only when that prompt left the screen.
+ * the conversation's pane (`answerPermissionPromptOnPane`).
  *
  * PAN-7057: allowing a prompt older than an hour is refused with
  * `late-approval-unconfirmed` until the body carries `confirmedSince`, the
@@ -370,37 +417,14 @@ export async function handleConversationPermissionAnswer(
     if (isSupersededConversation(conv)) return { body: clearedConversationRefusal(conv), status: 409 };
 
     const io = deps.io ?? await resolveAgentPaneIo(conv.tmuxSession);
-    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-
-    const prompt = parsePermissionPrompt(await io.read(PANE_CAPTURE_LINES));
-    if (!prompt) {
-      return { body: { error: 'The permission prompt is no longer on screen', code: 'prompt-gone' }, status: 409 };
-    }
-    if (prompt.signature !== signature) {
-      return { body: { error: 'The permission prompt changed since the dialog was rendered — refresh and re-answer', code: 'prompt-changed' }, status: 409 };
-    }
-    const keys = permissionKeystrokes(prompt, choice as PermissionChoice);
-    if (!keys) {
-      return { body: { error: `This prompt does not offer ${choice}`, code: 'choice-not-offered' }, status: 400 };
-    }
-
-    const guard = await guardConversationPermissionAnswer(conv, prompt, choice as PermissionChoice, body['confirmedSince'], deps);
-    if (guard.refusal) return guard.refusal;
-
-    for (const key of keys) {
-      await io.sendKey(key);
-      await sleep(KEYSTROKE_GAP_MS);
-    }
-
-    await sleep(DELIVERY_CONFIRM_WAIT_MS);
-    const after = parsePermissionPrompt(await io.read(PANE_CAPTURE_LINES));
-    if (after && after.signature === signature) {
-      guard.failed();
-      return { body: { error: 'The keys were sent but the prompt is still up — answer it in the terminal', code: 'delivery-unconfirmed' }, status: 409 };
-    }
-    guard.answered();
-    console.log(`[conversations] ${conv.name}: permission answered ${choice}`);
-    return { body: { ok: true, answered: choice } };
+    const result = await answerPermissionPromptOnPane(
+      io,
+      { choice: choice as PermissionChoice, signature, confirmedSince: body['confirmedSince'] },
+      (prompt, picked, confirmedSince) => guardConversationPermissionAnswer(conv, prompt, picked, confirmedSince, deps),
+      deps.sleep,
+    );
+    if (result.body['ok'] === true) console.log(`[conversations] ${conv.name}: permission answered ${choice}`);
+    return result;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('[conversations] permission answer failed:', message);

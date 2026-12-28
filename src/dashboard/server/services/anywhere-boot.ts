@@ -197,7 +197,7 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
   linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
   // PAN-6601: the Slack handler and its thread relay, registered before the intake starts.
-  stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers });
+  stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers, installs: integrationInstalls });
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);

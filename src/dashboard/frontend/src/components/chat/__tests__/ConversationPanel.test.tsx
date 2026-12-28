@@ -179,6 +179,7 @@ function defaultConversationResponse(method: string, url: string): Response | un
     return Response.json({ held: false });
   }
   // PAN-4498 — ConversationBookmarksProvider fetches on every mount.
+  if (method === 'GET' && /^\/api\/conversations\/[^/]+\/questions$/.test(url)) return Response.json({ complete: true, tracksSeen: true, rows: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) {
     return Response.json({ bookmarks: [] });
   }

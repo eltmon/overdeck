@@ -2,7 +2,7 @@
 /**
  * PAN-6126 (WI-5, AC-1) — browser capture of the Home composer's project
  * picker and the left column's project switcher: both menus must render the
- * same shape of row (ProjectMark, name, status word). This is a one-time
+ * same shape of row (ProjectMark, name, status word, star). This is a one-time
  * UAT screenshot capture, like most specs in this directory; it is not added
  * to the test:playwright CI list. Runs in an isolated browser context (never
  * a shared profile) against a dashboard built from this branch.
@@ -31,6 +31,9 @@ test('Home picker and project switcher render the same row shape', async ({ brow
   await context.route('**/api/registered-projects', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(REGISTERED_PROJECTS) });
   });
+  await context.route('**/api/registered-projects/personal', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stars: ['beta'], lastUsed: {}, open: [] }) });
+  });
   await context.route('**/api/issues/resource-allocated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RESOURCE_ALLOCATED) });
   });
@@ -51,6 +54,9 @@ test('Home picker and project switcher render the same row shape', async ({ brow
     for (const row of await homeRows.all()) {
       await expect(row.locator('span[aria-hidden="true"]').first()).toBeVisible();
     }
+    // The star stands beside the row's button (PAN-7679).
+    await expect(homeRows.first()).toHaveAttribute('data-testid', 'home-project-row-beta');
+    await expect(homeMenu.getByRole('menuitemcheckbox', { name: 'Unstar Beta' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('home-picker.png') });
 
     await page.keyboard.press('Escape');
@@ -69,6 +75,8 @@ test('Home picker and project switcher render the same row shape', async ({ brow
     for (const row of await switcherRows.all()) {
       await expect(row.locator('span[aria-hidden="true"]').first()).toBeVisible();
     }
+    await expect(switcherMenu.getByRole('button', { name: 'Unstar Beta' })).toBeVisible();
+    await expect(switcherMenu.getByRole('button', { name: 'Star Alpha' })).toBeVisible();
     await switcherMenu.screenshot({ path: testInfo.outputPath('project-switcher.png') });
   } finally {
     await context.close();

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { ProjectPickerList } from '../ProjectPickerList';
 import { ProjectSwitcher } from '../ProjectSwitcher';
 import { HomeComposerProjectChip } from '../../home/HomeComposerProjectChip';
 import { useDashboardStore } from '../../../lib/store';
@@ -46,6 +47,8 @@ const CONVERSATIONS = [
   { name: 'conv-overdeck', isWorking: true, cwd: '/p/overdeck' },
 ];
 
+const personal = { stars: ['dfai'], lastUsed: { 'mind-your-now': 5 }, open: [] };
+
 function statusMap(): Record<string, string> {
   const map: Record<string, string> = {};
   for (const el of document.querySelectorAll<HTMLElement>('[data-testid^="project-status-"]')) {
@@ -59,6 +62,7 @@ function renderSwitcherStatuses(deckProjects: ProjectData[], conversations: type
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], REGISTERED);
   client.setQueryData(['command-deck-projects'], deckProjects);
+  client.setQueryData(['project-personal'], personal);
   client.setQueryData(['conversations'], conversations);
   render(
     <QueryClientProvider client={client}>
@@ -73,6 +77,7 @@ function renderHomeStatuses(deckProjects: ProjectData[], conversations: typeof C
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], REGISTERED);
   client.setQueryData(['command-deck-projects'], deckProjects);
+  client.setQueryData(['project-personal'], personal);
   client.setQueryData(['conversations'], conversations);
   render(
     <QueryClientProvider client={client}>
@@ -111,6 +116,8 @@ describe('ProjectPickerList status parity (PAN-6126 WI-4)', () => {
     const expected = { overdeck: '2 working', 'mind-your-now': '2 working', DFAI: '1 working' };
     expect(switcherStatuses).toEqual(expected);
     expect(homeStatuses).toEqual(expected);
+    // Both start with the star (PAN-7679).
+    expect([Object.keys(switcherStatuses)[0], Object.keys(homeStatuses)[0]]).toEqual(['DFAI', 'DFAI']);
   });
 
   it('shows "2 in review" for mind-your-now in both menus with no working sessions (the 2026-12-05 symptom)', () => {
@@ -129,5 +136,27 @@ describe('ProjectPickerList status parity (PAN-6126 WI-4)', () => {
 
     expect(switcherStatuses['mind-your-now']).toBe('2 in review');
     expect(homeStatuses['mind-your-now']).toBe('2 in review');
+  });
+
+  it('reads agents, conversations and linked machines once for the list, not once for each row (PAN-7679)', () => {
+    const observers = (projects: ProjectData[]) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      client.setQueryData(['project-personal'], personal);
+      client.setQueryData(['conversations'], CONVERSATIONS);
+      const subscribe = vi.spyOn(useDashboardStore, 'subscribe');
+      render(
+        <QueryClientProvider client={client}>
+          <ProjectPickerList projects={projects} isSelected={() => false} onPick={() => {}} rowTestId={(p) => p.key} filterTestId="filter" />
+        </QueryClientProvider>,
+      );
+      const count = (key: string) => client.getQueryCache().find({ queryKey: [key] })!.getObserversCount();
+      const counts = { store: subscribe.mock.calls.length, conversations: count('conversations'), machines: count('fleet-projects') };
+      subscribe.mockRestore();
+      cleanup();
+      return counts;
+    };
+    const one = observers(deck().slice(0, 1));
+    expect(one.machines).toBe(1);
+    expect(observers(deck())).toEqual(one);
   });
 });
