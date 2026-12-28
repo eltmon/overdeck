@@ -5,6 +5,8 @@
  * The store is seeded through the `pan-snapshot-cache-v1` localStorage entry and
  * `/ws/rpc` is closed, so no bootstrap can replace it (the pattern of
  * pan-4523-river-bands.spec.ts). Editors are read over `/ws/rpc`, so none shows.
+ * Without the stream the page never hears of all agents, so its "Needs you" facts
+ * settle after 5 s as not complete (PAN-7795).
  */
 import { expect, type Page } from '@playwright/test';
 import { pollStatusRoutes } from './page-status.js';
@@ -193,7 +195,10 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
   await expect(home.getByRole('link', { name: 'eltmon/overdeck' })).toBeVisible({ timeout: 30_000 });
   await expect(home.getByRole('button', { name: release === 'success' ? /^v0\.97\.0, / : 'v0.97.0 release failed' })).toBeVisible();
   await expect(home.getByText('overdeck-agent[bot]')).toBeVisible();
-  await expect(home.getByRole('group', { name: 'Project facts' })).toContainText(busy ? '3 outside this project' : 'All quiet:');
+  // The last text of the "Needs you" fact, so that nothing moves while a spec measures.
+  const needsYou = !busy ? 'All quiet: no agents working, not everything that needs you here could be read'
+    : seed.needsYou ? 'and 3+ outside this project' : 'not complete, not everything could be read';
+  await expect(home.getByRole('group', { name: 'Project facts' })).toContainText(needsYou, { timeout: 15_000 });
   await expect(home.locator('[data-fact="Spend this week"]')).toContainText(busy ? '$5.16K' : '$0.00');
   await page.evaluate(() => document.fonts.ready);
 }

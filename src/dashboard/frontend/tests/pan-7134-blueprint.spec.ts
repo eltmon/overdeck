@@ -8,6 +8,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { DESIGN_LANGUAGES } from '@overdeck/contracts';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { installPainter, lowContrast } from './fixtures/paint.js';
 import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type Mode } from './fixtures/theme-pages.js';
 
 const MODES = ['light', 'dark'] as const;
@@ -42,97 +43,6 @@ async function inBlueprint(browser: Browser, pageId: string, run: (page: Page, m
       await run(page, mode);
     }
   });
-}
-
-declare global {
-  interface Window {
-    __paint: {
-      /** The colors painted on top of each other, bottom first, as one opaque [r, g, b]. */
-      over: (colors: string[]) => number[];
-      /** Background colors from the page up to and including `el`, bottom first. */
-      layers: (el: Element | null) => string[];
-      ratio: (a: number[], b: number[]) => number;
-      /** The contrast of the element's focus ring with what surrounds it; 0 when it has none. */
-      ring: (el: Element) => number;
-    };
-  }
-}
-
-async function installPainter(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
-    const luminance = (rgb: number[]) => {
-      const [r, g, b] = rgb.map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-    };
-    const paint: Window['__paint'] = {
-      over: (colors) => {
-        context.fillStyle = '#fff';
-        context.fillRect(0, 0, 1, 1);
-        for (const color of colors) {
-          context.fillStyle = color;
-          context.fillRect(0, 0, 1, 1);
-        }
-        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
-      },
-      layers: (el) => {
-        const out: string[] = [];
-        for (let node = el; node; node = node.parentElement) out.unshift(getComputedStyle(node).backgroundColor);
-        return out;
-      },
-      ratio: (a, b) => {
-        const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y) as [number, number];
-        return (high + 0.05) / (low + 0.05);
-      },
-      ring: (el) => {
-        const style = getComputedStyle(el);
-        const behind = paint.layers(el.parentElement);
-        // A box-shadow layer with a spread is a Tailwind ring.
-        const rings = style.boxShadow.split(/,(?![^(]*\))/)
-          .filter((layer) => /[1-9]\d*px\s*(inset)?$/.test(layer.trim()))
-          .map((layer) => layer.match(/[a-z-]+\([^)]*\)/)?.[0] ?? 'transparent');
-        if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) rings.push(style.outlineColor);
-        return Math.max(0, ...rings.map((ring) => paint.ratio(paint.over([...behind, ring]), paint.over(behind))));
-      },
-    };
-    window.__paint = paint;
-  });
-}
-
-/** Every visible text under `root` that has less than 4.5 to 1 with what is painted behind it. */
-async function lowContrast(page: Page, root = 'body', skip = LITERAL_COLORS.map(({ selector }) => selector)): Promise<string[]> {
-  return page.evaluate(({ rootSelector, extra }) => {
-    const { over, layers, ratio } = window.__paint;
-    const skipped = ['.xterm', '.monaco-editor', '.shiki', ':disabled', '[aria-disabled="true"]', '.sr-only', 'script', 'style', 'noscript', ...extra].join(',');
-    /** A gradient or a picture lies between the text and the first solid background. */
-    const onImage = (el: Element) => {
-      for (let node: Element | null = el; node; node = node.parentElement) {
-        const { backgroundImage, backgroundColor } = getComputedStyle(node);
-        if (backgroundImage !== 'none') return true;
-        if (backgroundColor.startsWith('rgb(')) return false;
-      }
-      return false;
-    };
-    const found = new Set<string>();
-    for (const start of document.querySelectorAll(rootSelector)) {
-      const walker = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
-      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-        const el = text.parentElement!;
-        if (!text.textContent!.trim() || el.closest(skipped) || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-        let faded = false;
-        for (let node: Element | null = el; node && !faded; node = node.parentElement) faded = Number(getComputedStyle(node).opacity) < 1;
-        if (faded || onImage(el)) continue;
-        const behind = layers(el);
-        const [back, front] = [over(behind), over([...behind, getComputedStyle(el).color])];
-        const value = ratio(back, front);
-        if (value < 4.5) {
-          const owner = el.closest('[data-testid]')?.getAttribute('data-testid') ?? el.closest('[data-component]')?.getAttribute('data-component') ?? '';
-          found.add(`${value.toFixed(2)}: "${text.textContent!.trim().slice(0, 40)}" rgb(${front.join()}) on rgb(${back.join()}) <${el.tagName.toLowerCase()} class="${el.className}"> in ${owner}`);
-        }
-      }
-    }
-    return [...found];
-  }, { rootSelector: root, extra: skip });
 }
 
 /** The value of a token at the page root, painted. */
@@ -206,7 +116,7 @@ test('menus under the top bar keep the page colors', async ({ browser }) => {
       expect(leaks, `${trigger}: header tokens inside the menu`).toEqual([]);
       const color = await painted(page.locator(menu), 'color');
       expect([await token(page, '--foreground'), await token(page, '--muted-foreground')], `${trigger}: menu text`).toContainEqual(color);
-      const failures = await lowContrast(page, menu);
+      const failures = await lowContrast(page, menu, LITERAL_COLORS.map(({ selector }) => selector));
       expect(failures, `${trigger}, ${mode}\n${failures.join('\n')}`).toEqual([]);
       await page.keyboard.press('Escape');
       if (await page.locator(menu).isVisible()) await page.getByTestId(trigger).click();

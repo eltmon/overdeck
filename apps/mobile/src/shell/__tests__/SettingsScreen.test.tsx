@@ -3,8 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DELETE_ON_WEB_HINT, DELETE_STATEMENT } from '../accountDeletionCopy';
 import type { Appearance } from '../appearance';
+import { APP_VERSION } from '../config';
 import { type LiveActivitySetting, type NotificationsSetting, SettingsScreen } from '../SettingsScreen';
 import type { AccountRecord } from '../types';
+
+const browserOpen = vi.hoisted(() => vi.fn(async (_options: { url: string }) => {}));
+vi.mock('@capacitor/browser', () => ({ Browser: { open: browserOpen } }));
 
 const ACCOUNT: AccountRecord = { token: 't', deviceId: 'dev-1', label: 'My phone' };
 
@@ -95,7 +99,7 @@ describe('SettingsScreen notifications (PAN-4838 WI-9)', () => {
   it('says how to turn notifications on in iOS Settings when permission is denied', () => {
     renderSettings(notificationsSetting({ permission: 'denied' }));
     expect(
-      screen.getByText('Notifications are off for Overdeck in iOS Settings. Open Settings → Notifications → Overdeck to turn them on.'),
+      screen.getByText('Notifications are off for Overdeck. Open iOS Settings → Notifications → Overdeck to turn them on.'),
     ).toBeTruthy();
   });
 });
@@ -302,5 +306,16 @@ describe('SettingsScreen header (PAN-5208)', () => {
     expect(header).not.toBeNull();
     expect(header?.contains(screen.getByRole('button', { name: '‹ Machines' }))).toBe(true);
     expect(header?.contains(screen.getByRole('heading', { name: 'Settings' }))).toBe(true);
+  });
+});
+
+describe('SettingsScreen changelog (PAN-7787)', () => {
+  it("opens the changelog at the top in the system browser, beside the app's own version", () => {
+    renderSettings();
+    const button = screen.getByRole('button', { name: 'Open the changelog' });
+    expect(button.textContent).toBe('Changelog');
+    expect(button.parentElement?.textContent).toContain(`Overdeck ${APP_VERSION}`);
+    fireEvent.click(button);
+    expect(browserOpen).toHaveBeenCalledWith({ url: 'https://docs.overdeck.ai/changelog' });
   });
 });

@@ -1473,3 +1473,17 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Test a held change together with the current `main` before it is merged.** #7689 and #7681 were both green alone; together every project ended as "failed" on a first start.
 - **Measure every part of a page by name.** "Everything within 5 seconds" was true for four parts of six; the other two came after 10 minutes or never.
 - **Read which part of a split issue is merged before reporting.** Google Chat was reported as merged after part 1 of 6.
+- 2026-12-28 11:05: **0.102.0 is published.** Tag on 90b93bc2a (09:07), release run 52311483166. All six packages are latest on npm, a clean install starts and prints 0.102.0. A first tag at 08:19 (876a3c4af) was stopped: two files that differed only in capital letters broke the desktop builds on macOS and Windows; nothing had been published. Since #7788 and #7791 lint refuses such names, and no version is cut without a green desktop build of the same files: run `pan release check` 30 minutes before.
+- **An answer of the operator to an agent's question does not reach the Flywheel.** At 09:16 they approved a restart to agent-pan-7779, and nobody did it until 09:28. Agents tell conv-flywheel themselves.
+- **A sign-in for an agent: give the direct link** `http://localhost:3011/m/browser?tab=<tabId>`. The normal view of an issue has no button "Web" (#7797).
+- **Before a deploy that was approved for named fixes, look what else reached the same service since.** Three Google Chat parts had; the deploy went from the older commit.
+
+## 2026-12-28 afternoon
+- **0.102.1** (tag c93084fb5, 13:43) removes `dbus-next` (#7803). Before a cut in the release folder: clear `dist/dashboard`, the server build never does it (part of #7810); five old files there stopped the first try.
+- **`pan release check` runs the full suite on this computer** until #7810 is merged. Use the CI run and `desktop-build.yml` by hand, then `pan release stable --skip-tests`.
+- **The npm package had no `dist/hooks` from 0.97.0 to 0.102.1** (#7828): `pretest` built the CLI again before packing. The guard now checks the packed files. Lesson: check what was PACKED, not what was built.
+- **"Built in" is out of sight for `npm audit`.** Whoever bundles a package has to audit the bundle too (#7824).
+- **Saving tokens took a tool away nobody asked about** (#7457 started agents without Chrome; the operator met localhost links instead, #7838). Before something is switched off for everybody, ask what the agents used it for.
+- **A bound from the Flywheel can cost users something:** "no plain transfer" would have taken saved passwords from KDE users. Ask what a bound breaks for people who update.
+- **Numbers for the operator: proven or concluded?** I passed on "surely" for the double counted costs, only 1 percent was proven. Ask the finder for that before it goes out.
+- overdeck.ai deployed 14:53 from af0349054be; way back: account 8fa980f0-0c68-4d78-8e1c-898cf8aa46a4, connect f9b0b998-835d-46cf-84af-acad92fa8c74.

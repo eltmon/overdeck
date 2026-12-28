@@ -8,6 +8,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
+import { currentNetworkLane } from '../../../../lib/network/network-call.js';
 import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../../lib/tracker/rally-discussion.js';
@@ -374,6 +376,20 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     for (const launch of h.launches) launch.done.resolve();
     await h.idle();
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads the artifact and the author as work, also in low-data mode, and an ordinary post is none (PAN-7796)', async () => {
+    const seen: unknown[] = [];
+    const resolveArtifact = h.rally.resolveArtifact.bind(h.rally);
+    h.rally.resolveArtifact = async (ref) => {
+      seen.push(currentGitHubEvent()?.kind, currentGitHubEvent()?.subject, currentNetworkLane());
+      return resolveArtifact(ref);
+    };
+    const isOwnPost = h.store.isOwnPost.bind(h.store);
+    vi.spyOn(h.store, 'isOwnPost').mockImplementation((id) => { seen.push(currentGitHubEvent()); return isOwnPost(id); });
+    expect(await receiveRallyPost(post('899', US100, { text: 'thanks' }), CONTEXT, h.deps)).toBe('ignored');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(seen).toEqual([null, 'issue-write', 'Rally post 900', 'foreground']);
   });
 
   it('rally applies the configured behavior', async () => {

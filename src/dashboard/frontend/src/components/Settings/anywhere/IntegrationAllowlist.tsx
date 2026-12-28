@@ -1,11 +1,13 @@
 /**
- * The allowlist editor of one Linear or Slack install (PAN-6528 WI-8, FR-4, FR-6; PAN-6603 WI-2).
+ * The allowlist editor of one Linear or Slack install or Google Chat connection (PAN-6528 WI-8, FR-4,
+ * FR-6; PAN-6603 WI-2; PAN-7720).
  *
  * The installer is always allowed and has no Remove button. **Add people** opens a member picker
  * only on the install's target machine: the member list needs the install's access token,
- * which overdeck.ai gives only to that machine (D-6). Elsewhere it says where to go instead. Every
+ * which overdeck.ai gives only to that machine (D-6), and for Google Chat it answers only that machine.
+ * The people of Google Chat are those of the spaces where Overdeck was used. Elsewhere it says where to go instead. Every
  * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
- * Linear and Slack names are third-party text and render as React text only.
+ * Linear, Slack and Google names are third-party text and render as React text only.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,8 +21,14 @@ import { fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow,
 const ALLOWLIST_MAX = 200;
 const MATCHES_SHOWN = 50;
 
-/** What a list that Slack or Linear cut off says; the CLI can add a person the list leaves out. */
+/** Google Chat only: no space has mentioned Overdeck yet. */
+const NOBODY_YET = 'Nobody to choose from yet. Add Overdeck to a Google Chat space and mention it there, then open this again.';
+
+/** What a list that was cut off says; for Slack the CLI can add a person the list leaves out. */
 function truncatedText(provider: string): string {
+  if (provider === 'google-chat') {
+    return 'Showing only some of the people, from the spaces where Overdeck was used last. For somebody else, mention Overdeck in a space with them, then open this again.';
+  }
   return provider === 'slack'
     ? 'Showing only some of the people. Add anyone else with pan integrations allow <member id> --name <name>.'
     : 'Showing the first 1000 members';
@@ -60,7 +68,8 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
   const { data, error, isLoading } = useQuery({
     queryKey: membersQueryKey(install.provider, install.workspaceId),
     queryFn: () => loadMembers(install.provider, install.workspaceId),
-    staleTime: 60_000,
+    // An empty list is read again when it opens again: its text asks the person to do just that.
+    staleTime: (query) => (query.state.data?.members.length === 0 ? 0 : 60_000),
   });
   const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
   const inputId = `integration-members-filter-${install.workspaceId}`;
@@ -93,7 +102,7 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
         <>
           {data?.truncated ? <p className="text-xs text-muted-foreground pt-2 break-words">{truncatedText(install.provider)}</p> : null}
           {shown.length === 0 ? (
-            <p className="text-xs text-muted-foreground pt-2">No member matches.</p>
+            <p className="text-xs text-muted-foreground pt-2 break-words">{install.provider === 'google-chat' && data?.members.length === 0 ? NOBODY_YET : 'No member matches.'}</p>
           ) : (
             <ul className="pt-1">
               {shown.map((member) => {
@@ -131,7 +140,7 @@ export interface IntegrationAllowlistProps {
   onInstalls(installs: readonly IntegrationInstallRow[]): void;
 }
 
-/** Who may ask Overdeck for work in one Linear or Slack workspace: the installer plus the allowlist. */
+/** Who may ask Overdeck for work: the installer, or the person who connected Google Chat, plus the allowlist. */
 export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowlistProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -155,12 +164,13 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
     addButton.current?.focus();
   };
 
+  const googleChat = install.provider === 'google-chat';
   const where = install.target.label ?? 'the machine this installation sends events to';
 
   return (
     <div data-testid="integration-allowlist" className="mt-2">
       <ul className="space-y-0.5">
-        <li className="text-xs text-foreground break-words">{install.installer.name} (installer, always allowed)</li>
+        <li className="text-xs text-foreground break-words">{install.installer.name} ({googleChat ? 'connected' : 'installer'}, always allowed)</li>
         {install.allowlist.map((user) => (
           <li key={user.id} className="flex items-center justify-between gap-2">
             <span className="min-w-0 flex-1 break-words text-xs text-foreground">{user.name}</span>
@@ -178,7 +188,7 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <span className="text-xs text-muted-foreground">
-          {install.allowlist.length} of {ALLOWLIST_MAX} people besides the installer
+          {install.allowlist.length} of {ALLOWLIST_MAX} people besides the {googleChat ? 'connected person' : 'installer'}
         </span>
         <button ref={addButton} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={buttonClass}>
           Add people

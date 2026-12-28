@@ -1,6 +1,8 @@
 import { Activity } from 'lucide-react';
 import type { SaveStatus } from '../hooks/useAutosavePipeline';
 import type { SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface TelemetrySectionProps {
   formData: SettingsConfig;
@@ -52,10 +54,10 @@ export function TelemetrySection({ formData, saveStatus, onSettingsChange }: Tel
   };
 
   return (
-    <section id="telemetry" data-testid="telemetry-section" aria-label="Telemetry" className="py-6 scroll-mt-4 border-t border-border mt-4">
+    <section {...settingsPlaceProps('telemetry')} data-testid="telemetry-section" aria-label={settingsPlaceLabel('telemetry')} className="py-6 scroll-mt-4 border-t border-border mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Activity className="w-4 h-4 text-muted-foreground" />
-        Telemetry
+        {settingsPlaceLabel('telemetry')}
       </h2>
 
       <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-border bg-card/30">

@@ -175,7 +175,7 @@ Extracted config readers for reuse:
 | Function | Description |
 |----------|-------------|
 | `getLinearApiKey()` | Read from `~/.overdeck.env` or `$LINEAR_API_KEY` |
-| `getGitHubConfig()` | Read token + repos from `~/.overdeck.env` |
+| `getGitHubConfig()` | Read token + repos from `~/.overdeck.env`; without `GITHUB_REPOS`, repos from `projects.yaml`, read at the time of use |
 | `getRallyConfig()` | Read API key + optional server/workspace/project |
 
 ## Mutation Cache Invalidation

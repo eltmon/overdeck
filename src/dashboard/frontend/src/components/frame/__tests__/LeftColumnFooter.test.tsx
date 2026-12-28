@@ -12,7 +12,7 @@ vi.mock('../../FreshnessIndicator', () => ({ FreshnessIndicator: () => <span dat
 
 let props: { onTabChange: ReturnType<typeof vi.fn>; onOpenUpdater: ReturnType<typeof vi.fn>; onOpenShortcuts: ReturnType<typeof vi.fn> };
 
-function renderFooter(version: { version: string; isDev?: boolean }, view: { activeTab?: Tab; open?: boolean; links?: unknown[] } = {}) {
+function renderFooter(version: { version: string; isDev?: boolean; newerVersion?: string }, view: { activeTab?: Tab; open?: boolean; links?: unknown[] } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['backend-health'], version);
   client.setQueryData(['anywhere-machines'], { links: view.links ?? [] });
@@ -91,6 +91,25 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
     expect(screen.getByTestId('freshness-indicator')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('left-column-version'));
     expect(props.onOpenUpdater).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a newer version on the version entry (PAN-7787)', () => {
+    renderFooter({ version: '0.90.0', newerVersion: '0.91.0' });
+    openHelp();
+    const version = screen.getByRole('menuitem', { name: 'Version 0.91.0 is available, open the updater' });
+    expect(version).toHaveTextContent('v0.91.0 available');
+    fireEvent.click(version);
+    expect(props.onOpenUpdater).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the changelog at the running version in a new tab (PAN-7787)', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Changelog of version 0.90.0' }));
+    expect(open).toHaveBeenCalledWith('https://docs.overdeck.ai/changelog#v0-90-0', '_blank', 'noopener');
+    expect(screen.queryByTestId('left-menu-help-menu')).not.toBeInTheDocument();
+    open.mockRestore();
   });
 
   it('keeps a rebuild and its failure on the entry while Help is closed (PAN-7480)', async () => {

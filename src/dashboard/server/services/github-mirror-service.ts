@@ -17,6 +17,7 @@ import {
 import { githubAnswerable, githubStartInFlight } from './factory-github.js';
 import type { GitHubDelegationRecord as Run, GitHubDelegationStore, GitHubNote } from './github-delegations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { isHostResting } from '../../../lib/network/outbound.js';
@@ -64,7 +65,7 @@ const notes: Record<GitHubNote, string> = {
   no_project: 'no Overdeck project on this machine uses this repository.',
   repo_mismatch: 'more than one Overdeck project could own this issue, so nothing was started.',
   tracker_mismatch: 'this repository’s Overdeck project tracks its issues in another tool, so nothing was started.',
-  access_unproven: 'Overdeck could not check {who}’s access to this repository, so nothing was started. Comment again, or open the issue in Overdeck.',
+  access_unproven: 'Overdeck could not check {who}’s access to this repository, so it did not act on this request. Comment again, or open the issue in Overdeck.',
 };
 
 const states: Partial<Record<DerivedIssueState['state'], string>> = {
@@ -262,7 +263,8 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
     if (!login) return;
     for (const run of selected) {
       if (stopped) return;
-      if (!await reconcile(run, login)) return;
+      // PAN-7796: a person waits for each of these comments, so the limit of a start does not hold them back.
+      if (!await withGitHubEvent('issue-write', `${run.repository}#${run.number}`, () => reconcile(run, login))) return;
     }
   }
 

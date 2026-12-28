@@ -5,12 +5,14 @@ import {
   type PhoneNotificationPreferences,
   type PhonePlatform,
 } from '@overdeck/contracts';
+import { Browser } from '@capacitor/browser';
 import { useState } from 'react';
 
 import type { PushPermission } from '../native/push';
 import { DELETE_ON_WEB_HINT, DELETE_STATEMENT } from './accountDeletionCopy';
 import { AppearanceChoice } from '../../../../src/dashboard/frontend/src/components/mobile/AppearanceChoice';
 import { MobileScreenHeader } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import { CHANGELOG_URL } from '../../../../src/dashboard/frontend/src/lib/overdeckVersion';
 import type { Appearance } from './appearance';
 import { APP_VERSION } from './config';
 import { isPaused, type PauseChoice } from './notificationPrefs';
@@ -140,7 +142,18 @@ export function SettingsScreen({
           </p>
         </div>
         {liveActivity?.available ? <LiveActivityRow setting={liveActivity} /> : null}
-        <p className="text-xs text-muted-foreground">Overdeck {APP_VERSION}</p>
+        {/* PAN-7787: the app's version is not in the changelog, so the button opens the page at the top. */}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">Overdeck {APP_VERSION}</p>
+          <button
+            type="button"
+            aria-label="Open the changelog"
+            onClick={() => void Browser.open({ url: CHANGELOG_URL })}
+            className="min-h-11 px-2 text-sm text-foreground"
+          >
+            Changelog
+          </button>
+        </div>
         <button
           type="button"
           disabled={signingOut}
@@ -175,7 +188,7 @@ function notificationsHint({ permission, platform }: NotificationsSetting): stri
   if (permission === 'denied') {
     return platform === 'android'
       ? 'Off. Turn them on in Android Settings → Apps → Overdeck → Notifications.'
-      : 'Notifications are off for Overdeck in iOS Settings. Open Settings → Notifications → Overdeck to turn them on.';
+      : 'Notifications are off for Overdeck. Open iOS Settings → Notifications → Overdeck to turn them on.';
   }
   return 'Needs-you alerts from your paired machines. Their text is end-to-end encrypted; only this phone can read it.';
 }

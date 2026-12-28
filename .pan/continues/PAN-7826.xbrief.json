@@ -1,0 +1,202 @@
+{
+  "version": "1",
+  "issueId": "PAN-7826",
+  "created": "2026-12-28T18:20:26.852Z",
+  "updated": "2026-12-28T19:15:24.076Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T19:15Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T19:15:24.076Z"
+    }
+  ],
+  "items": {
+    "places-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:20:26.852Z",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "places-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "places-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "places-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "places-registry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "places-registry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:26:57.357Z"
+    },
+    "settings-landing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:27:03.924Z",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "answer-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:29:03.446Z",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "answer-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "answer-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "answer-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "answer-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "answer-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:32:44.951Z"
+    },
+    "page-texts-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:32:45.399Z",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "page-texts-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "page-texts-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "page-texts-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "page-texts-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "page-texts-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:37:06.511Z"
+    },
+    "machine-and-phone": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:37:06.925Z",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "terminal-and-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:38:55.678Z",
+      "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "terminal-and-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "terminal-and-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "terminal-and-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "terminal-and-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "pictures-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:40:03.333Z",
+      "doneAt": "2026-12-28T18:46:21.615Z"
+    },
+    "pictures-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:46:21.615Z"
+    },
+    "pictures-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:46:21.615Z"
+    },
+    "pictures-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:46:21.615Z"
+    },
+    "pictures-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:46:21.615Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T19:15:24Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7826\n\n# Review — PAN-7826\n## Verdict: CHANGES REQUESTED — an error toast from a linked machine's conversation links to this machine's settings (FR-7)\n\n## Context\n- Run ID: agent-pan-7826-review-49282a6c\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7826/.pan/review/agent-pan-7826-review-49282a6c/context.json\n- Branch / workspace: feature/pan-7826, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7826, PR #7836\n- HEAD reviewed: 49282a6cc56fbfe10ee43cadee8f2ad26aa650fb\n- Base / prior cycle SHA: d2acac809032954e5d54a80e154dfafca821d6ee2 / none (first cycle, no author replies)\n\n## Blocking Findings\n### [correctness] A toast about a linked machine opens the settings of this machine — `src/dashboard/frontend/src/components/settings-path/settingsPathToasts.tsx:11`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-7: \"in a conversation of a linked machine, a link never opens the wrong machine's settings\". Criterion 19: a path in \"a text about another machine renders as plain text\". D-10: \"The local settings are never the fallback\". The plan has a gap that leads here: D-8 wraps every toast in one place, and WI-5 finds the linked machine only through the transcript's React context, which a toast does not have.\n- Trigger and changed-code connection:\n  1. The person opens a conversation of a linked machine (`@env-desk/…`) and presses Resume. The owner machine is on `permissionMode: auto` and its auto-approve hook cannot be registered (for example, `jq` is missing).\n  2. On the owner, `spawnConversationSession` calls `ensureAutoApproveHookReady` (`src/lib/overdeck/conversation-runtime.ts:620`). It throws \"… or set claude.permissionMode: bypass in Settings → Permissions.\" (`src/lib/agents/hook-readiness.ts:71`). `handleConversationResume` returns that text as `{ error }` with status 500.\n  3. `linked-conversation-proxy.ts` returns the owner's body unchanged.\n  4. `resumeMutation.onError` in `ConversationPanel.tsx` calls `toast.error(err.message)`.\n  5. The new wrapper turns the path into `SettingsPathText`. `<Toaster />` is in `App.tsx:708`, outside `ConversationPullRequestProvider`, so `useTranscriptConversation()` is null and `SettingsPathLink` takes the local branch.\n- Expected / observed / impact: expected is plain text, a link to the owner's dashboard, or the \"This setting is on …\" message. Observed is a link titled \"Open Settings → Permissions\" that opens this machine's page and focuses its Permissions section. The text recommends `bypass`, so a person who follows the link can turn off permission prompts on the wrong machine, and the resume still fails. Before this PR the toast was plain text.\n- Evidence: runtime reproduction with the real `resumeConversation`, `installSettingsPathToasts`, `ConversationPullRequestProvider` (`@env-desk/20261228-1a2b`) and a sibling `Toaster`, with `fetch` stubbed to the 500 body. After the click: href `/settings#permissions`, `location.pathname` `/settings`, section request `['permissions']`. The probe ran in a scratch directory, not in the repository. Limits: steps 1 to 3 are a static trace; no two real machines were linked. `SettingsPathLink.linked.test.tsx` covers only links inside the provider and the component's own message.\n- Fix: keep the conversation with the error text. For example, a helper for toasts raised for a conversation renders `SettingsPathText` inside `ConversationNameContext.Provider`, so linked names take the existing `LinkedMachineSettingsLink` path; or show such text without links when `parseLinkedConversationName(name)` matches. Other callers that show a server error for a conversation that may be linked: the switch-model and about mutations in `ConversationPanel.tsx`, the send, compact and held-start errors in `ComposerFooter.tsx`, `ConversationHeader.tsx`, `ConversationPermissionCard.tsx`, `PlanCard.tsx`. Add a test: an error toast of a linked conversation never requests a local section. Record the rule beside D-8 and in `docs/DASHBOARD-ARCHITECTURE.md`.\n\n## Non-blocking Findings\n- `~` [ux] `useSettingsLanding.ts` with `desktop-auto-start` / `desktop`: in a normal browser `DesktopSettingsSection` renders nothing, so a link to Settings → Desktop App → Auto-start outlines an empty block, and the toast says \"This is where it appears: Desktop App\". Saying that the setting is in the desktop app would help. The empty nav target itself is pre-existing.\n- `?` [correctness] `transcriptReturn.ts`: the saved place stays in the history entry after it is used. A later Back to the same entry returns to the first saved place, not to where the person last was. Read from the code, not reproduced; limited to scroll position.\n- Stub UI finding of the manifest (`SettingsPath.test.tsx:48`, `onClick: () => {}`): not a defect. It is a toast action in a test, not exposed UI.\n- CodeRabbit: skipped, no findings. Semgrep: absent.\n\n## Coverage\nTwo passes over the complete diff; every changed file is accounted for. `FE/` is `src/dashboard/frontend/src/`.\n\n| Files | Result |\n| --- | --- |\n| `packages/contracts/src/{settings-places,machines,index}.ts` | Reviewed. Parser rules, cost on long input, former names; `tailnetDashboardUrl` moved unchanged |\n| `FE/components/settings-path/*` (8 source files) | Reviewed. Blocking finding in the toast wrapper; pop-out, shared, `/team` and phone modes traced |\n| `FE/components/chat/*`, `messagesTimeline/*`, `continueOnDevice/*` | Reviewed. Plugin order, both renderers, Back. `SpawnFailedView` and `FirstMessageNotice` are inside the conversation provider, so they are correct for linked machines |\n| `FE/lib/{settingsSection,transcriptReturn,deckHistory}.ts`, `main.tsx`, `index.css` | Reviewed. Pending request, popstate order, reduced motion |\n| `FE/components/Settings/**` (page, constants, landing, primitives, panels, all sections) | Reviewed. Each element keeps one id and reads its registry label |\n| `FE/components/mobile/**`, `apps/mobile/src/shell/*` | Reviewed. The phone's toasts are outside the phone provider and stay text. Leaving the machine view uses the existing `leaveMachine` |\n| Other `FE/` texts: `ForkModal`, `ProjectSettingsDisclosure`, `ConversationSearchBanner`, `PlanDialog`, `BrowserNewTabPage`, `BotConnectDialog`, `FlywheelConversationPane`, `MemoryFailureAlert`, `AgentStepRow`, project team files, `OrderBookPage` | Reviewed |\n| `src/lib/**`, `src/dashboard/server/routes/{antigravity-auth,fleet-settings}.ts`, `apps/desktop/src/*` | Reviewed. Text corrections and one moved function |\n| `src/cli/settings-links.ts`, `doctor-report.ts`, `tts.ts`, `usage.ts` | Reviewed. TTY only; JSON output unchanged; no doubled address with `describeEmbeddingFailure` |\n| `scripts/lint-settings-paths.mjs`, `package.json`, two baselines | Reviewed. Baselines only go down |\n| `sync-sources/rules/settings-paths.md`, docs, `configuration/`, `features/`, changelog | Reviewed |\n| Changed tests and the Playwright spec | New tests read in full; edits to existing tests checked by diff or by running them |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read in full. The spec was checked through the manifest's criteria; the continue file is planning state, not applicable |\n\nDimensions\n- Correctness: one blocker above.\n- Security: links come only from registry ids, and `settingsPlaceFromHref` accepts only this origin and known ids. No link presses a control. No address of this computer reaches relayed text or non-TTY output. The blocker can lead a person to change permissions on the wrong machine.\n- Performance: one `includes` call for a message without \"Settings\"; the parser stays fast on 200,000 spaces; the landing stops after at most 60 alignments of a found place, 5 s for a missing control or 30 s for a page that does not load.\n- Requirements and UX: matrix below.\n\n| AC | State | Evidence |\n| --- | --- | --- |\n| 1–3 parser | met | `settings-places.test.ts` |\n| 4–5 registry on the page | met | `settingsPlaces.test.tsx` with changed labels; \"Connect another site\" id by reading `JiraConnection.tsx` |\n| 6 Connect Jira focused, not clicked | met | `useSettingsLanding.test.tsx`, browser spec |\n| 7 outline for two seconds, reduced motion | met | landing test, browser spec; reduced motion by reading `index.css` |\n| 8–10 details, fallback, take-over | met | `useSettingsLanding.test.tsx` |\n| 11–12 answers, both renderers | met | `remarkSettingsPaths.test.tsx` |\n| 13 click modes | met | `SettingsPathLink.test.tsx` |\n| 14–15 Back, normal open | met | `useTranscriptReturn.test.tsx`, browser spec |\n| 16–17 check and corrected names | met | `lint-settings-paths.test.ts`; the check exits 0 on this HEAD (76 places) |\n| 18 shared parts, toasts | met | `SettingsPath.test.tsx`; search banner by reading and its test |\n| 19 button, title, text about another machine stay text | **unmet** | Buttons and titles are correct; an error toast from a linked machine becomes a local link |\n| 20–21 linked machine | met for links in the transcript | `SettingsPathLink.linked.test.tsx`; FR-7 itself is **unmet** for toasts |\n| 22–24 phone and phone app | met | `MobileSettingsLink.test.tsx`, `phoneCapabilities.settings.test.ts`, browser spec |\n| 25–26 terminal | met | `settings-links.test.ts` |\n| 27 relay | met | `google-chat-relay.test.ts` |\n| 28 rule for agents | met | File read |\n| 29–30 browser proof | met | Spec run in this review; five pictures written, three of them opened (light answer, marked button, phone sheet) |\n| 31–33 docs, changelog | met | Files read |\n\n## Verification\n- Changed Vitest files at this HEAD, all passing: frontend 21 files, 202 tests; root and contracts 8 files, 176 tests; mobile 3 files, 32 tests; desktop 1 file, 17 tests.\n- `tests/pan-7826-settings-paths.spec.ts`: 3 of 3 passed on an isolated dashboard, with the existing build. The frontend bundle (13:52) is newer than the last PAN-7826 frontend source commit (13:51) but older than the last merge of main (13:57); the server bundle is from 13:40.\n- `npm run lint:settings-paths`: exit 0. `npm run lint:effect-diagnostics`: passed, 217 known, none new.\n- Scratch reproduction of the blocker: passed, which means the wrong link is present.\n- CI on this commit: no failed job when last read. Test shards, end-to-end shards, both lint groups, one frontend shard and the desktop jobs were still pending, so they are unverified here. The full suite and the type check were not run by me.\n\n## Scope Note\nThe blocker comes from two plan decisions that do not meet each other (D-8 and WI-5). A small change to how conversation errors reach the toast is enough; the rest of the work does not need to be reopened.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7826/.pan/review/agent-pan-7826-review-49282a6c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7826 -m \"Fixed review issues\"`"
+    }
+  ]
+}

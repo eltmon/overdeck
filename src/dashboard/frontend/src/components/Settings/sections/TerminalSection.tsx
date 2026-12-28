@@ -1,4 +1,6 @@
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface TerminalSectionProps {
   formData: SettingsConfig;
@@ -17,9 +19,9 @@ export function TerminalSection({ formData, onSettingsChange }: TerminalSectionP
   };
 
   return (
-    <section id="terminal" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('terminal')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        Terminal
+        {settingsPlaceLabel('terminal')}
       </h2>
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">

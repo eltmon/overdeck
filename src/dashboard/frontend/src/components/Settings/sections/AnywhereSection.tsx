@@ -22,6 +22,8 @@ import { PublicMcpRelayPanel } from '../anywhere/PublicMcpRelayPanel';
 import { PushPanel } from '../anywhere/PushPanel';
 import { TailscalePeersPanel } from '../anywhere/TailscalePeersPanel';
 import { TailscaleSetupDialog } from '../anywhere/TailscaleSetupDialog';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface AnywhereSectionProps {
   /** Controlled open state for the pair dialog, so the status card can open it. */
@@ -51,8 +53,8 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
 
   return (
     <SettingsSection
-      id="anywhere"
-      title="Anywhere"
+      {...settingsPlaceProps('anywhere')}
+      title={settingsPlaceLabel('anywhere')}
       description="Reach this machine from your other devices"
       actions={(
         <div className="flex items-center gap-2">
@@ -67,24 +69,27 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
           )}
           <button
             type="button"
+            {...settingsPlaceProps('anywhere-copy-mcp-url')}
             onClick={() => setMcpOpen(true)}
             className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted/50 transition-colors"
           >
-            Copy MCP URL
+            {settingsPlaceLabel('anywhere-copy-mcp-url')}
           </button>
           <button
             type="button"
+            {...settingsPlaceProps('anywhere-set-up-phone')}
             onClick={() => setPhoneOpen(true)}
             className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted/50 transition-colors"
           >
-            Set up a phone
+            {settingsPlaceLabel('anywhere-set-up-phone')}
           </button>
           <button
             type="button"
+            {...settingsPlaceProps('anywhere-pair-device')}
             onClick={() => setOpen(true)}
             className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors"
           >
-            Pair a device
+            {settingsPlaceLabel('anywhere-pair-device')}
           </button>
         </div>
       )}

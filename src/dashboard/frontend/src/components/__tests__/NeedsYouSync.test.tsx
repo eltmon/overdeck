@@ -1,15 +1,18 @@
 /** PAN-7177: the nine needs-you feeds are pushed, and no question is hidden when a push is lost. */
+import { countNeedsYou, type NeedsYouListItem } from '@overdeck/contracts';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
-import { type IssueStateGaps, useNeedsYouPush } from '../../lib/needsYouPush';
+import { NOTHING_SETTLED, settleAgentPendingInput, useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
+import { beginFirstAnswers, type IssueStateGaps, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouPush } from '../../lib/needsYouPush';
+import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
 import { useDecisions } from '../../lib/useDecisions';
 import { setTabHidden } from '../../test-utils/tabVisibility';
 import { MobileNeedsYou } from '../mobile/MobileNeedsYou';
-import { NeedsYouSync } from '../NeedsYouSync';
+import { FIRST_ANSWERS_MS, NeedsYouSync } from '../NeedsYouSync';
 
 const COMBINED = '/api/needs-you/feeds';
 const OWN_ROUTES: Record<string, unknown> = {
@@ -23,6 +26,10 @@ const OWN_ROUTES: Record<string, unknown> = {
   '/api/backend-restart-recovery': { conversations: [], agents: [], idle: [], run: null, notListed: [], pressure: null },
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
   '/api/questions': { questions: [], endedIds: [] },
+};
+/** Sources that the combined read does not carry; without an answer the number is never complete (PAN-7795). */
+const EMPTY_STATUS: Record<string, unknown> = {
+  '/api/disk-alert': {}, '/api/harness-auto-update': {}, '/api/github/app': {}, '/api/flywheel/status': {}, '/api/activity/feed': { rows: [] },
 };
 const SECRET = { id: 'req-1', kind: 'secret', agentId: 'agent-1', agentKind: 'agent', label: 'Agent one', name: 'KEY', prompt: '', createdAt: '2026-12-23T00:00:00Z', expiresAt: '2026-12-24T00:00:00Z' };
 
@@ -43,14 +50,19 @@ let requests: unknown[] = [];
 /** PAN-7201: a question an agent asked without stopping. */
 let asked: unknown[] = [];
 let ownRequests: unknown[] = [];
+/** PAN-7795: the one list, and what a route answers instead of its usual answer. */
+let list: NeedsYouListItem[] | undefined;
+let instead: Record<string, () => Response | Promise<Response>> = {};
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const path = String(input).split('?')[0]!;
+  if (instead[path]) return instead[path]();
   if (path === COMBINED) {
     if (!supported) return new Response('{}', { status: 404 });
     const body = {
       revision: answerRevision,
       unanswered,
       issueStateGaps,
+      ...(list && String(input).includes('list=1') ? { list } : {}),
       feeds: {
         pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
@@ -65,6 +77,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   if (path === '/api/conversations/pending-input') return Response.json(questions);
   if (path === '/api/agent-requests') return Response.json({ requests: ownRequests });
   if (path === '/api/anywhere/status') return Response.json({ viewer: { kind: 'root-session' } });
+  if (path in EMPTY_STATUS) return Response.json(EMPTY_STATUS[path]);
   return path in OWN_ROUTES ? Response.json(OWN_ROUTES[path]) : new Response('{}', { status: 404 });
 });
 
@@ -99,12 +112,16 @@ describe('NeedsYouSync (PAN-7177)', () => {
     asked = [];
     questions = [];
     ownRequests = [];
+    list = undefined;
+    instead = {};
     useDashboardStore.setState({ needsYouRevision: null });
   });
   afterEach(() => {
     cleanup();
     setTabHidden(false);
     useConnectionState.setState({ streamLive: false });
+    useNeedsYouPush.setState({ firstAnswers: null, list: null });
+    useAgentPendingInputGate.setState({ held: NOTHING_SETTLED });
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -242,5 +259,124 @@ describe('NeedsYouSync (PAN-7177)', () => {
     expect(useNeedsYouPush.getState().pushed).toBe(false);
     await wait(60_000);
     expect(toOwnRoutes()).toHaveLength(Object.keys(OWN_ROUTES).length * 12);
+  });
+
+  describe('the first answers (PAN-7795)', () => {
+    /** What a surface showed, one entry per change. */
+    let counts: Array<number | string> = [];
+    let line: string | null = null;
+    let client: QueryClient;
+    function Count() {
+      const gaps = useNeedsYouGaps();
+      const count = needsYouCount(countNeedsYou(useNeedsYouItems()), gaps);
+      line = needsYouGapLine(gaps);
+      if (counts.at(-1) !== count) counts.push(count);
+      return null;
+    }
+    const start = (live = true) => {
+      counts = [];
+      beginFirstAnswers();
+      useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: live });
+      client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+      // EventRouter reads the Activity rows with the snapshot; there is none here.
+      if (live) client.setQueryData(['activity-feed'], true);
+      render(<QueryClientProvider client={client}><NeedsYouSync /><Count /></QueryClientProvider>);
+    };
+    /** Answers `body` after `ms`. */
+    const late = (body: unknown, ms: number) => () => new Promise<Response>((resolve) => { setTimeout(() => resolve(Response.json(body)), ms); });
+    const refused = () => new Response('{}', { status: 500 });
+    const items = (count: number) => Array.from({ length: count }, (_, index) => ({ key: `issue:PAN-${index}`, kind: 'issue', title: `PAN-${index}`, ask: 'Look', issueId: `PAN-${index}` })) as NeedsYouListItem[];
+    const watching = () => client.getQueryCache().hasListeners();
+
+    beforeEach(() => settleAgentPendingInput());
+
+    it('shows one number, the complete one, when the sources answer one after the other', async () => {
+      supported = false;
+      questions = [QUESTION];
+      ownRequests = [SECRET];
+      instead = { '/api/agent-requests': late({ requests: [SECRET] }, 400), '/api/flywheel/status': late({}, 900) };
+      start();
+      await wait(800);
+      expect(counts).toEqual(['–']);
+      expect(line).toBe('Still reading what needs you.');
+      await wait(200);
+      expect(counts).toEqual(['–', 2]);
+      expect(line).toBeNull();
+    });
+
+    it('never shows the number of its own feeds before the list of the server is in use', async () => {
+      questions = [QUESTION];
+      list = items(4);
+      holdNext = true;
+      start();
+      await wait(1_000);
+      expect(counts).toEqual(['–']);
+      release!();
+      await wait(100);
+      expect(counts).toEqual(['–', 4]);
+    });
+
+    it('names a source that is silent for 5 s, and shows the plain number when it answers', async () => {
+      supported = false;
+      questions = [QUESTION];
+      instead = { '/api/flywheel/status': late({}, 7_000) };
+      start();
+      await wait(FIRST_ANSWERS_MS - 100);
+      expect(counts).toEqual(['–']);
+      await wait(200);
+      expect(counts).toEqual(['–', '1+']);
+      expect(line).toBe('Not complete: still reading the Flywheel.');
+      await wait(2_000);
+      expect(counts).toEqual(['–', '1+', 1]);
+    });
+
+    it.each([['three known items', true, '3+'], ['nothing known', false, '–']])('names a source that fails, with %s', async (_what, known, count) => {
+      supported = false;
+      questions = known ? [1, 2, 3].map((n) => ({ ...QUESTION, name: `conv-${n}`, pendingAskUserQuestion: { ...QUESTION.pendingAskUserQuestion, toolUseId: `tu-${n}` } })) : [];
+      instead = { '/api/flywheel/status': refused };
+      start();
+      await wait(1_000);
+      expect(counts.at(-1)).toBe(count);
+      expect(counts).not.toContain(0);
+      expect(line).toBe('Not complete: could not read the Flywheel.');
+    });
+
+    it('shows the plain number of its own sources in a hidden tab', async () => {
+      setTabHidden(true);
+      questions = [QUESTION];
+      list = items(4);
+      start();
+      await wait(1_000);
+      expect(counts).toEqual(['–', 1]);
+    });
+
+    it('stays partial while the event stream never comes up', async () => {
+      useAgentPendingInputGate.setState({ held: NOTHING_SETTLED });
+      questions = [QUESTION];
+      start(false);
+      await wait(FIRST_ANSWERS_MS - 100);
+      expect(counts).toEqual(['–']);
+      await wait(1_000);
+      expect(counts).toEqual(['–', '1+']);
+      expect(line).toBe('Not complete: still reading agents and issues.');
+    });
+
+    it('is final: a later failure keeps the last rows, and nothing watches any more', async () => {
+      const cleared = vi.spyOn(globalThis, 'clearTimeout');
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      supported = false;
+      questions = [QUESTION];
+      start();
+      expect(watching()).toBe(true);
+      const timer = timers.mock.results[timers.mock.calls.findIndex(([, ms]) => ms === FIRST_ANSWERS_MS)]!.value;
+      await wait(1_000);
+      expect(counts).toEqual(['–', 1]);
+      expect(watching()).toBe(false);
+      expect(cleared).toHaveBeenCalledWith(timer);
+      instead = { '/api/conversations/pending-input': refused, '/api/flywheel/status': refused, '/api/agent-requests': refused };
+      await wait(60_000);
+      expect(counts).toEqual(['–', 1]);
+      expect(line).toBeNull();
+    });
   });
 });

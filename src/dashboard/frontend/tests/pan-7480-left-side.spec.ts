@@ -178,7 +178,8 @@ test.describe('the menu', () => {
     await open(page);
     const menu = page.getByTestId('left-menu');
     expect(await widthOf(menu)).toBe(52);
-    await expect(page.getByTestId('sidebar-work')).toHaveAccessibleName(/^Work, \d+ needs? you$/);
+    // Without the event stream the number comes after 5 s, marked as not complete (PAN-7795).
+    await expect(page.getByTestId('sidebar-work')).toHaveAccessibleName(/^Work, \d+\+ need you$/, { timeout: 15_000 });
     await expect(page.getByTestId('sidebar-work-dot')).toBeVisible();
     await expect(page.getByTestId('sidebar-usage')).toHaveAccessibleName('Usage, 93% used');
 
@@ -353,7 +354,7 @@ test('the project line names where New starts, renames in place, and its menu ha
 test.describe('tabs', () => {
   test('have a count and one dot, move by keyboard, and a switch keeps every row', async ({ page }) => {
     await open(page);
-    await expect(tab(page, 'issues')).toHaveAccessibleName('Issues, 6, 2 need you, 1 working');
+    await expect(tab(page, 'issues')).toHaveAccessibleName('Issues, 6, 2 need you, 1 working', { timeout: 15_000 }); // PAN-7795: no dots for the first 5 s without the event stream
     await expect(page.getByTestId('left-list-dot-issues')).toHaveClass(/bg-state-needs-you/);
     await expect(tab(page, 'conversations')).toHaveAccessibleName(/^Conversations, \d+, 1 needs you, \d+ working$/);
 

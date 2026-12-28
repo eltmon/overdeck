@@ -27,7 +27,7 @@ export class BrowserControlBusyError extends Schema.TaggedErrorClass<BrowserCont
   { tabId: Schema.String },
 ) {
   override get message() {
-    return 'Someone is using this browser tab. Ask them to release control first.';
+    return 'Someone is using this browser tab. If the page needs a sign-in, call request_sign_in. Else ask them to release control first.';
   }
 }
 

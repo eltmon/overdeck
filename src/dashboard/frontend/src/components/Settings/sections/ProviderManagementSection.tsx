@@ -23,7 +23,8 @@ import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../../../../../../lib/antigravity-models.js';
 import type { Harness, HarnessOverride, Provider, SettingsConfig } from '../types';
-import { nextSecretInput } from '@overdeck/contracts';
+import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface TestApiKeyResult {
   success: boolean;
@@ -78,20 +79,20 @@ const HARNESS_LABELS: Record<Harness, string> = {
 };
 
 const PROVIDERS: { id: Provider; name: string; placeholder: string }[] = [
-  { id: 'opencode', name: 'OpenCode Zen', placeholder: '' },
-  { id: 'opencode-go', name: 'OpenCode Go', placeholder: '' },
-  { id: 'grok', name: 'Grok Build', placeholder: '' },
-  { id: 'anthropic', name: 'Anthropic', placeholder: 'sk-ant-...' },
-  { id: 'openai', name: 'OpenAI', placeholder: 'sk-...' },
-  { id: 'google', name: 'Google', placeholder: 'AIza...' },
-  { id: 'kimi', name: 'Kimi (Moonshot)', placeholder: 'sk-kimi-...' },
-  { id: 'zai', name: 'Zhipu (GLM)', placeholder: 'sk-zai-...' },
-  { id: 'minimax', name: 'MiniMax', placeholder: 'eyJ...' },
-  { id: 'mimo', name: 'Xiaomi MiMo', placeholder: 'sk-... or tp-...' },
-  { id: 'nous', name: 'Nous Portal', placeholder: 'ns-...' },
-  { id: 'meta', name: 'Meta (Muse)', placeholder: '' },
-  { id: 'dashscope', name: 'Alibaba DashScope', placeholder: 'sk-...' },
-  { id: 'xai', name: 'xAI API (Grok)', placeholder: 'xai-...' },
+  { id: 'opencode', name: settingsPlaceLabel('provider-opencode'), placeholder: '' },
+  { id: 'opencode-go', name: settingsPlaceLabel('provider-opencode-go'), placeholder: '' },
+  { id: 'grok', name: settingsPlaceLabel('provider-grok'), placeholder: '' },
+  { id: 'anthropic', name: settingsPlaceLabel('provider-anthropic'), placeholder: 'sk-ant-...' },
+  { id: 'openai', name: settingsPlaceLabel('provider-openai'), placeholder: 'sk-...' },
+  { id: 'google', name: settingsPlaceLabel('provider-google'), placeholder: 'AIza...' },
+  { id: 'kimi', name: settingsPlaceLabel('provider-kimi'), placeholder: 'sk-kimi-...' },
+  { id: 'zai', name: settingsPlaceLabel('provider-zai'), placeholder: 'sk-zai-...' },
+  { id: 'minimax', name: settingsPlaceLabel('provider-minimax'), placeholder: 'eyJ...' },
+  { id: 'mimo', name: settingsPlaceLabel('provider-mimo'), placeholder: 'sk-... or tp-...' },
+  { id: 'nous', name: settingsPlaceLabel('provider-nous'), placeholder: 'ns-...' },
+  { id: 'meta', name: settingsPlaceLabel('provider-meta'), placeholder: '' },
+  { id: 'dashscope', name: settingsPlaceLabel('provider-dashscope'), placeholder: 'sk-...' },
+  { id: 'xai', name: settingsPlaceLabel('provider-xai'), placeholder: 'xai-...' },
 ];
 
 function harnessLabel(harness: Harness): string {
@@ -269,9 +270,9 @@ export function ProviderManagementSection({
 
   return (
     <>
-      <section id="providers" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('providers')} className="py-6 scroll-mt-4">
         <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-          Providers
+          {settingsPlaceLabel('providers')}
         </h2>
         <div className="mb-3 flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-border/70 bg-card/40">
           <div className="min-w-0">
@@ -329,7 +330,7 @@ export function ProviderManagementSection({
             const authSummary = getAuthSummary();
 
             return (
-              <div key={provider.id} id={`${PROVIDER_ROW_ID_PREFIX}${provider.id}`} className="scroll-mt-4 border border-transparent rounded-lg hover:border-border transition-colors">
+              <div key={provider.id} {...settingsPlaceProps(`provider-${provider.id}`)} className="scroll-mt-4 border border-transparent rounded-lg hover:border-border transition-colors">
                 <div className="flex items-center gap-3 px-3 py-2.5">
                   <ProviderLogo provider={provider.id} label={provider.name} className="w-4 h-4 text-muted-foreground shrink-0" />
                   <span className="text-sm font-medium text-foreground flex-1 min-w-0">{provider.name}</span>
@@ -580,10 +581,10 @@ export function ProviderManagementSection({
             );
           })}
 
-          <div className="border border-transparent rounded-lg hover:border-border transition-colors">
+          <div {...settingsPlaceProps('provider-openrouter')} className="scroll-mt-4 border border-transparent rounded-lg hover:border-border transition-colors">
             <div className="flex items-center gap-3 px-3 py-2.5">
-              <ProviderLogo provider="openrouter" label="OpenRouter" className="w-4 h-4 text-muted-foreground shrink-0" />
-              <span className="text-sm font-medium text-foreground flex-1">OpenRouter</span>
+              <ProviderLogo provider="openrouter" label={settingsPlaceLabel('provider-openrouter')} className="w-4 h-4 text-muted-foreground shrink-0" />
+              <span className="text-sm font-medium text-foreground flex-1">{settingsPlaceLabel('provider-openrouter')}</span>
               <div className="flex items-center gap-2">
                 <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
                   formData.api_keys.openrouter ? 'text-success bg-success/10' : 'text-muted-foreground bg-muted/50'

@@ -28,6 +28,7 @@ The kit currently owns these reusable pieces:
 - `resolveIssueTab` (`components/issue-detail/issueTabs.ts`) is the one table of tab values: every value either shell has ever accepted, mapped to an entry and a view.
 - `IssueBannerSlot` is the slot under the strip, applying the D-7 first-match order: a needs-you item that outranks a pause, the paused banner, any other needs-you item, nothing.
 - `IssueFlywheelAsks` sits above the Pipeline Band (and above `StepsTrack` in simple mode): one row per pending Flywheel needs-you item whose label names the issue, with its label and a link to its target.
+- `SimpleBrowserTabs` (`simple/SimpleBrowserTabs.tsx`) follows it in simple mode only: the sign-ins the issue's agents wait for, each with the button that opens the page, then the issue's open tabs in Overdeck's browser; an issue without either shows nothing (PAN-7797).
 - `IssueChecksPanel` renders the PR's check runs.
 - `StackDrawer` (`components/issue-view/StackDrawer.tsx`) renders the workspace stack: services, containers, git state, and the stack actions.
 

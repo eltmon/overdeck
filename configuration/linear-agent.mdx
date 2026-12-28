@@ -9,7 +9,13 @@ When Overdeck's Linear app is installed for your Linear workspace, people on the
 
 ## Install
 
-Overdeck's Linear app is private. Only the Linear workspace that owns the app can install it.
+Any Linear workspace can install Overdeck's Linear app. Start the install from Overdeck: Linear's app directory does not list the app. You need:
+
+- admin rights in that Linear workspace;
+- an overdeck.ai account (invite-only for now);
+- a machine whose Linear key belongs to that workspace.
+
+A second Linear workspace needs its own machine, because a machine reads Linear issues with one key ([PAN-6569](https://github.com/eltmon/overdeck/issues/6569); see [Limitations](#limitations)). If you belong to several Linear workspaces, check the workspace name on both of Linear's install screens.
 
 Install Overdeck's Linear app from **Settings → Anywhere → Integrations → Install Linear**, or run:
 
@@ -58,7 +64,7 @@ Installing, listing installations and editing the allowlist need a connection to
 
 ## What overdeck.ai stores
 
-For each Linear installation, overdeck.ai keeps the workspace's access and refresh tokens, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Linear ids and names, and which machine receives its events. It uses the tokens to refresh them, to post short status replies such as "Queued: your machine is offline", and to refuse people who are not on the allowlist. Events for your machine are stored only sealed to its key, for at most 24 hours.
+For each Linear installation, overdeck.ai keeps the workspace's access and refresh tokens, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Linear ids and names, and which machine receives its events. It uses the tokens to refresh them, to post short status replies such as "Queued: your machine is offline", and to refuse people who are not on the allowlist. Events for your machine are stored only sealed to its key, for at most 24 hours. The [privacy policy](https://overdeck.ai/privacy/) says how long the rest stays and how to have it deleted.
 
 ## Turn on delegation
 

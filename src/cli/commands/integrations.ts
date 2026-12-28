@@ -1,6 +1,6 @@
 /**
- * `pan integrations` (PAN-6528 WI-10, FR-7): manage Overdeck's Linear and Slack app installs and
- * who may ask it for work, through the running dashboard's `/api/anywhere/integrations` routes, the same routes
+ * `pan integrations` (PAN-6528 WI-10, FR-7): manage Overdeck's Linear and Slack app installs, the
+ * connected Google Chat accounts and who may ask it for work, through the running dashboard's `/api/anywhere/integrations` routes, the same routes
  * Settings → Anywhere → Integrations calls.
  *
  * `list` always asks overdeck.ai again (`?fresh=1`, D-3), because the Worker does not broadcast
@@ -14,6 +14,10 @@
  * install by themselves among both kinds, and never guess between two that share a name (D-11).
  * Starting a Slack install also turns on Slack requests on this machine; the route does that.
  *
+ * PAN-7720: a Google Chat connection (`--provider google-chat`) is one person's account, so its texts
+ * say connect and disconnect, and connecting also turns on Google Chat requests here. `space-defaults`
+ * shows and sets the default project of a space, on the machine that gets the connection's messages.
+ *
  * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
 import type { Command } from 'commander';
@@ -23,13 +27,27 @@ import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-ca
 export const INTEGRATIONS_NOT_RUNNING = 'Dashboard is not running. Start it with pan up.';
 const DOCS_PAGE = 'configuration/linear-agent.mdx';
 const SLACK_DOCS_PAGE = 'configuration/slack.mdx';
+const GOOGLE_CHAT_DOCS_PAGE = 'configuration/google-chat.mdx';
 const RECENT_REQUESTS_PRINTED = 10;
 
 type Method = 'GET' | 'POST' | 'DELETE';
 
-/** The providers whose app this command installs. */
-type AppProvider = 'linear' | 'slack';
-const PROVIDER_NAMES: Readonly<Record<AppProvider, string>> = { linear: 'Linear', slack: 'Slack' };
+/** The providers this command installs or connects, in the order of its texts. */
+const APP_PROVIDERS = ['linear', 'slack', 'google-chat'] as const;
+type AppProvider = (typeof APP_PROVIDERS)[number];
+const PROVIDER_NAMES: Readonly<Record<AppProvider, string>> = { linear: 'Linear', slack: 'Slack', 'google-chat': 'Google Chat' };
+const INSTALL_COMMANDS: Readonly<Record<AppProvider, string>> = {
+  linear: 'pan integrations install',
+  slack: 'pan integrations install --provider slack',
+  'google-chat': 'pan integrations install --provider google-chat',
+};
+
+const isAppProvider = (value: string): value is AppProvider => APP_PROVIDERS.some((provider) => provider === value);
+
+/** "a", "a or b", "a, b or c". */
+function anyOf(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
+}
 
 export interface IntegrationsDeps {
   call: (method: Method, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>;
@@ -83,7 +101,7 @@ export interface IntegrationsView {
   readonly installs: readonly InstallRow[] | null;
   readonly installsError: { readonly code: string; readonly message: string } | null;
   readonly requests: readonly RequestRow[];
-  readonly delegation: { readonly linear: boolean; readonly slack?: boolean };
+  readonly delegation: { readonly linear: boolean; readonly slack?: boolean; readonly googleChat?: boolean };
 }
 
 /** "Thu 4:12 PM" in the local time zone (as `pan notifications`). */
@@ -126,18 +144,27 @@ function jiraLines(install: InstallRow): string[] {
 }
 
 function appOf(install: InstallRow): AppProvider {
-  return install.provider === 'slack' ? 'slack' : 'linear';
+  return isAppProvider(install.provider) ? install.provider : 'linear';
+}
+
+/** A list of Linear installs alone does not name the provider. */
+function namesProvider(installs: readonly InstallRow[]): boolean {
+  return installs.some((install) => install.provider === 'slack' || install.provider === 'google-chat');
+}
+
+/** Where a person is allowed: the workspace, or the connection of a person. */
+function placeOf(install: InstallRow): string {
+  return install.provider === 'google-chat' ? `the Google Chat connection of ${install.workspaceName}` : install.workspaceName;
 }
 
 function installLines(install: InstallRow, showProvider: boolean): string[] {
   if (install.provider === 'jira') return jiraLines(install);
   const app = appOf(install);
-  const command = app === 'slack' ? 'pan integrations install --provider slack' : 'pan integrations install';
-  const status = install.status === 'active' ? 'Active' : `Needs reconnect (run ${command} on the machine that should receive events)`;
+  const status = install.status === 'active' ? 'Active' : `Needs reconnect (run ${INSTALL_COMMANDS[app]} on the machine that should receive events)`;
   const allowed = install.allowlist.length === 0 ? 'nobody else' : install.allowlist.map((user) => `${user.name} (${user.id})`).join(', ');
   return [
     `${showProvider ? `${PROVIDER_NAMES[app]} · ` : ''}${install.workspaceName} (${install.workspaceId}) · ${status} · ${targetText(install)}`,
-    `  Installer: ${install.installer.name} (${install.installer.id}), always allowed`,
+    `  ${app === 'google-chat' ? 'Connected person' : 'Installer'}: ${install.installer.name} (${install.installer.id}), always allowed`,
     `  Allowed (${install.allowlist.length} of 200): ${allowed}`,
   ];
 }
@@ -169,20 +196,27 @@ function requestLines(view: IntegrationsView): string[] {
 /** The same lines, by the same rule, as Settings → Anywhere → Integrations. */
 function delegationLines(view: IntegrationsView): string[] {
   const installs = view.installs ?? [];
-  const slack = installs.filter((install) => install.provider === 'slack');
+  const runsHere = (provider: AppProvider) => installs.some((install) => install.provider === provider && install.target.thisMachine);
   const lines: string[] = [];
-  if (slack.length === 0 || installs.some((install) => install.provider === 'linear')) {
+  if (!namesProvider(installs) || installs.some((install) => install.provider === 'linear')) {
     lines.push(
       view.delegation.linear
         ? 'Delegation is on on this machine.'
         : 'Delegation is off on this machine. Set integrations.linear.delegation: true in ~/.overdeck/config.yaml to run delegated issues.',
     );
   }
-  if (slack.some((install) => install.target.thisMachine)) {
+  if (runsHere('slack')) {
     lines.push(
       view.delegation.slack
         ? 'Slack requests run on this machine.'
         : 'Slack requests are off on this machine: they are recorded and nothing runs. Install Slack again from this machine, or set integrations.slack.delegation: true in ~/.overdeck/config.yaml.',
+    );
+  }
+  if (runsHere('google-chat')) {
+    lines.push(
+      view.delegation.googleChat
+        ? 'Google Chat requests run on this machine.'
+        : 'Google Chat requests are off on this machine: they are recorded and nothing runs. Connect Google Chat again from this machine, or set integrations.google_chat.delegation: true in ~/.overdeck/config.yaml.',
     );
   }
   return lines;
@@ -199,9 +233,13 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
   const lines: string[] = [];
   if (view.installs !== null) {
     if (!view.installs.some((install) => install.provider !== 'jira')) {
-      lines.push('No Linear installation. Run pan integrations install.', 'For Slack: pan integrations install --provider slack.');
+      lines.push(
+        `No Linear installation. Run ${INSTALL_COMMANDS.linear}.`,
+        `For Slack: ${INSTALL_COMMANDS.slack}.`,
+        `For Google Chat: ${INSTALL_COMMANDS['google-chat']}.`,
+      );
     }
-    const showProvider = view.installs.some((install) => install.provider === 'slack');
+    const showProvider = namesProvider(view.installs);
     for (const install of view.installs) lines.push(...installLines(install, showProvider), '');
   }
   lines.push(...delegationLines(view), ...requestLines(view));
@@ -215,8 +253,8 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
 
 /** The `--provider` value, undefined when it is absent; an unknown one is printed and answers null. */
 function providerOption(value: string | undefined, deps: IntegrationsDeps): AppProvider | undefined | null {
-  if (value === undefined || value === 'linear' || value === 'slack') return value;
-  deps.stderr(`Unknown provider ${value}. Use linear or slack.`);
+  if (value === undefined || isAppProvider(value)) return value;
+  deps.stderr(`Unknown provider ${value}. Use ${anyOf(APP_PROVIDERS)}.`);
   return null;
 }
 
@@ -230,8 +268,9 @@ export async function runIntegrationsInstall(options: { provider?: string; json?
     return 0;
   }
   const { url, expiresAt } = json as { url: string; expiresAt: number };
-  deps.stdout(`Open this link in a browser to install Overdeck in ${PROVIDER_NAMES[provider]}. It works once and expires at ${clockTime(expiresAt)}:\n${url}`);
-  if (provider === 'slack') deps.stdout('This also turned on Slack requests on this machine: people on the allowlist can start agents here.');
+  const purpose = provider === 'google-chat' ? 'connect Google Chat to Overdeck' : `install Overdeck in ${PROVIDER_NAMES[provider]}`;
+  deps.stdout(`Open this link in a browser to ${purpose}. It works once and expires at ${clockTime(expiresAt)}:\n${url}`);
+  if (provider !== 'linear') deps.stdout(`This also turned on ${PROVIDER_NAMES[provider]} requests on this machine: people on the allowlist can start agents here.`);
   return 0;
 }
 
@@ -241,9 +280,9 @@ function installPath(install: InstallRow): string {
   return `/api/anywhere/integrations/${encodeURIComponent(install.provider)}/${encodeURIComponent(install.workspaceId)}`;
 }
 
-/** Each install on its own line; with a Slack one among them, its provider comes first. */
+/** Each install on its own line; with a Slack or Google Chat one among them, its provider comes first. */
 function installList(installs: readonly InstallRow[]): string {
-  const showProvider = installs.some((install) => install.provider === 'slack');
+  const showProvider = namesProvider(installs);
   return installs
     .map((install) => `  ${showProvider ? `${PROVIDER_NAMES[appOf(install)]} · ` : ''}${install.workspaceName} (${install.workspaceId})`)
     .join('\n');
@@ -255,9 +294,9 @@ interface InstallChoice {
 }
 
 /**
- * D-14: the install a verb acts on, from a fresh list of the Linear and Slack ones, or of one kind
+ * D-14: the install a verb acts on, from a fresh list of the Linear, Slack and Google Chat ones, or of one kind
  * with `--provider`. `--workspace` matches the workspace id exactly, then the name exactly; without it
- * the account's only install is used. A name that a Slack install shares with another is never guessed
+ * the account's only install is used. A name that a Slack or Google Chat install shares with another is never guessed
  * (PAN-6603 D-11). Anything else prints why (and the installs) and answers null.
  */
 async function resolveInstall(deps: IntegrationsDeps, { workspace, provider: named }: InstallChoice): Promise<InstallRow | null> {
@@ -270,25 +309,27 @@ async function resolveInstall(deps: IntegrationsDeps, { workspace, provider: nam
     deps.stderr(view.installsError?.message ?? 'The installs could not be read.');
     return null;
   }
-  const installs = view.installs.filter((install) => (provider === undefined ? install.provider === 'linear' || install.provider === 'slack' : install.provider === provider));
+  const installs = view.installs.filter((install) => (provider === undefined ? isAppProvider(install.provider) : install.provider === provider));
+  const noun = provider === 'google-chat' ? 'connection' : 'installation';
   if (installs.length === 0) {
-    deps.stderr(provider === 'slack' ? 'No Slack installation. Run pan integrations install --provider slack.' : 'No Linear installation. Run pan integrations install.');
+    deps.stderr(`No ${PROVIDER_NAMES[provider ?? 'linear']} ${noun}. Run ${INSTALL_COMMANDS[provider ?? 'linear']}.`);
     return null;
   }
-  const bothKinds = provider === undefined && installs.some((install) => install.provider === 'slack');
-  const kind = bothKinds ? 'Linear or Slack' : PROVIDER_NAMES[provider ?? 'linear'];
+  // Linear is named with the other kinds even when the account has none of its installs.
+  const kinds = provider === undefined ? APP_PROVIDERS.filter((kind) => kind === 'linear' || installs.some((install) => install.provider === kind)) : [provider];
+  const kind = anyOf(kinds.map((one) => PROVIDER_NAMES[one]));
   const several = (list: readonly InstallRow[]) => {
-    const how = bothKinds ? '--workspace <id-or-name> or --provider <linear or slack>' : '--workspace <id-or-name>';
-    deps.stderr(`Several ${kind} installations; pick one with ${how}:\n${installList(list)}`);
+    const how = kinds.length > 1 ? `--workspace <id-or-name> or --provider <${anyOf(kinds)}>` : '--workspace <id-or-name>';
+    deps.stderr(`Several ${kind} ${noun}s; pick one with ${how}:\n${installList(list)}`);
     return null;
   };
   if (workspace === undefined) return installs.length === 1 ? installs[0]! : several(installs);
   const byId = installs.find((install) => install.workspaceId === workspace);
   if (byId) return byId;
   const byName = installs.filter((install) => install.workspaceName === workspace);
-  if (byName.length > 1 && byName.some((install) => install.provider === 'slack')) return several(byName);
+  if (byName.length > 1 && namesProvider(byName)) return several(byName);
   if (byName[0]) return byName[0];
-  deps.stderr(`No ${kind} installation matches ${workspace}. The installations are:\n${installList(installs)}`);
+  deps.stderr(`No ${kind} ${noun} matches ${workspace}. The ${noun}s are:\n${installList(installs)}`);
   return null;
 }
 
@@ -355,12 +396,16 @@ export async function runIntegrationsAllow(
     const match = pickOne(members, user, ['id', 'name', 'displayName'], deps);
     if (match === 'ambiguous') return 1;
     if (match === null) {
-      deps.stderr(`No member of ${install.workspaceName} matches ${user}.`);
+      deps.stderr(
+        install.provider === 'google-chat'
+          ? `Nobody in the spaces of this connection matches ${user}. Mention Overdeck in a space with them first.`
+          : `No member of ${install.workspaceName} matches ${user}.`,
+      );
       return 1;
     }
     chosen = { id: match.id, name: match.name };
   }
-  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${install.workspaceName}.`);
+  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${placeOf(install)}.`);
 }
 
 export async function runIntegrationsDisallow(
@@ -371,16 +416,16 @@ export async function runIntegrationsDisallow(
   const install = await resolveInstall(deps, options);
   if (!install) return 1;
   if (user === install.installer.id || user === install.installer.name) {
-    deps.stderr('The installer is always allowed and cannot be removed.');
+    deps.stderr(`The ${install.provider === 'google-chat' ? 'connected person' : 'installer'} is always allowed and cannot be removed.`);
     return 1;
   }
   const match = pickOne(install.allowlist, user, ['id', 'name'], deps);
   if (match === 'ambiguous') return 1;
   if (match === null) {
-    deps.stderr(`${user} is not on the allowlist of ${install.workspaceName}.`);
+    deps.stderr(`${user} is not on the allowlist of ${placeOf(install)}.`);
     return 1;
   }
-  return sendAllowlist(deps, install, { add: [], remove: [match.id] }, options, `Removed ${match.name} (${match.id}) from ${install.workspaceName}.`);
+  return sendAllowlist(deps, install, { add: [], remove: [match.id] }, options, `Removed ${match.name} (${match.id}) from ${placeOf(install)}.`);
 }
 
 export async function runIntegrationsUninstall(
@@ -390,14 +435,96 @@ export async function runIntegrationsUninstall(
   const provider = providerOption(options.provider, deps);
   if (provider === null) return 1;
   if (!options.yes) {
-    deps.stderr(`Uninstall revokes Overdeck's ${PROVIDER_NAMES[provider ?? 'linear']} access and deletes the installation, its allowlist and held events. Run again with --yes.`);
+    deps.stderr(
+      provider === 'google-chat'
+        ? 'This disconnects Google Chat and deletes the connection, its allowlist, its list of spaces and held messages. Run again with --yes.'
+        : `Uninstall revokes Overdeck's ${PROVIDER_NAMES[provider ?? 'linear']} access and deletes the installation, its allowlist and held events. Run again with --yes.`,
+    );
     return 1;
   }
   const install = await resolveInstall(deps, options);
   if (!install) return 1;
   const json = await callIntegrations(deps, 'DELETE', installPath(install));
   if (json === null) return 1;
-  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `Uninstalled Overdeck from ${install.workspaceName}.`);
+  const done = install.provider === 'google-chat' ? `Disconnected Google Chat for ${install.workspaceName}.` : `Uninstalled Overdeck from ${install.workspaceName}.`;
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : done);
+  return 0;
+}
+
+/** `GoogleChatSpacesResponse` of `src/dashboard/server/routes/anywhere-integrations.ts`. */
+interface SpacesView {
+  readonly spaces: ReadonlyArray<{ readonly id: string; readonly name: string | null }>;
+  readonly truncated: boolean;
+  readonly spaceProjects: Readonly<Record<string, string>>;
+}
+
+interface SpaceLine {
+  readonly id: string;
+  readonly name: string | null;
+  readonly text: string;
+}
+
+/** The listed spaces, then the stored ids that match none of them; the texts are those of Settings. */
+function spaceLines({ spaces, spaceProjects }: SpacesView): SpaceLine[] {
+  const listed = new Set(spaces.map((space) => space.id));
+  const unlisted = Object.keys(spaceProjects).filter((id) => !listed.has(id)).sort();
+  return [
+    ...spaces.map(({ id, name }) => ({ id, name, text: `${name ?? 'Space without a name'} (${id})` })),
+    ...unlisted.map((id) => ({ id, name: null, text: `${id} (a direct message, a space Overdeck has left, or one of another connection)` })),
+  ];
+}
+
+/** By id, then by exact name; no match or several are printed and answer null. */
+function pickSpace(lines: readonly SpaceLine[], wanted: string, deps: IntegrationsDeps): SpaceLine | null {
+  const byId = lines.find((line) => line.id === wanted);
+  if (byId) return byId;
+  const byName = lines.filter((line) => line.name === wanted);
+  if (byName.length === 1) return byName[0]!;
+  const list = (some: readonly SpaceLine[]) => some.map((line) => `  ${line.text}`).join('\n');
+  deps.stderr(
+    byName.length > 1
+      ? `Several spaces are named ${wanted}; pass one id:\n${list(byName)}`
+      : lines.length === 0 ? NO_SPACES : `No space matches ${wanted}. The spaces are:\n${list(lines)}`,
+  );
+  return null;
+}
+
+const NO_SPACES = 'Overdeck knows no space yet. Add Overdeck to a Google Chat space and mention it there, then run this again.';
+
+/** PAN-7720: shows each space's default project, or sets or clears the one of `space`. */
+export async function runIntegrationsSpaceDefaults(
+  space: string | undefined,
+  project: string | undefined,
+  options: { workspace?: string; clear?: boolean; json?: boolean },
+  deps: IntegrationsDeps = defaultDeps(),
+): Promise<number> {
+  if (options.clear && (space === undefined || project !== undefined)) {
+    deps.stderr('Pass --clear with a space and without a project key.');
+    return 1;
+  }
+  if (space !== undefined && project === undefined && !options.clear) {
+    deps.stderr('Name a project key, or pass --clear.');
+    return 1;
+  }
+  const install = await resolveInstall(deps, { workspace: options.workspace, provider: 'google-chat' });
+  if (!install) return 1;
+  const path = `${installPath(install)}/spaces`;
+  const view = (await callIntegrations(deps, 'GET', path)) as SpacesView | null;
+  if (view === null) return 1;
+  const lines = spaceLines(view);
+  if (space === undefined) {
+    const texts = lines.map(({ id, text }) => `${text}: ${view.spaceProjects[id] ?? 'asks in the thread'}`);
+    if (view.truncated) texts.push('Showing only some of the spaces.');
+    deps.stdout(options.json ? JSON.stringify(view, null, 2) : texts.join('\n') || NO_SPACES);
+    return 0;
+  }
+  const chosen = pickSpace(lines, space, deps);
+  if (chosen === null) return 1;
+  const json = await callIntegrations(deps, 'POST', path, { spaceId: chosen.id, projectKey: project ?? null });
+  if (json === null) return 1;
+  const name = chosen.name ?? chosen.id;
+  const done = project === undefined ? `Overdeck now asks in the thread in ${name}.` : `Requests in ${name} now go to ${project}.`;
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : done);
   return 0;
 }
 
@@ -410,7 +537,7 @@ async function exitWith(code: Promise<number>): Promise<void> {
 export function registerIntegrationsCommands(program: Command): void {
   const integrations = program
     .command('integrations')
-    .description(`Manage the Linear and Slack app installs and who may ask for work (see ${DOCS_PAGE} and ${SLACK_DOCS_PAGE})`);
+    .description(`Manage the Linear and Slack app installs, Google Chat and who may ask for work (see ${DOCS_PAGE}, ${SLACK_DOCS_PAGE} and ${GOOGLE_CHAT_DOCS_PAGE})`);
   integrations
     .command('list')
     .description("List installs, their allowlists and this machine's recent requests")
@@ -418,31 +545,39 @@ export function registerIntegrationsCommands(program: Command): void {
     .action((options: { json?: boolean }) => exitWith(runIntegrationsList(options)));
   integrations
     .command('install')
-    .description('Print a link that installs (or reconnects) Overdeck in a Linear or Slack workspace')
-    .option('--provider <linear|slack>', 'The app to install (default: linear); slack also turns on Slack requests on this machine')
+    .description('Print a link that installs (or reconnects) Overdeck in a Linear or Slack workspace, or connects Google Chat')
+    .option('--provider <linear|slack|google-chat>', 'The app to install or connect (default: linear); slack and google-chat also turn on their requests on this machine')
     .option('--json', 'Print { url, expiresAt } as JSON')
     .action((options: { provider?: string; json?: boolean }) => exitWith(runIntegrationsInstall(options)));
   integrations
     .command('allow <user>')
-    .description('Let a Linear or Slack user ask Overdeck for work: a user id, or an exact name from the member list')
+    .description('Let a Linear, Slack or Google Chat user ask Overdeck for work: a user id, or an exact name from the member list')
     .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
-    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
-    .option('--name <display-name>', 'Treat <user> as a Linear or Slack user id with this name; skips the member list')
+    .option('--provider <linear|slack|google-chat>', 'Look only at the installations of this app')
+    .option('--name <display-name>', 'Treat <user> as a user id of that app with this name; skips the member list')
     .option('--json', "Print the account's installs as JSON")
     .action((user: string, options: { workspace?: string; provider?: string; name?: string; json?: boolean }) => exitWith(runIntegrationsAllow(user, options)));
   integrations
     .command('disallow <user>')
-    .description('Remove a Linear or Slack user (id or exact name) from the allowlist; the installer cannot be removed')
+    .description('Remove a user (id or exact name) from the allowlist; the installer or connected person cannot be removed')
     .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
-    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
+    .option('--provider <linear|slack|google-chat>', 'Look only at the installations of this app')
     .option('--json', "Print the account's installs as JSON")
     .action((user: string, options: { workspace?: string; provider?: string; json?: boolean }) => exitWith(runIntegrationsDisallow(user, options)));
   integrations
     .command('uninstall')
-    .description("Revoke Overdeck's Linear or Slack access and delete the installation, its allowlist and held events")
+    .description("Revoke Overdeck's Linear or Slack access, or disconnect Google Chat, and delete the installation, its allowlist and held events")
     .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
-    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
+    .option('--provider <linear|slack|google-chat>', 'Look only at the installations of this app')
     .option('--yes', 'Confirm the uninstall')
     .option('--json', "Print the account's remaining installs as JSON")
     .action((options: { workspace?: string; provider?: string; yes?: boolean; json?: boolean }) => exitWith(runIntegrationsUninstall(options)));
+  integrations
+    .command('space-defaults [space] [project]')
+    .description('Show the default project of each Google Chat space, or set the one of a space (id or exact name)')
+    .option('--clear', "Remove the space's default, so Overdeck asks in the thread")
+    .option('--workspace <id-or-name>', 'The Google Chat connection (needed when the account has several)')
+    .option('--json', 'Print the dashboard answer as JSON')
+    .action((space: string | undefined, project: string | undefined, options: { clear?: boolean; workspace?: string; json?: boolean }) =>
+      exitWith(runIntegrationsSpaceDefaults(space, project, options)));
 }

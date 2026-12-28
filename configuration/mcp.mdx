@@ -119,6 +119,8 @@ it explicitly when you work on a different project's books.
 | `resolve_question` | Closes a question the agent asked, by `questionId`. | `tell` (agent tokens only) |
 | `request_secret` | Asks the operator for a secret, such as an API key, by an environment-variable-style `name` and a short `prompt`; answers a `requestId` and `next`, the `secret_wait` call to make. | `tell` (agent tokens only) |
 | `secret_wait` | Waits up to 50 s for the operator's answer. Answers `pending` with `next`, `delivered` with `file` (the path of the secret, never the value), `declined` or `expired`. | `read:state` (agent tokens only) |
+| `request_sign_in` | Asks the operator to sign in on a tab of Overdeck's browser: `site`, `reason`, optional `tabId` and `doneUrl`. Answers a `requestId` and `next`, the `sign_in_wait` call to make ([Sign-ins](#sign-ins)). | `tell` (agent tokens only) |
+| `sign_in_wait` | Waits up to 50 s for the end. Answers `pending` with `next`, or `signed-in`, `done`, `declined`, `tab-closed` or `expired` with `tabId` and a `message` that says what to do. | `read:state` (agent tokens only) |
 | `watch_pull_request` | Watches a GitHub pull request (`url`); get a message in this conversation when its checks fail or pass, its review changes, it gets merge conflicts, or it is merged or closed. | `tell` (agent tokens only) |
 | `list_pull_request_watches` | Lists your own pull request watches. | `read:state` (agent tokens only) |
 | `unwatch_pull_request` | Stops a watch by its `id` (from `watch_pull_request` or `list_pull_request_watches`). | `tell` (agent tokens only) |
@@ -185,6 +187,26 @@ of asking in chat, so the value never enters its transcript.
   or the dashboard log. The agent reads the file straight into the program
   that needs it, for example `KEY="$(cat <file>)" some-command`, and never
   prints it.
+
+### Sign-ins
+
+An agent that meets a sign-in page in Overdeck's browser calls `request_sign_in` instead of sending
+you a link ([When an agent needs a sign-in](/features/browser#when-an-agent-needs-a-sign-in)).
+
+- The agent opens the sign-in page in its tab first, then names the `site` (1 to 60 characters) and the
+  `reason` (1 to 200 characters). Both show in **Needs you**.
+- `doneUrl` is the address the page shows after the sign-in. Without it, the sign-in counts as finished
+  when the page is back on the site it started on. Name it when the sign-in runs on another site than
+  the page behind it. Example for Atlassian, which signs in at `id.atlassian.com`:
+  `{ "site": "Atlassian", "reason": "Create an API token", "doneUrl": "https://acme.atlassian.net/jira" }`.
+  A page below that address counts too. Overdeck keeps it without its query and hash.
+- The agent need not wait: it can end its turn, and the result arrives as a message about 10 seconds
+  after the end. The result names the tab to go on in, because a lost tab is opened again as a new one.
+- Until the end, every browser tool on the tab and on the windows it opened answers
+  `browser_sign_in_pending`; only `browser_status`, `browser_close` and `browser_release` work.
+- A second request for the same tab answers the first one. A request ends after 24 hours and survives a
+  restart of the primary dashboard. An agent can have 20 pending requests of all kinds.
+- In a shell: `pan browser sign-in --site Slack --reason "Create the app"`.
 
 ### Machine links
 
@@ -700,7 +722,7 @@ account that signed in, and its email address at sign-in. It does not keep
 request or response bodies in its logs. This machine's own address stays
 encrypted end to end, and overdeck.ai cannot read it.
 
-When you sign in through the shared address, GitHub asks you to let overdeck.ai read your email addresses. overdeck.ai uses your primary verified address, or your GitHub noreply address when you have none. The account service stores that address with a one-time sign-in code. The code works for five minutes, and using it deletes both. If you stop partway, an hourly cleanup deletes them after the code expires, normally within about an hour. Cloudflare hosts the database and keeps a restore history, from which a deleted row can be recovered for up to 30 days.
+When you sign in through the shared address, GitHub asks you to let overdeck.ai read your email addresses. overdeck.ai uses your primary verified address, or your GitHub noreply address when you have none. The account service stores that address with a one-time sign-in code. The code works for five minutes, and using it deletes both. If you stop partway, an hourly cleanup deletes them after the code expires, normally within about an hour. Cloudflare hosts the database and keeps a restore history, from which a deleted row can be recovered for up to 30 days. The [privacy policy](https://overdeck.ai/privacy/) lists everything overdeck.ai keeps.
 
 | Address | TLS ends at | overdeck.ai can see |
 | --- | --- | --- |

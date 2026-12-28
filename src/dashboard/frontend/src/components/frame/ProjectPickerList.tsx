@@ -32,7 +32,7 @@ import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPerso
 import { ProjectMark } from './ProjectMark';
 import { ProjectNewsLinks } from './ProjectNewsLinks';
 import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
-import { useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
+import { useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {

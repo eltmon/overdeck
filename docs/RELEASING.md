@@ -49,8 +49,16 @@ This verifies:
 - you are on `main`
 - the working tree is clean
 - `npm run build` passes
+- a clean install of the packed package prints no "deprecated" line and has no critical or high finding
 - `npm test` passes
 - the release command is present in the built CLI
+- the desktop app was built from these files on macOS, Windows and Linux
+
+CI on `main` builds the desktop app only on Linux. So the check looks for a green run of the `desktop-build` workflow
+that was started by hand. When there is none, it starts one on `main` and is red until the run is green, about 30 minutes
+later: then run the check again. The run builds without signing, and publishes nothing. A later change of the changelog
+or of the plans in `.pan` needs no new run. When the run is red, look at it first: a failed run is never started again by
+the check. `pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
 
 ### 2. Create the release commit and tag
 
@@ -74,7 +82,7 @@ When `--version` is omitted, Overdeck infers the next version from `package.json
 
 This command:
 - validates the version format
-- reruns preflight checks
+- reruns preflight checks, the desktop builds first
 - updates `package.json`
 - creates a local commit
 - creates an annotated local tag
@@ -371,6 +379,22 @@ That step builds and size-checks `@overdeck/desktop` before anything is publishe
 - "tarball … MB … limit 300.0 MB": find the heavy dependency with `du -sh apps/desktop/server/node_modules/* | sort -h | tail`. npm itself cannot publish a tarball above roughly 402 MB (`ERR_STRING_TOO_LONG`), so 300 MB is a safety margin, not the hard limit.
 
 Either way: fix it on `main`, then cut the next version through `pan release stable`.
+
+### The clean install is refused
+
+`scripts/clean-install-check.mjs` packs the package, installs it for real into an empty project and reads what npm says (PAN-7803). It runs in `pan release check`, and on CI on Linux and on a Mac when `package.json` or `bun.lock` changes. It refuses each `deprecated` line and each critical or high finding of `npm audit` that is not on its list. `overrides` in `package.json` do not help: they do not reach the person who installs the package.
+
+1. Find what brings the package: `npm ls <package>` in a folder where `@overdeck/core` is installed.
+2. Raise or replace that dependency, or move it to `devDependencies` when only the build needs it.
+3. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, or the GHSA id), `package`, `reason` and `date`.
+
+A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
+
+### A file is missing in the package
+
+The release packs `@overdeck/core` after the tests and stops when the tarball lacks one of the files in `scripts/package-files.mjs` (PAN-7828). CI does the same on a pull request that touches the build, and so does the clean install check. The build made the file, so look for a later step that removes it: `npm test` starts with `pretest`, which builds the CLI again and empties `dist/`. Put the folder on the list in `scripts/kept-dist.mjs`. To check a published version: `node scripts/clean-install-check.mjs --version X.Y.Z`.
+
+When you add a build step that puts something new into the package, add one of its files to `REQUIRED` in `scripts/package-files.mjs`.
 
 ### `pan release check` fails tests on the no-loss matrix
 

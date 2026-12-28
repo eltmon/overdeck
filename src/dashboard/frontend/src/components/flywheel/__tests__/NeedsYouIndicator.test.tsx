@@ -3,7 +3,7 @@
  * useNeedsYouItems().length (PAN-5287 D-8); the cases before the last mock the
  * selector, and the last runs the real one against a malformed Flywheel body.
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildNeedsYouItems, type NeedsYouItem } from '../../../lib/selectors/needsYou';
@@ -21,7 +21,7 @@ vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
   };
 });
 
-import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
+import { beginFirstAnswers, keepNeedsYouCount, lastNeedsYouCount, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
@@ -42,7 +42,8 @@ function renderIndicator(items: NeedsYouItem[]) {
 describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   afterEach(() => {
     mocks.items = null;
-    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS, firstAnswers: null });
+    window.localStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -95,10 +96,62 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     unmount();
 
     renderIndicator([]);
-    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · –');
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
     expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+  });
+
+  describe('until every source has answered once (PAN-7795)', () => {
+    const trigger = () => screen.getByTestId('flywheel-needs-you-indicator');
+    const number = () => screen.getByTestId('needs-you-count');
+
+    it('shows the last number in grey, neutral, and then the complete one', () => {
+      keepNeedsYouCount(4);
+      beginFirstAnswers();
+      renderIndicator([item('issue:PAN-1')]);
+      expect(number()).toHaveTextContent(/^4$/);
+      expect(number()).toHaveClass('text-muted-foreground', 'tabular-nums');
+      expect(trigger().className).not.toMatch(/state-needs-you/);
+      expect(screen.getByTestId('needs-you-dot')).toHaveClass('bg-state-waiting');
+      expect(trigger()).toHaveAttribute('aria-label', 'Still reading what needs you. Last time it was 4.');
+      expect(trigger()).toHaveAttribute('title', 'Still reading what needs you. Last time it was 4.');
+      expect(lastNeedsYouCount()).toBe(4);
+
+      act(() => useNeedsYouPush.setState({ firstAnswers: null }));
+      expect(number()).toHaveTextContent(/^1$/);
+      expect(number()).not.toHaveClass('text-muted-foreground');
+      expect(trigger()).toHaveClass('badge-border-state-needs-you');
+      expect(trigger()).toHaveAttribute('aria-label', '1 thing need you');
+      expect(lastNeedsYouCount()).toBe(1);
+    });
+
+    it.each([['no last number', undefined], ['a last number of 0', 0]])('shows no number with %s, and keeps its room', (_case, last) => {
+      if (last !== undefined) keepNeedsYouCount(last);
+      beginFirstAnswers();
+      renderIndicator([item('issue:PAN-1')]);
+      expect(number()).toBeEmptyDOMElement();
+      expect(number()).toHaveClass('inline-block', 'min-w-[1ch]');
+      expect(within(trigger()).getByText('·')).toHaveClass('invisible');
+      expect(trigger()).toHaveAttribute('aria-label', 'Still reading what needs you.');
+    });
+
+    it('does not keep a number that is not complete', () => {
+      keepNeedsYouCount(4);
+      useNeedsYouPush.setState({ firstAnswers: { state: 'partial', reading: [], failed: ['questions'] } });
+      renderIndicator([item('issue:PAN-1')]);
+      expect(number()).toHaveTextContent(/^1\+$/);
+      expect(trigger()).toHaveAttribute('aria-label', '1 thing need you. Not complete: could not read questions.');
+      act(() => useNeedsYouPush.setState({ firstAnswers: null, gaps: { ...NO_ISSUE_STATE_GAPS, waiting: [{ key: 'dfai', name: 'DFAI' }] } }));
+      expect(lastNeedsYouCount()).toBe(4);
+    });
+
+    it('says only what is missing when nothing is known', () => {
+      useNeedsYouPush.setState({ firstAnswers: { state: 'partial', reading: [], failed: ['questions'] } });
+      renderIndicator([]);
+      expect(number()).toHaveTextContent(/^–$/);
+      expect(trigger()).toHaveAttribute('aria-label', 'Not complete: could not read questions.');
+    });
   });
 
   it('hides the "Needs you · " words below sm while keeping the full text content (PAN-5585)', () => {

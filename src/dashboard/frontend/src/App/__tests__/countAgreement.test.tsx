@@ -27,7 +27,7 @@ import { ActivityFeed } from '../../components/activityFeed/ActivityFeed';
 import { AgentsMenu } from '../topbar/AgentsMenu';
 import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
 import { DialogProvider } from '../../components/DialogProvider';
-import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
+import { beginFirstAnswers, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
 import { useUiMode } from '../../lib/simple/uiMode';
 import type { Issue } from '../../types';
 
@@ -577,7 +577,7 @@ describe.each([
   });
   afterEach(() => {
     cleanup(); // First: a mounted page answers the store's reset with a request.
-    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS, firstAnswers: null });
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -602,10 +602,23 @@ describe.each([
 
   it('never shows a plain zero, also on a page without any issue yet', async () => {
     show([], {}, {});
-    await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(/^0\+need you$/));
-    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(/^–need you$/));
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · –');
     expect(screen.queryByText(/^Nothing needs you/)).toBeNull();
     await settled();
+  });
+
+  it('shows no digit anywhere while the sources have not answered, although items are known (PAN-7795)', async () => {
+    window.localStorage.clear(); // The top bar would show the last number in grey.
+    beginFirstAnswers();
+    show(ISSUES_5371, AGENTS_5371, DERIVED_5371);
+    await waitFor(() => expect(screen.getAllByTestId('needs-you-strip-row').length).toBeGreaterThan(0));
+    await settled();
+    expect(screen.getByTestId('flywheel-needs-you-indicator').textContent).not.toMatch(/\d/);
+    expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(/^–need you$/);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(/^–$/);
+    expect(document.getElementById('home-needs')!.querySelector('h2')!.parentElement!.textContent).not.toMatch(/\d/);
+    expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Still reading what needs you.');
   });
 
   it('shows the same marked number in the top bar, the status line, the section and the board strip', async () => {

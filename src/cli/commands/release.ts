@@ -15,6 +15,7 @@ import {
   hasVersionBlock,
   parseChangelogEntry,
 } from '../../lib/release/changelog-fold.js';
+import { checkDesktopBuild } from '../../lib/release/desktop-build-check.js';
 
 type ReleaseChannel = 'stable' | 'canary';
 
@@ -514,6 +515,22 @@ function runPreflight(repoRoot: string, opts: { skipTests?: boolean } = {}): Pre
     });
   }
 
+  // PAN-7803: a real install of the package that would be published.
+  try {
+    runStreaming('node scripts/clean-install-check.mjs --pack', repoRoot);
+    results.push({
+      name: 'Clean install',
+      ok: true,
+      detail: 'no unlisted deprecated package, critical or high finding',
+    });
+  } catch {
+    results.push({
+      name: 'Clean install',
+      ok: false,
+      detail: 'refused or not measured, see the lines above',
+    });
+  }
+
   if (opts.skipTests) {
     results.push({
       name: 'Tests',
@@ -566,7 +583,12 @@ async function releaseCheckCommand(): Promise<void> {
   console.log(`Latest tag:      ${chalk.cyan(latestTag ?? 'none')}`);
   console.log('');
 
+  // First, so that a build that has to be started runs beside the local build and tests.
+  let desktop = await checkDesktopBuild(repoRoot);
+  console.log(`Desktop builds:  ${desktop.detail}\n`);
   const results = runPreflight(repoRoot);
+  if (desktop.isRunning) desktop = await checkDesktopBuild(repoRoot);
+  results.push({ name: 'Desktop builds', ok: desktop.ok, detail: desktop.detail });
   for (const result of results) {
     const marker = result.ok ? chalk.green('✓') : chalk.red('✗');
     console.log(`${marker} ${result.name}: ${result.detail}`);
@@ -695,6 +717,13 @@ async function releaseCreateCommand(
     console.log(chalk.dim(`Inferred ${channel} version from current version.`));
   }
   console.log('');
+
+  const desktop = await checkDesktopBuild(repoRoot);
+  console.log(`${desktop.ok ? chalk.green('✓') : chalk.red('✗')} Desktop builds: ${desktop.detail}`);
+  if (!desktop.ok) {
+    console.log(chalk.red('\nNo version is tagged without them.'));
+    return exitCli(1);
+  }
 
   const results = runPreflight(repoRoot, { skipTests: opts.skipTests });
   for (const result of results) {

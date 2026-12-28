@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../helpers/eventually.js';
 import { packageRoot } from '../../../src/lib/paths.js';
-import { isVersionNewer, UpdateManager, updateChannelForVersion, type UpdateInstallDeps } from '../../../src/lib/update-manager.js';
+import { isVersionNewer, knownNewerVersion, UpdateManager, updateChannelForVersion, type UpdateInstallDeps } from '../../../src/lib/update-manager.js';
 
 function availableFetchImpl(): typeof fetch {
   return vi.fn(async (input: string | URL | Request) => {
@@ -21,6 +21,16 @@ describe('update manager', () => {
     expect(isVersionNewer('1.2.3', '1.2.3-canary.9')).toBe(true);
     expect(isVersionNewer('1.2.3-canary.10', '1.2.3-canary.9')).toBe(true);
     expect(updateChannelForVersion('1.2.3-canary.9')).toBe('canary');
+  });
+
+  it('keeps the newer version it found, whatever the phase says (PAN-7787)', async () => {
+    const manager = new UpdateManager({ currentVersion: '1.2.3', installMode: 'npm-global', fetchImpl: availableFetchImpl() });
+    expect(knownNewerVersion(manager.getSnapshot())).toBeNull();
+    const found = await manager.check();
+    for (const phase of ['available', 'checking', 'error'] as const) {
+      expect(knownNewerVersion({ ...found, phase })).toBe('1.2.4');
+    }
+    expect(knownNewerVersion({ ...found, targetVersion: found.currentVersion })).toBeNull();
   });
 
   it('joins npm dist-tags to the exact GitHub release changelog', async () => {

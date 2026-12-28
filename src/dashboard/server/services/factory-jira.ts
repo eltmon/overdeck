@@ -85,6 +85,7 @@ import {
   type JiraNote,
 } from './jira-delegations.js';
 import { jiraIssueLink, startJiraMirror, type JiraMirror } from './jira-mirror-service.js';
+import { asOutsideRequest } from './outside-request.js';
 
 export const JIRA_DELIVERY_MAX_BYTES = 16 * 1024;
 const ISSUE_KEY = /^[A-Z][A-Z]{0,9}-\d{1,12}$/;
@@ -233,7 +234,7 @@ type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string
 
 export async function delegateJira(site: JiraSite, delivery: JiraDelivery, deps: JiraDelegationDeps): Promise<JiraReceipt> {
   const deliveryId = deps.newId();
-  const receipt = await receive(site, delivery, deliveryId, deps);
+  const receipt = await asOutsideRequest(delivery.issue, () => receive(site, delivery, deliveryId, deps));
   const detail = 'reason' in receipt ? ` ${receipt.reason}` : 'outcome' in receipt ? ` ${receipt.outcome}` : '';
   deps.log(`[jira-agent] ${deliveryId} ${receipt.kind}${detail}`);
   return receipt;

@@ -798,7 +798,7 @@ describe("AcpHost", () => {
     const overdeckHome = await makeHome();
     const notServedMessage = 'Antigravity does not serve "gemini-4-argon" with Google sign-in. '
       + "It serves: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen. "
-      + 'Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.';
+      + 'Choose another "— Antigravity" model, or change Settings → Providers → Google → Antigravity credential.';
     const stub = await makeStubRuntime({ setModelError: new AntigravityModelNotServedError(notServedMessage) });
     const output = makeOutput();
     const host = new AcpHost({ agentId: "agent-antigravity-not-served", provider: "antigravity",

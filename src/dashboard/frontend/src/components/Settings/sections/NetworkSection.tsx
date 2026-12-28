@@ -4,6 +4,8 @@ import { useNow } from '../../../hooks/useNow';
 import { clock, useNetworkStatus } from '../../../lib/networkStatus';
 import { SettingsRow } from '../primitives';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 type DataMode = NonNullable<NonNullable<SettingsConfig['network']>['data_mode']>;
 
@@ -24,8 +26,8 @@ export function NetworkSection({ formData, onSettingsChange }: NetworkSectionPro
   const status = useNetworkStatus();
   const now = status?.dataMode;
   return (
-    <section id="network" className="py-6 scroll-mt-4">
-      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Network</h2>
+    <section {...settingsPlaceProps('network')} className="py-6 scroll-mt-4">
+      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">{settingsPlaceLabel('network')}</h2>
       <SettingsRow label="Save data" description={mode.does}>
         <select
           aria-label="Save data"

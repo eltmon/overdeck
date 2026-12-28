@@ -185,14 +185,14 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
   it('answers the URL and turns Slack requests on, keeping comments and other keys; the next list says so', async () => {
     await writeFile(CONFIG, '# mine\nintegrations:\n  linear:\n    delegation: true # on\n  slack:\n    delegation: false\n');
     seed(slackInstall());
-    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: true, slack: false });
+    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: true, slack: false, googleChat: false });
 
     const response = await install('slack', 'url');
 
     expect(response).toMatchObject({ status: 200, json: { url: INSTALL_URL, expiresAt: 1_800_000_000_000 } });
     expect(response.headers['cache-control']).toBe('no-store');
     expect(await readFile(CONFIG, 'utf8')).toBe('# mine\nintegrations:\n  linear:\n    delegation: true # on\n  slack:\n    delegation: true\n');
-    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: true, slack: true });
+    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: true, slack: true, googleChat: false });
   });
 
   it('turns it on without a config file, and a Linear install writes no config', async () => {
@@ -202,7 +202,7 @@ describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', ()
 
     directory.sent.length = 0;
     expect((await install('slack', 'url')).status).toBe(200);
-    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: false, slack: true });
+    expect((await call('GET', '/api/anywhere/integrations')).json.delegation).toEqual({ linear: false, slack: true, googleChat: false });
   });
 
   it('says that overdeck.ai does not offer the Slack app yet, only for Slack, and changes nothing here', async () => {

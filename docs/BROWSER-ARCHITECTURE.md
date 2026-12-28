@@ -70,7 +70,8 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/cookie-import/policy.ts` | `decideCookieImport`: config `browser.cookie_import` and the managed policy `browser.cookieImport`. |
 | `src/lib/browser/cookie-import/sources.ts`, `source-state.ts` | Source definitions and profile discovery; installed, running, cookie counts and app-bound detection (t3code `Sources.ts`, split). |
 | `src/lib/browser/cookie-import/cookie-database.ts` | `ImportedCookie` and the private copy of a cookie database (never opened in place). |
-| `src/lib/browser/cookie-import/chromium-keys.ts`, `linux-secret-service.ts` | Chromium cookie keys: macOS `security`, Linux Secret Service over D-Bus (`dbus-next`), Windows DPAPI. |
+| `src/lib/browser/cookie-import/chromium-keys.ts`, `linux-secret-service.ts` | Chromium cookie keys: macOS `security`, Linux Secret Service over D-Bus, Windows DPAPI. |
+| `src/lib/browser/cookie-import/session-bus.ts`, `secret-session.ts` | The D-Bus client for the Secret Service (PAN-7803): only the methods of its table, only a socket file that belongs to this user (or an abstract socket, whose owner Node cannot tell), at most 1 MiB a message and 25 s a call. Secrets cross the bus in an encrypted session (`dh-ietf1024-sha256-aes128-cbc-pkcs7`). A session that is refused or cannot be read is opened again, at most 4 times. `plain` is used only when the keyring itself answers that it cannot encrypt, as KWallet does without the QCA OpenSSL plugin (Debian: `libqca-qt6-plugins`), and one log line says so; no answer or a broken one never leads there. |
 | `src/lib/browser/cookie-import/chromium-cookies.ts`, `firefox-cookies.ts`, `safari-cookies.ts`, `json-cookies.ts` | The four readers (t3code and Orca ports). |
 | `src/lib/browser/cookie-import/import-plan.ts`, `import-write.ts`, `mutation-lock.ts`, `import-history.ts` | Write planning, the domain-scoped write with read-back, the per-profile cookie lock, the `browser_cookie_imports` table. |
 | `src/lib/browser/cookie-import/service.ts` | The `BrowserCookieImport` Effect service: list, check, run, status. |
@@ -209,7 +210,7 @@ Writes: insert on open and on popup adoption; `url`, `title` and `history_json` 
 A tab of a conversation or issue stays open when its pane closes, so tabs of finished work used to fill `browser.max_tabs`. PAN-7711 closes them. Nothing about "finished" is stored: `owner-work.ts` reads it each time.
 
 - **Finished:** the conversation is archived, or the tracker says the issue is closed. An ended conversation that nobody archived is open. A linked conversation, a missing row and an issue whose state no reader holds are unknown. An unknown issue is asked for in the background at most once an hour. Only finished work loses a tab.
-- **In use** (`useOf`, then `inspect`): a viewer or a desktop render, a `protect()` hold, a page being made, unsent input, unmuted media, or a page that did not answer. The page checks are the probe of Memory Saver, and only live tabs of finished work are asked.
+- **In use** (`useOf`, then `inspect`): a viewer or a desktop render, a `protect()` hold, a pending sign-in (`keepOpen`, also for a tab without a page), a page being made, unsent input, unmuted media, or a page that did not answer. The page checks are the probe of Memory Saver, and only live tabs of finished work are asked.
 - **Closable:** finished, not in use, and `Live` or `Unloaded`. A `Crashed` or `Unavailable` tab may show its message on a screen without a viewer, so only a person closes it.
 
 Three closers share one queue in `tab-reclaim.ts`, so two opens never count the same free place and two closers never take the same tab:
@@ -693,6 +694,39 @@ Errors carry a PRD D-24 code in `error` with a message that names the next step.
 - **Profiles (D-9).** Agent tabs open in `agentProfileFor(owner)`. A tab in another profile is
   usable only while a person watches it, and never for `evaluate` or `wait fn`.
 - **Gate (D-11).** `browser.agent_access` and the managed policy decide per call.
+
+### Sign-ins (PAN-7797)
+
+An agent asks for a sign-in on its tab; a person signs in there; the agent goes on. The request is a row of kind
+`sign-in` in `agent_requests` (`tabId`, `startOrigin`, `doneUrl` without query and hash; never more of an address).
+`sign-in/watch.ts` (`SignInWatch`) belongs to the agent browser's runtime and holds every pending request.
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `POST /api/browser/agent/sign-in` | `tell` | 201 `{ requestId, status, message, next }`; 200 for the request that is pending already |
+| `GET /api/browser/agent/sign-in/:id/wait` | `read:state` | The status after at most 50 s; at the end with `tabId` and `message` |
+
+Both are off the bridge's list, so an agent on a linked machine gets 501 `browser_bridge_unsupported`. A person's answers are
+in [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md) "Agent requests".
+
+- **Start, in this order:** store the row; block the tab; release the asker's claim, so that the first viewer gets control by
+  itself; end the agent's captures and recordings.
+- **Block.** `AgentBrowser.resolveTarget` refuses the tab, and each tab whose `openerTabId` chain reaches it, with
+  `browser_sign_in_pending`. `status`, `close` and `release` pass. `status` and `tabs` then give only the origin and no title.
+  Work that was already running on the tab ends with the same error instead of an answer.
+- **Look.** One 1 s interval for all requests, and none without one. A look never loads a tab, so a start of the dashboard
+  starts no Chromium. It reads the page only after a person has controlled the tab, and never a value. `sign-in/finish.ts`
+  decides: no visible password or code field in any frame, no address that names a step of a sign-in, no open window of
+  the sign-in, and the page at `doneUrl` or back on the site it started on. That must hold for 3 s on one navigation.
+- **End, in this order:** the person's control ends; the console and network entries of the tab and its windows go (a redirect
+  carries codes); the row is settled, which lifts the block. Done, Decline, a closed tab, 24 hours and the end of the asker
+  take the same way. If the agent has not read the result after 10 s, it gets a message.
+- **No rule closes the tab.** `SignInWatch.holds` answers the idle rule of agent tabs (`AgentSessionsHost.held`) and the
+  closers of finished work (`keepOpen`). Idle time starts again at the end of the sign-in. The watch arms stored requests at
+  the start (`routes/sign-ins-start.ts`), before the closers begin after 2 minutes.
+- **A lost tab.** A tab that is closed says so and settles `tab-closed`. One that is only missing, for example after a
+  restart, leaves the request pending. The sign-in screen then calls `POST /api/agent-requests/:id/sign-in/open`:
+  `tabFor` opens the start origin in the agent's profile and scope, and the request, the block and the result move to that tab.
 
 ### Navigation policy
 

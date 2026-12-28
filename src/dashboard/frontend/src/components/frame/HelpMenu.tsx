@@ -1,7 +1,7 @@
 /**
  * HelpMenu — the left menu's last entry (PAN-7480): keyboard shortcuts, the
  * version (opens the updater; its tooltip says whether this is a source
- * checkout, replacing the DEV/PROD badge), Rebuild in a source checkout only,
+ * checkout, replacing the DEV/PROD badge), the changelog (PAN-7787), Rebuild in a source checkout only,
  * and the age of the data. The rebuild belongs to the entry, not to the popup,
  * so closing the popup loses neither the run nor its result: the entry has a
  * blue dot while it builds and a red one when it failed.
@@ -9,9 +9,10 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUpCircle, CircleHelp, Hammer, Keyboard, Loader2 } from 'lucide-react';
-import { fetchBackendHealth } from '../../App/api';
+import { useMutation } from '@tanstack/react-query';
+import { ArrowUpCircle, CircleHelp, Hammer, Keyboard, Loader2, ScrollText } from 'lucide-react';
+import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
+import { openExternalUrl } from '../mobile/phoneCapabilities';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 import { MenuButton } from './MenuButton';
@@ -28,9 +29,8 @@ const ICON = 'h-3.5 w-3.5 shrink-0 text-muted-foreground';
 export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps) {
   const [shown, setShown] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  // BackendHealthPoller keeps this query fresh; the menu only reads it.
-  const { data: versionData } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, staleTime: Infinity });
-  const isDev = versionData?.isDev ?? false;
+  // BackendHealthPoller keeps the answer fresh; the menu only reads it.
+  const { version, isDev, newerVersion } = useOverdeckVersion();
   const rebuild = useMutation({
     mutationFn: async () => {
       const res = await fetch('/api/dev/rebuild', { method: 'POST' });
@@ -79,17 +79,31 @@ export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps
               Keyboard shortcuts
               <span aria-hidden className="keycap ml-auto text-[11px] text-muted-foreground">?</span>
             </MenuItemButton>
-            {versionData?.version && (
-              <MenuItemButton
-                data-testid="left-column-version"
-                onClick={() => { close(); onOpenUpdater(); }}
-                title={isDev ? 'Running from a source checkout · click to check for updates' : 'Click to check for updates'}
-                aria-label={`Overdeck version ${versionData.version}. Click to check for updates.`}
-              >
-                <ArrowUpCircle aria-hidden className={ICON} />
-                Version
-                <span className="ml-auto font-mono-ui text-[11px] text-muted-foreground">{`v${versionData.version}`}</span>
-              </MenuItemButton>
+            {version && (
+              <>
+                <MenuItemButton
+                  data-testid="left-column-version"
+                  onClick={() => { close(); onOpenUpdater(); }}
+                  title={isDev ? 'Running from a source checkout · click to check for updates' : 'Click to check for updates'}
+                  aria-label={newerVersion
+                    ? `Version ${newerVersion} is available, open the updater`
+                    : `Overdeck version ${version}. Click to check for updates.`}
+                >
+                  <ArrowUpCircle aria-hidden className={ICON} />
+                  Version
+                  <span className={`ml-auto font-mono-ui text-[11px] ${newerVersion ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    {newerVersion ? `v${newerVersion} available` : `v${version}`}
+                  </span>
+                </MenuItemButton>
+                <MenuItemButton
+                  data-testid="left-column-changelog"
+                  onClick={() => { close(); openExternalUrl(null, changelogUrl(version)); }}
+                  aria-label={`Changelog of version ${version}`}
+                >
+                  <ScrollText aria-hidden className={ICON} />
+                  Changelog
+                </MenuItemButton>
+              </>
             )}
             {isDev && (
               <MenuItemButton

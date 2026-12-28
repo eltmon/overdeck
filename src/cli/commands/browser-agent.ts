@@ -6,7 +6,7 @@
  *
  * Every page verb takes `--tab <id>`; mutating verbs take `--expect-url <url>`; all take
  * `--json`. `fill --value-stdin` and `eval --stdin` read the value from stdin, so a secret never
- * appears in argv. `annotations` (PAN-6041) reads the operator's unsent Design Mode notes.
+ * appears in argv. `sign-in` (PAN-7797) asks the operator to sign in on your tab. `annotations` (PAN-6041) reads the operator's unsent Design Mode notes.
  */
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -406,6 +406,19 @@ export function registerBrowserAgentCommands(browser: Command): void {
   pageOptions(browser.command('appearance <dark|light|system>').description('Emulate a color scheme')).action((colorScheme: string, flags: PageFlags) =>
     post('appearance', { colorScheme, ...(flags.tab ? { tabId: flags.tab } : {}) }, flags.json, () => `Appearance ${colorScheme}.`),
   );
+
+  pageOptions(browser.command('sign-in').description('Ask the operator to sign in on the page in your tab; Overdeck sends you the result'))
+    .requiredOption('--site <name>', 'The name of the site, such as Slack')
+    .requiredOption('--reason <text>', 'What you need the sign-in for')
+    .option('--done-url <url>', 'The address the site shows once signed in, when it is on another site')
+    .action((flags: PageFlags & { site: string; reason: string; doneUrl?: string }) =>
+      post(
+        'sign-in',
+        { site: flags.site, reason: flags.reason, ...(flags.tab ? { tabId: flags.tab } : {}), ...(flags.doneUrl ? { doneUrl: flags.doneUrl } : {}) },
+        flags.json,
+        (answer) => String(answer.message ?? ''),
+      ),
+    );
 
   browser
     .command('annotations')

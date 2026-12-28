@@ -971,6 +971,7 @@ export const make = (deps: ServerBrowserDeps) =>
       openTabs: Effect.promise(openTabs.list),
       atTabLimit: Effect.promise(reclaim.atLimit),
       closeFinished: (tabIds) => Effect.promise(() => reclaim.closeFinished(tabIds)),
+      keepOpen: openTabs.keepOpen,
     });
   });
 

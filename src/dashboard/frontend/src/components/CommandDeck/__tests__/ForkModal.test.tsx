@@ -277,7 +277,7 @@ describe('ForkModal handoff author model (PAN-7121)', () => {
   it("shows the conversation's own model without a setting, and says so", () => {
     renderHandoff();
     expect(screen.getByRole('button', { name: 'Authoring model' })).toHaveAttribute('data-model', 'kimi-for-coding');
-    expect(screen.getByText("This conversation's own model. Set a default in Settings → Conversations.")).toBeInTheDocument();
+    expect(screen.getByText(/This conversation's own model/)).toHaveTextContent('Set a default in Settings → Conversations → Handoff author model.');
   });
 });
 

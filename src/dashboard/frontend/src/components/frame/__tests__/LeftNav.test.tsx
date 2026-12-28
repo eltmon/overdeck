@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
+import { beginFirstAnswers, keepNeedsYouCount, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { LeftNav } from '../LeftNav';
 import { TooltipProvider } from '../../shared/Tooltip';
 import { MORE_GROUPS } from '../navGroups';
@@ -59,6 +59,7 @@ afterEach(() => {
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   useWorkDockStore.setState({ byDeck: {} });
   useDashboardStore.setState({ planUsage: null });
+  useNeedsYouPush.setState({ firstAnswers: null });
   localStorage.clear();
 });
 
@@ -309,6 +310,24 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     renderNav();
     expect(screen.getByText('2+')).toBeInTheDocument();
     useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+  });
+
+  it.each([
+    ['no last number', null, false], ['no last number', null, true], ['a last number', 4, false], ['a last number', 4, true],
+  ])('shows no known number and no amber dot while the sources are read: %s %s, open %s (PAN-7795)', (_case, last, open) => {
+    if (last !== null) keepNeedsYouCount(last);
+    needsYouCount = 1;
+    beginFirstAnswers();
+    renderNav({ open });
+    const work = screen.getByTestId('sidebar-work');
+    expect(work).toHaveAccessibleName('Work, still reading what needs you');
+    expect(work.textContent).toBe(open ? `Work${last ?? ''}` : '');
+    if (last === null) expect(screen.queryByTestId('sidebar-work-dot')).toBeNull();
+    else expect(screen.getByTestId('sidebar-work-dot')).toHaveClass('bg-state-waiting');
+
+    act(() => useNeedsYouPush.setState({ firstAnswers: null }));
+    expect(work).toHaveAccessibleName('Work, 1 needs you');
+    expect(screen.getByTestId('sidebar-work-dot')).toHaveClass('bg-state-needs-you');
   });
 
   it('shows no count when nothing needs you', () => {

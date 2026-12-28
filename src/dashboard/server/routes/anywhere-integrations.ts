@@ -1,6 +1,7 @@
 /**
  * `/api/anywhere/integrations` (PAN-6528): the management routes behind Settings → Anywhere →
- * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603) and the Jira sign-in.
+ * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603), the connected Google
+ * Chat accounts (PAN-7720) and the Jira sign-in.
  *
  * Admin only (no `route-scopes.ts` row, D-1), and never from a channel: one machine must not edit
  * the account's installs through another machine's dashboard. Every answer, refusals included,
@@ -9,19 +10,23 @@
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
  * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
- * delegation opt-ins of Linear and Slack (D-12). When the installs cannot be read it still answers 200 with
+ * delegation opt-ins of Linear, Slack and Google Chat (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
  * single-use install URL (install and reconnect). For Slack it first turns on
  * `integrations.slack.delegation` in this machine's config (`slack-settings.ts`); if that write fails,
- * the answer is its error, without the URL. `GET …/:provider/:workspaceId/members` lists the
- * people of the Linear or Slack workspace, only on the install's target machine (D-6). `POST …/allowlist`
+ * the answer is its error, without the URL. Google Chat does the same with
+ * `integrations.google_chat.delegation` (`google-chat-settings.ts`), and first asks overdeck.ai's
+ * `/healthz` whether it offers the app (`directory-health.ts`). `GET …/:provider/:workspaceId/members` lists the
+ * people of the Linear or Slack workspace, or of the spaces of a Google Chat connection
+ * (`google-chat-lists.ts`), only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
  * uninstalls (FR-5).
  *
  * `GET` and `POST …/slack/:workspaceId/channels` (PAN-6603) read and set the default project of a Slack
  * channel. The map is in this machine's config, and only the install's target machine reads it, so both
- * answer 409 elsewhere (D-4). The POST calls nothing at Slack.
+ * answer 409 elsewhere (D-4). The POST calls nothing at Slack. `GET` and `POST …/google-chat/:workspaceId/spaces`
+ * (PAN-7720) are the same for the spaces of a Google Chat connection.
  *
  * Jira (PAN-6924) is a person's sign-in, not a workspace install: it has no members and no allowlist
  * here, and only its target machine may remove it. The list also says whether overdeck.ai offers the
@@ -45,10 +50,11 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstallView, type IntegrationProvider, type IntegrationUser } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
-import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
+import { GOOGLE_CHAT_SPACE_ID_RE, SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { saveGoogleChatSpaceProject, turnOnGoogleChatDelegation } from '../../../lib/integrations/google-chat-settings.js';
 import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
@@ -56,6 +62,8 @@ import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, pa
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
+import { googleChatOffered } from '../services/directory-health.js';
+import { GoogleChatListError, listGoogleChatMembers, listGoogleChatSpaces, type GoogleChatSpaceRow } from '../services/google-chat-lists.js';
 import { currentIntegrationInstalls, type IntegrationInstalls } from '../services/integration-installs.js';
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
@@ -85,7 +93,7 @@ export interface IntegrationsResponse {
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
   /** What this machine runs instead of only recording it. */
-  readonly delegation: { readonly linear: boolean; readonly slack: boolean };
+  readonly delegation: { readonly linear: boolean; readonly slack: boolean; readonly googleChat: boolean };
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
@@ -139,6 +147,20 @@ export interface SlackChannelProjectsResponse {
   readonly channelProjects: Readonly<Record<string, string>>;
 }
 
+export interface GoogleChatSpacesResponse {
+  /** The spaces of the connection without direct messages, by name; `name` is null for a space without one. */
+  readonly spaces: readonly GoogleChatSpaceRow[];
+  readonly truncated: boolean;
+  /** Space id to project key: the whole map of this machine, which can name spaces not listed here. */
+  readonly spaceProjects: Readonly<Record<string, string>>;
+  /** The projects registered on this machine, by key. */
+  readonly projects: SlackChannelsResponse['projects'];
+}
+
+export interface GoogleChatSpaceProjectsResponse {
+  readonly spaceProjects: Readonly<Record<string, string>>;
+}
+
 const CHANNEL_REFUSAL = 'A linked machine cannot manage this account\'s integrations here';
 
 function noStore(response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
@@ -181,23 +203,27 @@ export function statusOfIntegrationError(code: string): number {
 
 const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally', 'google-chat': 'Google Chat' };
 
-/** PAN-6603 D-3: until overdeck.ai has the Slack app, its own message says what is missing. */
-const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
+/** PAN-6603 D-3: until overdeck.ai has a provider's app, a message of ours says what is missing. */
+const NOT_OFFERED: Partial<Record<IntegrationProvider, string>> = {
+  slack: 'overdeck.ai does not offer the Slack app yet',
+  'google-chat': 'overdeck.ai does not offer the Google Chat app yet',
+};
 
 /**
- * D-5: an `IntegrationRequestError`, `LinearApiError` or `SlackApiError` answers its own fixed message; a
+ * D-5: an `IntegrationRequestError`, `LinearApiError`, `SlackApiError` or `GoogleChatListError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
 function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
-    const message = provider === 'slack' && error.code === 'integration_not_configured' ? SLACK_NOT_OFFERED : error.message;
+    const message = (error.code === 'integration_not_configured' ? NOT_OFFERED[provider] : undefined) ?? error.message;
     return json({ error: message, code: error.code }, statusOfIntegrationError(error.code));
   }
   if (error instanceof IntegrationsConfigError) return json({ error: error.message, code: 'config_invalid' }, 422);
   if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
   if (error instanceof SlackApiError) return json({ error: error.message, code: `slack_${error.code}` }, 502);
+  if (error instanceof GoogleChatListError) return json({ error: error.message, code: `google_chat_${error.reason}` }, 502);
   if (error instanceof ProviderUnauthorizedError) {
     return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
   }
@@ -246,10 +272,10 @@ async function recordedRequests(): Promise<readonly IntegrationRequestRow[]> {
 
 async function delegationOptIns(): Promise<IntegrationsResponse['delegation']> {
   try {
-    const { linear, slack } = (await loadConfigNoMigration()).config.integrations;
-    return { linear: linear.delegation === true, slack: slack.delegation === true };
+    const { linear, slack, googleChat } = (await loadConfigNoMigration()).config.integrations;
+    return { linear: linear.delegation === true, slack: slack.delegation === true, googleChat: googleChat.delegation === true };
   } catch {
-    return { linear: false, slack: false };
+    return { linear: false, slack: false, googleChat: false };
   }
 }
 
@@ -327,7 +353,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Providers that are connected from here. */
-const CONNECTABLE = ['linear', 'slack', 'jira'] as const;
+const CONNECTABLE = ['linear', 'slack', 'jira', 'google-chat'] as const;
 type ConnectableProvider = (typeof CONNECTABLE)[number];
 
 /** D-10: the install body is exactly `{ provider }`, with a provider that can be connected from here. */
@@ -337,12 +363,20 @@ function installProviderOf(body: unknown): ConnectableProvider | null {
 }
 
 /**
- * PAN-6603 D-1: the Slack opt-in is written once the URL has arrived, so an install that overdeck.ai
- * refused changes nothing here, and it is on before the first Slack event can come.
+ * PAN-6603 D-1: the opt-in of Slack or Google Chat is written once the URL has arrived, so an install
+ * that overdeck.ai refused changes nothing here, and it is on before the first event can come.
+ *
+ * PAN-7720 D-1: a Worker that does not know Google Chat answers the frame without its request id, so
+ * `/healthz` is asked first. When it does not answer, the frame decides. Offline sends neither.
  */
 async function installAnswer(provider: ConnectableProvider): Promise<HttpServerResponse.HttpServerResponse> {
-  const { url, expiresAt } = await requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider });
+  const directory = currentDirectoryClient();
+  if (provider === 'google-chat' && directory?.isOnline() && (await googleChatOffered()) === false) {
+    throw new IntegrationRequestError('integration_not_configured', 'overdeck.ai has no Google Chat app');
+  }
+  const { url, expiresAt } = await requestIntegration(directory, { type: 'integration-install-start', provider });
   if (provider === 'slack') await turnOnSlackDelegation();
+  if (provider === 'google-chat') await turnOnGoogleChatDelegation();
   return json({ url, expiresAt } satisfies IntegrationInstallUrlResponse);
 }
 
@@ -356,7 +390,7 @@ const installRoute = HttpRouter.add(
     if (refused) return refused;
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     const provider = installProviderOf(body);
-    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" } or { "provider": "jira" }', code: 'bad_request' }, 400);
+    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" }, { "provider": "jira" } or { "provider": "google-chat" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
       installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
     );
@@ -385,7 +419,7 @@ function notTargetAnswer(label: string | null, what: string): HttpServerResponse
   return json({ error: `Only ${where} can ${what}`, code: 'not_target_machine', targetLabel: label }, 409);
 }
 
-/** The workspace apps whose people can be listed; another provider has no install to list for. */
+/** The workspace apps whose people are listed with a token; another provider has no install to list for. */
 const MEMBER_LISTERS: Partial<Record<IntegrationProvider, typeof listLinearMembers>> = { linear: listLinearMembers, slack: listSlackMembers };
 
 /** Runs `run` only when the install is known and this machine is its target; checked locally, before any token request. */
@@ -410,14 +444,18 @@ async function onTargetMachine(
 /** FR-3, D-6. */
 async function membersAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
   const cache = currentIntegrationInstalls();
+  const answerWith = (installs: IntegrationInstalls, list: () => Promise<IntegrationMembersResponse>) =>
+    onTargetMachine(installs, { provider, workspaceId, what: `read the ${PROVIDER_NAMES[provider]} member list` }, async () => {
+      const { members, truncated } = await list();
+      return json({ members, truncated } satisfies IntegrationMembersResponse);
+    });
+  // No machine holds a token for Google Chat: overdeck.ai asks Google.
+  if (cache && provider === 'google-chat') return answerWith(cache, () => listGoogleChatMembers({ directory: currentDirectoryClient() }, workspaceId));
   const tokens = currentIntegrationTokens();
   if (!cache || !tokens) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
   const listMembers = MEMBER_LISTERS[provider];
   if (!listMembers) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
-  return onTargetMachine(cache, { provider, workspaceId, what: `read the ${PROVIDER_NAMES[provider]} member list` }, async () => {
-    const { members, truncated } = await listMembers({ tokens }, workspaceId);
-    return json({ members, truncated } satisfies IntegrationMembersResponse);
-  });
+  return answerWith(cache, () => listMembers({ tokens }, workspaceId));
 }
 
 const membersRoute = HttpRouter.add(
@@ -458,26 +496,28 @@ async function channelsAnswer(workspaceId: string): Promise<HttpServerResponse.H
   });
 }
 
-/** Exactly `{ channelId, projectKey }`; a null project clears the channel's default. */
-function channelProjectOf(body: unknown): { readonly channelId: string; readonly projectKey: string | null } | null {
+/** Exactly `{ <idField>, projectKey }`; a null project clears the default. */
+function projectChoiceOf(body: unknown, idField: string, idPattern: RegExp): { readonly id: string; readonly projectKey: string | null } | null {
   if (!isRecord(body) || Object.keys(body).length !== 2) return null;
-  const { channelId, projectKey } = body;
-  if (typeof channelId !== 'string' || !SLACK_CHANNEL_ID_RE.test(channelId)) return null;
-  return projectKey === null || typeof projectKey === 'string' ? { channelId, projectKey } : null;
+  const { [idField]: id, projectKey } = body;
+  if (typeof id !== 'string' || !idPattern.test(id)) return null;
+  return projectKey === null || typeof projectKey === 'string' ? { id, projectKey } : null;
+}
+
+/** The refusal of a project that this machine does not know; null when it may be stored. */
+async function refuseUnknownProject(projectKey: string | null): Promise<HttpServerResponse.HttpServerResponse | null> {
+  if (projectKey === null || (await registeredProjects()).some(({ key }) => key === projectKey)) return null;
+  return json({ error: 'That project is not registered on this machine', code: 'bad_request' }, 400);
 }
 
 async function saveChannelAnswer(workspaceId: string, body: unknown): Promise<HttpServerResponse.HttpServerResponse> {
   const cache = currentIntegrationInstalls();
   if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
-  const choice = channelProjectOf(body);
+  const choice = projectChoiceOf(body, 'channelId', SLACK_CHANNEL_ID_RE);
   if (choice === null) return json({ error: 'The body must be { "channelId": a Slack channel id, "projectKey": a project key or null }', code: 'bad_request' }, 400);
-  const { channelId, projectKey } = choice;
-  return onTargetMachine(cache, { provider: 'slack', workspaceId, what: CHANGE_CHANNEL_DEFAULTS }, async () => {
-    if (projectKey !== null && !(await registeredProjects()).some(({ key }) => key === projectKey)) {
-      return json({ error: 'That project is not registered on this machine', code: 'bad_request' }, 400);
-    }
-    return json({ channelProjects: await saveSlackChannelProject(channelId, projectKey) } satisfies SlackChannelProjectsResponse);
-  });
+  return onTargetMachine(cache, { provider: 'slack', workspaceId, what: CHANGE_CHANNEL_DEFAULTS }, async () =>
+    (await refuseUnknownProject(choice.projectKey)) ??
+    json({ channelProjects: await saveSlackChannelProject(choice.id, choice.projectKey) } satisfies SlackChannelProjectsResponse));
 }
 
 const channelsRoute = HttpRouter.add(
@@ -507,6 +547,60 @@ const saveChannelRoute = HttpRouter.add(
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     return yield* Effect.promise(() =>
       saveChannelAnswer(params.workspaceId, body).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/slack/:workspaceId/channels', 'slack')),
+    );
+  }),
+);
+
+const CHANGE_SPACE_DEFAULTS = 'change the space defaults of this connection';
+
+/** PAN-7720 FR-4: the connection's spaces, this machine's space map and the projects to choose from. */
+async function spacesAnswer(workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  return onTargetMachine(cache, { provider: 'google-chat', workspaceId, what: CHANGE_SPACE_DEFAULTS }, async () => {
+    const { spaces, truncated } = await listGoogleChatSpaces({ directory: currentDirectoryClient() }, workspaceId);
+    const { spaceProjects } = (await loadConfigNoMigration()).config.integrations.googleChat;
+    return json({ spaces, truncated, spaceProjects, projects: await registeredProjects() } satisfies GoogleChatSpacesResponse);
+  });
+}
+
+async function saveSpaceAnswer(workspaceId: string, body: unknown): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  const choice = projectChoiceOf(body, 'spaceId', GOOGLE_CHAT_SPACE_ID_RE);
+  if (choice === null) return json({ error: 'The body must be { "spaceId": a Google Chat space id, "projectKey": a project key or null }', code: 'bad_request' }, 400);
+  return onTargetMachine(cache, { provider: 'google-chat', workspaceId, what: CHANGE_SPACE_DEFAULTS }, async () =>
+    (await refuseUnknownProject(choice.projectKey)) ??
+    json({ spaceProjects: await saveGoogleChatSpaceProject(choice.id, choice.projectKey) } satisfies GoogleChatSpaceProjectsResponse));
+}
+
+const spacesRoute = HttpRouter.add(
+  'GET',
+  '/api/anywhere/integrations/google-chat/:workspaceId/spaces',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, false);
+    if (refused) return refused;
+    const params = installParams({ ...(yield* HttpRouter.params), provider: 'google-chat' });
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    return yield* Effect.promise(() =>
+      spacesAnswer(params.workspaceId).catch((error: unknown) => errorAnswer(error, 'GET /api/anywhere/integrations/google-chat/:workspaceId/spaces', 'google-chat')),
+    );
+  }),
+);
+
+const saveSpaceRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/google-chat/:workspaceId/spaces',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const params = installParams({ ...(yield* HttpRouter.params), provider: 'google-chat' });
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    return yield* Effect.promise(() =>
+      saveSpaceAnswer(params.workspaceId, body).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/google-chat/:workspaceId/spaces', 'google-chat')),
     );
   }),
 );
@@ -762,4 +856,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);

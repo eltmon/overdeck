@@ -1,7 +1,7 @@
 /** PAN-7283: the one Needs you list — what is in it, what stands for what, and what a tab may take out. */
 import { describe, expect, it } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
-import { type AgentQuestion, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
+import { type AgentQuestion, type AgentRequestRow, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
 import { agentPendingInputSubjects, conversationPendingInputSubjects, NEEDS_YOU_ACTION, type PendingInputSubject } from '../needs-you-input';
 import type { AgentSnapshot } from '../types';
 import { buildNeedsYouList, countNeedsYou, dismissedNeedsYouItems, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
@@ -197,5 +197,51 @@ describe('openNeedsYouItems: what this tab answered or dismissed', () => {
   it('never adds an item', () => {
     const all = list({ subjects: [asks('a')], feedRows: [issueRow('PAN-1'), entry('note:1')] });
     expect(keys(openNeedsYouItems(all, resolved()))).toEqual(keys(all));
+  });
+});
+
+describe('buildNeedsYouList: sign-ins (PAN-7797)', () => {
+  const signIn = (id: string, site: string, at: number, extra: Partial<AgentRequestRow> = {}): AgentRequestRow => ({
+    id, kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', label: 'agent-pan-6604 · PAN-6604',
+    name: site, prompt: `Needs ${site}`, tabId: `tab-${id}`,
+    createdAt: `2026-12-28T10:0${at}:00.000Z`, expiresAt: `2026-12-29T10:0${at}:00.000Z`, ...extra,
+  });
+  const signIns = (...agentRequests: AgentRequestRow[]) => list({ decisions: feedDecisions({ agentRequests }, new Map()) });
+
+  it('has one item per issue, also for two agents, with a key that stays when the second joins', () => {
+    const slack = signIn('a', 'Slack', 1);
+    const [one, ...none] = signIns(slack);
+    expect(none).toEqual([]);
+    expect(one).toMatchObject({ key: 'decision:sign-in:PAN-6604', title: 'Sign in to Slack for PAN-6604', ask: 'Needs Slack', projectKey: 'overdeck', since: slack.createdAt });
+
+    const [both, ...rest] = signIns(signIn('b', 'GitHub', 2, { agentId: 'chat', agentKind: 'conversation', issueId: 'pan-6604' }), slack);
+    expect(rest).toEqual([]);
+    expect(both).toMatchObject({
+      key: one!.key,
+      title: 'Sign in to Slack and GitHub for PAN-6604',
+      ask: 'Needs Slack',
+      decision: {
+        blocking: true,
+        kinds: ['signInRequest'],
+        agentRequest: {
+          id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', expiresAt: slack.expiresAt,
+          signIns: [{ id: 'a', site: 'Slack', tabId: 'tab-a' }, { id: 'b', site: 'GitHub', tabId: 'tab-b', agentId: 'chat', agentKind: 'conversation' }],
+        },
+      },
+    });
+  });
+
+  it('counts the sites from three on, and names a site once', () => {
+    expect(signIns(signIn('a', 'Slack', 1), signIn('b', 'GitHub', 2), signIn('c', 'Linear', 3))[0]!.title).toBe('Sign in to 3 sites for PAN-6604');
+    expect(signIns(signIn('a', 'Slack', 1), signIn('b', 'slack', 2))[0]!.title).toMatch(/^Sign in to slack for PAN-6604$/i);
+  });
+
+  it('groups by the asker without an issue, and names it by its label', () => {
+    const chat = { agentId: 'chat', agentKind: 'conversation', issueId: null, label: 'chat' } as const;
+    const items = signIns(signIn('a', 'Slack', 1, chat), signIn('b', 'GitHub', 2, { ...chat, agentId: 'other', label: 'other' }));
+    expect(items.map((item) => [item.key, item.title, item.projectKey])).toEqual([
+      ['decision:sign-in:conversation:chat', 'Sign in to Slack for chat', 'krux'],
+      ['decision:sign-in:conversation:other', 'Sign in to GitHub for other', undefined],
+    ]);
   });
 });

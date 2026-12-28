@@ -33,7 +33,9 @@ import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
+import { beginFirstAnswers } from './lib/needsYouPush';
 import { normalizeCurrentRoute } from './App/routes';
+import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
@@ -69,6 +71,8 @@ if (memberPage) discardUnclaimedEarlySearch();
 // page + 404 symptom). Install before render so a failure mid-boot is caught.
 installRecovery();
 
+installSettingsPathToasts();
+
 const queryClient = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
 
 // PAN-4560: the render profiler applies synthetic stream deltas through the
@@ -88,6 +92,9 @@ if (!memberPage) {
 
   // PAN-6056: rewrite a retired path (/costs) before App computes its first tab.
   normalizeCurrentRoute();
+
+  // PAN-7795: before the first paint, which would else show a half-read number.
+  beginFirstAnswers();
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

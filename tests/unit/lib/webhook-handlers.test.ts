@@ -57,6 +57,7 @@ vi.mock('../../../src/dashboard/server/services/tracker-config.js', () => ({
     token: 'test-token',
     repos: [{ owner: 'test-owner', repo: 'test-repo' }],
   }),
+  webhookRepositories: () => new Set(['test-owner/test-repo']),
 }));
 
 vi.mock('../../../src/lib/cloister/ci-failure-feedback.js', () => ({

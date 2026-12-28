@@ -18,7 +18,7 @@ import {
 } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../lib/connectionState';
 import type { BrowserStreamControl } from '../../../lib/browserStream';
@@ -49,10 +49,31 @@ export interface MobileBrowserTabProps {
   readonly tabId: string;
   /** Leaves the viewer for the list it came from. */
   readonly onBack: () => void;
+  /** PAN-7797: takes control once, when the first `control` message says that someone else or nobody has it. */
+  readonly takeOnOpen?: boolean;
+  /** PAN-7797: the page opened another tab, such as a sign-in window. */
+  readonly onPopup?: (tabId: string) => void;
+  /** PAN-7797: the tab does not exist any more; without it, closing the tab here calls `onBack`. */
+  readonly onClosed?: () => void;
+  /** PAN-7797: this viewer had control and has it no longer. */
+  readonly onControlLost?: () => void;
+  /** Whether More offers Float (default true). */
+  readonly allowFloat?: boolean;
+  /** Whether the viewer shows its own header with Back and the page title (default true). */
+  readonly header?: boolean;
 }
 
 
-export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
+export function MobileBrowserTab({
+  tabId,
+  onBack,
+  takeOnOpen = false,
+  onPopup,
+  onClosed,
+  onControlLost,
+  allowFloat = true,
+  header = true,
+}: MobileBrowserTabProps) {
   const capabilities = usePhoneCapabilities();
   const label = machineLabelOf(capabilities);
   const phase = useConnectionPhase();
@@ -71,17 +92,34 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const prompts = usePhonePrompts();
   const [keyboardUp, setKeyboardUp] = useState(false);
   const floatTab = useMobileBrowserFloat((state) => state.float);
+  const takeDecided = useRef(false);
 
   const snapshot = live ?? initial.data ?? null;
   const gone = initial.isSuccess && initial.data === null;
   const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false;
   const controlling = control?.controller === 'you';
   const offline = phase === 'unreachable';
+  const onTabClosed = onClosed ?? onBack;
+
+  // The stream of a tab that never existed here reports nothing, so its caller hears it from the read.
+  useEffect(() => {
+    if (gone) onClosed?.();
+  }, [gone, onClosed]);
+
+  const onControl = (next: BrowserStreamControl | null) => {
+    setControl(next);
+    if (next !== null && !takeDecided.current) {
+      takeDecided.current = true;
+      if (takeOnOpen && next.controller !== 'you') send({ type: 'takeControl' });
+    }
+    if (controlling && next?.controller !== 'you') onControlLost?.();
+  };
 
   const onOutput = (output: BrowserViewerOutput) => {
     if (output.type === 'tab') setLive(output.snapshot);
     if (output.type === 'stats') setLatencyMs(output.latencyMs);
     if (output.type === 'downloads') setDownloads(output.items);
+    if (output.type === 'popup') onPopup?.(output.tabId);
     prompts.onOutput(output);
   };
 
@@ -112,14 +150,16 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
 
   return (
     <div className="flex h-full flex-col bg-background" data-component="mobile-browser-tab">
-      <MobileScreenHeader
-        leading={
-          <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-11 min-w-11 items-center justify-center">
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
-        }
-        title={snapshot ? tabTitle(snapshot) : 'Browser'}
-      />
+      {header && (
+        <MobileScreenHeader
+          leading={
+            <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-11 min-w-11 items-center justify-center">
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+            </button>
+          }
+          title={snapshot ? tabTitle(snapshot) : 'Browser'}
+        />
+      )}
       <p role="status" className="shrink-0 truncate px-4 py-1 text-xs text-muted-foreground" data-testid="mobile-browser-machine">
         {offline ? `${label} is offline. The page comes back when it reconnects.` : `Showing on ${label}`}
       </p>
@@ -140,8 +180,11 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
             onKeyboardChange={setKeyboardUp}
             {...(desktopSite ? { resizeFor: desktopSiteResize } : {})}
             onOutput={onOutput}
-            onControl={setControl}
-            onGone={() => setEnded({ kind: 'closed' })}
+            onControl={onControl}
+            onGone={() => {
+              setEnded({ kind: 'closed' });
+              onClosed?.();
+            }}
             onUnavailable={(unavailable) =>
               setEnded({ kind: 'unavailable', reason: unavailable.reason, message: unavailable.message, fixCommand: unavailable.fixCommand ?? null })
             }
@@ -159,7 +202,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
                 setStreamKey((key) => key + 1);
               }}
               onReloadPage={() => send({ type: 'reload' })}
-              onTabClosed={onBack}
+              onTabClosed={onTabClosed}
               {...(snapshot ? { owner: snapshot.owner, executionHost: snapshot.executionHost } : {})}
             />
           </div>
@@ -192,16 +235,20 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
           onDesktopSite={changeDesktopSite}
           onTakeControl={() => send({ type: 'takeControl' })}
           onReleaseControl={() => send({ type: 'releaseControl' })}
-          onTabClosed={onBack}
+          onTabClosed={onTabClosed}
           onClose={() => setMenuOpen(false)}
           onPictureInPicture={() => {
             const canvas = streamRef.current?.canvas();
             return canvas ? startPictureInPicture(canvas) : Promise.reject(new Error('No picture yet.'));
           }}
-          onFloat={() => {
-            floatTab(tabId);
-            onBack();
-          }}
+          {...(allowFloat
+            ? {
+                onFloat: () => {
+                  floatTab(tabId);
+                  onBack();
+                },
+              }
+            : {})}
         />
       )}
     </div>
