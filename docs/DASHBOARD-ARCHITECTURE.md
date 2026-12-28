@@ -1717,7 +1717,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
     | --- | --- | --- |
     | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
-    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
