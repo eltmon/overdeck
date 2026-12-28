@@ -207,7 +207,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   /** Section → rows added by its "more" button. */
   const [added, setAdded] = useState<Readonly<Record<string, number>>>({});
   const listRef = useRef<HTMLDivElement>(null);
-  const { stars, lastUsed, settled, canStar } = useProjectPersonal();
+  const { stars, lastUsed, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
   const machines = projectMachineCounts(useFleetProjects());
 

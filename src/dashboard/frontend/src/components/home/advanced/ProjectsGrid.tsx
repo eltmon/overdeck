@@ -34,7 +34,7 @@ export function ProjectsGrid({
   onSelectProject?: (projectName: string) => void;
   onNewProject?: () => void;
 }) {
-  const { stars, lastUsed, settled, canStar } = useProjectPersonal();
+  const { stars, lastUsed, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
   const [pointerInside, setPointerInside] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
@@ -102,6 +102,8 @@ export function ProjectsGrid({
             onPointerEnter={() => setPointerInside(true)}
             onPointerLeave={() => setPointerInside(false)}
             onFocus={() => setFocusInside(true)}
+            // Safari focuses no button that is clicked, and after a tap the pointer is gone: the star would move its tile at once.
+            onClickCapture={(event) => { (event.target as Element).closest('button')?.focus(); }}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusInside(false); }}
           >
             {groups.map((group) => (

@@ -391,6 +391,16 @@ describe('the selected project in the switcher menu (PAN-7480)', () => {
 });
 
 describe('ProjectSwitcher order and keys (PAN-7679)', () => {
+  it('asks for stars and last use only when there are projects', async () => {
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/personal')).length;
+    renderSwitcher([], null, []);
+    await act(async () => {});
+    expect(asked()).toBe(0);
+    cleanup();
+    renderSwitcher([project('Overdeck')], null, []);
+    await waitFor(() => expect(asked()).toBe(1));
+  });
+
   const NAMES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
 
   it('shows Starred, Used lately and the rest, and is wide enough for a name and its state', () => {

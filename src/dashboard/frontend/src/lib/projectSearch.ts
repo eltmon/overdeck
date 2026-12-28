@@ -61,10 +61,11 @@ function searchText(projects: readonly ProjectData[], text: string): ProjectSear
     const missing = words.filter((word) => !name.includes(word));
     const matches = missing.map((word) => [...labels, project.path].find((field) => field?.toLowerCase().includes(word)));
     if (matches.includes(undefined)) continue;
-    const rank = name === text || key === text ? 0
-      : name.startsWith(text) ? 1
-        : missing.length === 0 ? 2
-          : matches.every((match) => labels.includes(match)) ? 3 : 4;
+    const rank = name === text ? 0
+      : key === text ? 1
+        : name.startsWith(text) ? 2
+          : missing.length === 0 ? 3
+            : matches.every((match) => labels.includes(match)) ? 4 : 5;
     ranked.push({ project, rank, ...(missing.length > 0 ? { why: [...new Set(matches)].join(' · ') } : {}) });
   }
   return ranked.sort((a, b) => a.rank - b.rank).map(({ project, why }) => (why ? { project, why } : { project }));

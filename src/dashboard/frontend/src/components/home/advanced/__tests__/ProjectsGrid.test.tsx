@@ -139,4 +139,15 @@ describe('ProjectsGrid', () => {
     act(() => star.blur());
     expect(tileNames()).toEqual(['home-project-bravo', 'home-project-alpha']);
   });
+
+  it('holds the order after a tap, also in a browser that does not focus the button', async () => {
+    renderGrid({ projects: [project('alpha', 2), project('bravo', 1)] });
+    const star = screen.getByRole('button', { name: 'Star bravo' });
+    personal = { ...personal, stars: ['bravo'] };
+    fireEvent.click(star); // no pointer inside, and fireEvent moves no focus
+    await waitFor(() => expect(star).toHaveAccessibleName('Unstar bravo'));
+    expect(tileNames()).toEqual(['home-project-alpha', 'home-project-bravo']);
+    act(() => star.blur());
+    expect(tileNames()).toEqual(['home-project-bravo', 'home-project-alpha']);
+  });
 });

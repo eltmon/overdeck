@@ -80,12 +80,12 @@ describe('searchProjects', () => {
     expect(search('now acme')).toEqual([]);
   });
 
-  it('ranks an equal name or key, the start, inside the name, the other labels, then the path', () => {
+  it('ranks an equal name, an equal key, the start, inside the name, the other labels, then the path', () => {
     const projects = [
       project('In a path', { path: '/srv/deck/x' }), project('Owned', { githubRepo: 'deck/x' }), project('The Deck'),
       project('Deckhand'), project('Deck'), project('By key', { key: 'deck' }),
     ].map((p, i) => ({ ...p, key: p.key === 'deck' && p.name === 'Deck' ? `k${i}` : p.key }));
-    expect(search('deck', NOTHING, projects)).toEqual(['By key (deck)', 'Deck', 'Deckhand', 'The Deck', 'Owned (deck/x)', 'In a path (/srv/deck/x)']);
+    expect(search('deck', NOTHING, projects)).toEqual(['Deck', 'By key (deck)', 'Deckhand', 'The Deck', 'Owned (deck/x)', 'In a path (/srv/deck/x)']);
   });
 
   it('breaks a tie by star, then newest use, then name; a better match still comes first', () => {

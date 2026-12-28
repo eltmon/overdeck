@@ -68,7 +68,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
   const [renaming, setRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const projects = useDeckProjectList();
-  useProjectPersonal(); // read before the menu opens, so its first rows are in their final order
+  useProjectPersonal(projects.length > 0); // read before the menu opens, so its first rows are in their final order
 
   const activeCount = useActiveConversationCount();
   const emptyWords = useEmptyProjectListWords();

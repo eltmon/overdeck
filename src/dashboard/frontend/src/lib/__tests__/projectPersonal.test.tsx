@@ -18,7 +18,7 @@ let saves: { change: unknown; answer: (response: Response) => void }[];
 
 function renderStars() {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(() => ({ personal: useProjectPersonal(), toggle: useToggleProjectStar() }), { wrapper });
+  return renderHook(() => ({ personal: useProjectPersonal(true), toggle: useToggleProjectStar() }), { wrapper });
 }
 async function answerNext(response: Response) {
   await waitFor(() => expect(saves.length).toBeGreaterThan(0));
@@ -94,6 +94,18 @@ describe('stars', () => {
     await answerNext(Response.json(body(['od', 'myn'])));
     await waitFor(() => expect(client.isMutating()).toBe(0));
     expect(result.current.personal.stars).toEqual(new Set(['od', 'myn']));
+  });
+
+  it('shows what the server has after a star and its removal both failed', async () => {
+    const { result } = renderStars();
+    await waitFor(() => expect(result.current.personal.settled).toBe(true));
+    act(() => { result.current.toggle('od', true); result.current.toggle('od', false); });
+    await answerNext(new Response('{}', { status: 500 }));
+    await answerNext(new Response('{}', { status: 500 }));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(toastError).toHaveBeenCalledTimes(2);
+    expect(result.current.personal.stars).toEqual(new Set());
   });
 
   it('keeps the star after a display rename, because it belongs to the key', async () => {

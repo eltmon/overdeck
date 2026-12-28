@@ -68,8 +68,8 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
   const { style: menuStyle } = useFloatingPickerPosition(open, triggerRef, menuRef, { preferredHeight: 360 });
 
   const deck = useDeckProjectList();
-  useProjectPersonal(); // read before the menu opens, so its first rows are in their final order
   const rows = pickerProjects(projects, deck);
+  useProjectPersonal(rows.length > 0); // read before the menu opens, so its first rows are in their final order
 
   const close = useCallback(() => {
     setOpen(false);

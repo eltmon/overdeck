@@ -65,7 +65,8 @@ export interface ProjectPersonal {
   canStar: (key: string) => boolean;
 }
 
-export function useProjectPersonal(): ProjectPersonal {
+/** `hasProjects` false: there is nothing to star or to order, so the server is not asked, also at the start of an empty dashboard. */
+export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
   const { data, error, isPending } = useQuery({
     queryKey: PROJECT_PERSONAL_QUERY_KEY,
     queryFn: async ({ client, signal }) => {
@@ -73,6 +74,7 @@ export function useProjectPersonal(): ProjectPersonal {
       // As in applyProjectPersonal: the star that is being saved is newer than this answer.
       return starsBeingSaved(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
     },
+    enabled: hasProjects,
     staleTime: 0,
     refetchOnWindowFocus: 'always',
     retry: false,
@@ -127,6 +129,8 @@ export function useToggleProjectStar(): (key: string, starred: boolean) => void 
     },
     onError: (_error, { key }, before) => {
       if (before) store(queryClient, withStar(current(), { key, starred: before.starred }));
+      // The star before can itself be one that was not saved, after two quick clicks. The server knows.
+      if (starsBeingSaved(queryClient) === 1) void queryClient.invalidateQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
       toast.error('Could not save the star.');
     },
   });
