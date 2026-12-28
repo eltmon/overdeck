@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { googleChatForwardBody, googleChatThreadKey, parseGoogleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from "../google-chat"
+import { googleChatForwardBody, googleChatThreadKey, googleChatWords, parseGoogleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from "../google-chat"
 
 // Bodies follow Google's documentation of the Workspace add-on event object. Nobody has recorded a
 // real request yet: PAN-7721 adds recorded ones.
@@ -33,20 +33,22 @@ function messageEvent(overrides: { message?: Json; space?: Json; user?: Json } =
     },
   }
 }
-function clickEvent(parameters: Json = { overdeckValue: "tok_abc", overdeckInstall: "42" }, common: Json = {}): Json {
+function clickEvent(parameters: Json = { overdeckValue: "tok_abc", overdeckInstall: "42" }, common: Json = {}, spaceType = "SPACE"): Json {
   return {
     commonEventObject: { hostApp: "CHAT", parameters, ...common },
     chat: {
       user: USER,
       eventTime: "2026-12-27T10:00:05.5Z",
       buttonClickedPayload: {
-        space: { name: `spaces/${SPACE}`, displayName: "Web team", spaceType: "SPACE" },
+        space: { name: `spaces/${SPACE}`, displayName: "Web team", spaceType },
         // The card was posted by the app, so its sender is not the person who clicked.
         message: message({ sender: { name: "users/999", type: "BOT" }, name: `spaces/${SPACE}/messages/card1` }),
       },
     },
   }
 }
+const quoting = (text: unknown, more: Json = {}): Json =>
+  messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text, ...more } } } })
 const typed = (...value: unknown[]): Json => ({ formInputs: { overdeckInput: { stringInputs: { value } } } })
 
 describe("readGoogleChatEvent", () => {
@@ -57,11 +59,13 @@ describe("readGoogleChatEvent", () => {
       actorName: "Ada Lovelace",
       space: SPACE,
       spaceName: "Web team",
+      direct: false,
       thread: THREAD,
       threadReply: false,
       eventId: `msg:${SPACE}:m1.m1`,
       text: " fix the login",
       quoted: null,
+      quotedText: null,
       install: null,
     })
   })
@@ -75,6 +79,22 @@ describe("readGoogleChatEvent", () => {
     expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null })
     const bare = messageEvent({ user: { name: USER.name, type: "HUMAN" }, message: { argumentText: undefined, thread: undefined } })
     expect(readGoogleChatEvent(bare)).toMatchObject({ actorName: "", thread: null, text: "@Overdeck fix the login" })
+  })
+
+  it("tells a direct message from a space, also for a click", () => {
+    const DIRECT = "DIRECT_MESSAGE"
+    expect(readGoogleChatEvent(messageEvent({ space: { spaceType: DIRECT } }))).toMatchObject({ direct: true })
+    expect(readGoogleChatEvent(messageEvent({ space: { spaceType: "GROUP_CHAT" } }))).toMatchObject({ direct: false })
+    expect(readGoogleChatEvent(clickEvent(undefined, {}, DIRECT))).toMatchObject({ source: "action", direct: true })
+    expect(readGoogleChatEvent(clickEvent())).toMatchObject({ source: "action", direct: false })
+  })
+
+  it("reads the text of a quoted message, cut to 8,000 characters", () => {
+    expect(readGoogleChatEvent(quoting("  CI is red \n"))).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0`, quotedText: "CI is red" })
+    expect(readGoogleChatEvent(quoting("x".repeat(9_000)))?.quotedText).toBe("x".repeat(8_000))
+    for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quotedText: null })
+    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "secret" } } } })
+    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null, quotedText: null })
   })
 
   it("reads a click with its value, connection and typed text", () => {
@@ -152,7 +172,10 @@ describe("googleChatForwardBody", () => {
       messageEvent({ space: { spaceType: "DIRECT_MESSAGE", displayName: undefined }, message: { threadReply: true, argumentText: undefined } }),
       messageEvent({ space: { displayName: "" }, message: { thread: undefined, argumentText: undefined, text: undefined } }),
       messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, lastUpdateTime: "x" } } }),
+      quoting("CI is red"),
+      quoting(`${"x".repeat(7_999)} tail`),
       clickEvent(parameters),
+      clickEvent(parameters, {}, "DIRECT_MESSAGE"),
       clickEvent(parameters, typed("line 1", 7, "line 2")),
       clickEvent(parameters, typed("x".repeat(5_000))),
     ]
@@ -164,6 +187,21 @@ describe("googleChatForwardBody", () => {
       expect(forwarded).not.toContain("authorizationEventObject")
       expect(forwarded).not.toContain("ada@example.com")
     }
+  })
+})
+
+describe("googleChatForwardBody of a quote", () => {
+  it("forwards the quoted text and nothing else of the snapshot", () => {
+    const forwarded = googleChatForwardBody(quoting("CI is red", { sender: "users/77", formattedText: "*CI*", attachments: [{ name: "log" }] }))
+    const { message } = (JSON.parse(forwarded!) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
+    expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red" } })
+    expect(googleChatForwardBody(quoting(undefined, { sender: "users/77" }))).not.toContain("quotedMessageSnapshot")
+  })
+})
+
+describe("googleChatWords", () => {
+  it("takes the brackets and punctuation off each word", () => {
+    expect(googleChatWords(" fix (<https://a.test/x?y=1>), please!  ... PAN-1. ")).toEqual(["fix", "https://a.test/x?y=1", "please", "PAN-1"])
   })
 })
 
