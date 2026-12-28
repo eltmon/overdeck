@@ -13,3 +13,5 @@ Format:
 - Headings are exactly `#### New`, `#### Improved` or `#### Fixed`, each used at most once, each with at least one bullet.
 - A bullet starts with `- `. Indent continuation lines by two spaces.
 - Write `&#36;` for a dollar sign and `&lt;` before a digit. `npm run lint:docs` checks all of this.
+- An entry that has to stand first starts its file name with a number (`01-pan-7630.md`); the release sorts the entries by file name.
+- An entry for something that nobody can use yet does not go here; its text waits in the ticket that makes it available.

@@ -1,0 +1,224 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T12:17:02Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7614: Follow-up for PAN-7576: what is left of three small tickets about the state of main and of pull requests"
+  },
+  "plan": {
+    "id": "pan-7614",
+    "title": "Follow-up for PAN-7576: what is left of three small tickets about the state of main and of pull requests",
+    "status": "running",
+    "uid": "2d4f6e24-e706-4d8b-a8fd-f6ee40de4e21",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T12:17:02Z",
+    "updated": "2026-12-28T12:17:02Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7614",
+        "label": "PAN-7614",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Left-overs of three tickets, each checked against the code of today. PAN-7519: a merge takes the live answer about main that another merge got up to 30 seconds before; when main turned red meanwhile, the second one goes through. PAN-7619: in low-data mode an approval waits up to 15 minutes for its look, because the slow pace of that mode comes before the approval; a snapshot counts as fresh although its list of finished pull requests is still the one from disk; the ledger does not name an approval. PAN-7614: a list of the runs of main whose read began without network is kept after the network came back; after a push that starts no CI (about five a day here) no list is kept until the next commit with CI.",
+      "Proposal": "Each gets its small repair and a test. Two points of PAN-7614 are answered and not changed, because the check showed no need.",
+      "NonGoals": "- Point 6 of PAN-7614, suites of other workflows: on main they end within 30 seconds of the push, before the first look of the watch. Nothing is lost.\n- Point 4 of PAN-7614, a CI state that shows as running for one pass: it is only shown, no merge and no message goes by it, and the next pass corrects it.\n- Point 1 of PAN-7614 is in main since PAN-7615.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "merge",
+        "title": "A merge is answered by a read of its own, and an approval is looked at soon",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:17:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7614",
+          "files_scope": [
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/red-main.test.ts src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/red-main.ts: askMainCi with live answers from the kept answer only when the same merge read it, because a merge asks twice: in the queue and right before it merges. src/lib/github-state/reader.ts: #followUpAt takes the pace of an approval before the one of the low-data mode. src/dashboard/server/services/github-state-service.ts: a refresh with soon is an approval, so it is asked with mergeWaits and named 'event approval' in the ledger."
+        },
+        "items": [
+          {
+            "id": "merge.ac1",
+            "title": "Given a merge that read a green main, and main turned red after it, when a second merge asks within 30 seconds, then it reads GitHub itself and is held",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac2",
+            "title": "Given one merge that asks twice, when nothing else asked, then GitHub is read once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac3",
+            "title": "Given the low-data mode and a repository that nobody holds, when a pull request of it is approved, then the next pulse goes out within 2 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac4",
+            "title": "Given an approval by Overdeck, when the pulse leaves, then its line in the ledger names the event approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fresh",
+        "title": "What was not confirmed is not taken for fresh",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:17:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7614",
+          "files_scope": [
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/lib/ci/main-runs.ts",
+            "src/lib/ci/__tests__/main-runs-standing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-state-service.test.ts src/lib/ci/__tests__/main-runs-standing.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/github-state-service.ts: isFresh also wants the finished pull requests confirmed. src/lib/ci/main-runs.ts: doubtMainRuns notes when the network was doubted, and a list whose read began before is not kept. A commit that was pushed more than 2 minutes ago and has no run starts none, so the list is kept without it."
+        },
+        "items": [
+          {
+            "id": "fresh.ac1",
+            "title": "Given a pulse that confirmed only the open pull requests, when the Deacon asks for a refresh, then a pulse goes out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh.ac2",
+            "title": "Given a read that began before the network came back, when it ends after that, then its list does not stand for a look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh.ac3",
+            "title": "Given a push without CI 2 minutes ago, when a look has read the list, then the list stands for the next look; within the 2 minutes it does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say what is true, and dead code goes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:17:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7614",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "configuration/github-app.mdx",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "changelog.d/pan-7614.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/MERGE-WORKFLOW.md: an earlier look also answers while the pull request did not change. configuration/github-app.mdx: a check that is due at a start comes between minute 10 and 30. src/lib/overdeck/pr-listing-local.ts: known.restored is never true there and goes."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when somebody reads when an earlier look answers, then both cases are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given configuration/github-app.mdx, when somebody asks why the check did not run right after a start, then the minutes are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge",
+        "to": "fresh",
+        "type": "blocks"
+      },
+      {
+        "from": "fresh",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -13,6 +13,7 @@ import { bestFirst } from './room-for-rest.js';
 import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
+import { listProjectPersonal } from '../../../lib/overdeck/project-personal.js';
 import { listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 
 let resolveProjectionReady!: () => void;
@@ -50,6 +51,19 @@ function unconfirmedState(projectKey: string): ProjectCiState | null {
 }
 /** That is what a person should see, so it is confirmed first, and does not wait for a turn of its project (PAN-7623). */
 const isUnconfirmedRed = (projectKey: string): boolean => unconfirmedState(projectKey) === 'failure';
+
+/** The red ones that nobody confirmed, the one used last first, and then all others in their order. */
+function redByLastUse<T extends { key: string }>(projects: readonly T[]): T[] {
+  const red = projects.filter(({ key }) => isUnconfirmedRed(key));
+  if (red.length < 2) return [...projects];
+  try {
+    const usedAt = new Map(listProjectPersonal().map(({ key, lastUsedAtMs }) => [key, lastUsedAtMs ?? 0]));
+    red.sort((a, b) => (usedAt.get(b.key) ?? 0) - (usedAt.get(a.key) ?? 0));
+  } catch (error) {
+    console.warn('[overdeck] The last use of the projects could not be read:', error instanceof Error ? error.message : String(error));
+  }
+  return [...red, ...projects.filter((project) => !red.includes(project))];
+}
 
 /**
  * PAN-7660: the read model has no CI after a start. Until GitHub was asked it shows what was known before, marked as such.
@@ -100,13 +114,13 @@ export async function startProjectCiRefillAfterProjectionReady(
   const refill = (deps.start ?? startProjectCiRefill)(intervalMs, {
     initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi(),
     // The plan is read at each call: this may start before it.
-    projects: () => bestFirst(listProjectsSync(), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
+    projects: () => bestFirst(redByLastUse(listProjectsSync()), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
     mayAsk: (projectKey) => isUnconfirmedRed(projectKey) || (!waitsForNextPass(projectKey) && (detailsPlan()?.mayAskCi(projectKey) ?? true)),
-    // A person sees a red that nobody confirmed, or looks at a page without a confirmed state. Once it is confirmed it is a look like any other.
-    isWaitedFor: (projectKey) => {
-      if (readProjectCi(projectKey) !== null) return false;
+    // A person looks at a page without a confirmed state, or sees a red that nobody confirmed. Once it is confirmed it is a look like any other.
+    waitsFor: (projectKey) => {
+      if (readProjectCi(projectKey) !== null) return null;
       const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
-      return isUnconfirmedRed(projectKey) || (config !== undefined && rankOf(config) === 'open');
+      return config && rankOf(config) === 'open' ? 'page' : isUnconfirmedRed(projectKey) ? 'red' : null;
     },
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });

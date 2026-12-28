@@ -80,7 +80,7 @@ An agent can already change a pull request's grant labels (`released`, `auto-mer
 
 ## When something is missing
 
-Overdeck compares your App with the required rows every six hours. It keeps the last result over a restart. Without one, for another App, or when an update changes the rows, it compares two minutes after the dashboard starts. While something is missing it looks every five minutes. **Check again** in **Settings → GitHub** does it at once.
+Overdeck compares your App with the required rows every six hours. It keeps the last result over a restart. When the six hours ended while the dashboard was off, it compares 10 to 30 minutes after the start. Without a last result, for another App, or when an update changes the rows, it compares two minutes after the dashboard starts. While something is missing it looks every five minutes. **Check again** in **Settings → GitHub** does it at once.
 
 Only a missing **required** row raises a **Needs you** item. A missing optional row is never an item: **Settings → GitHub**, `pan github status` and `pan doctor` show it as information only, under "Optional, not granted". If a required row is missing, one **Needs you** item names it, says what it is for and links to the page that fixes it. The item goes away when the row is there. There are two cases:
 
