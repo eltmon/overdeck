@@ -15,6 +15,11 @@ export function mobileBrowserPath(tabId: string | null, owner: BrowserTabOwner |
   return `/m/browser${search ? `?${search}` : ''}`;
 }
 
+/** PAN-7797: `/m/browser?signIn=<group id>`, the sign-in pages of one "Needs you" entry, full screen. */
+export function mobileSignInPath(groupId: string): string {
+  return `/m/browser?${new URLSearchParams({ signIn: groupId }).toString()}`;
+}
+
 /** PAN-6709: what a phone timelapse shows: a project's default branch or a workspace registry row's head. */
 export type MobileTimelapseTarget = { kind: 'project'; projectKey: string } | { kind: 'workspace'; workspaceId: string };
 

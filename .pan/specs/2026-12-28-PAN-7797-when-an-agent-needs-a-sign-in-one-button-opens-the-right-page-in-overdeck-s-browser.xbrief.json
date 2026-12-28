@@ -1,0 +1,648 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T16:04:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7797: When an agent needs a sign-in, one button opens the right page in Overdeck's browser",
+    "updated": "2026-12-28T16:05:02.164Z"
+  },
+  "plan": {
+    "id": "pan-7797",
+    "title": "When an agent needs a sign-in, one button opens the right page in Overdeck's browser",
+    "status": "running",
+    "uid": "cdcaae84-f027-4986-a03d-99bc54eab582",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T16:04:34Z",
+    "updated": "2026-12-28T16:05:02.164Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7797",
+        "label": "PAN-7797",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "needs-you",
+      "mcp",
+      "mobile",
+      "simple-mode"
+    ],
+    "metadata": {
+      "sizeJustification": "One way from the tool to the button: without the watch or the screen the request is a dead entry, so no slice is useful alone. Half of the files are one-line rows in lists the repo requires for a new kind, route or tool (scopes, telemetry, no-loss matrix, call sites) and tests.",
+      "canonicalFilename": "2026-12-28-PAN-7797-when-an-agent-needs-a-sign-in-one-button-opens-the-right-page-in-overdeck-s-browser.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An agent that needs a sign-in in Overdeck's browser can only describe the way in chat, and the Simple view and \"Needs you\" do not lead there, so operators sign in in their own Chrome and nothing arrives.",
+      "Proposal": "A new kind of agent request, asked with request_sign_in, stands in \"Needs you\" with one button that opens the tab in control, and ends by itself when the page has left the sign-in.",
+      "NonGoals": "- No sign-in for an agent whose browser runs on another machine (bridge); it is refused with 501.\n- No push notification for a sign-in request; agent requests send none today.\n- No reading, filling or storing of passwords or codes, and no change to saved passwords or passkeys.\n- No import of a sign-in from the operator's own Chrome.\n- No change of the Web button, the browser pane or its Take control and Release control.\n- No setting or flag that turns this on or off.\n- No edit of roles/*.md and no raise in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The sign-in is a third kind in the existing store of agent requests.",
+        "rationale": "PRD D-1: it already has restart safety, owner checks, waits and the \"Needs you\" feed."
+      },
+      {
+        "summary": "Agents are refused on the tab while a sign-in is pending, reads included.",
+        "rationale": "PRD D-4: reads work while a person controls a tab, so a typed code could be captured."
+      },
+      {
+        "summary": "The finish rule is careful and takes an optional doneUrl; everything else needs the Done button.",
+        "rationale": "PRD D-5: a wrong finish takes the tab away in the middle of a sign-in."
+      },
+      {
+        "summary": "Popups opened by the sign-in belong to it.",
+        "rationale": "PRD D-6: \"Sign in with Google\" opens a second tab that the phone viewer does not follow today."
+      },
+      {
+        "summary": "The desktop shows the phone viewer as an overlay instead of going to /m/browser.",
+        "rationale": "PRD D-7: works in Simple and Advanced mode and leaves no page to go back from."
+      },
+      {
+        "summary": "Several sign-ins have one button; the screen goes through them.",
+        "rationale": "PRD D-8: the issue asks for one entry with one button."
+      },
+      {
+        "summary": "Only a person may press Done or Decline, phones included.",
+        "rationale": "PRD D-9: unsandboxed agents can read the internal token."
+      },
+      {
+        "summary": "A request lives 24 hours and the result also comes as a message.",
+        "rationale": "PRD D-10: waiting that long in 50 s steps would cost over 1,700 turns."
+      },
+      {
+        "summary": "roles/*.md stay as they are; the tools block, refusal texts and skill change.",
+        "rationale": "PRD D-12: no role file mentions the browser, and every managed agent gets the tools block."
+      }
+    ],
+    "items": [
+      {
+        "id": "sign-in-request",
+        "title": "A sign-in request is stored and stands in \"Needs you\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7797",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/agent-request-records.ts",
+            "src/lib/overdeck/__tests__/agent-request-records.test.ts",
+            "src/dashboard/server/services/agent-requests.ts",
+            "src/dashboard/server/routes/agent-requests.ts",
+            "src/dashboard/server/__tests__/agent-requests.test.ts",
+            "src/dashboard/server/__tests__/agent-requests-routes.test.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/needs-you-input.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/dashboard/frontend/src/components/AgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/AgentRequestCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/AgentRequestCard.test.tsx",
+            "npx vitest run src/lib/overdeck/__tests__/agent-request-records.test.ts src/dashboard/server/__tests__/agent-requests.test.ts src/dashboard/server/__tests__/agent-requests-routes.test.ts packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five test files pass with cases for the kind sign-in",
+            "The type-check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-9"
+          ],
+          "foundationFor": [
+            "sign-in-watch",
+            "agent-side",
+            "button-and-screen"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7797.md: add the kind sign-in to the store of agent requests, its records and the shared \"Needs you\" list."
+        },
+        "items": [
+          {
+            "id": "sign-in-request.ac1",
+            "title": "Given a database whose agent_requests table has no sign_in column, the first use adds the column, and a stored sign-in row survives loadAll.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-request.ac2",
+            "title": "A second pending sign-in of the same owner for the same tab returns the first request with created: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-request.ac3",
+            "title": "Given two pending sign-ins of PAN-6604, also from two different agents, buildNeedsYouList returns one item titled \"Sign in to Slack and GitHub for PAN-6604\", and its key stays the same when the second one joins.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-request.ac4",
+            "title": "POST /secret, /linked and /decline on a sign-in request each return 409 wrong-kind, and AgentRequestAnswer renders its title and reason without a password input.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sign-in-watch",
+        "title": "Overdeck sees when a sign-in is over and keeps agents away until then",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7797",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/sign-in/finish.ts",
+            "src/lib/browser/sign-in/watch.ts",
+            "src/lib/browser/__tests__/sign-in-finish.test.ts",
+            "src/lib/browser/__tests__/sign-in-watch.test.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/browser/agent-sessions.ts",
+            "src/lib/browser/__tests__/agent-browser.test.ts",
+            "src/lib/browser/__tests__/agent-sessions.test.ts",
+            "packages/contracts/src/browser-automation.ts",
+            "src/dashboard/server/services/sign-ins.ts",
+            "src/dashboard/server/services/agent-questions.ts",
+            "src/dashboard/server/services/pull-request-watch-notifier.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/dashboard/server/routes/sign-ins-start.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/sign-in-finish.test.ts src/lib/browser/__tests__/sign-in-watch.test.ts src/lib/browser/__tests__/agent-browser.test.ts src/lib/browser/__tests__/agent-sessions.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five test files pass; time runs on fake timers",
+            "The type-check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "agent-side",
+            "button-and-screen",
+            "real-browser-and-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7797.md: build the finish rule, the watch, the block for agents, the idle exemption, the restart and the message to the agent."
+        },
+        "items": [
+          {
+            "id": "sign-in-watch.ac1",
+            "title": "Given a person who controlled the tab, the watch settles signed-in after 3 s in a row away from the sign-in; it stays pending on a code page, a \"check your mail\" page without a field, a second page, and while a popup is open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-watch.ac2",
+            "title": "While a sign-in is pending, every agent operation on the tab or a popup of it returns browser_sign_in_pending, except status, close and release; status and tabs then return only the origin of the address and a null title.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-watch.ac3",
+            "title": "At the end the watch releases the person's control, empties the console and network entries of the tab and its popups, and only then settles the row; a closed tab settles tab-closed, and of two pending sign-ins the other stays pending.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-watch.ac4",
+            "title": "A tab with a pending sign-in survives 30 minutes without use; after a restart a pending row is watched again without loading its tab or starting Chromium; no interval exists without a pending request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-watch.ac5",
+            "title": "When no wait collected the result within 10 s after the end, the agent or conversation receives one message with it; otherwise it receives none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-side",
+        "title": "An agent asks for a sign-in by tool or command",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7797",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-agent-sign-in.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent-sign-in.test.ts",
+            "src/dashboard/server/routes/__tests__/sign-in-privacy.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/phone-browser-access.test.ts",
+            "src/lib/mcp/tools-sign-in.ts",
+            "src/lib/mcp/server.ts",
+            "src/lib/mcp/agent-instructions.ts",
+            "tests/unit/lib/mcp/tools-sign-in.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/agent-instructions.test.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/browser/agent-sessions.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/cli/commands/browser-agent.ts",
+            "src/cli/commands/__tests__/browser-agent.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "sync-sources/skills/pan-browser/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-agent-sign-in.test.ts src/dashboard/server/routes/__tests__/sign-in-privacy.test.ts src/dashboard/server/__tests__/phone-browser-access.test.ts tests/unit/lib/mcp/tools-sign-in.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/agent-instructions.test.ts src/cli/commands/__tests__/browser-agent.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "Both runs pass, the repo-wide route and telemetry lists included"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-10",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "button-and-screen",
+            "real-browser-and-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7797.md: add the three routes, the two tools, the pan browser verb, the changed texts and the privacy test."
+        },
+        "items": [
+          {
+            "id": "agent-side.ac1",
+            "title": "A conversation that asks for the same tab by tool (token) and by pan browser sign-in (header) returns one request with its issue and next: sign_in_wait; an agent whose browser is on another machine receives 501.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-side.ac2",
+            "title": "sign_in_wait returns pending with next within 50 s, and after the end the status with the message of the PRD for signed-in, done, declined, tab-closed and expired.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-side.ac3",
+            "title": "POST /api/agent-requests/:id/sign-in accepts done and declined from the root session and from a phone with operate, and rejects the internal token and agent tokens with 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-side.ac4",
+            "title": "Given a fake tab whose address, title, console and network entries contain a made-up code, none of console output, agent_requests rows, activity entries, agent route answers and the message to the agent contains it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-side.ac5",
+            "title": "The refusal for a tab a person controls, both instruction blocks and the pan-browser skill each contain the sign-in request, and none of them tells the agent to send the operator to Web or Take control.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "button-and-screen",
+        "title": "One button opens the sign-in page in control, on the desktop and on the phone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7797",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/signIn/SignInRequest.tsx",
+            "src/dashboard/frontend/src/components/signIn/SignInScreen.tsx",
+            "src/dashboard/frontend/src/components/signIn/__tests__/SignInScreen.test.tsx",
+            "src/dashboard/frontend/src/components/AgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/AgentRequestCard.test.tsx",
+            "src/dashboard/frontend/src/components/AgentRequestDialogHost.tsx",
+            "src/dashboard/frontend/src/components/__tests__/AgentRequestDialogHost.test.tsx",
+            "src/dashboard/frontend/src/components/chat/PendingAgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/dock/ConversationDock.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/mobileNavigation.ts",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserScreen.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTab.tsx",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/signIn/__tests__/SignInScreen.test.tsx src/components/__tests__/AgentRequestCard.test.tsx src/components/__tests__/AgentRequestDialogHost.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/mobile/__tests__/MobileApp.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx src/lib/__tests__/useDecisions.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "The seven test files pass",
+            "The React Compiler check reports no new skip"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7797.md: build SignInRequest and SignInScreen and wire them into every place that shows an agent request."
+        },
+        "items": [
+          {
+            "id": "button-and-screen.ac1",
+            "title": "The \"Needs you\" row in Simple and Advanced Home and on the phone renders the button \"Open the sign-in page\", and a click opens the screen with that tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "button-and-screen.ac2",
+            "title": "The screen renders \"This is Overdeck's browser. A sign-in in your own Chrome does not reach the agent.\" and sends takeControl once, only when the first control message says someone else has the tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "button-and-screen.ac3",
+            "title": "Given two sign-ins, the screen shows the oldest first and applies the second when the first has left the list; with none left it closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "button-and-screen.ac4",
+            "title": "A popup output shows the new tab, and the first tab returns when the popup is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "button-and-screen.ac5",
+            "title": "Done and Decline send their outcome, and on the phone /m/browser?signIn=<group id> survives a reload with its parameter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "simple-issue-tabs",
+        "title": "The Simple view of an issue shows its sign-ins and its open browser tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7797",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/simple/__tests__/SimpleBrowserTabs.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/__tests__/SimpleBrowserTabs.test.tsx src/components/simple/simple-pages.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7797.md: add SimpleBrowserTabs to SimpleIssuePage."
+        },
+        "items": [
+          {
+            "id": "simple-issue-tabs.ac1",
+            "title": "Given an issue with two open tabs, the Simple view renders title and host of each as a link to /m/browser?tab=<id>, and a plain click opens the tab as an overlay on the same page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-issue-tabs.ac2",
+            "title": "A pending sign-in of the issue renders above the tabs with its button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-issue-tabs.ac3",
+            "title": "Without tabs and sign-ins, or after a failed read, the page renders nothing extra.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-browser-and-docs",
+        "title": "The whole way is proven in a real browser and described in the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T16:04:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7797",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/sign-in.slow.test.ts",
+            "tests/fixtures/browser/pan-7797-sign-in-site.mjs",
+            "src/dashboard/frontend/tests/pan-7797-sign-in.spec.ts",
+            "features/browser.mdx",
+            "configuration/mcp.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/AGENT-ISOLATION.md",
+            "changelog.d/pan-7797.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/sign-in.slow.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7797-sign-in.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The Chromium test and the Playwright spec pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7797.md: add the fixture site, the real Chromium test, the Playwright spec, the doc pages and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "real-browser-and-docs.ac1",
+            "title": "Given a local site in real Chromium, a sign-in with a code by mail, one with a second page and one through a popup each settle signed-in only after the last step, and a tab closed halfway settles tab-closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-browser-and-docs.ac2",
+            "title": "In an own browser context, at desktop size in Simple mode and at phone size, the entry in \"Needs you\" opens the screen, and the entry disappears after the request ends.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-browser-and-docs.ac3",
+            "title": "features/browser.mdx shows the operator the button, the line about their own Chrome, Done and Decline; configuration/mcp.mdx lists request_sign_in and sign_in_wait with doneUrl and an example for Atlassian.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-browser-and-docs.ac4",
+            "title": "docs/BROWSER-ARCHITECTURE.md, docs/DASHBOARD-AUTH.md and docs/AGENT-ISOLATION.md: each contains the route or error code it covers, for the block during a sign-in and for who may answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-browser-and-docs.ac5",
+            "title": "After a sign-in in real Chromium with a made-up password and code typed through viewer input, a search of every sink listed in WI-3 returns no match for either.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sign-in-request",
+        "to": "sign-in-watch",
+        "type": "blocks"
+      },
+      {
+        "from": "sign-in-watch",
+        "to": "agent-side",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-side",
+        "to": "button-and-screen",
+        "type": "blocks"
+      },
+      {
+        "from": "button-and-screen",
+        "to": "simple-issue-tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "button-and-screen",
+        "to": "real-browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

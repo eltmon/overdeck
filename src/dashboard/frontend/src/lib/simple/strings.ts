@@ -132,6 +132,9 @@ export const SIMPLE_STRINGS = {
     answerSentSub: "It's reading your answer and getting back to work.",
     liveLabel: 'live',
     readyLiveRow: 'All checks passed — ready when you are',
+    // PAN-7797 — the issue's tabs in Overdeck's browser.
+    browserTabsTitle: 'Open browser tabs',
+    browserTabLabel: 'Browser tab',
   },
   mode: {
     simple: 'Simple',

@@ -169,6 +169,7 @@ import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
 import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
 import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
 import { browserAgentExtensionsRouteLayer } from './routes/browser-agent-extensions.js'
+import { browserAgentSignInRouteLayer } from './routes/browser-agent-sign-in.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
 import { browserExtensionsRouteLayer } from './routes/browser-extensions.js'
@@ -180,6 +181,7 @@ import { browserOpenTabsRouteLayer } from './routes/browser-open-tabs.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
 import { browserCapturesRouteLayer } from './routes/browser-captures.js'
+import { signInsStartLayer } from './routes/sign-ins-start.js'
 import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
@@ -570,6 +572,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesDevServersRouteLayer, // PAN-6047
   browserAgentObserveRouteLayer, // PAN-6043
   browserAgentExtensionsRouteLayer, // PAN-6048
+  browserAgentSignInRouteLayer, // PAN-7797
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
   browserExtensionsRouteLayer, // PAN-6048
@@ -581,6 +584,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
   browserCapturesRouteLayer, // PAN-6052
+  signInsStartLayer, // PAN-7797
   browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDevToolsRouteLayer, // PAN-6049

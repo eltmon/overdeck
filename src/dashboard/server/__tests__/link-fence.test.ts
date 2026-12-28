@@ -480,6 +480,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/open': 'refused',
   'POST /api/browser/agent/close': 'refused',
   'POST /api/browser/agent/release': 'refused',
+  'POST /api/browser/agent/sign-in': 'refused',
   'POST /api/browser/agent/navigate': 'refused',
   'POST /api/browser/agent/snapshot': 'refused',
   'POST /api/browser/agent/screenshot': 'refused',

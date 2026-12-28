@@ -3,7 +3,7 @@ import { act, fireEvent, render as renderBare, screen, within } from '@testing-l
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
 import MobileApp, { readMobileRoute } from '../MobileApp';
-import { mobileTimelapsePath } from '../mobileNavigation';
+import { mobileSignInPath, mobileTimelapsePath } from '../mobileNavigation';
 import { MobilePairScreen, parsePairingInput } from '../MobilePairScreen';
 import { useConnectionState } from '../../../lib/connectionState';
 
@@ -22,6 +22,14 @@ vi.mock('../browser/MobileBrowserScreen', () => ({
     ) : (
       <button type="button" onClick={() => onOpen('tab-9')}>browser-row</button>
     ),
+}));
+vi.mock('../../signIn/SignInScreen', () => ({
+  default: ({ groupId, onClose }: { groupId: string; onClose: () => void }) => (
+    <div>
+      <h2>{`sign-in screen ${groupId}`}</h2>
+      <button type="button" onClick={onClose}>Close</button>
+    </div>
+  ),
 }));
 vi.mock('../MobilePipeline', () => ({
   MobilePipeline: ({ onOpen }: { onOpen: (id: string) => void }) => (
@@ -100,6 +108,13 @@ describe('readMobileRoute', () => {
     });
     expect(readMobileRoute('?issue=pan-7', '/m/browser/')).toMatchObject({ browserOwner: { kind: 'issue', issueId: 'PAN-7' } });
     expect(readMobileRoute('', '/m/browser')).toMatchObject({ tab: 'browser', browserTabId: null, browserOwner: null });
+  });
+
+  it('reads the PAN-7797 sign-in, which wins over a tab', () => {
+    expect(readMobileRoute(mobileSignInPath('sign-in:PAN-7').split('?')[1], '/m/browser')).toEqual({
+      tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserSignIn: 'sign-in:PAN-7',
+    });
+    expect(readMobileRoute('?signIn=sign-in%3APAN-7&tab=t1', '/m/browser')).toMatchObject({ browserSignIn: 'sign-in:PAN-7' });
   });
 
   it('reads the D-4661-3 pipeline path, with the pipeline tab taking precedence over every other query parameter', () => {
@@ -303,6 +318,20 @@ describe('MobileApp', () => {
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser');
     expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
+  });
+
+  it('shows a sign-in full screen from its address, keeps that address, and closes to Needs you (PAN-7797)', async () => {
+    setSecureContext(false);
+    window.history.replaceState({}, '', mobileSignInPath('sign-in:PAN-7'));
+    render(<MobileApp />);
+    expect(await screen.findByRole('heading', { name: 'sign-in screen sign-in:PAN-7' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Phone sections' })).toBeNull();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?signIn=sign-in%3APAN-7');
+    act(() => {
+      screen.getByRole('button', { name: 'Close' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m');
+    expect(screen.getByRole('heading', { name: 'Needs you' })).toBeInTheDocument();
   });
 
   it('says the network state below the header of a list, and leaves a full-screen view alone (PAN-7408)', () => {

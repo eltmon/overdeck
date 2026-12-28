@@ -622,8 +622,8 @@ The operator answers agent requests here
 (`src/dashboard/server/routes/agent-requests.ts`).
 
 - `GET /api/agent-requests` needs `read:conversations` and answers the pending
-  requests for the Decisions panel: a secret request's `name` and `prompt`, or
-  a machine-link request's `hint`. Each row also carries the requesting
+  requests for the Decisions panel: a secret request's `name` and `prompt`,
+  a machine-link request's `hint`, or a sign-in's site, reason and `tabId`. Each row also carries the requesting
   caller's `issueId`, or `null`. It never answers a value, a result or the
   agent's directory.
 - `POST /api/agent-requests/:id/secret` (`{ value }`, at most 65,536 bytes),
@@ -638,6 +638,17 @@ The operator answers agent requests here
   an active agent token, the request expires, no file is written and the
   answer is **409** `agent-stopped`. A request that is no longer pending is
   **409** `not-pending`.
+- `POST /api/agent-requests/:id/sign-in` (`{ outcome: 'done' | 'declined' }`)
+  ends a sign-in (PAN-7797), and `POST /api/agent-requests/:id/sign-in/open`
+  answers the tab to sign in on, `{ requestId, status, tabId }`, and opens it
+  again when it is gone. Both need `admin` in the scope table, and paired
+  phones with `operate` reach them through `PHONE_BROWSER_ROUTES`. The handler
+  accepts only a person's session (`isPersonCredential`): the internal token,
+  an agent token, a connector and a linked machine get **403** `person-only`,
+  because an agent must not end its own sign-in. Other answers: **400**
+  `bad-outcome`, **404** `unknown-request`, **409** `wrong-kind` and, for an
+  answer to an ended request, **409** `not-pending`. A sign-in on `/secret`,
+  `/linked` or `/decline` is **409** `wrong-kind`.
 - The value is never echoed, logged or put in an activity entry. A malformed
   body is **400** with a fixed message, and a failed write logs only the
   error's name. Revoking an agent's tokens deletes its `secrets/` directory.

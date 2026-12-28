@@ -18,6 +18,7 @@ import {
   ENDED_REQUEST_TTL_MS,
   MACHINE_LINK_REQUEST_TIMEOUT_MS,
   SECRET_REQUEST_DEFAULT_TIMEOUT_MS,
+  SIGN_IN_REQUEST_TIMEOUT_MS,
   writeAgentSecretFile,
 } from '../services/agent-requests.js';
 
@@ -331,6 +332,46 @@ describe('machine-link requests', () => {
   });
 });
 
+describe('sign-in requests (PAN-7797)', () => {
+  const signIn = (tabId: string, site = 'Slack') =>
+    ({ site, reason: 'To create the app', label: 'agent-pan-1 · PAN-1', tabId, startOrigin: 'https://slack.com', doneUrl: null });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('answers the pending request again for the same owner and tab', () => {
+    const store = createAgentRequests({ newId: hexIds() });
+    const first = store.createSignIn(agent, signIn('tab-1'));
+    expect(first).toMatchObject({
+      ok: true,
+      created: true,
+      request: {
+        kind: 'sign-in', name: 'Slack', prompt: 'To create the app', status: 'pending',
+        signIn: { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null },
+        expiresAt: new Date(START_MS + SIGN_IN_REQUEST_TIMEOUT_MS).toISOString(),
+      },
+    });
+    if (!first.ok) return;
+    expect(store.createSignIn(agent, signIn('tab-1', 'GitHub'))).toEqual({ ok: true, created: false, request: first.request });
+    expect(store.createSignIn(agent, signIn('tab-2'))).toMatchObject({ ok: true, created: true });
+    expect(store.createSignIn(other, signIn('tab-1'))).toMatchObject({ ok: true, created: true });
+
+    store.settle(first.request.id, 'signed-in');
+    expect(store.createSignIn(agent, signIn('tab-1'))).toMatchObject({ ok: true, created: true });
+  });
+
+  it('shares the limit of 20 pending requests with the other kinds', () => {
+    const store = createAgentRequests();
+    for (let i = 0; i < AGENT_REQUEST_PENDING_LIMIT; i += 1) store.createSecret(agent, ask(`KEY_${i}`));
+    expect(store.createSignIn(agent, signIn('tab-1'))).toEqual({ ok: false, code: 'too-many-requests' });
+  });
+});
+
 describe('persistence (PAN-5986)', () => {
   const previousHome = process.env.OVERDECK_HOME;
   const HOME = '/home/test/.overdeck';
@@ -370,6 +411,10 @@ describe('persistence (PAN-5986)', () => {
         const row = rows.get(id);
         if (row) rows.set(id, { ...row, status, endedAtMs });
       },
+      moveSignIn(id, signIn) {
+        const row = rows.get(id);
+        if (row) rows.set(id, { ...row, signIn });
+      },
       remove(ids) {
         calls.remove.push([...ids]);
         for (const id of ids) rows.delete(id);
@@ -389,6 +434,7 @@ describe('persistence (PAN-5986)', () => {
       name: 'OPENAI_API_KEY',
       prompt: 'Need OPENAI_API_KEY',
       hint: null,
+      signIn: null,
       ownerDir: agentRequestOwnerDir(agent),
       createdAtMs: START_MS - 60_000,
       expiresAtMs: START_MS + 9 * 60_000,
@@ -507,6 +553,30 @@ describe('persistence (PAN-5986)', () => {
     expect(view).toMatchObject({ status: 'linked', hint: 'My Desk Mac', result: { machine: { environmentId: 'env-1', label: 'Desk Mac' } } });
     expect(view).not.toHaveProperty('name');
     expect(view?.result).not.toHaveProperty('file');
+  });
+
+  it('hydrates a sign-in row with its tab, and deletes one that lost its facts (PAN-7797)', () => {
+    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null };
+    const { port, calls } = fakePersistence([
+      stored({ id: 'kept', kind: 'sign-in', name: 'Slack', prompt: 'why', signIn }),
+      stored({ id: 'broken', kind: 'sign-in', name: 'Slack', prompt: 'why', signIn: null }),
+    ]);
+    const store = createAgentRequests({ persistence: port });
+    expect(store.listPending()).toMatchObject([{ id: 'kept', kind: 'sign-in', name: 'Slack', signIn }]);
+    expect(calls.remove).toEqual([['broken']]);
+  });
+
+  it('keeps the new tab of a pending sign-in over a restart, and moves no other request (PAN-7797)', () => {
+    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null };
+    const { port, rows } = fakePersistence([
+      stored({ id: 'waiting', kind: 'sign-in', signIn }),
+      stored({ id: 'ended', kind: 'sign-in', signIn, status: 'done', endedAtMs: START_MS - 1_000 }),
+    ]);
+    const store = createAgentRequests({ persistence: port });
+    for (const id of ['waiting', 'ended', 'unknown']) store.moveSignIn(id, 'tab-2');
+    expect(store.getForAnswer('waiting')?.view.signIn).toEqual({ ...signIn, tabId: 'tab-2' });
+    expect(createAgentRequests({ persistence: port }).listPending()).toMatchObject([{ id: 'waiting', signIn: { ...signIn, tabId: 'tab-2' } }]);
+    expect(rows.get('ended')?.signIn).toEqual(signIn);
   });
 
   it('answers a wait on a reloaded pending request when it is settled', async () => {

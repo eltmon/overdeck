@@ -5,8 +5,9 @@
  * PAN-4942 W-LINK1, D-6, D-7, D-8): the operator's side of agent requests.
  *
  * The list route (`read:conversations`) answers the pending requests for the
- * Decisions panel, with a secret request's name and prompt or a machine-link
- * request's hint: never a value, a result or an owner directory.
+ * Decisions panel, with a secret request's name and prompt, a machine-link
+ * request's hint, or a sign-in's site, reason and tab: never a value, a result
+ * or an owner directory.
  *
  * The answer routes have no route-scope row, so the gate refuses every
  * registry credential (token, device, machine, phone) with 403
@@ -29,7 +30,8 @@
  * label in the body is never stored, echoed or logged. An unknown or revoked
  * environment id is 400 `unknown-machine`; a stopped agent gets 409
  * `agent-stopped`, and the machine stays linked. `/decline` declines a
- * pending request of either kind.
+ * pending request of these two kinds. A sign-in (PAN-7797) answers 409
+ * `wrong-kind` on all three: it has its own answer route.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -71,6 +73,8 @@ export interface AgentRequestRow {
   prompt?: string;
   /** Machine-link requests only. */
   hint?: string;
+  /** Sign-in requests only. */
+  tabId?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -80,6 +84,7 @@ const BAD_VALUE = { error: `value must be a non-empty string of at most ${SECRET
 const BAD_ENVIRONMENT_ID = { error: 'environmentId must be a string of 1 to 200 characters', code: 'bad-environment-id' } as const;
 const UNKNOWN_MACHINE = { error: 'no active link to that machine', code: 'unknown-machine' } as const;
 const AGENT_STOPPED = { error: 'the agent stopped; its request expired', code: 'agent-stopped' } as const;
+const SIGN_IN_HAS_OWN_ANSWER = { error: 'a sign-in is answered at /api/agent-requests/:id/sign-in', code: 'wrong-kind' } as const;
 const WRITE_FAILED = { error: 'could not write the secret file', code: 'write-failed' } as const;
 
 async function defaultHasActiveAgentToken(agentId: string, agentKind: 'agent' | 'conversation'): Promise<boolean> {
@@ -139,6 +144,7 @@ export function handleAgentRequestList(deps: AgentRequestsRouteDeps = {}): SelfR
     name: view.name,
     prompt: view.prompt,
     hint: view.hint,
+    tabId: view.signIn?.tabId,
     createdAt: view.createdAt,
     expiresAt: view.expiresAt,
   }));
@@ -217,7 +223,7 @@ export async function handleAgentRequestLinked(
   return { status: 200, body: { requestId: id, status: 'linked', machine } };
 }
 
-/** `POST /api/agent-requests/:id/decline`: a pending request of either kind. */
+/** `POST /api/agent-requests/:id/decline`: a pending secret or machine-link request. */
 export function handleAgentRequestDecline(
   credential: DashboardCredential | null,
   id: string,
@@ -225,6 +231,7 @@ export function handleAgentRequestDecline(
 ): SelfRouteResult {
   if (!isRootCredential(credential)) return { status: 403, body: ROOT_ONLY };
   const requests = deps.requests ?? agentRequests;
+  if (requests.getForAnswer(id)?.view.kind === 'sign-in') return { status: 409, body: SIGN_IN_HAS_OWN_ANSWER };
   const found = pendingRequest(requests, id);
   if (!found.ok) return found.result;
   const { view } = found.held;
