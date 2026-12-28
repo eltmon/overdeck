@@ -10,18 +10,22 @@
  *   again, and the ones that arrived do not appear twice.
  * - `patienceMs` is how long a post may wait in all when Google or the Worker asks for time
  *   (`try_later`). Without it the post fails at once, and the caller's next pass tries again (D-13).
+ * - `updateCard` replaces a card by the same key and `what` that `postCard` had, so nobody has to keep
+ *   Google's name of the message (PAN-7719).
  *
  * Every failure is a `GoogleChatPostError` with a fixed reason, never with text of the message.
  */
 import { createHash } from 'node:crypto';
 
-import type { IntegrationChatCard, IntegrationChatError, IntegrationChatMessage } from '@overdeck/contracts';
+import type { IntegrationChatAnswer, IntegrationChatCall, IntegrationChatCard, IntegrationChatError, IntegrationChatMessage } from '@overdeck/contracts';
 
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
 
 /** The pause between two parts of one answer. */
 export const PART_PAUSE_MS = 1_100;
+/** D-13: how long one post may wait in all when it is told to try later and nobody repeats it. */
+export const POST_PATIENCE_MS = 30_000;
 
 export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'unknown';
 
@@ -59,11 +63,23 @@ export interface GoogleChatTarget {
 /** `key` is the record's key and `what` names the post within the record. */
 export type GoogleChatPost = { readonly key: string; readonly what: string } & ({ readonly markdown: string } | { readonly card: IntegrationChatCard });
 
+export type GoogleChatCardPost = { readonly key: string; readonly what: string; readonly card: IntegrationChatCard };
+
+export interface GoogleChatCallOptions {
+  readonly patienceMs?: number;
+}
+
 export interface GoogleChatApi {
   /** The overdeck.ai directory is connected. */
   isOnline(): boolean;
   /** Resolves when every part is posted. */
-  post(installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: { readonly patienceMs?: number }): Promise<void>;
+  post(installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** Resolves with the thread that the card is in, when Google named one. */
+  postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
+  /** Replaces the whole card that was posted in `space` with the same `key` and `what`. */
+  updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** The space of the person's direct messages with the app; null when they have none. */
+  direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
 }
 
 export interface GoogleChatApiDeps {
@@ -83,17 +99,28 @@ export function createGoogleChatApi({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = Date.now,
 }: GoogleChatApiDeps): GoogleChatApi {
-  async function send(workspaceId: string, to: GoogleChatTarget, postId: string, message: IntegrationChatMessage): Promise<void> {
-    const { space, thread, viewer } = to;
-    const result = await requestIntegration(directory, {
-      type: 'integration-chat',
-      provider: 'google-chat',
-      workspaceId,
-      call: { op: 'post', postId, space, thread, viewer, message },
-    }).catch((error: unknown) => {
+  /** One call, whose answer is of its own kind. */
+  async function send<O extends IntegrationChatCall['op']>(workspaceId: string, call: Extract<IntegrationChatCall, { op: O }>): Promise<Extract<IntegrationChatAnswer, { op: O }>> {
+    const result = await requestIntegration(directory, { type: 'integration-chat', provider: 'google-chat', workspaceId, call }).catch((error: unknown) => {
       throw new GoogleChatPostError(error instanceof IntegrationRequestError ? error.code : 'unknown');
     });
     if (!result.ok) throw new GoogleChatPostError(result.error, result.retryAfterSeconds);
+    if (result.answer.op !== call.op) throw new GoogleChatPostError('unknown');
+    return result.answer as Extract<IntegrationChatAnswer, { op: O }>;
+  }
+
+  /** Repeats a call that is told to try later, until the time `until`. */
+  async function patiently<T>(until: number, call: () => Promise<T>): Promise<T> {
+    for (;;) {
+      try {
+        return await call();
+      } catch (error) {
+        if (!(error instanceof GoogleChatPostError) || error.reason !== 'try_later') throw error;
+        const wait = Math.max(1, error.retryAfterSeconds ?? 1) * 1_000;
+        if (now() + wait > until) throw error;
+        await sleep(wait);
+      }
+    }
   }
 
   return {
@@ -104,18 +131,19 @@ export function createGoogleChatApi({
         'card' in post ? [{ kind: 'card', card: post.card }] : splitMessage(post.markdown).map((text) => ({ kind: 'text', text }));
       for (const [index, message] of messages.entries()) {
         if (index > 0) await sleep(PART_PAUSE_MS);
-        for (;;) {
-          try {
-            await send(installationId, to, postIdOf(post.key, post.what, index + 1), message);
-            break;
-          } catch (error) {
-            if (!(error instanceof GoogleChatPostError) || error.reason !== 'try_later') throw error;
-            const wait = Math.max(1, error.retryAfterSeconds ?? 1) * 1_000;
-            if (now() + wait > until) throw error;
-            await sleep(wait);
-          }
-        }
+        await patiently(until, () => send<'post'>(installationId, { op: 'post', postId: postIdOf(post.key, post.what, index + 1), ...to, message }));
       }
+    },
+    async postCard(installationId, to, { key, what, card }, { patienceMs = 0 } = {}) {
+      const message = { kind: 'card', card } as const;
+      return (await patiently(now() + patienceMs, () => send<'post'>(installationId, { op: 'post', postId: postIdOf(key, what, 1), ...to, message }))).thread;
+    },
+    async updateCard(installationId, space, { key, what, card }, { patienceMs = 0 } = {}) {
+      const message = { kind: 'card', card } as const;
+      await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
+    },
+    async direct(installationId, person, { patienceMs = 0 } = {}) {
+      return (await patiently(now() + patienceMs, () => send<'direct'>(installationId, { op: 'direct', person }))).space;
     },
   };
 }

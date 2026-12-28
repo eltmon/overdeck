@@ -344,7 +344,9 @@ export class GoogleChatInstallHost extends InstallHostBase {
       case 'post': return this.post(rest, call, space);
       case 'update': {
         const res = await updateMessage(rest, call);
-        return res.ok ? { ok: true, answer: { op: 'update' } } : this.refused(res, { gone: space, missing: 'unknown_message' });
+        // Google does not say whether an app may change a private message, so a 403 is about this one message
+        // and the space stays on the list (PAN-7719 D-9). A post still finds out that Overdeck has left.
+        return res.ok ? { ok: true, answer: { op: 'update' } } : this.refused(res, { missing: 'unknown_message' });
       }
       case 'people': {
         const res = await listPeople(rest, call.space, call.page);

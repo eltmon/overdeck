@@ -190,7 +190,7 @@ describe('what an answer of Google means (PAN-7717 D-8)', () => {
   const PROJECT = { details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }] };
 
   it.each<[string, IntegrationChatCall, number]>([
-    ['post 403', post(), 403], ['post 404', post(), 404], ['people 403', people(), 403], ['people 404', people(), 404], ['update 403', update(), 403],
+    ['post 403', post(), 403], ['post 404', post(), 404], ['people 403', people(), 403], ['people 404', people(), 404],
   ])('removes the space after %s', async (_name, call, status) => {
     const t = await connected();
     await t.send(messageEvent(ADA));
@@ -203,6 +203,7 @@ describe('what an answer of Google means (PAN-7717 D-8)', () => {
   });
 
   it.each<[string, IntegrationChatCall, () => Response, { status: number; body: Json }]>([
+    ['update 403', update(), failure(403), no('refused')],
     ['update 404', update(), failure(404), no('unknown_message')],
     ['a private post 403', post({ viewer: BO }), failure(403), no('refused')],
     ['a private post 404', post({ viewer: BO }), failure(404), no('refused')],

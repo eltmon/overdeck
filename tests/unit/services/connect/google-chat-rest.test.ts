@@ -4,6 +4,7 @@ import type { IntegrationChatCall, IntegrationChatCard } from '../../../../packa
 import { readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Deps } from '../../../../services/connect/src/env.ts';
 import type { ChatRest } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { chatCallOf } from '../../../../services/connect/src/integrations/google-chat-call.ts';
 import { findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import type { ServiceAccount } from '../../../../services/connect/src/push/service-account.ts';
@@ -170,6 +171,37 @@ describe('the requests (PAN-7717 WI-3)', () => {
     expect(await postMessage(g.rest(), post({ message: { kind: 'text', text: 'é'.repeat(16_000) } }))).toEqual({ ok: false, reason: 'refused' });
     expect([g.sent.length, g.tokenRequests()]).toEqual([0, 0]);
     expect((await postMessage(g.rest(), post({ message: { kind: 'text', text: 'e'.repeat(31_900) } }))).ok).toBe(true);
+  });
+});
+
+describe('the cards of questions and permissions (PAN-7719 WI-2)', () => {
+  /** What the machine sends, after the Worker has read the frame. */
+  const cardPost = (card: IntegrationChatCard): Post => {
+    const call = chatCallOf(post({ postId: 'a'.repeat(32), space: 'A'.repeat(32), viewer: BO, message: { kind: 'card', card } }));
+    if (call?.op !== 'post') throw new Error('the Worker refused the frame');
+    return call;
+  };
+
+  it('takes the largest question card', async () => {
+    const g = google();
+    const askId = '00000000-0000-4000-8000-000000000001';
+    const label = '\u3042'.repeat(100);
+    const card: IntegrationChatCard = {
+      title: '\u3042'.repeat(200),
+      text: '&'.repeat(2_900),
+      buttons: Array.from({ length: 26 }, (_, i) => ({ label, value: `ask:${askId}:999:${i}` })),
+      input: { label },
+    };
+    expect(await postMessage(g.rest('9'.repeat(21)), cardPost(card))).toEqual({ ok: true, thread: null });
+    expect(JSON.stringify(g.sent[0].body)).toContain('&amp;'.repeat(2_900));
+  });
+
+  it("keeps U+00A0 in a card's text", async () => {
+    const g = google();
+    const text = 'Bash command.\n\nif true; then\n\u00a0\u00a0echo "a\u00a0\u00a0b"\nfi';
+    await postMessage(g.rest(), cardPost({ title: 'PAN-1 asks for permission', text, buttons: [{ label: 'Deny', value: 'perm:a:deny' }], input: null }));
+    type Built = { cardsV2: [{ card: { sections: [{ widgets: [{ textParagraph: { text: string } }] }] } }] };
+    expect((g.sent[0].body as unknown as Built).cardsV2[0].card.sections[0].widgets[0].textParagraph.text).toBe(text.replaceAll('\n', '<br>'));
   });
 });
 

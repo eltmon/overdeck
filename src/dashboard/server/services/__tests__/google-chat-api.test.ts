@@ -2,6 +2,8 @@
  * PAN-7718 WI-3: the frames a post becomes, their ids, the pauses between them and what each failure
  * means. The directory is a fake, and every delay runs on fake timers.
  */
+import { createHash } from 'node:crypto';
+
 import type { DirectoryToMachineFrame, IntegrationChatResult, MachineToDirectoryFrame } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,7 +64,7 @@ const ids = (): string[] => calls().map((call) => call.postId);
 const textOf = (call: PostCall): string => (call.message.kind === 'text' ? call.message.text : call.message.card.text);
 const post = (what: string, markdown = 'hello', key = KEY, patienceMs = 0): Promise<void> => api.post('42', TO, { key, what, markdown }, { patienceMs });
 /** Runs the timers until the post settles, and gives its error or null. */
-async function settle(work: Promise<void>): Promise<unknown> {
+async function settle(work: Promise<unknown>): Promise<unknown> {
   const outcome = work.then(() => null, (error: unknown) => error);
   await vi.runAllTimersAsync();
   return outcome;
@@ -118,6 +120,52 @@ describe('a post', () => {
     }
     expect(texts[0]).toContain('[log](https://a.test/x)');
     expect(texts[1]!.startsWith('```sh\n')).toBe(true);
+  });
+});
+
+describe('a card', () => {
+  const card = { title: 'PAN-1 has a question', text: 'Which one?', buttons: [{ label: 'A', value: 'ask:1:0:0' }], input: null };
+  const named = { key: 'ask:1', what: 'card', card };
+  const UPDATED: Answer = { ok: true, answer: { op: 'update' } };
+
+  it('a card and its update carry the same postId', async () => {
+    answers = [POSTED, UPDATED];
+    await settle(api.postCard('42', { ...TO, viewer: '7' }, named));
+    const closed = { ...card, buttons: [] };
+    expect(await settle(api.updateCard('42', 'AAAA', { ...named, card: closed }))).toBeNull();
+    const [first, second] = sent.map(({ frame }) => frame);
+    expect(first).toMatchObject({ provider: 'google-chat', workspaceId: '42', call: { op: 'post', space: 'AAAA', thread: 't1', viewer: '7', message: { kind: 'card', card } } });
+    const { postId } = first!.call as PostCall;
+    expect(second!.call).toEqual({ op: 'update', postId, space: 'AAAA', message: { kind: 'card', card: closed } });
+    // The id comes from the key and the name of the post alone, so a restart changes nothing.
+    expect(postId).toBe(createHash('sha256').update('ask:1\ncard').digest('hex').slice(0, 32));
+  });
+
+  it('returns the thread of a card and the space of direct messages, or null', async () => {
+    answers = [
+      { ok: true, answer: { op: 'post', thread: 't9' } }, { ok: true, answer: { op: 'post', thread: null } },
+      { ok: true, answer: { op: 'direct', space: 'DM7' } }, { ok: true, answer: { op: 'direct', space: null } },
+    ];
+    const results = Promise.all([api.postCard('42', TO, named), api.postCard('42', TO, named), api.direct('42', '7'), api.direct('42', '8')]);
+    await settle(results);
+    expect(await results).toEqual(['t9', null, 'DM7', null]);
+    expect(sent[2]!.frame.call).toEqual({ op: 'direct', person: '7' });
+  });
+
+  it('waits for try_later with a card too', async () => {
+    for (const call of [
+      () => api.postCard('42', TO, named, { patienceMs: 30_000 }),
+      () => api.updateCard('42', 'AAAA', named, { patienceMs: 30_000 }),
+      () => api.direct('42', '7', { patienceMs: 30_000 }),
+    ]) {
+      sent = [];
+      answers = [refused('try_later', 2), refused('refused')];
+      const start = Date.now();
+      expect(await settle(call())).toMatchObject({ reason: 'refused' });
+      expect(sent.map(({ at }) => at - start)).toEqual([0, 2_000]);
+    }
+    answers = [refused('try_later', 2)];
+    expect(await settle(api.postCard('42', TO, named))).toMatchObject({ reason: 'try_later' });
   });
 });
 

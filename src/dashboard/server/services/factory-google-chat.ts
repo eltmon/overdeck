@@ -31,20 +31,20 @@ import { parseProjectChoice } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
 
+export { POST_PATIENCE_MS } from './google-chat-api.js';
+
 /** The caller name a message to an agent carries. */
 export const GOOGLE_CHAT_CALLER = 'google-chat-reply';
 /** The most buttons and label characters the Worker takes for one card. */
 export const GOOGLE_CHAT_BUTTONS_MAX = 50;
 const LABEL_MAX_CHARS = 100;
-/** D-13: how long one post may wait in all when it is told to try later. */
-export const POST_PATIENCE_MS = 30_000;
 /** The mark in `postedKeys` that `toAgent` was said for this run. */
 const TO_AGENT_KEY = 'toAgent';
 
