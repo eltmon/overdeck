@@ -32,7 +32,7 @@ describe('the list', () => {
       'New. GarageThe garage is green.',
       `New. RoofI look at the prices.I will tell you the exact number.Not sure this was one of your questionsProbably answered at ${clock(44)}`,
       `New. Is the network fine?${clock(10)}Yes, it is fine.Answered together with other messages`,
-      `Why is the disk slow?${clock(1)}The disk is almost full.Waits for you: Shall I clean it up?`,
+      `Why is the disk slow?${clock(1)}The disk is almost full.Waits for you: Shall I clean it up?Done`,
     ]);
     // The parts stand below their message.
     expect(within(list()!).getByRole('button', { name: /^Paint the garage, and what does the roof cost/ }).textContent).toContain(clock(30));
@@ -61,7 +61,7 @@ describe('the list', () => {
     ] });
     fireEvent.click(button());
     expect(texts()).toEqual([
-      `The test found two mistakes.${clock(40)}Waits for you: Should I start them?`,
+      `The test found two mistakes.${clock(40)}Waits for you: Should I start them?Done`,
       `Why is the disk slow?${clock(1)}The disk is almost full.`,
     ]);
     fireEvent.click(within(list()!).getByRole('button', { name: /^The test found two mistakes/ }));
@@ -94,6 +94,65 @@ describe('the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show older questions' }));
     expect(texts()).toHaveLength(450);
     expect(screen.queryByRole('button', { name: 'Show older questions' })).toBeNull();
+  });
+});
+
+describe('Done (PAN-7734)', () => {
+  const done = (name = 'Done: Shall I clean it up?') => screen.queryByRole('button', { name });
+  const waitsOf = (id: string, minute: number, text: string) => ({ question: text, messageId: id, position: minute, at: at(minute) });
+
+  it('takes the line away at once, lowers both numbers, and tells the server', async () => {
+    const { server, reports, settle, asked } = await openList();
+    expect(button()).toHaveTextContent('3 new, 1 waits for you');
+    expect(done()).toHaveAttribute('title', 'I answered this, or it needs no answer');
+    asked();
+    let save = () => {};
+    server.report = (() => new Promise<Response>((resolve) => { save = () => resolve(Response.json({})); })) as unknown as () => Response;
+    server.answer = () => Response.json({ complete: true, tracksSeen: true, rows: ROWS.map(({ waits: _waits, ...row }) => row) });
+    fireEvent.click(done()!);
+    expect(done()).toBeNull();
+    expect(texts().at(-1)).not.toContain('Waits for you');
+    expect(button()).toHaveTextContent(/^My questions3 new$/);
+    expect(filter(/^Waits for me 0$/)).toBeInTheDocument();
+    expect(list()).toHaveFocus();
+    expect(reports).toEqual([{ action: 'seen', done: ['a2'] }]);
+    expect(asked()).toEqual([]);
+    save();
+    await settle();
+    expect(asked()).toHaveLength(1);
+    expect(texts()).toHaveLength(5);
+  });
+
+  it('takes the row of a report away, and shows an older question that still waits', async () => {
+    const row = question(1, 'Why?', { answer: answerAt(2, 'So.'), waits: waitsOf('a2', 2, 'Newer?') });
+    const { server, settle } = await openList({ rows: [row, question(40, 'A report.', { asks: true, waits: waitsOf('q40', 40, 'Start?') })] });
+    fireEvent.click(done('Done: Start?')!);
+    expect(texts()).toEqual([expect.stringContaining('Waits for you: Newer?')]);
+    server.answer = () => Response.json({ complete: true, tracksSeen: true, rows: [{ ...row, waits: waitsOf('a0', 0, 'Older?') }] });
+    fireEvent.click(done('Done: Newer?')!);
+    expect(texts()[0]).not.toContain('Waits for you');
+    await settle();
+    expect(done('Done: Older?')).toBeInTheDocument();
+  });
+
+  it.each([['an error', () => Response.json({ error: 'x' }, { status: 500 })], ['no network', () => { throw new TypeError('Failed to fetch'); }]])('brings the line back after %s, and can be tried again', async (_name, fail) => {
+    const { server, settle } = await openList();
+    server.report = fail;
+    fireEvent.click(done()!);
+    await settle();
+    expect(done()).toBeInTheDocument();
+    expect(texts().at(-1)).toContain('Could not save this. Try again.');
+    server.report = () => Response.json({});
+    fireEvent.click(done()!);
+    expect(list()).not.toHaveTextContent('Could not save this');
+    await settle();
+    expect(done()).toBeNull();
+  });
+
+  it('is not in the session of an agent', async () => {
+    await openList({ agentId: 'agent-pan-1' });
+    expect(texts().at(-1)).toContain('Waits for you: Shall I clean it up?');
+    expect(done()).toBeNull();
   });
 });
 

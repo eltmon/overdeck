@@ -129,10 +129,42 @@ describe('BookList', () => {
       else expect(tag).toBeNull();
     });
 
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    /** The heading above a book. */
+    const headingOf = (id: string) => {
+      let element = document.querySelector(`[data-book="${id}"]`)?.previousElementSibling;
+      while (element && element.tagName !== 'H3') element = element.previousElementSibling;
+      return element?.textContent;
+    };
+
+    // `facts` has the issues of a book with a name of one letter.
+    it('stands under Finished, between Drafts and Archived (PAN-7734)', () => {
+      renderList([
+        book('l', { ...draft, progress: facts(9, 9) }, 9),
+        book('o', { ...draft, progress: facts(0, 2) }),
+        book('p', { ...draft, validation: block, progress: facts(2, 2) }),
+        book('q', { finished: true, queuePosition: null, progress: facts(2, 2) }),
+        book('old', { status: 'complete', phase: 'archived', queuePosition: null }),
+      ]);
+      expect(headings()).toEqual(['Active', 'Drafts', 'Finished', '▸ Archived (1)']);
+      expect(['l', 'o', 'p', 'q'].map(headingOf)).toEqual(['Finished', 'Drafts', 'Drafts', 'Finished']);
+      expect(screen.getByText('Every queued book has finished, so the Flywheel follows the backlog.')).toBeInTheDocument();
+    });
+
+    it('a finished draft is no queued book, and an active one stays where it is (PAN-7734)', () => {
+      const { unmount } = renderList([book('l', { ...draft, progress: facts(9, 9) }, 9)]);
+      expect(screen.getByText('No book is queued, so the Flywheel follows the backlog.')).toBeInTheDocument();
+      unmount();
+      renderList([book('a', { phase: 'active', queuePosition: 1, finished: true, progress: facts(2, 2) })]);
+      expect(headings()).toEqual(['Active']);
+      expect(screen.getByText('Finished · all 2 landed')).toBeInTheDocument();
+    });
+
     it('counts a merged issue that is still open in the tracker as landed', () => {
       useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-101': { issueId: 'PAN-101', state: 'merged' } as DerivedIssueState } } as never);
       renderList([book('x', { ...draft, progress: facts(1, 2) })]);
       expect(screen.getByText('Finished · all 2 landed')).toBeInTheDocument();
+      expect(headingOf('x')).toBe('Finished');
     });
   });
 });

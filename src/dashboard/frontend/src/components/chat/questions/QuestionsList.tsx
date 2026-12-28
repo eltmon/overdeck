@@ -22,7 +22,7 @@ function byMessage(rows: readonly QuestionRow[]): QuestionRow[][] {
 }
 
 export function QuestionsList({ questions }: { questions: ConversationQuestionsValue }) {
-  const { rows, counts, filter, keptNew, open, close, buttonRef, jump, jumpTo, tracksSeen } = questions;
+  const { rows, counts, filter, keptNew, open, close, buttonRef, jump, jumpTo, tracksSeen, markDone, doneFailed } = questions;
   const listRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState({ filter, messages: PAGE_MESSAGES });
   const shownMessages = page.filter === filter ? page.messages : PAGE_MESSAGES;
@@ -47,13 +47,19 @@ export function QuestionsList({ questions }: { questions: ConversationQuestionsV
     ['waits', `Waits for me ${counts.waiting}`],
   ];
   const noteOf = (row: QuestionRow, target: QuestionTarget): string | null => {
+    if (target === 'waits' && row.waits && row.waits.messageId === doneFailed) return 'Could not save this. Try again.';
     if (!jump || jump.row.id !== row.id || jump.target !== target) return null;
     if (jump.state === 'loading') return 'Loading earlier messages…';
     if (jump.state !== 'missing') return null;
     return jump.answerTo === null ? 'This message is no longer in the conversation' : 'This answer is no longer in the conversation';
   };
+  const onDone = markDone && ((messageId: string) => {
+    markDone(messageId);
+    // The button goes away with the line.
+    listRef.current?.focus({ preventScroll: true });
+  });
   const rowOf = (row: QuestionRow, isBelowMessage: boolean) => (
-    <Row key={row.id} row={row} isBelowMessage={isBelowMessage} target={filter === 'waits' || row.asks ? 'waits' : 'answer'} noteOf={noteOf} jumpTo={jumpTo} />
+    <Row key={row.id} row={row} isBelowMessage={isBelowMessage} target={filter === 'waits' || row.asks ? 'waits' : 'answer'} noteOf={noteOf} jumpTo={jumpTo} onDone={onDone} />
   );
 
   return (
@@ -117,12 +123,13 @@ function Heading({ isNew, text, at }: { isNew: boolean; text: string; at: string
   );
 }
 
-function Row({ row, isBelowMessage, target, noteOf, jumpTo }: {
+function Row({ row, isBelowMessage, target, noteOf, jumpTo, onDone }: {
   row: QuestionRow;
   isBelowMessage: boolean;
   target: QuestionTarget;
   noteOf: (row: QuestionRow, target: QuestionTarget) => string | null;
   jumpTo: ConversationQuestionsValue['jumpTo'];
+  onDone: ConversationQuestionsValue['markDone'];
 }) {
   const { part, label, at, answer, promise, later, waits, doubt, asks } = row;
   const isNew = isNewQuestion(row);
@@ -141,7 +148,20 @@ function Row({ row, isBelowMessage, target, noteOf, jumpTo }: {
         </button>
       )}
       {waits && (
-        <button type="button" className={styles.waits} onClick={() => jumpTo(row, 'waits')}>Waits for you: {waits.question}</button>
+        <div className={styles.waitsLine}>
+          <button type="button" className={styles.waits} onClick={() => jumpTo(row, 'waits')}>Waits for you: {waits.question}</button>
+          {onDone && (
+            <button
+              type="button"
+              className={styles.done}
+              aria-label={`Done: ${waits.question}`}
+              title="I answered this, or it needs no answer"
+              onClick={() => onDone(waits.messageId)}
+            >
+              Done
+            </button>
+          )}
+        </div>
       )}
       {note && <div className={styles.note} role="status">{note}</div>}
     </div>

@@ -51,9 +51,9 @@ The page shows each book in one phase. Overdeck derives the phase from the book'
 
 Only one book is active at a time. Queue order is the order the books were created; to run a later book first, move the books ahead of it back to draft.
 
-A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page marks the book **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
+A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page lists the book under **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
 
-A draft can be finished too, for example when its issues landed one by one before you queued it. When a draft has nothing left to start and no problem to fix, the page marks it **Finished**, says "All 9 landed. Nothing left to start.", and offers **Archive** in place of **Queue book**.
+A draft can be finished too, for example when its issues landed one by one before you queued it. When a draft has nothing left to start and no problem to fix, the page lists it under **Finished**, marks it **Finished**, says "All 9 landed. Nothing left to start.", and offers **Archive** in place of **Queue book**.
 
 <ThemedImage
   light="/images/order-books/finished-draft-light.png"
@@ -146,7 +146,7 @@ These are narrow add actions. Editing, ordering and phase changes stay on `/orde
 
 ### The book list
 
-The list groups the books as **Active**, **Queued**, **Drafts** and a closed **Archived** group. A draft tagged **ready to queue** has no problem to fix and still has work left: nothing starts from it until you click **Queue book**. A draft with problems shows how many instead, such as `2 to fix`.
+The list groups the books as **Active**, **Queued**, **Drafts**, **Finished** and a closed **Archived** group. A draft or a queued book with nothing left to do stands under **Finished**: open it and click **Archive** to tidy the list. A draft that still has a problem to fix stays under **Drafts**, and the active book stays under **Active**. A draft tagged **ready to queue** has no problem to fix and still has work left: nothing starts from it until you click **Queue book**. A draft with problems shows how many instead, such as `2 to fix`.
 
 ### The issue list
 

@@ -44,6 +44,8 @@ export interface MatchOptions {
   sendersSince?: string | null;
   /** Whether nobody saw this answer yet. */
   isNew?: (answer: Place) => boolean;
+  /** The questions back that the operator marked **Done**: the id of the text that asked first, and when (epoch ms). */
+  done?: ReadonlyMap<string, number>;
 }
 
 /** A part of a message, or the whole one: what one row shows of its answer. */
@@ -80,6 +82,14 @@ interface QuestionBack extends ReadQuestion {
   /** Later messages about something else. */
   ignored: number;
   closedAt?: string;
+}
+
+/** A question back that was marked **Done** (PAN-7734). */
+interface DoneBack {
+  asked: Asked;
+  doneAtMs: number;
+  /** The last text that asked it before the operator marked it. */
+  lastAt: string;
 }
 
 type Asked = ReadQuestion & Pick<QuestionBack, 'place' | 'section' | 'toolId'>;
@@ -144,8 +154,12 @@ class Matcher {
   private backs: QuestionBack[] = [];
   private open: QuestionBack[] = [];
   private closed: QuestionBack[] = [];
+  /** Questions back that were marked Done. They never wait. */
+  private done: DoneBack[] = [];
   /** Parts whose answer promises more, for 24 hours. */
   private promised: Array<{ part: Part; since: string }> = [];
+
+  constructor(private readonly doneIds: ReadonlyMap<string, number>) {}
 
   typed(place: Place, text: string): void {
     const plain = plainText(text);
@@ -169,7 +183,7 @@ class Matcher {
   answered(place: Place, answer: AnswerText): void {
     const asked = answer.ask && { ...readQuestion(answer.ask.question, answer.ask.about), section: answer.ask.section, place };
     if (asked) this.reopen(asked, place.at);
-    const isNew = asked !== undefined && !this.joinsOpen(asked);
+    const isNew = asked !== undefined && !this.joinsOpen(asked) && !this.isDone(asked);
     this.keepPromises(place, answer);
     if (this.unanswered.length === 0) {
       // A report on other work. What it asks stands at the report.
@@ -198,7 +212,7 @@ class Matcher {
   /** AskUserQuestion runs inside a turn, so its message may have no answer yet. */
   asked(place: Place, question: string, toolId: string): void {
     const asked = { ...readQuestion(question), place, toolId };
-    if (this.joinsOpen(asked)) return;
+    if (this.joinsOpen(asked) || this.isDone(asked)) return;
     const message = this.unanswered.at(-1);
     if (message) this.askBack(message, asked);
     else this.askAlone(DIALOG_LABEL, asked);
@@ -223,8 +237,13 @@ class Matcher {
 
   private askBack(question: Question, asked: Asked): void {
     const back: QuestionBack = { ...asked, topic: new Set([...asked.words, ...contentWords(question.label)]), ignored: 0 };
-    question.backs.push(back);
     this.backs = [...this.backs.slice(1 - REMEMBERED), back];
+    const doneAtMs = this.doneIds.get(back.place.messageId);
+    if (doneAtMs !== undefined) {
+      this.done.push({ asked, doneAtMs, lastAt: back.place.at });
+      return;
+    }
+    question.backs.push(back);
     this.open.push(back);
     if (this.open.length > REMEMBERED) this.close(this.open[0]!, back.place.at);
   }
@@ -244,6 +263,22 @@ class Matcher {
       if (asked.toolId !== undefined) back.toolId = asked.toolId;
     }
     return repeated.length > 0;
+  }
+
+  /**
+   * Whether this repeats a question that was marked Done. Every repeat until the click was meant by it, and so is one
+   * within 24 hours of the last of them. After that, the same words can be about something else.
+   */
+  private isDone(asked: Asked): boolean {
+    let isDone = false;
+    for (const done of this.done) {
+      const isBeforeClick = Date.parse(asked.place.at) <= done.doneAtMs;
+      if ((!isBeforeClick && msBetween(done.lastAt, asked.place.at) >= DAY_MS) || !repeatsQuestion(done.asked, asked)) continue;
+      isDone = true;
+      done.asked = { ...done.asked, about: new Set([...done.asked.about, ...asked.words]) };
+      if (isBeforeClick) done.lastAt = asked.place.at;
+    }
+    return isDone;
   }
 
   /** The agent asks again what was closed today: it is open again. */
@@ -293,11 +328,11 @@ function rowsOf(question: Question, isNew: (answer: Place) => boolean): Question
 
 /** The rows of "My questions", oldest first. */
 export function matchQuestions(facts: readonly ConversationFact[], options: MatchOptions = {}): QuestionRow[] {
-  const { sendersSince, isNew = () => false } = options;
+  const { sendersSince, isNew = () => false, done = new Map() } = options;
   const hasAgents = facts.some((fact) => fact.kind === 'message' && fact.from === 'agent');
   const isOldReport = (fact: { at: string; text: string }): boolean =>
     hasAgents && Boolean(sendersSince) && msBetween(fact.at, sendersSince!) > 0 && readsLikeReport(fact.text);
-  const matcher = new Matcher();
+  const matcher = new Matcher(done);
   for (const fact of facts) {
     const place = placeOf(fact);
     if (fact.kind === 'answer') matcher.answered(place, fact.answer);

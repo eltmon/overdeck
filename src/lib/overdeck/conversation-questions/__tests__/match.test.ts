@@ -303,6 +303,48 @@ describe('a question back', () => {
   });
 });
 
+describe('a question back that was marked Done (PAN-7734)', () => {
+  const HOUR = 3_600_000;
+  const START = Date.UTC(2026, 11, 1);
+  const ASK = ['+ Is the export ready?', '- Almost. Should I delete the old folder first?'];
+  const AGAIN = 'Nothing is new. Should I delete that old folder first?';
+  /** The rows that wait when `done` was marked `doneAfter` hours after the start. The later texts come at their hour. */
+  const waiting = (lines: string[], done: string[], doneAfter = 1, later: Array<[hour: number, line: string]> = []) => {
+    const list = talk(...lines, ...later.map(([, line]) => line));
+    later.forEach(([hour], index) => { list[lines.length + index] = { ...list[lines.length + index]!, at: new Date(START + hour * HOUR).toISOString() }; });
+    return matchQuestions(list, { done: new Map(done.map((id) => [id, START + doneAfter * HOUR])) }).filter((row) => row.waits).map((row) => row.waits!.messageId);
+  };
+
+  it('waits no more, and the message keeps its answer', () => {
+    expect(waiting(ASK, [])).toEqual(['m1']);
+    expect(waiting(ASK, ['m1'])).toEqual([]);
+    expect(rows(ASK, { done: new Map([['m1', START]]) })).toEqual([expect.objectContaining({ id: 'm0', answer: expect.objectContaining({ messageId: 'm1' }) })]);
+  });
+
+  it('does not wait again when the agent repeats it within 24 hours, in a report or in an answer', () => {
+    expect(waiting(ASK, ['m1'], 1, [[20, `- ${AGAIN}`]])).toEqual([]);
+    expect(waiting(ASK, ['m1'], 1, [[20, '+ What is new?'], [20.1, `- ${AGAIN}`]])).toEqual([]);
+  });
+
+  it('waits again when a new message gets it as an answer after more than 24 hours', () => {
+    expect(waiting(ASK, ['m1'], 1, [[25, '+ What is new?'], [25.1, `- ${AGAIN}`]])).toEqual(['m3']);
+  });
+
+  it('covers every repeat until the click, also after days, and 24 hours from the last one', () => {
+    const daily: Array<[number, string]> = [[20, `- ${AGAIN}`], [40, `- ${AGAIN}`], [60, `- ${AGAIN}`]];
+    expect(waiting(ASK, [], 0, daily)).toEqual(['m1']);
+    expect(waiting(ASK, ['m1'], 61, [...daily, [70, '+ What is new?'], [70.1, `- ${AGAIN}`]])).toEqual([]);
+    expect(waiting(ASK, ['m1'], 61, [...daily, [90, '+ What is new?'], [90.1, `- ${AGAIN}`]])).toEqual(['m6']);
+  });
+
+  it('leaves an older one waiting, which a later yes ends', () => {
+    const both = [...ASK, '- The build is green. May I start the release today?'];
+    expect(waiting(both, ['m2'])).toEqual(['m1']);
+    expect(waiting([...both, '+ yes'], ['m2'])).toEqual([]);
+    expect(waiting(both, ['m1', 'm2'])).toEqual([]);
+  });
+});
+
 describe('new answers', () => {
   it('marks what the caller says is new, and counts rows', () => {
     const list = facts(realDay.filter((entry) => entry.at <= at('22:25:14')));

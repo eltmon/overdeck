@@ -47,6 +47,8 @@ export interface RoutedConversation {
   questionRequests: string[];
   /** The ids of the answers in each report of what was seen. */
   seenReports: string[][];
+  /** The ids in each click on Done. The next answer has no row that waits for them. */
+  doneReports: string[][];
   /** Hold the next older pages until `release()`. */
   holdPages: () => () => void;
   /** The transcript gets one more message, and the live stream tells the page. */
@@ -60,6 +62,7 @@ export async function routeConversation(page: Page, messages: Message[], compact
   const pageRequests: string[] = [];
   const questionRequests: string[] = [];
   const seenReports: string[][] = [];
+  const doneReports: string[][] = [];
   const bookmarks: Array<Record<string, unknown>> = [];
   let held: Promise<void> | null = null;
   let live: ((values: unknown[]) => void) | null = null;
@@ -96,11 +99,16 @@ export async function routeConversation(page: Page, messages: Message[], compact
     }
     if (questions && url.pathname.endsWith('/questions')) {
       questionRequests.push(url.pathname);
-      return route.fulfill({ json: { complete: true, tracksSeen: true, rows: questions } });
+      return route.fulfill({ json: { complete: true, tracksSeen: true, rows: questions.flatMap((row): QuestionRow[] => {
+        if (!row.waits || !doneReports.flat().includes(row.waits.messageId)) return [row];
+        const { waits: _waits, ...answered } = row;
+        return row.asks ? [] : [answered];
+      }) } });
     }
     if (questions && url.pathname.endsWith('/read-state')) {
-      const { answers } = route.request().postDataJSON() as { answers?: string[] };
+      const { answers, done } = route.request().postDataJSON() as { answers?: string[]; done?: string[] };
       if (answers) seenReports.push(answers);
+      if (done) doneReports.push(done);
       return route.fulfill({ json: { unread: false, markedUnread: false } });
     }
     if (url.pathname.includes('/bookmarks')) {
@@ -151,6 +159,7 @@ export async function routeConversation(page: Page, messages: Message[], compact
     pageRequests,
     questionRequests,
     seenReports,
+    doneReports,
     holdPages: () => {
       let release = () => {};
       held = new Promise((resolve) => { release = () => { held = null; resolve(); }; });
