@@ -14,13 +14,17 @@ import { RowButton } from '../components/home/sheet/RowButton';
 import { RepositoryRow } from '../components/project/browse/RepositoryRow';
 import { useAddProjectDialog } from '../components/project/new/addProjectDialogStore';
 import {
-  BROWSE_ORGANIZATION_PATH, clockTime, openOrganizationPage, organizationOf, organizationsQuery, problemWords,
-  useOrganizationRepositories, useRepositoryStars, type CatalogRepository, type RepositoriesPage,
+  BROWSE_ORGANIZATION_PATH, clockTime, isGithubLink, openOrganizationPage, organizationOf, organizationsQuery, problemWords,
+  searchRepositories, useOrganizationRepositories, useRepositoryStars, type CatalogRepository, type RepositoriesPage,
 } from '../lib/organizationCatalog';
 import { useProjectPersonal, useToggleProjectStar } from '../lib/projectPersonal';
 import { fetchRegisteredProjects, type RegisteredProject } from '../lib/registeredProjects';
 
 const ROWS_AT_ONCE = 100;
+/** A search reads the pages that are missing: after a pause in typing, from this many letters, and at most so many pages. */
+const SEARCH_PAUSE_MS = 300;
+const SEARCH_FROM_LETTERS = 2;
+const PAGES_FOR_A_SEARCH = 10;
 const INPUT = 'h-8 w-full max-w-[360px] rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground';
 const HEADING = 'text-[26px] font-medium leading-tight tracking-tight text-foreground [overflow-wrap:anywhere]';
 
@@ -43,17 +47,17 @@ export function BrowseOrganizationPage() {
   );
 }
 
-/** What always works: a link, or a folder that is here already. */
-function OtherWays() {
+/** What always works: a link, also the one that was searched for, or a folder that is here already. */
+function OtherWays({ link }: { link?: string }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <RowButton onClick={() => useAddProjectDialog.getState().show('clone')}>Paste a link</RowButton>
+      <RowButton onClick={() => useAddProjectDialog.getState().show('clone', undefined, { initialUrl: link })}>Paste a link</RowButton>
       <RowButton onClick={() => useAddProjectDialog.getState().show('existing')}>Open a folder</RowButton>
     </div>
   );
 }
 
-function ProblemNote({ error, org, onTryAgain, isReading }: { error: Error; org: string | null; onTryAgain: () => void; isReading: boolean }) {
+function ProblemNote({ error, org, onTryAgain, isReading, link }: { error: Error; org: string | null; onTryAgain: () => void; isReading: boolean; link?: string }) {
   const { text, detail } = problemWords(error, org);
   return (
     <div role="alert" data-testid="browse-problem" className="mt-4 rounded-md border border-border bg-card px-3 py-3">
@@ -61,7 +65,7 @@ function ProblemNote({ error, org, onTryAgain, isReading }: { error: Error; org:
       {detail && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{detail}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <RowButton onClick={onTryAgain} disabled={isReading}>Try again</RowButton>
-        <OtherWays />
+        <OtherWays link={link} />
       </div>
     </div>
   );
@@ -137,6 +141,11 @@ function Summary({ first }: { first: RepositoriesPage }) {
   );
 }
 
+function notSearched(archived: boolean, forks: boolean): string {
+  if (archived && forks) return '';
+  return archived ? ' Forks are not searched.' : forks ? ' Archived repositories are not searched.' : ' Archived and forks are not searched.';
+}
+
 /** The projects here, by their repository. With several projects of one repository, the first one. */
 function useProjectsByRepository(): ReadonlyMap<string, RegisteredProject> {
   const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
@@ -152,6 +161,9 @@ function Repositories({ org }: { org: string }) {
   const [archived, setArchived] = useState(false);
   const [forks, setForks] = useState(false);
   const [shown, setShown] = useState(ROWS_AT_ONCE);
+  // `upTo`: how many pages this search may bring the list to.
+  const [search, setSearch] = useState({ text: '', upTo: 0 });
+  const [settledText, setSettledText] = useState('');
   const { pages, error, refused, isReading, hasMore, readNext, refresh, tryAgain } = useOrganizationRepositories(org, { archived, forks });
   const first = pages.at(0);
   const projects = useProjectsByRepository();
@@ -165,14 +177,39 @@ function Repositories({ org }: { org: string }) {
   const starred = (first?.starred ?? []).filter((repository) => !projectOf(repository));
   const above = new Set(starred.map(({ id }) => id));
   // A repository that changes between two reads moves up, and can come twice.
-  const repositories = [...new Map(pages.flatMap((page) => page.repositories).map((entry) => [entry.id, entry])).values()].filter(({ id }) => !above.has(id));
+  const read = new Map(pages.flatMap((page) => page.repositories).map((entry) => [entry.id, entry]));
+  const readCount = read.size;
+  const repositories = [...read.values()].filter(({ id }) => !above.has(id));
 
+  const text = search.text.trim();
+  const link = isGithubLink(text) ? text : undefined;
+  const found = text ? searchRepositories([...starred, ...repositories], text) : [];
+  // The one repository of a link is all there is to find.
+  const isSearchedOut = !hasMore || (link !== undefined && found.length > 0);
+  const mayReadOn = text.length >= SEARCH_FROM_LETTERS && !isSearchedOut && error === null && pages.length < search.upTo;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledText(text), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const readsOn = mayReadOn && settledText === text && first !== undefined && !isReading;
+  useEffect(() => {
+    if (readsOn) void readNext();
+    // One read for each page that came: `readNext` is another function in each render.
+  }, [readsOn, pages.length]);
+
+  const rows = text ? found : repositories;
+  /** The list begins anew with its first page. */
+  const startOver = () => {
+    setShown(ROWS_AT_ONCE);
+    setSearch({ ...search, upTo: 1 + PAGES_FOR_A_SEARCH });
+  };
   const filter = (set: (on: boolean) => void) => (on: boolean) => {
     set(on);
-    setShown(ROWS_AT_ONCE);
+    startOver();
   };
   const showMore = () => {
-    if (repositories.length <= shown) void readNext();
+    if (!text && repositories.length <= shown) void readNext();
     setShown(shown + ROWS_AT_ONCE);
   };
 
@@ -225,43 +262,67 @@ function Repositories({ org }: { org: string }) {
       {first && <Summary first={first} />}
       {!refused && (
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input
+            type="search"
+            value={search.text}
+            onChange={(event) => { setSearch({ text: event.target.value, upTo: pages.length + PAGES_FOR_A_SEARCH }); setShown(ROWS_AT_ONCE); }}
+            placeholder="Search the organization"
+            aria-label="Search the organization"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className={INPUT}
+          />
           <FilterBox label="Archived" checked={archived} onChange={filter(setArchived)} />
           <FilterBox label="Forks" checked={forks} onChange={filter(setForks)} />
           {first && (
             <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
               Read at {clockTime(first.readAt)}
-              <RowButton variant="quiet" disabled={isReading} onClick={() => { setShown(ROWS_AT_ONCE); refresh(); }}>Refresh</RowButton>
+              <RowButton variant="quiet" disabled={isReading} onClick={() => { startOver(); refresh(); }}>Refresh</RowButton>
             </span>
           )}
         </div>
       )}
-      {error && <ProblemNote error={error} org={org} onTryAgain={tryAgain} isReading={isReading} />}
+      {error && <ProblemNote error={error} org={org} onTryAgain={tryAgain} isReading={isReading} link={link} />}
       {refused && <OrganizationField />}
       {!first && isReading && <p role="status" className="mt-4 text-muted-foreground">Asking GitHub for the repositories…</p>}
       {pages.some((page) => page.withheld) && (
         <p className="mt-4 text-muted-foreground">GitHub keeps some repositories of this organization back from this account.</p>
       )}
-      {first && starred.length > 0 && (
+      {first && text && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p role="status" className="text-muted-foreground">
+            {isSearchedOut && found.length === 0
+              ? `Nothing found.${notSearched(archived, forks)}`
+              : `${found.length} found${isSearchedOut ? '' : ` in ${readCount} of ${first.total}${mayReadOn ? ', reading the rest…' : ''}`}`}
+          </p>
+          {!isSearchedOut && !mayReadOn && !isReading && error === null && text.length >= SEARCH_FROM_LETTERS && (
+            <RowButton onClick={() => setSearch({ ...search, upTo: pages.length + PAGES_FOR_A_SEARCH })}>Search more</RowButton>
+          )}
+          {!error && (link !== undefined || (isSearchedOut && found.length === 0)) && <OtherWays link={link} />}
+        </div>
+      )}
+      {first && !text && starred.length > 0 && (
         <section className="mt-4">
           <h2 className="text-xs text-muted-foreground">Starred</h2>
           {list('Starred', starred, first.readAt)}
         </section>
       )}
-      {first && starred.length + repositories.length === 0 && (
+      {first && !text && starred.length + repositories.length === 0 && (
         <div className="mt-4">
           <p className="mb-3 text-muted-foreground">There is no repository to show.</p>
           <OtherWays />
         </div>
       )}
-      {first && repositories.length > 0 && (
+      {first && rows.length > 0 && (
         <section className="mt-4">
-          <h2 className="text-xs text-muted-foreground">All repositories</h2>
-          {list('All repositories', repositories.slice(0, shown), first.readAt)}
+          {!text && <h2 className="text-xs text-muted-foreground">All repositories</h2>}
+          {list(text ? 'Found repositories' : 'All repositories', rows.slice(0, shown), first.readAt)}
         </section>
       )}
-      {first && (repositories.length > shown || hasMore) && (
+      {first && (rows.length > shown || (hasMore && !text)) && (
         <div className="mt-3 flex justify-center">
-          <RowButton onClick={showMore} disabled={isReading}>{isReading ? 'Asking GitHub…' : 'Show more'}</RowButton>
+          <RowButton onClick={showMore} disabled={isReading && !text}>{isReading && !text ? 'Asking GitHub…' : 'Show more'}</RowButton>
         </div>
       )}
     </>

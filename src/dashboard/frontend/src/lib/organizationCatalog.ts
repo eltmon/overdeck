@@ -215,6 +215,29 @@ export function useOrganizationRepositories(org: string, filters: CatalogFilters
   };
 }
 
+export const isGithubLink = (text: string): boolean => GITHUB_LINK.test(text.trim().toLowerCase());
+
+/** Each word is somewhere in the name, the language or the description; names come first. A link finds only its repository. */
+export function searchRepositories(repositories: readonly CatalogRepository[], text: string): CatalogRepository[] {
+  const wanted = text.trim().toLowerCase();
+  const link = GITHUB_LINK.exec(wanted);
+  if (link) {
+    const address = `${link[1]}/${link[2]?.replace(/\.git$/, '') ?? ''}`;
+    return repositories.filter(({ nameWithOwner }) => nameWithOwner.toLowerCase() === address);
+  }
+  const words = wanted.split(/\s+/);
+  const byName: CatalogRepository[] = [];
+  const byTheRest: CatalogRepository[] = [];
+  for (const repository of repositories) {
+    const name = nameOf(repository).toLowerCase();
+    const missing = words.filter((word) => !name.includes(word));
+    const rest = `${repository.language ?? ''}\n${repository.description ?? ''}`.toLowerCase();
+    if (missing.length === 0) byName.push(repository);
+    else if (missing.every((word) => rest.includes(word))) byTheRest.push(repository);
+  }
+  return [...byName, ...byTheRest];
+}
+
 interface RepositoryStarChange {
   id: string;
   owner: string;

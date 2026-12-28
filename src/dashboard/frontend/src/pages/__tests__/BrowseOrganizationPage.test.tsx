@@ -337,6 +337,143 @@ describe('Work on it here', () => {
   });
 });
 
+describe('the search', () => {
+  const LAST = 'browse-repository-repo-379';
+  const type = (text: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search the organization' }), { target: { value: text } });
+  const status = () => screen.getByRole('status').textContent;
+  /** Every answer takes 50 ms, and two at once fail the test. */
+  // In small steps: `act` shows the page only at its end, and a page asks for the next one when it is shown.
+  const pass = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 10) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(left, 10)); });
+  };
+  let running: number;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: Date.parse(READ_AT) });
+    running = 0;
+    github.repositories = Array.from({ length: 380 }, (_, i) => repository(i));
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST' || !input.startsWith('/api/github/')) return local(input, init);
+      asked.push(input);
+      running += 1;
+      expect(running).toBe(1);
+      await new Promise((done) => setTimeout(done, 50)); // wall-clock-ok: fake timers
+      running -= 1;
+      return Response.json(answer(new URL(input, 'http://localhost')));
+    }));
+  });
+  afterEach(() => vi.useRealTimers());
+  const start = async () => {
+    open('/projects/browse?org=acme');
+    await pass(100);
+    expect(names()).toHaveLength(100);
+  };
+
+  it('reads the three missing pages one after the other, and none for the next search', async () => {
+    await start();
+    type('r');
+    await pass(1000);
+    expect(asked).toHaveLength(1);
+    expect(status()).toBe('100 found in 100 of 380');
+
+    type('repo-37');
+    await pass(299);
+    expect(asked).toHaveLength(1);
+    expect(status()).toBe('1 found in 100 of 380, reading the rest…');
+    await pass(2);
+    expect(asked).toHaveLength(2);
+    await pass(60);
+    expect(status()).toBe('1 found in 200 of 380, reading the rest…');
+    await pass(500);
+    expect(asked).toEqual([REPOSITORIES, ...[100, 200, 300].map((after) => `${REPOSITORIES}&after=${after}`)]);
+    expect(status()).toBe('11 found');
+    expect(screen.getByTestId(LAST)).toBeInTheDocument();
+
+    type('no such thing');
+    expect(status()).toBe('Nothing found. Archived and forks are not searched.');
+    await pass(1000);
+    expect(asked).toHaveLength(4);
+    type('');
+    expect(names()).toHaveLength(100);
+  });
+
+  it('stops after 10 pages, and Search more reads 10 more', async () => {
+    github.repositories = Array.from({ length: 2300 }, (_, i) => repository(i));
+    await start();
+    type('zzz');
+    await pass(1500);
+    expect(asked).toHaveLength(11);
+    expect(status()).toBe('0 found in 1100 of 2300');
+    click('Search more');
+    expect(screen.queryByRole('button', { name: 'Search more' })).not.toBeInTheDocument();
+    await pass(1500);
+    expect(asked).toHaveLength(21);
+    expect(status()).toBe('0 found in 2100 of 2300');
+    click('Search more');
+    await pass(1500);
+    expect(asked).toHaveLength(23);
+    expect(status()).toBe('Nothing found. Archived and forks are not searched.');
+  });
+
+  it('finds the repository of a link, reads no further, and Paste a link takes the link', async () => {
+    await start();
+    type('https://github.com/acme/repo-150');
+    await pass(1000);
+    expect(names()).toEqual(['repo-150']);
+    expect(status()).toBe('1 found');
+    expect(asked).toHaveLength(2);
+    click('Paste a link');
+    expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'clone', initialUrl: 'https://github.com/acme/repo-150' });
+  });
+
+  it('keeps what it found when a page fails, and goes on after Try again', async () => {
+    await start();
+    type('repo-1');
+    await pass(355);
+    expect(asked).toHaveLength(3);
+    github.problem = { reason: 'offline' };
+    await pass(1000);
+    expect(asked).toHaveLength(3);
+    expect(screen.getByTestId('browse-problem')).toHaveTextContent('GitHub could not be reached.');
+    expect(status()).toBe('111 found in 200 of 380');
+    expect(names()).toHaveLength(100);
+    github.problem = null;
+    click('Try again');
+    await pass(1000);
+    expect(asked).toHaveLength(5);
+    expect(status()).toBe('111 found');
+
+    type('');
+    github.problem = { reason: 'no-access', account: 'me' };
+    click('Refresh');
+    await pass(1000);
+    expect(names()).toEqual([]);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('a page that GitHub refuses during a search takes the list away', async () => {
+    await start();
+    type('repo');
+    github.problem = { reason: 'no-access', message: 'SAML', account: 'me' };
+    await pass(500);
+    expect(asked).toHaveLength(2);
+    expect(names()).toEqual([]);
+    expect(screen.getByTestId('browse-problem')).toHaveTextContent('GitHub does not show acme to me.SAML');
+  });
+
+  it('goes on in a new list when a filter changes', async () => {
+    github.repositories = [...Array.from({ length: 150 }, (_, i) => repository(i)), repository(900, { isArchived: true })];
+    await start();
+    type('repo-900');
+    await pass(1000);
+    expect(status()).toBe('Nothing found. Archived and forks are not searched.');
+    fireEvent.click(screen.getByLabelText('Archived'));
+    await pass(1000);
+    expect(names()).toEqual(['repo-900']);
+    expect(asked.slice(2)).toEqual([`${REPOSITORIES}&archived=1`, `${REPOSITORIES}&after=100&archived=1`]);
+  });
+});
+
 describe('a read without an answer', () => {
   const UNTIL = '2026-12-27T13:05:00.000Z';
   const pause = new Date(UNTIL).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
