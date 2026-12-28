@@ -161,7 +161,7 @@ export function BrowserHistoryDialog() {
                   <Globe size={14} className={styles.icon} aria-hidden="true" />
                   <span className={styles.rowTitle}>{tab.title || hostOf(tab.url)}</span>
                   <span className={styles.host}>{hostOf(tab.url)}</span>
-                  <span className={styles.time}>{relativeTime(toEpoch(tab.closedAt), Date.now())}</span>
+                  <span className={styles.time}>{relativeTime(toEpoch(tab.closedAt), closed.dataUpdatedAt)}</span>
                 </button>
                 <button type="button" className={styles.remove} aria-label={`Remove ${tab.title || tab.url}`} title="Remove from this list" onClick={() => removeClosed(tab)}>
                   <X size={12} aria-hidden="true" />
