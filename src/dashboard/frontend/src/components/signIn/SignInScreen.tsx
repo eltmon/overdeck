@@ -15,9 +15,9 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { NeedsYouSignIn } from '@overdeck/contracts';
 
+import { postAnswer } from '../../lib/agentRequestAnswer';
 import { agentRequestDecisions, fetchAgentRequests } from '../../lib/useDecisions';
 import { cn } from '../../lib/utils';
-import { postAnswer } from '../AgentRequestCard';
 import { MobileBrowserTab } from '../mobile/browser/MobileBrowserTab';
 
 export const SIGN_IN_READ_MS = 3_000;
@@ -140,6 +140,7 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-base font-medium">{title}</h1>
             {active && <p className="break-words text-sm text-muted-foreground">{active.reason}</p>}
+            {active?.why && <p className="break-words text-xs text-muted-foreground">{`Why there: ${active.why}`}</p>}
           </div>
           <button type="button" aria-label="Close and sign in later" onClick={onClose} className="-mr-2 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" aria-hidden />

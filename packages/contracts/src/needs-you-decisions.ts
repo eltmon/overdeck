@@ -133,8 +133,12 @@ export interface AgentRequestRow {
   prompt?: string;
   /** Machine-link requests only. */
   hint?: string;
-  /** Sign-in requests only. */
+  /** Only for a sign-in in Overdeck's browser. */
   tabId?: string;
+  /** PAN-7838: why that sign-in must be in Overdeck's browser. */
+  why?: string;
+  /** PAN-7838: the page to open in the person's own browser, of every other sign-in and of some secret requests. */
+  url?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -176,30 +180,39 @@ interface AgentRequestAsker {
   agentKind: 'agent' | 'conversation';
 }
 
-/** PAN-7797 — one pending sign-in on one tab of Overdeck's browser. */
+/** One pending sign-in: in the person's own browser at `url` (PAN-7838), or on a tab of Overdeck's (PAN-7797). */
 export interface NeedsYouSignIn extends AgentRequestAsker {
   id: string;
   site: string;
   reason: string;
+  /** Empty for a sign-in in the person's own browser. */
   tabId: string;
+  /** The page to open in the person's own browser, or null. */
+  url: string | null;
+  /** Why it must be in Overdeck's browser; null when it need not, and in a row from an older machine. */
+  why: string | null;
 }
 
 /**
- * PAN-7797 — the pending sign-ins of one issue, or of one agent or conversation without an issue. `id` names
- * the group, so it stays the same when another sign-in joins; every other field is the oldest sign-in's.
+ * PAN-7797 — the pending sign-ins of one issue in one browser, or of one agent or conversation without an issue.
+ * `id` names the group, so it stays the same when another sign-in joins; every other field is the oldest sign-in's.
  */
 export interface NeedsYouSignInGroup extends AgentRequestAsker {
   id: string;
   kind: 'sign-in';
+  /** Where the person signs in; every sign-in of a group is in the same place. */
+  browser: 'own' | 'overdeck';
   issueId: string | null;
   expiresAt: string;
   /** Oldest first, never empty. */
   signIns: NeedsYouSignIn[];
 }
 
+/** The sign-in screen, its phone route and `isSignInGroupId` rely on it: a group with this prefix has tabs to show. */
 const SIGN_IN_GROUP_PREFIX = 'sign-in:';
+const OWN_SIGN_IN_GROUP_PREFIX = 'own-sign-in:';
 
-/** Whether an agent request id names a group of sign-ins; every other request id is a random hex string. */
+/** Whether an agent request id names a group of sign-ins on tabs of Overdeck's browser. */
 export function isSignInGroupId(id: string | null | undefined): id is string {
   return id?.startsWith(SIGN_IN_GROUP_PREFIX) ?? false;
 }
@@ -253,7 +266,7 @@ export interface NeedsYouDecision {
   remote?: boolean;
   /** PAN-4941, PAN-4942, PAN-7797 — set on an agent request row; DecisionCard renders AgentRequestCard for it. */
   agentRequest?:
-    | { id: string; kind: 'secret'; name: string; prompt: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
+    | { id: string; kind: 'secret'; name: string; prompt: string; url: string | null; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
     | { id: string; kind: 'machine-link'; hint: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
     | NeedsYouSignInGroup;
   /** PAN-4946 — set on an MCP OAuth sign-in waiting for a decision. */
@@ -346,7 +359,7 @@ function signInTitle(sites: readonly string[], who: string): string {
 function signInDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision[] {
   const groups = new Map<string, AgentRequestRow[]>();
   for (const row of [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    const id = `${SIGN_IN_GROUP_PREFIX}${row.issueId ? row.issueId.toUpperCase() : `${row.agentKind}:${row.agentId}`}`;
+    const id = `${row.url ? OWN_SIGN_IN_GROUP_PREFIX : SIGN_IN_GROUP_PREFIX}${row.issueId ? row.issueId.toUpperCase() : `${row.agentKind}:${row.agentId}`}`;
     groups.set(id, [...(groups.get(id) ?? []), row]);
   }
   return [...groups].map(([id, group]) => {
@@ -361,6 +374,7 @@ function signInDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision
       agentRequest: {
         id,
         kind: 'sign-in',
+        browser: oldest.url ? 'own' : 'overdeck',
         agentId: oldest.agentId,
         agentKind: oldest.agentKind,
         issueId: oldest.issueId ?? null,
@@ -370,6 +384,8 @@ function signInDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision
           site: row.name ?? '',
           reason: row.prompt ?? '',
           tabId: row.tabId ?? '',
+          url: row.url ?? null,
+          why: row.why ?? null,
           agentId: row.agentId,
           agentKind: row.agentKind,
         })),
@@ -401,6 +417,7 @@ export function agentRequestDecisions(rows: ReadonlyArray<AgentRequestRow>): Nee
           kind: 'secret',
           name: row.name ?? '',
           prompt: row.prompt ?? '',
+          url: row.url ?? null,
           agentId: row.agentId,
           agentKind: row.agentKind,
           issueId: row.issueId ?? null,

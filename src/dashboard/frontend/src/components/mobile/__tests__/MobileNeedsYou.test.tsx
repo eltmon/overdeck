@@ -271,14 +271,14 @@ describe('MobileNeedsYou', () => {
       since: '2026-12-28T00:00:00.000Z',
       blocking: true,
       agentRequest: {
-        id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
-        signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+        id: 'sign-in:PAN-6604', kind: 'sign-in', browser: 'overdeck', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
+        signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1', url: null, why: null }],
       },
     }];
     window.history.replaceState({}, '', '/m');
     const { container } = renderWithViewer('device');
     expect(container.querySelector('input')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open the sign-in page' }));
+    fireEvent.click(screen.getByRole('button', { name: "Open in Overdeck's browser" }));
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?signIn=sign-in%3APAN-6604');
     window.history.replaceState({}, '', '/');
   });
