@@ -1,0 +1,69 @@
+{
+  "version": "1",
+  "issueId": "PAN-7830",
+  "created": "2026-12-28T19:53:24Z",
+  "updated": "2026-12-28T19:53:24Z",
+  "gitState": {
+    "branch": "feature/pan-7830",
+    "sha": "9361d29",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "By itself, once per machine, only sessions that Overdeck started or registered since 0.97.0, only where no figure exists (Flywheel, 2026-12-28).",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A step of its own beside the correction and not a wider correction: the correction runs for ever and must keep leaving unknown sessions alone, this one ends.",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A session counts by the time of its registration (session index, conversation_files), not by the time of the file: that is what 'started or registered since' says.",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The notice stays until the person closes it, and the browser remembers it: a server-side memory would need a new route for one line.",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The recorder's own time and once-only are in PAN-7828 (Flywheel, 2026-12-28). A session that ran on through the update gets its past from the recorder itself.",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Costs that older versions counted twice are not part of this: it only adds, and taking away needs a copy and a way back (own ticket).",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    },
+    {
+      "id": "D7",
+      "summary": "It covers only sessions registered before its first run. Without an end, a machine that always has a session at work would never be done.",
+      "recordedAt": "2026-12-28T19:53:24Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The usage page counts a request twice when the archive has two lines for it; only cost_events has a unique index.",
+      "mitigation": "Both writers go through the database lock: row first or both in one transaction. The test counts all three stores with the real recorder running."
+    },
+    {
+      "id": "H2",
+      "summary": "The archive can be 1 GB, and its key index must not be built while the lock is held.",
+      "mitigation": "The index is brought up to date before BEGIN IMMEDIATE."
+    },
+    {
+      "id": "H3",
+      "summary": "Tests with a real process and real files next to fake timers are red by chance.",
+      "mitigation": "No fake timers here; the clock is passed in, and file times are set with utimes."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}
