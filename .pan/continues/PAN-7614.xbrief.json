@@ -22,6 +22,11 @@
       "id": "D2",
       "summary": "A merge pays one request more only when another merge asked within 30 seconds before it. The event of the merge says which one asks.",
       "recordedAt": "2026-12-28T12:17:02Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Corrects D2: the issue says which merge asks, not the event. The queue asks in an event of its own before the merge begins, so by the event a queued merge read GitHub twice (found in the review).",
+      "recordedAt": "2026-12-28T12:31:00Z"
     }
   ],
   "hazards": [

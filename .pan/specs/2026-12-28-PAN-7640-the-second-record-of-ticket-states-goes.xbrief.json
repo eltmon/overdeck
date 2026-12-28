@@ -1,0 +1,116 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T12:08:01Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7640: One question about a single ticket discards the kept states of all others"
+  },
+  "plan": {
+    "id": "pan-7640",
+    "title": "One question about a single ticket discards the kept states of all others",
+    "status": "running",
+    "uid": "e4734906-15f9-4629-b59d-113e5386a314",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T12:08:01Z",
+    "updated": "2026-12-28T12:08:01Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7640",
+        "label": "PAN-7640",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "issueStatesPerChange keeps the states of tickets in memory and in a record on disk. When a ticket changed and nobody knows which one, the next question about a single ticket writes a record with only that one. On 2026-12-28 the record of eltmon/overdeck held 1 state. It is of no use any more: since PAN-7639 the closed tickets are kept in a list of their own (known-closed-issues.ts), which loses nothing. The start of 06:25 ran with this record of one state and asked GitHub for no state at all. With the record left out, all simulated starts stay green with the same bounds.",
+      "Proposal": "The record on disk goes. The states in memory stay as they are, with their rule: a state is used only when it is known that it did not change (PAN-7496).",
+      "NonGoals": "- No change of the list of the closed tickets, of the changes, or of the heads: each keeps its record.\n- No other rule for the states in memory.\n- No repair of a net that nobody needs."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "record",
+        "title": "The record of the states on disk goes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:08:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7640",
+          "files_scope": [
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/__tests__/pipeline-membership-kept.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts",
+            "tests/integration/github-start-world.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-kept.test.ts tests/unit/lib/pipeline-membership-gather.test.ts tests/integration/github-start-open-tabs.test.ts tests/integration/github-start-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/pipeline-membership-local.ts: issueStatesPerChange no longer reads or writes states:<repository>; SavedStates and STATES go. At the start of the dashboard the entries states:<repository> are deleted from kept-membership.json by name; the file stays, because the merged branches and the changes are in it. The comment at keptStates says why there is no record."
+        },
+        "items": [
+          {
+            "id": "record.ac1",
+            "title": "Given hundreds of closed tickets with a branch and a restart, when the pipeline is gathered, then GitHub is asked for none of them, although a ticket changed while Overdeck was down",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac2",
+            "title": "Given a question about a single ticket, when it was answered, then no record of the states is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac3",
+            "title": "Given an entry from before, when the dashboard starts, then it is gone and the other entries are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac4",
+            "title": "Given a project whose tickets are in Linear, Jira or Rally, when it is gathered, then GitHub is asked for no state of a ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record.ac5",
+            "title": "Given the simulated starts, when they run without the record, then their bounds for the looks stay as they are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}

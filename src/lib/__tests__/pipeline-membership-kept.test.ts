@@ -50,17 +50,42 @@ afterEach(() => {
 });
 
 describe('after a restart', () => {
-  it('the states of issues are asked again after a change that nobody knows, all of them', async () => {
+  it('the states of issues are in memory only: they are not written, and a record from before is removed, and nothing else (PAN-7640)', async () => {
     const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'closed' as const })));
+    kept.set('states:o/r', 'by-change', { stamp: 'c1', at: now, states: [[1, 'open']] });
+    kept.set('heads:o/r', 'heads', { sha: 's1', at: now, merged: ['done'], not: [] });
+    await restart();
+    expect(kept.keys()).toEqual(['heads:o/r']);
     const states = issueStatesPerChange(read);
-    await states('O', 'R', [1, 2]);
-    await restart();
-    expect(await states('O', 'R', [1, 2, 3])).toHaveLength(3);
+    expect(await states('O', 'R', [1, 2])).toEqual([{ number: 1, state: 'closed' }, { number: 2, state: 'closed' }]);
+    await states('O', 'R', [1, 2, 3]);
     expect(read.mock.calls.map(([, , numbers]) => numbers)).toEqual([[1, 2], [3]]);
-    changedAt = 'c2';
-    await restart();
-    await states('O', 'R', [1, 2]);
-    expect(read).toHaveBeenLastCalledWith('O', 'R', [1, 2]);
+    await kept.flush();
+    expect(new KeptAnswers('membership', { path: join(dir, 'kept.json'), now: () => now }).keys()).toEqual(['heads:o/r']);
+  });
+
+  it('hundreds of closed tickets are not asked about again, although one changed while Overdeck was down (PAN-7640)', async () => {
+    const stored = new Map<string, unknown>();
+    const store = { getStale: (_: string, key: string) => (stored.has(key) ? { data: structuredClone(stored.get(key)) } : null), set: (_: string, key: string, data: unknown) => { stored.set(key, structuredClone(data)); } };
+    const closed = Array.from({ length: 300 }, (_, index) => index + 100);
+    const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'closed' as const })));
+    const gather = () => listIssueStatesCached('O', 'R', closed, issueStatesPerChange(read), Date.now(), { numbers: [1, 2], restsOnProven: true });
+    let emptyMemory = enableIssueStateCache();
+    setKnownClosedStore(store);
+    try {
+      expect(await gather()).toHaveLength(300);
+      expect(read).toHaveBeenCalledTimes(1);
+      await restart();
+      emptyMemory();
+      emptyMemory = enableIssueStateCache();
+      setKnownClosedStore(store);
+      changedAt = 'c2';
+      expect(await gather()).toHaveLength(300);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      emptyMemory();
+      setKnownClosedStore(null);
+    }
   });
 
   it('a merged branch stays merged, and nothing is asked while the default branch is where it was', async () => {
@@ -352,16 +377,6 @@ describe('the states of issues after a change of another one (PAN-7496)', () => 
     expect(read.mock.calls.map(([, , numbers]) => numbers)).toEqual([[41]]);
   });
 
-  it('also when the change came while Overdeck was down', async () => {
-    await kept.flush();
-    startDashboard();
-    setOpenIssueListStore({ getStale: (_, key) => (stored.has(key) ? { data: structuredClone(stored.get(key)) } : null), set: (_, key, data) => { stored.set(key, structuredClone(data)); } });
-    changedAt = 'c2';
-    await gather([{ number: 7, state: 'CLOSED' }], 39);
-    expect(closed(await states('O', 'R', forty))).toEqual([7]);
-    expect(read).not.toHaveBeenCalled();
-  });
-
   it('all are read when nobody knows what changed, or the changes are older than the last one', async () => {
     changedAt = 'c2';
     await states('O', 'R', forty);
@@ -377,13 +392,15 @@ describe('the states of issues after a change of another one (PAN-7496)', () => 
 });
 
 describe('only what GitHub answered is kept', () => {
-  it('a state that GitHub did not give is asked for again after a restart', async () => {
+  it('a number that GitHub did not name is not asked for again until a ticket changes', async () => {
     const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.filter((number) => number === 1).map((number) => ({ number, state: 'closed' as const })));
     const states = issueStatesPerChange(read);
     expect(await states('O', 'R', [1, 2])).toEqual([{ number: 1, state: 'closed' }]);
-    await restart();
     await states('O', 'R', [1, 2]);
-    expect(read).toHaveBeenLastCalledWith('O', 'R', [2]);
+    expect(read).toHaveBeenCalledTimes(1);
+    changedAt = 'c2';
+    await states('O', 'R', [1, 2]);
+    expect(read).toHaveBeenLastCalledWith('O', 'R', [1, 2]);
   });
 
   it('nothing is kept of a read that failed, or while the repository is not known', async () => {
