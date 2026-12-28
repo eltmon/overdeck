@@ -52,6 +52,11 @@ SCAN_FILES=(
   src/dashboard/server/services/usage-spend.ts
 )
 
+if ! command -v rg > /dev/null; then
+  echo "✗ ticket home: ripgrep (rg) is not installed, so nothing was checked" >&2
+  exit 2
+fi
+
 # `--no-ignore`: .gitignore names `workspaces/`, which also matches src/dashboard/server/routes/workspaces/.
 # Prints `file:line:text` for each line that is no comment, in a source file that is not in the list.
 violations() {

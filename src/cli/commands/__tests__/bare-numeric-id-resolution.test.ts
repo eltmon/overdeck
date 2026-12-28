@@ -120,7 +120,7 @@ vi.mock('../../../lib/projects.js', () => ({
   extractTeamPrefix: projectMocks.extractTeamPrefix,
 }));
 
-vi.mock('../../../lib/issue-home.js', () => ({ requireIssueProjectPath: (id: string) => projectMocks.resolveProjectFromIssueSync(id).projectPath }));
+vi.mock('../../../lib/issue-home.js', () => ({ requireIssueProjectRoot: (id: string) => projectMocks.resolveProjectFromIssueSync(id).projectPath }));
 
 vi.mock('../../../lib/workspace-manager.js', () => ({
   stopWorkspaceDocker: workspaceMocks.stopWorkspaceDocker,

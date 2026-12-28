@@ -11,7 +11,7 @@ import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
 import {
   saveAgentState,
 } from '../../../../lib/agents.js';
-import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { requireIssueProjectRoot } from '../../../../lib/issue-home.js';
 import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
@@ -33,7 +33,7 @@ import {
 /** The project that a work agent starts in, or why the ticket has none (PAN-7807). Some callers have no `httpHandler`, so nothing is thrown. */
 export function projectForStart(issueId: string): { projectPath: string; projectConfig: ProjectConfig | null } | { error: string } {
   try {
-    return { projectPath: requireIssueProjectPath(issueId), projectConfig: issueProjectConfig(issueId) };
+    return { projectPath: requireIssueProjectRoot(issueId), projectConfig: issueProjectConfig(issueId) };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }

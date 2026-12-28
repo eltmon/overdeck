@@ -51,7 +51,7 @@ vi.mock('../../../lib/projects.js', async (importActual) => ({
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssue,
 }));
 
-vi.mock('../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/repo' }));
+vi.mock('../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectRoot: () => '/repo' }));
 
 vi.mock('../../../lib/cloister/deacon-event-client.js', () => ({
   createDeaconEventClient: vi.fn(() => ({ appendOnce: mocks.appendOnce })),

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedSharedPrefix } from '../../../tests/helpers/shared-prefix.js';
-import { requireIssueProjectPath } from '../issue-home.js';
+import { requireIssueProjectPath, requireIssueProjectRoot } from '../issue-home.js';
 import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
 
 const home = vi.hoisted(() => ({ dir: '' }));
@@ -45,10 +45,20 @@ describe('issueProjectPath', () => {
     expect(requireIssueProjectPath('ACME-3')).toBe(join(root, 'monolith'));
   });
 
+  it('gives the registered folder of the project, where its workspaces are, when issue_routing names another', () => {
+    cleanup();
+    const routed = { path: join(root, 'solo'), issue_prefix: 'SOLO', tracker: 'jira' as const, issue_routing: [{ default: true, path: join(root, 'solo', 'app') }] };
+    cleanup = seedSharedPrefix({ solo: routed });
+    expect(requireIssueProjectPath('SOLO-1')).toBe(join(root, 'solo', 'app'));
+    expect(requireIssueProjectRoot('SOLO-1')).toBe(join(root, 'solo'));
+    expect(() => requireIssueProjectRoot('NOPE-1')).toThrow('No registered project has the prefix NOPE of NOPE-1');
+  });
+
   it('returns null for a ticket without a home, and the door names the projects', () => {
     expect(issueProjectPath('ACME-9')).toBeNull();
     expect(issueProjectConfig('ACME-9')).toBeNull();
     expect(() => requireIssueProjectPath('ACME-9')).toThrow(/analytics.*monolith.*pan project home ACME-9/s);
+    expect(() => requireIssueProjectRoot('ACME-9')).toThrow(/analytics.*monolith.*pan project home ACME-9/s);
   });
 
   it('returns null for an unclaimed prefix, never ~/Projects or the current folder', () => {

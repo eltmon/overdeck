@@ -81,8 +81,6 @@ export async function saveProjectMappings(mappings: ProjectMapping[]): Promise<v
   await writeFile(PROJECT_MAPPINGS_FILE, JSON.stringify(mappings, null, 2));
 }
 
-// ─── Project path helper ──────────────────────────────────────────────────────
-
 // ─── GitHub issue helper ──────────────────────────────────────────────────────
 
 export function isGitHubIssue(issueId: string): {

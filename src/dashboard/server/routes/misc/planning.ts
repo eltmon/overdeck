@@ -10,7 +10,7 @@ import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-fresh
 import { getClaudePermissionFlagsString } from '../../../../lib/claude-permissions.js';
 import { loadConfigSync as loadYamlConfig, resolveModel } from '../../../../lib/config-yaml.js';
 import { workspaceContextFile } from '../../../../lib/context-layers/layers.js';
-import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { requireIssueProjectRoot } from '../../../../lib/issue-home.js';
 import { issueProjectPath } from '../../../../lib/issue-project-path.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { googleHarnessRefusal } from '../../../../lib/harness-policy.js';
@@ -197,7 +197,7 @@ const postPlanningMessageRoute = HttpRouter.add(
     if (!message) {
       return jsonResponse({ error: 'Message required' }, { status: 400 });
     }
-    const projectPath = requireIssueProjectPath(issueId);
+    const projectPath = requireIssueProjectRoot(issueId);
 
     return yield* Effect.promise(async () => {
       try {

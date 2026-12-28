@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { Effect } from 'effect';
 import { join } from 'path';
 import { readFileSync, existsSync } from 'fs';
-import { requireIssueProjectPath } from '../../lib/issue-home.js';
+import { requireIssueProjectRoot } from '../../lib/issue-home.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { exitCli } from '../exit.js';
 
@@ -15,7 +15,7 @@ interface WipeOptions {
 export async function wipeCommand(issueId: string, options: WipeOptions): Promise<void> {
   let projectPath: string;
   try {
-    projectPath = requireIssueProjectPath(issueId);
+    projectPath = requireIssueProjectRoot(issueId);
   } catch (error) {
     console.error(chalk.red(`  ✗ ${error instanceof Error ? error.message : String(error)}`));
     return exitCli(1);

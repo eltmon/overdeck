@@ -92,6 +92,15 @@ export function requireIssueProjectPath(issueId: string): string {
   throw new IssueHomeMissingError(issueId, `No registered project has the prefix ${extractPrefix(issueId) ?? issueId} of ${issueId}. Add the project with pan project add, or set its issue_prefix in projects.yaml.`);
 }
 
+/**
+ * The registered folder of the ticket's project, where `createWorkspace` puts its workspaces. It
+ * differs from `requireIssueProjectPath` only when the project's `issue_routing` has a default.
+ */
+export function requireIssueProjectRoot(issueId: string): string {
+  const home = requireIssueHome(issueId);
+  return (home && getProjectSync(home.projectKey)?.path) || requireIssueProjectPath(issueId);
+}
+
 export interface SharedPrefixHomes {
   /** Upper-case prefix → the projects that share it. A prefix of one project has no entry. */
   shared: Record<string, Array<{ key: string; name: string }>>;

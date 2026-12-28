@@ -11,7 +11,7 @@ import type { Command } from 'commander';
 import { Effect } from 'effect';
 import { userInfo } from 'os';
 import { closeOut, type WorkflowResult } from '../../lib/lifecycle/index.js';
-import { requireIssueProjectPath } from '../../lib/issue-home.js';
+import { requireIssueProjectRoot } from '../../lib/issue-home.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { mapGitHubStateToCanonical, type CanonicalState } from '../../core/state-mapping.js';
 import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../../lib/lifecycle/dod.js';
@@ -247,7 +247,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
   // Resolve project
   let projectPath: string;
   try {
-    projectPath = requireIssueProjectPath(issueId);
+    projectPath = requireIssueProjectRoot(issueId);
   } catch (error) {
     console.error(chalk.red(error instanceof Error ? error.message : String(error)));
     return exitCli(1);
