@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7734",
   "created": "2026-12-28T03:05:55.026Z",
-  "updated": "2026-12-28T03:22:09.477Z",
+  "updated": "2026-12-28T03:22:19.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,9 +40,10 @@
       "doneAt": "2026-12-28T03:11:34.108Z"
     },
     "done-on-the-row": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7734",
-      "claimedAt": "2026-12-28T03:11:35.094Z"
+      "claimedAt": "2026-12-28T03:11:35.094Z",
+      "doneAt": "2026-12-28T03:22:19.056Z"
     },
     "finished-books": {
       "status": "completed",
@@ -73,6 +74,30 @@
     "finished-books.ac6": {
       "status": "completed",
       "doneAt": "2026-12-28T03:22:09.476Z"
+    },
+    "done-on-the-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
+    },
+    "done-on-the-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
+    },
+    "done-on-the-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
+    },
+    "done-on-the-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
+    },
+    "done-on-the-row.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
+    },
+    "done-on-the-row.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:22:19.056Z"
     }
   }
 }
