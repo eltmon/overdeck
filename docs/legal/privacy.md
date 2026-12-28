@@ -128,7 +128,7 @@ The service reads a message once while it receives it. After that only your mach
 
 A thread counts for 30 days after its last message to Overdeck. Its ids are deleted the next time Overdeck handles a message in a thread. The ids of handled messages are deleted when the first message after 24 hours arrives. <!-- P57 -->
 
-**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives the answers. <!-- P58 -->
+**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives the answers. When work that you started from Slack needs a decision from you, your machine also sends the question or the permission request, with its command, to you as a direct message in Slack. <!-- P58 -->
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. <!-- P59 -->
 

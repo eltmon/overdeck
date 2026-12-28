@@ -83,7 +83,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P55 | code | `services/connect/src/integrations/account-store.ts` `intake`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
 | P56 | code | `packages/contracts/src/connect.ts` `INTEGRATION_HOLD_MS`, `services/connect/src/integrations/account-store.ts` `expire`, `integrationAlarm` | An alarm deletes waiting messages. |
 | P57 | code | `services/connect/src/integrations/slack-install.ts` `SLACK_THREAD_TTL_MS`, `isBound`, `bind`, `services/connect/src/integrations/install-base.ts` `seenBefore`; [#7696](https://github.com/eltmon/overdeck/issues/7696) | Deleted at the next event of the same kind. |
-| P58 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/slack-install.ts` `send` | Nothing to remove. |
+| P58 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/slack-install.ts` `send`, `src/dashboard/server/services/slack-asks.ts`, `src/dashboard/server/services/slack-web-api.ts` `postDirect` | Nothing to remove. |
 | P59 | code | `src/dashboard/server/services/slack-web-api.ts` `readThread`, `SLACK_THREAD_LIMIT` | Kept in the conversation on your computer; delete it there. |
 | P60 | code | `services/connect/src/integrations/slack-install.ts` `uninstall`, `wipe`, `services/connect/src/integrations/slack-api.ts` `uninstallSlackApp` | Deletes record, token, allowlist, thread ids and waiting messages. |
 | P61 | code | `services/connect/src/integrations/slack-routes.ts` `removalOf`, `services/connect/src/integrations/slack-install.ts` `revoked` | The same as above. |
