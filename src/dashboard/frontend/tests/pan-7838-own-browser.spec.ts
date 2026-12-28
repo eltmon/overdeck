@@ -56,6 +56,8 @@ async function open(browser: Browser, route: string, options: { phone?: boolean;
   await page.route('**/api/conversations/pending-input', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/questions', (r) => r.fulfill({ json: { questions: [], endedIds: [] } }));
   await page.route('**/api/registered-projects', (r) => r.fulfill({ json: [{ key: 'overdeck', name: 'overdeck', path: '/repos/overdeck' }] }));
+  // Only a browser on the machine itself may type a secret. The isolated dashboard would say that of the phone too.
+  await page.route('**/api/anywhere/status', (r) => r.fulfill({ json: { machine: { environmentId: 'env-1', label: 'desk' }, viewer: { kind: options.phone ? 'device' : 'root-session' } } }));
   await page.route('**/api/agent-requests', (r) => r.fulfill({ json: { requests } }));
   await page.route('**/api/agent-requests/*/sign-in', (r) => {
     const id = r.request().url().split('/').at(-2);
@@ -88,6 +90,10 @@ for (const mode of ['simple', 'advanced'] as const) {
     await expect(own(page)).toContainText('Slack: To create the Slack app', { timeout: 30_000 });
     await expect(inOverdeck(page)).toContainText(`Why there: ${OVERDECK.why}`);
     await expect(inOverdeck(page).getByRole('button', { name: "Open in Overdeck's browser" })).toBeVisible();
+    // The key: its page stands above the field.
+    const keyLink = await page.locator(`a[href="${KEY_URL}"]`).first().boundingBox();
+    const field = await page.getByLabel('Value for SLACK_SIGNING_SECRET').first().boundingBox();
+    expect(keyLink!.y + keyLink!.height).toBeLessThanOrEqual(field!.y);
     await page.screenshot({ path: testInfo.outputPath(`home-${mode}.png`), animations: 'disabled' });
 
     await expectNewTab(page, () => own(page).getByRole('link', { name: 'Open api.slack.example' }).click(), SIGN_IN_URL);
