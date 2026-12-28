@@ -5,7 +5,7 @@
  * that raised the line otherwise. buildNeedsYouCards (PAN-5283) turns the
  * needs-you items into the Status tab's action cards.
  */
-import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
+import type { FlywheelInFlightRow, FlywheelLastTick, FlywheelNeedsYouRow } from '@overdeck/contracts';
 
 import { needsYouRows } from '../components/flywheel/needsYouRows';
 import type { ConversationPendingInputRow } from './useDecisions';
@@ -45,6 +45,8 @@ export interface NeedsYouCard {
   firstRaisedTick?: number;
   firstRaisedAt?: string;
   messageId?: string;
+  /** What the operator already answered (PAN-7710). */
+  answer?: FlywheelNeedsYouRow['answer'];
   /** The in-flight issue a structured action belongs to. */
   issueId?: string;
   action?: NeedsYouCardAction;

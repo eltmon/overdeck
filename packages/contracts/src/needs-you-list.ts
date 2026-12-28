@@ -12,7 +12,7 @@
  */
 import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText, type FeedRow } from './activity-feed';
 import type { DerivedIssueState } from './derived-issue-state';
-import { type FlywheelLastTick, needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
+import { type FlywheelLastTick, type FlywheelNeedsYouItem, needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
 import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
 import { describePendingInput, formatIssueRef, needsYouAction, type PendingInputSubject } from './needs-you-input';
 
@@ -30,6 +30,8 @@ export interface FlywheelNeedsYouRow {
   context?: string;
   firstRaisedTick?: number;
   firstRaisedAt?: string;
+  /** What the operator already answered (PAN-7710). */
+  answer?: FlywheelNeedsYouItem['answer'];
 }
 
 /** One row per item; the server's first-raised id, when it sent one (PAN-5198, PAN-5239). */
@@ -45,6 +47,7 @@ export function flywheelNeedsYouRows(tick: Pick<FlywheelLastTick, 'needsYou' | '
       ...('firstRaisedMessageId' in item && item.firstRaisedMessageId ? { messageId: item.firstRaisedMessageId } : {}),
       ...('context' in item && item.context ? { context: item.context } : {}),
       ...('firstRaisedTick' in item ? { firstRaisedTick: item.firstRaisedTick, firstRaisedAt: item.firstRaisedAt } : {}),
+      ...('answer' in item && item.answer ? { answer: item.answer } : {}),
     };
   });
 }

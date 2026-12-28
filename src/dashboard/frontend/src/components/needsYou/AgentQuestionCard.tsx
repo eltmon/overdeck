@@ -142,8 +142,8 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   );
 }
 
-export function AgentQuestionCard({ question, className }: { question: AgentQuestion; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function AgentQuestionCard({ question, className, startOpen = false }: { question: AgentQuestion; className?: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const now = useNow(60_000);
   const state = question.askerEnded ? 'Conversation ended' : question.status === 'open' ? null : question.status === 'sent' ? 'Sent' : 'Sending…';
   // The open card says it below; a closed one must say it as well.

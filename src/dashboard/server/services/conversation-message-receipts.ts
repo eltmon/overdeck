@@ -107,6 +107,7 @@ export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_I
       if (previous.fingerprint !== fingerprint) {
         return jsonResponse({
           error: 'This message ID belongs to a different send. Keep the original text when retrying.',
+          code: 'different-send',
           deliveryUnknown: true,
           retryable: false,
         }, { status: 409 });

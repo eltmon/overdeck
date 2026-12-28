@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
+import { EMPTY_QUESTION_FEED, type AgentQuestion } from '../../../lib/agentQuestions';
 import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
 import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
 import { renderWithQuery, stubFetch } from './fixtures';
@@ -152,6 +153,27 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(onNeedsYouClick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('flywheel-needs-you-item'));
     expect(onNeedsYouClick).toHaveBeenCalledWith('m3', 'Merge eltmon/overdeck#5127 for PAN-5095');
+  });
+
+  it('an item of the tick has an answer line, a card of an in-flight row has none (PAN-7710)', () => {
+    stubFetch(() => undefined);
+    renderWithQuery(
+      <FlywheelNeedsYouCards tick={tick([{ text: 'Which name?', firstRaisedTick: 3, firstRaisedAt: raisedAt }])} inFlight={[row('PAN-7', 'answer-agent')]} nowMs={NOW} />,
+    );
+    const [asked, blocked] = screen.getAllByTestId('flywheel-needs-you-item');
+    expect(within(asked!).getByRole('textbox', { name: 'Your answer to the Flywheel' })).toBeInTheDocument();
+    expect(within(blocked!).queryByRole('textbox')).toBeNull();
+  });
+
+  it('a question of the loop starts open, so its choices show at once (PAN-7710)', () => {
+    stubFetch(() => undefined);
+    const question: AgentQuestion = {
+      id: 'q-0000000a', title: 'Close epic PAN-5848?', askerKind: 'conversation', askerId: 'conv-flywheel', askerLabel: 'Flywheel', askerEnded: false,
+      issueId: null, context: 'All of its items shipped.', choices: [{ label: 'Close it', effect: 'I close it.' }, { label: 'Keep it', effect: 'It stays.' }],
+      recommended: 0, careful: false, link: null, allowFreeAnswer: true, askedAt: raisedAt, status: 'open', answer: null, lastError: null,
+    };
+    renderWithQuery(<FlywheelNeedsYouCards tick={null} inFlight={[]} nowMs={NOW} feed={{ ...EMPTY_QUESTION_FEED, questions: [question] }} />);
+    expect(screen.getAllByTestId('agent-question-choice')).toHaveLength(2);
   });
 
   it('renders nothing when there is nothing to ask', () => {

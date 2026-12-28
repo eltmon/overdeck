@@ -64,7 +64,7 @@ describe('conversation message HTTP receipts', () => {
     const body = { clientMessageId: 'send-1', message: 'hello', deliverAs: 'steer' };
     await send('a', body, deliver);
     for (const change of [{ message: 'different' }, { deliverAs: 'follow_up' }, { confirmationNonce: 'approved' }]) {
-      expect(await send('a', { ...body, ...change, retry: true }, deliver)).toMatchObject({ status: 409 });
+      expect(await send('a', { ...body, ...change, retry: true }, deliver)).toMatchObject({ status: 409, body: { code: 'different-send' } });
     }
     await send('b', body, deliver);
     expect(deliver).toHaveBeenCalledTimes(2);

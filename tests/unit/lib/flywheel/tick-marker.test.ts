@@ -12,6 +12,7 @@ import {
   type TickMarker,
   type TickMarkerMessage,
 } from '../../../../src/lib/flywheel/tick-marker.js';
+import { needsYouAnswerMessage } from '@overdeck/contracts';
 import { LONG_TICK_ITEM, LONG_TICK_MESSAGE, LONG_TICK_PASSAGE } from '../../../../src/dashboard/frontend/tests/fixtures/flywheel-long-tick.js';
 
 const fixtures: TickMarker[] = [
@@ -340,5 +341,40 @@ describe('needsYouContext passage (PAN-6356)', () => {
       'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=review café settings',
     ].join('\n');
     expect(needsYouContext(message, 'review café settings')).toBe('Please review café settings before merging.');
+  });
+});
+
+describe('the answer of a needs-you item (PAN-7710)', () => {
+  const answered = (text: string, minute: number): TickMarkerMessage =>
+    ({ role: 'user', text, createdAt: `2026-09-23T10:${String(minute).padStart(2, '0')}:30Z` });
+
+  it('an answer inside pasted_content marks its item', () => {
+    const wrapped = `<pasted_content id="13bc">\n${needsYouAnswerMessage('Which name? <https://a.test>', 'Overdeck')}\n</pasted_content id="13bc">`;
+    const messages = [tickMessage(1, 'which name?; which address?'), answered(wrapped, 1), tickMessage(2, 'which name?; which address?')];
+    const [name, address] = resolveNeedsYouItems(messages);
+    expect(name?.answer).toEqual({ text: 'Overdeck', at: '2026-09-23T10:01:30Z' });
+    expect(address).not.toHaveProperty('answer');
+  });
+
+  it('an answer after the newest tick counts, the newest one wins, and one message can hold two', () => {
+    const both = `${needsYouAnswerMessage('a thing', 'new')}\n${needsYouAnswerMessage('b thing', 'yes')}`;
+    const items = resolveNeedsYouItems([tickMessage(1, 'a thing; b thing'), answered(needsYouAnswerMessage('a thing', 'old'), 2), answered(both, 3)]);
+    expect(items.map((item) => item.answer?.text)).toEqual(['new', 'yes']);
+  });
+
+  it('an answer from before the item was raised again does not count', () => {
+    const messages = [
+      tickMessage(1, 'which name?'),
+      answered(needsYouAnswerMessage('which name?', 'Overdeck'), 1),
+      tickMessage(2, null),
+      tickMessage(3, 'which name?; other'),
+      tickMessage(4, 'which name?; other'),
+    ];
+    expect(resolveNeedsYouItems(messages)[0]).not.toHaveProperty('answer');
+  });
+
+  it('an assistant message that quotes the format answers nothing', () => {
+    const quote = { ...answered(needsYouAnswerMessage('which name?', 'x'), 2), role: 'assistant' };
+    expect(resolveNeedsYouItems([tickMessage(1, 'which name?'), quote])[0]).not.toHaveProperty('answer');
   });
 });

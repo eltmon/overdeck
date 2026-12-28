@@ -8,7 +8,9 @@
  * has one (PAN-5275): inner controls stop the click so they keep their own
  * action, and a click that ends a text selection does not jump.
  *
- * PAN-7201: the loop's own questions show first, as question cards. An item that
+ * PAN-7710: an item of the tick also has a line to answer it.
+ *
+ * PAN-7201: the loop's own questions show first, as open question cards. An item that
  * names a question id is that question's card and has no card of its own.
  */
 import { useState, type MouseEvent, type ReactNode } from 'react';
@@ -23,7 +25,7 @@ import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
-import { FlywheelRequestText } from '../needsYou/FlywheelRequest';
+import { FlywheelRequestAnswer, FlywheelRequestText } from '../needsYou/FlywheelRequest';
 import { clockTime } from './FlywheelHealthStrip';
 
 /** Shared link style for needs-you issue, PR and item-target links (PAN-5239 D6). */
@@ -182,7 +184,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
       {questions.length > 0 && (
         <div className="mt-1.5 space-y-2">
           <AcceptRecommendations questions={questions} />
-          {questions.map((question) => <AgentQuestionCard key={question.id} question={question} />)}
+          {questions.map((question) => <AgentQuestionCard key={question.id} question={question} startOpen />)}
         </div>
       )}
       <ul className="mt-1 space-y-2">
@@ -242,6 +244,8 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 )}
                 <CardAction card={card} onNavigateIssue={onNavigateIssue} />
               </span>
+              {/* A card of an in-flight row is no request of the loop, so there is nobody to answer. */}
+              {!card.key.startsWith('row:') && <FlywheelRequestAnswer row={card} />}
             </li>
           );
         })}

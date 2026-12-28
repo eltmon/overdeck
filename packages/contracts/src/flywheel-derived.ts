@@ -72,6 +72,8 @@ export const FlywheelNeedsYouItem = Schema.Struct({
   firstRaisedMessageId: Schema.optional(Schema.String),
   /** The paragraph of that message that asks, as Markdown; plain text when it was too long and is cut (PAN-7710). */
   context: Schema.optional(Schema.String),
+  /** The operator's answer, read from the transcript (PAN-7710): it counts until a tick drops or rewords the item. */
+  answer: Schema.optional(Schema.Struct({ text: Schema.String, at: Schema.String })),
 })
 export type FlywheelNeedsYouItem = typeof FlywheelNeedsYouItem.Type
 
@@ -102,6 +104,33 @@ export function needsYouPlainText(markdown: string): string {
     .replace(/\*\*|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim()
+}
+
+/** The first line of an operator's answer. The pan-flywheel skill names it too. */
+export const NEEDS_YOU_ANSWER_HEADER = "Operator answered your needs-you item:"
+
+/** The message that carries an operator's answer to a needs-you item (PAN-7710). */
+export function needsYouAnswerMessage(itemText: string, answer: string): string {
+  const label = parseNeedsYouTarget(itemText).label.replace(/\s+/g, " ")
+  return `${NEEDS_YOU_ANSWER_HEADER}\n\nItem: ${label}\nAnswer: ${answer.trim()}`
+}
+
+const NEEDS_YOU_ANSWER_RE = new RegExp(
+  `^${NEEDS_YOU_ANSWER_HEADER}[ \\t]*\\s*^Item: (.+)\\n+Answer: ([\\s\\S]*)`,
+  "m",
+)
+
+/**
+ * The first answer in a user message, or null when `text` holds none. The
+ * header can stand anywhere in it, because the message door may wrap a message
+ * in `<pasted_content …>`. `answer` ends before a closing `</pasted_content…>`
+ * line and before a next answer.
+ */
+export function parseNeedsYouAnswer(text: string): { key: string; answer: string } | null {
+  const match = NEEDS_YOU_ANSWER_RE.exec(text.replace(/\r\n?/g, "\n"))
+  if (!match) return null
+  const [answer] = match[2]!.split(new RegExp(`^(?:</pasted_content[^\\n]*|${NEEDS_YOU_ANSWER_HEADER}[ \\t]*)$`, "m"))
+  return { key: needsYouItemKey(match[1]!), answer: answer!.trim() }
 }
 
 /** Split a needs-you line on `;`: trimmed, empty pieces dropped, one per key. */
@@ -437,6 +466,7 @@ export function needsYouTick(
             firstRaisedTick: item.firstRaisedTick,
             firstRaisedAt: item.firstRaisedAt,
             ...(item.context ? { context: item.context } : {}),
+            ...(item.answer ? { answer: item.answer } : {}),
           })),
         }
       : {}),

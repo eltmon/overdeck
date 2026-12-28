@@ -12,7 +12,7 @@
  * so free text may contain spaces and `=`.
  */
 
-import { needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
+import { needsYouItemKey, needsYouPlainText, NEEDS_YOU_ANSWER_HEADER, parseNeedsYouAnswer, parseNeedsYouTarget, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
 
 export type { TickMarker, TickMarkerPhase };
 
@@ -109,13 +109,18 @@ export function findLastTick(
  * current unbroken run (PAN-5198). Walks tick messages newest first, using the
  * same assistant-only rule as `findLastTick`, and stops once every item's run
  * has ended. A run that reaches the oldest tick in `messages` ends there.
+ *
+ * PAN-7710: an item also carries the newest answer the operator sent for it
+ * since it was raised, so every page shows it as answered without stored state.
  */
 export function resolveNeedsYouItems(messages: readonly TickMarkerMessage[]): FlywheelNeedsYouItem[] {
   type Seen = { tick: number; at: string; messageId?: string; text: string };
   let items: Array<{ text: string; key: string; first: Seen }> | null = null;
   const open = new Set<string>();
+  const answers = new Map<string, { text: string; at: string }>();
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
+    if (message?.role === 'user') collectAnswers(message, answers);
     if (!message || message.role !== 'assistant' || !message.text.includes(TICK_MARKER_PREFIX)) continue;
     const parsed = parseTickMarker(message.text);
     if (!parsed) continue;
@@ -133,16 +138,28 @@ export function resolveNeedsYouItems(messages: readonly TickMarkerMessage[]): Fl
     }
     if (open.size === 0) break;
   }
-  return (items ?? []).map(({ text, first }) => {
+  return (items ?? []).map(({ text, key, first }) => {
     const context = needsYouContext(first.text, text);
+    const answer = answers.get(key);
     return {
       text,
       firstRaisedTick: first.tick,
       firstRaisedAt: first.at,
       ...(first.messageId ? { firstRaisedMessageId: first.messageId } : {}),
       ...(context ? { context } : {}),
+      // An older answer belongs to an earlier run of the same words.
+      ...(answer && Date.parse(answer.at) >= Date.parse(first.at) ? { answer } : {}),
     };
   });
+}
+
+/** Adds the answers in one user message; it can hold several when they were queued. A newer message was read first and wins. */
+function collectAnswers(message: TickMarkerMessage, answers: Map<string, { text: string; at: string }>): void {
+  if (!message.text.includes(NEEDS_YOU_ANSWER_HEADER)) return;
+  for (const part of message.text.split(NEEDS_YOU_ANSWER_HEADER).slice(1).reverse()) {
+    const parsed = parseNeedsYouAnswer(NEEDS_YOU_ANSWER_HEADER + part);
+    if (parsed && !answers.has(parsed.key)) answers.set(parsed.key, { text: parsed.answer, at: message.createdAt });
+  }
 }
 
 /** Most visible characters of the asking paragraph on a Needs-you card (PAN-7710 D-3). */
