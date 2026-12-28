@@ -4,17 +4,17 @@
     "created": "2026-12-28T19:36:27Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7838: Sign-ins and keys a person has to fetch open in their own browser again, not in Overdeck's (since #7457)",
-    "updated": "2026-12-28T19:36:38.588Z"
+    "updated": "2026-12-28T19:37:10.195Z"
   },
   "plan": {
     "id": "pan-7838",
     "title": "Sign-ins and keys a person has to fetch open in their own browser again, not in Overdeck's (since #7457)",
-    "status": "proposed",
+    "status": "running",
     "uid": "979cf16e-f828-4218-8955-f9934a8c9fc4",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T19:36:27Z",
-    "updated": "2026-12-28T19:36:38.588Z",
+    "updated": "2026-12-28T19:37:10.195Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7838",
@@ -558,5 +558,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
