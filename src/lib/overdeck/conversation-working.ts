@@ -35,9 +35,8 @@ async function readTurn(conv: Pick<LegacyConversation, 'tmuxSession' | 'harness'
   const fromRuntime: ConversationWork | null = state && state.state !== 'uninitialized'
     ? { isWorking: state.state === 'active', currentTool: state.currentTool ?? null, isKnown: true }
     : null;
-  const { transcriptKind } = getHarnessBehavior(conv.harness);
   const hasTranscript = transcript !== null && existsSync(transcript);
-  const transcriptDecides = hasTranscript && (transcriptKind === 'codex-rollout-jsonl' || transcriptKind === 'acp-jsonl');
+  const transcriptDecides = hasTranscript && getHarnessBehavior(conv.harness).capabilities.transcriptShowsRunningTurn;
   if (fromRuntime && !transcriptDecides) return fromRuntime;
   if (!hasTranscript) return NOT_WORKING;
   try {
