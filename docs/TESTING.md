@@ -401,6 +401,14 @@ turns before the timer starts; a bounded loop then fails every time. Example:
 Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
 `tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
 
+### Paths that differ only in capital letters
+
+macOS and Windows take `Foo.tsx` and `foo.ts` for one name when an import leaves the ending out, and `GOD.md` and
+`god.md` for one file. Linux does not, so no other check in CI sees it; it stopped the desktop builds of v0.102.0
+(PAN-7786). `npm run lint:path-case` (`scripts/lint-path-case.mjs`, part of `npm run lint`) refuses such a pair. Give
+one of the two another name. To see a branch built on macOS and Windows, start the `desktop-build` workflow on it by
+hand; it publishes nothing.
+
 ### Turn-count waits
 
 A **turn-count wait** is a loop that waits for a condition and gives up after a fixed number of
