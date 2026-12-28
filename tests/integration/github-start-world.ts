@@ -287,22 +287,14 @@ export class StartWorld {
     Object.assign(this.issues.get(FIRST)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });
   }
 
-  /**
-   * The answers on disk as they were at 12:42 on 2026-12-27: the states of the tickets hold a single one, because the
-   * last question about one ticket took the place of all, and the tickets of the statistics were last read in full
-   * `days` ago. Between two lives.
-   */
+  /** The tickets of the statistics were last read in full `days` ago, as at 12:42 on 2026-12-27. Between two lives. */
   ageKeptAnswers(days: number): void {
-    const change = (name: string, key: string, by: (value: Record<string, unknown>) => void) => {
-      const file = join(this.home, 'github-quota', `kept-${name}.json`);
-      const saved = JSON.parse(readFileSync(file, 'utf-8')) as { entries: Record<string, { value: Record<string, unknown> }> };
-      const entry = saved.entries[key];
-      if (!entry) throw new Error(`nothing is kept as ${key} in ${name}, only ${Object.keys(saved.entries).join(', ')}`);
-      by(entry.value);
-      writeFileSync(file, JSON.stringify(saved));
-    };
-    change('membership', `states:${FIRST}`, (value) => { value.states = (value.states as unknown[]).slice(0, 1); });
-    change('pages', `substrate:${FIRST}`, (value) => { for (const at of ['allAt', 'asOf']) value[at] = Number(value[at]) - days * DAY; });
+    const file = join(this.home, 'github-quota', 'kept-pages.json');
+    const saved = JSON.parse(readFileSync(file, 'utf-8')) as { entries: Record<string, { value: Record<string, unknown> }> };
+    const entry = saved.entries[`substrate:${FIRST}`];
+    if (!entry) throw new Error(`nothing is kept of the statistics, only ${Object.keys(saved.entries).join(', ')}`);
+    for (const at of ['allAt', 'asOf']) entry.value[at] = Number(entry.value[at]) - days * DAY;
+    writeFileSync(file, JSON.stringify(saved));
   }
 
   // ─── GitHub ───────────────────────────────────────────────────────────────

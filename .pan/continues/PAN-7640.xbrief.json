@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "issueId": "PAN-7640",
+  "created": "2026-12-28T12:08:01Z",
+  "updated": "2026-12-28T12:12:10.439Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The ticket asks first whether the net is still needed. Measured: it is not.",
+      "recordedAt": "2026-12-28T12:08:01Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A ticket that is neither in the list of the open ones nor known as closed is asked about after each restart.",
+      "mitigation": "It is one question for all of them together, and once GitHub named it closed it is in the other list."
+    }
+  ],
+  "items": {
+    "record": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    },
+    "record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    },
+    "record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    },
+    "record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    },
+    "record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    },
+    "record.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:12:10.439Z"
+    }
+  }
+}
