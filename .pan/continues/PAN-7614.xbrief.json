@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "issueId": "PAN-7614",
+  "created": "2026-12-28T12:17:02Z",
+  "updated": "2026-12-28T12:17:02Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Agreed by the lead: the two follow-ups of CodeRabbit and this ticket in one go, because they are small.",
+      "recordedAt": "2026-12-28T12:17:02Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A merge pays one request more only when another merge asked within 30 seconds before it. The event of the merge says which one asks.",
+      "recordedAt": "2026-12-28T12:17:02Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub lists the run of a push later than 2 minutes after it.",
+      "mitigation": "Then a look can call main green for up to 15 minutes, until the event of the suite or the pulse says something new. A merge reads live and is not affected."
+    }
+  ],
+  "items": {
+    "merge": {
+      "status": "pending"
+    },
+    "merge.ac1": {
+      "status": "pending"
+    },
+    "merge.ac2": {
+      "status": "pending"
+    },
+    "merge.ac3": {
+      "status": "pending"
+    },
+    "merge.ac4": {
+      "status": "pending"
+    },
+    "fresh": {
+      "status": "pending"
+    },
+    "fresh.ac1": {
+      "status": "pending"
+    },
+    "fresh.ac2": {
+      "status": "pending"
+    },
+    "fresh.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
