@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest"
+
+import { googleChatForwardBody, googleChatThreadKey, parseGoogleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from "../google-chat"
+
+// Bodies follow Google's documentation of the Workspace add-on event object. Nobody has recorded a
+// real request yet: PAN-7721 adds recorded ones.
+type Json = Record<string, unknown>
+
+const SPACE = "AAAA-b_c"
+const THREAD = "th-1_x"
+const USER = { name: "users/1234567890", displayName: "Ada Lovelace", email: "ada@example.com", type: "HUMAN" }
+
+function message(overrides: Json = {}): Json {
+  return {
+    name: `spaces/${SPACE}/messages/m1.m1`,
+    sender: USER,
+    text: "@Overdeck fix the login",
+    argumentText: " fix the login",
+    thread: { name: `spaces/${SPACE}/threads/${THREAD}` },
+    ...overrides,
+  }
+}
+function messageEvent(overrides: { message?: Json; space?: Json; user?: Json } = {}): Json {
+  return {
+    commonEventObject: { hostApp: "CHAT", platform: "WEB" },
+    chat: {
+      user: overrides.user ?? USER,
+      eventTime: "2026-12-27T10:00:00.123456Z",
+      messagePayload: {
+        space: { name: `spaces/${SPACE}`, displayName: "Web team", spaceType: "SPACE", ...overrides.space },
+        message: message(overrides.message),
+      },
+    },
+  }
+}
+function clickEvent(parameters: Json = { overdeckValue: "tok_abc", overdeckInstall: "42" }, common: Json = {}): Json {
+  return {
+    commonEventObject: { hostApp: "CHAT", parameters, ...common },
+    chat: {
+      user: USER,
+      eventTime: "2026-12-27T10:00:05.5Z",
+      buttonClickedPayload: {
+        space: { name: `spaces/${SPACE}`, displayName: "Web team", spaceType: "SPACE" },
+        // The card was posted by the app, so its sender is not the person who clicked.
+        message: message({ sender: { name: "users/999", type: "BOT" }, name: `spaces/${SPACE}/messages/card1` }),
+      },
+    },
+  }
+}
+const typed = (...value: unknown[]): Json => ({ formInputs: { overdeckInput: { stringInputs: { value } } } })
+
+describe("readGoogleChatEvent", () => {
+  it("reads a mention in a space", () => {
+    expect(readGoogleChatEvent(messageEvent())).toEqual({
+      source: "mention",
+      actorId: "1234567890",
+      actorName: "Ada Lovelace",
+      space: SPACE,
+      spaceName: "Web team",
+      thread: THREAD,
+      threadReply: false,
+      eventId: `msg:${SPACE}:m1.m1`,
+      text: " fix the login",
+      quoted: null,
+      install: null,
+    })
+  })
+
+  it("reads a direct message, a thread reply, a quote and a message without optional fields", () => {
+    const dm = messageEvent({ space: { spaceType: "DIRECT_MESSAGE", displayName: undefined }, message: { threadReply: true } })
+    expect(readGoogleChatEvent(dm)).toMatchObject({ source: "dm", threadReply: true, spaceName: null })
+    const quote = messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0` } } })
+    expect(readGoogleChatEvent(quote)).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0` })
+    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0" } } })
+    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null })
+    const bare = messageEvent({ user: { name: USER.name, type: "HUMAN" }, message: { argumentText: undefined, thread: undefined } })
+    expect(readGoogleChatEvent(bare)).toMatchObject({ actorName: "", thread: null, text: "@Overdeck fix the login" })
+  })
+
+  it("reads a click with its value, connection and typed text", () => {
+    expect(readGoogleChatEvent(clickEvent())).toMatchObject({
+      source: "action",
+      actorId: "1234567890",
+      eventId: `act:${SPACE}:card1:2026-12-27T10:00:05.5Z:1234567890`,
+      text: "tok_abc",
+      install: "42",
+    })
+    const parameters = { overdeckValue: "tok_abc", overdeckInstall: "42" }
+    expect(readGoogleChatEvent(clickEvent(parameters, typed("line 1", "line 2")))?.text).toBe("tok_abc\nline 1\nline 2")
+    expect(readGoogleChatEvent(clickEvent(parameters, typed("x".repeat(5_000))))?.text).toBe(`tok_abc\n${"x".repeat(4_000)}`)
+    expect(readGoogleChatEvent(clickEvent(parameters, typed()))?.text).toBe("tok_abc")
+  })
+
+  it("returns null for bots, mixed senders, mixed spaces, bad ids and incomplete clicks", () => {
+    const long = "s".repeat(40)
+    const bodies: Record<string, unknown> = {
+      "a bot": messageEvent({ user: { ...USER, type: "BOT" } }),
+      "a user without a type": messageEvent({ user: { name: USER.name } }),
+      "a bot sender": messageEvent({ message: { sender: { ...USER, type: "BOT" } } }),
+      "another sender": messageEvent({ message: { sender: { ...USER, name: "users/2" } } }),
+      "no sender": messageEvent({ message: { sender: undefined } }),
+      "an id that is not digits": messageEvent({ user: { ...USER, name: "users/app" }, message: { sender: { ...USER, name: "users/app" } } }),
+      "a message of another space": messageEvent({ message: { name: "spaces/OTHER/messages/m1" } }),
+      "a thread of another space": messageEvent({ message: { thread: { name: `spaces/OTHER/threads/${THREAD}` } } }),
+      "a malformed thread": messageEvent({ message: { thread: {} } }),
+      "a thread key over 64 characters": messageEvent({
+        space: { name: `spaces/${long}` },
+        message: { name: `spaces/${long}/messages/m1`, thread: { name: `spaces/${long}/threads/${"t".repeat(22)}` } },
+      }),
+      "a click without a value": clickEvent({ overdeckInstall: "42" }),
+      "a click without a connection": clickEvent({ overdeckValue: "tok" }),
+      "a click whose value has a line break": clickEvent({ overdeckValue: "tok\nallow", overdeckInstall: "42" }),
+      "an added event": { chat: { user: USER, addedToSpacePayload: { space: { name: `spaces/${SPACE}` } } } },
+      "a command": { chat: { user: USER, appCommandPayload: { space: { name: `spaces/${SPACE}` } } } },
+    }
+    for (const [what, body] of Object.entries(bodies)) expect(readGoogleChatEvent(body), what).toBeNull()
+  })
+
+  it("never throws on any shape", () => {
+    const shapes: unknown[] = [undefined, null, 1, "x", [], {}, { chat: null }, { chat: { user: USER, messagePayload: null } }]
+    for (const field of ["user", "messagePayload"]) for (const value of [null, 1, "x", [], {}]) shapes.push({ chat: { ...(messageEvent()["chat"] as Json), [field]: value } })
+    for (const field of ["name", "sender", "thread"]) for (const value of [null, 1, [], {}]) shapes.push(messageEvent({ message: { [field]: value } }))
+    for (const value of [null, 1, "x", [], {}]) shapes.push({ ...clickEvent(), commonEventObject: value }, { ...clickEvent(), commonEventObject: { parameters: value } })
+    for (const shape of shapes) {
+      expect(readGoogleChatEvent(shape)).toBeNull()
+      expect(googleChatForwardBody(shape)).toBeNull()
+      expect(readGoogleChatLifecycle(shape)).toBeNull()
+    }
+  })
+})
+
+describe("readGoogleChatLifecycle", () => {
+  const space = { name: `spaces/${SPACE}` }
+  it("reads added and removed, and nothing else", () => {
+    expect(readGoogleChatLifecycle({ chat: { user: USER, addedToSpacePayload: { space } } })).toEqual({ kind: "added", space: SPACE, byMention: false })
+    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space, interactionAdd: true } } })).toEqual({ kind: "added", space: SPACE, byMention: true })
+    expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space } } })).toEqual({ kind: "removed", space: SPACE })
+    expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space: { name: "x" } } } })).toBeNull()
+    expect(readGoogleChatLifecycle(messageEvent())).toBeNull()
+  })
+})
+
+describe("googleChatForwardBody", () => {
+  // Built at run time: GitHub's push protection reads literals.
+  const tokens = ["system", "user", "oauth"].map((name) => [name, "token", "value"].join("."))
+  const authorizationEventObject = { systemIdToken: tokens[0], userIdToken: tokens[1], userOAuthToken: tokens[2] }
+
+  it("reads back as the original event and holds none of Google's tokens", () => {
+    const parameters = { overdeckValue: "tok_abc", overdeckInstall: "42", other: tokens[0] }
+    const bodies = [
+      messageEvent(),
+      messageEvent({ space: { spaceType: "DIRECT_MESSAGE", displayName: undefined }, message: { threadReply: true, argumentText: undefined } }),
+      messageEvent({ space: { displayName: "" }, message: { thread: undefined, argumentText: undefined, text: undefined } }),
+      messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, lastUpdateTime: "x" } } }),
+      clickEvent(parameters),
+      clickEvent(parameters, typed("line 1", 7, "line 2")),
+      clickEvent(parameters, typed("x".repeat(5_000))),
+    ]
+    for (const body of bodies) {
+      const forwarded = googleChatForwardBody({ ...body, authorizationEventObject })
+      expect(readGoogleChatEvent(body)).not.toBeNull()
+      expect(readGoogleChatEvent(JSON.parse(forwarded!))).toEqual(readGoogleChatEvent(body))
+      for (const token of tokens) expect(forwarded).not.toContain(token)
+      expect(forwarded).not.toContain("authorizationEventObject")
+      expect(forwarded).not.toContain("ada@example.com")
+    }
+  })
+})
+
+describe("google chat thread keys", () => {
+  it("round-trips ids that contain - and _", () => {
+    for (const [space, thread] of [["AAAA", "BBBB"], ["a-b", "c-d"], ["a", "b-c-d"], ["a-b-c", "d"], ["-_-", "_-_"], ["a-b", null], ["1-2", "3-4"]] as const) {
+      const key = googleChatThreadKey(space, thread)
+      expect(key).toMatch(/^[0-9A-Za-z_-]{1,64}$/)
+      expect(parseGoogleChatThreadKey(key!)).toEqual({ space, thread })
+    }
+    expect(googleChatThreadKey("a-b", "c")).not.toBe(googleChatThreadKey("a", "b-c"))
+  })
+
+  it("returns null for malformed ids and for text it did not write", () => {
+    expect(googleChatThreadKey("s".repeat(31), "t".repeat(29))).toHaveLength(64)
+    expect(googleChatThreadKey("s".repeat(31), "t".repeat(30))).toBeNull()
+    for (const [space, thread] of [["", "t"], ["a/b", "t"], ["a", ""], ["a", "b.c"]] as const) expect(googleChatThreadKey(space, thread)).toBeNull()
+    for (const key of ["", "a", "4-abc-", "2-abc-d", "03-abc-d", "0--a", "99-abc-d", "3-abc", "3-abc-d.e", "3-abc-d\n"]) {
+      expect(parseGoogleChatThreadKey(key), key).toBeNull()
+    }
+  })
+})
