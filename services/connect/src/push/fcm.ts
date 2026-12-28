@@ -4,70 +4,24 @@
  *
  * The message has a `data` map and no `notification` key, so Android hands it to the app's
  * FirebaseMessagingService even when the app is closed; the app opens the sealed blob. The access
- * token comes from an RS256 assertion signed with WebCrypto and is cached per service account until
- * 5 minutes before it expires. Never log the token, the assertion, the key or `sealed`.
+ * token comes from service-account.ts. Never log the token or `sealed`.
  */
 import type { PushUrgency } from '../../../../packages/contracts/src/connect.ts';
 import type { FcmConfig, PushRequest, SendResult } from './config.ts';
 import { fetchWithTimeout } from './http.ts';
-import { base64UrlBytes, pemToDer, signingInput } from './jwt.ts';
+import type { GoogleTokenResult } from './service-account.ts';
+import { GoogleTokenCache, SERVICE_ACCOUNT_TOKEN_URL, TOKEN_EARLY_REFRESH_MS } from './service-account.ts';
 
-/** Fixed; the service account's own `token_uri` is ignored (D-11). */
-export const FCM_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+export const FCM_TOKEN_URL = SERVICE_ACCOUNT_TOKEN_URL;
 export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
-export const FCM_TOKEN_EARLY_REFRESH_MS = 300_000;
-const ASSERTION_LIFETIME_SECONDS = 3_600;
+export const FCM_TOKEN_EARLY_REFRESH_MS = TOKEN_EARLY_REFRESH_MS;
 
-export type FcmTokenResult = { ok: true; token: string } | { ok: false; detail: string };
-
-async function signAssertion(config: FcmConfig, nowMs: number): Promise<string> {
-  const key = await crypto.subtle.importKey('pkcs8', pemToDer(config.privateKey), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const iat = Math.floor(nowMs / 1000);
-  const input = signingInput(
-    { alg: 'RS256', typ: 'JWT' },
-    { iss: config.clientEmail, scope: FCM_SCOPE, aud: FCM_TOKEN_URL, iat, exp: iat + ASSERTION_LIFETIME_SECONDS },
-  );
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(input));
-  return `${input}.${base64UrlBytes(new Uint8Array(signature))}`;
-}
+export type FcmTokenResult = GoogleTokenResult;
 
 /** Access tokens per service account. Tests pass a fresh instance; production shares one per isolate. */
-export class FcmTokenCache {
-  private readonly tokens = new Map<string, { token: string; expiresAt: number }>();
-
-  async get(config: FcmConfig, fetchFn: typeof fetch, nowMs: number): Promise<FcmTokenResult> {
-    const cached = this.tokens.get(config.clientEmail);
-    if (cached && nowMs < cached.expiresAt - FCM_TOKEN_EARLY_REFRESH_MS) return { ok: true, token: cached.token };
-    let assertion: string;
-    try {
-      assertion = await signAssertion(config, nowMs);
-    } catch {
-      return { ok: false, detail: 'bad_key' };
-    }
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(fetchFn, FCM_TOKEN_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
-      });
-    } catch {
-      return { ok: false, detail: 'fcm_oauth_network' };
-    }
-    if (res.status !== 200) return { ok: false, detail: `fcm_oauth_${res.status}` };
-    const body = (await res.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown } | null;
-    const token = body?.access_token;
-    const expiresIn = body?.expires_in;
-    if (typeof token !== 'string' || token === '' || typeof expiresIn !== 'number' || !(expiresIn > 0)) {
-      return { ok: false, detail: 'fcm_oauth_bad_response' };
-    }
-    this.tokens.set(config.clientEmail, { token, expiresAt: nowMs + expiresIn * 1000 });
-    return { ok: true, token };
-  }
-
-  /** Forget a token FCM refused (401), so the next push fetches a new one. */
-  drop(clientEmail: string): void {
-    this.tokens.delete(clientEmail);
+export class FcmTokenCache extends GoogleTokenCache {
+  constructor() {
+    super(FCM_SCOPE, 'fcm');
   }
 }
 

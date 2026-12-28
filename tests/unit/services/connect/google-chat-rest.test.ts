@@ -1,0 +1,236 @@
+/** PAN-7717 WI-3: the requests to the Google Chat API and what each answer means. */
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { IntegrationChatCall, IntegrationChatCard } from '../../../../packages/contracts/src/connect.ts';
+import { readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
+import type { Deps } from '../../../../services/connect/src/env.ts';
+import type { ChatRest } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
+import type { ServiceAccount } from '../../../../services/connect/src/push/service-account.ts';
+import { ADA, BO, chatServiceAccount, clickEvent, NOW } from './google-chat-harness.ts';
+
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+type Json = Record<string, unknown>;
+
+let account: ServiceAccount;
+beforeAll(async () => {
+  const { client_email: clientEmail, private_key: privateKey } = JSON.parse(await chatServiceAccount()) as { client_email: string; private_key: string };
+  account = { clientEmail, privateKey };
+});
+/** The module turns a failed request into an outcome, so an address nobody expected fails the test here. */
+const unexpected: string[] = [];
+afterEach(() => {
+  vi.useRealTimers();
+  expect(unexpected.splice(0)).toEqual([]);
+});
+
+interface Sent { method: string; path: string; query: Record<string, string>; headers: Headers; body: Json | null }
+
+/** Google: a token endpoint and the four documented addresses. Any other address throws. */
+function google(answer: (sent: Sent) => Response | Promise<Response> = () => Response.json({})) {
+  const sent: Sent[] = [];
+  let tokenRequests = 0;
+  const deps: Deps = {
+    now: () => NOW,
+    randomBytes: (n) => new Uint8Array(n),
+    fetch: (async (input: string, init: RequestInit = {}) => {
+      if (input === TOKEN_URL) return Response.json({ access_token: `chat-token-${++tokenRequests}`, expires_in: 3600 });
+      const url = new URL(input);
+      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32})?|members)|spaces:findDirectMessage)$/.test(url.pathname);
+      if (!known) {
+        unexpected.push(input);
+        throw new Error(`unexpected request to ${input}`);
+      }
+      const request = {
+        method: init.method ?? 'GET', path: url.pathname.slice('/v1/'.length), query: Object.fromEntries(url.searchParams),
+        headers: new Headers(init.headers), body: init.body === undefined ? null : JSON.parse(String(init.body)) as Json,
+      };
+      sent.push(request);
+      return answer(request);
+    }) as unknown as typeof fetch,
+  };
+  const rest = (workspaceId = ADA): ChatRest => ({ deps, account, publicBaseUrl: 'https://connect.test', workspaceId });
+  return { sent, rest, deps, tokenRequests: () => tokenRequests };
+}
+
+type Post = Extract<IntegrationChatCall, { op: 'post' }>;
+const post = (over: Partial<Post> = {}): Post => ({ op: 'post', postId: 'p1', space: 'AAAA', thread: null, viewer: null, message: { kind: 'text', text: '**Done**' }, ...over });
+const update = (message: Post['message']) => ({ op: 'update', postId: 'p1', space: 'AAAA', message }) as const;
+const digestOf = async (workspaceId: string, space: string, postId: string) => (await sha256Hex(`${workspaceId}\n${space}\n${postId}`)).slice(0, 32);
+const failure = (status: number, error: Json = {}, headers: Record<string, string> = {}) => Response.json({ error: { code: status, ...error } }, { status, headers });
+const CARD: IntegrationChatCard = { title: 'Deploy?', text: 'a < b & c > d\nnext', buttons: [{ label: 'Yes', value: 'q1:yes' }, { label: 'No', value: 'q1:"no" & <b>' }], input: { label: 'Why?' } };
+
+describe('the requests (PAN-7717 WI-3)', () => {
+  it('posts a text to a thread for one reader, named by the digest', async () => {
+    const g = google(() => Response.json({ name: 'spaces/AAAA/messages/x.y', thread: { name: 'spaces/AAAA/threads/t_9' } }));
+    expect(await postMessage(g.rest(), post({ thread: 't_1', viewer: BO }))).toEqual({ ok: true, thread: 't_9' });
+    const digest = await digestOf(ADA, 'AAAA', 'p1');
+    expect(g.sent).toHaveLength(1);
+    expect(g.sent[0]).toMatchObject({
+      method: 'POST', path: 'spaces/AAAA/messages',
+      query: { requestId: digest, messageId: `client-${digest}`, messageReplyOption: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' },
+    });
+    expect(g.sent[0].body).toEqual({
+      text: '**Done**', markupSyntax: 'MARKUP_SYNTAX_MARKDOWN', thread: { name: 'spaces/AAAA/threads/t_1' }, privateMessageViewer: { name: `users/${BO}` },
+    });
+    expect(g.sent[0].headers.get('authorization')).toBe('Bearer chat-token-1');
+  });
+
+  it('leaves the thread, its option and the reader out when there are none', async () => {
+    const g = google(() => Response.json({ thread: { name: 'spaces/BBBB/threads/t_9' } }));
+    // A thread of another space is not one the machine may answer in.
+    expect(await postMessage(g.rest(), post())).toEqual({ ok: true, thread: null });
+    const digest = await digestOf(ADA, 'AAAA', 'p1');
+    expect(g.sent[0].query).toEqual({ requestId: digest, messageId: `client-${digest}` });
+    expect(g.sent[0].body).toEqual({ text: '**Done**', markupSyntax: 'MARKUP_SYNTAX_MARKDOWN' });
+  });
+
+  it('sends another digest for another connection and for another space, with the same postId', async () => {
+    const g = google();
+    await postMessage(g.rest(ADA), post());
+    await postMessage(g.rest(BO), post());
+    await postMessage(g.rest(ADA), post({ space: 'BBBB' }));
+    await postMessage(g.rest(ADA), post());
+    const ids = g.sent.map((sent) => sent.query['requestId']);
+    expect(new Set(ids.slice(0, 3)).size).toBe(3);
+    expect(ids[3]).toBe(ids[0]);
+    expect(g.tokenRequests()).toBe(1);
+  });
+
+  it('builds a card with escaped text, whose clicks readGoogleChatEvent reads', async () => {
+    const g = google();
+    await postMessage(g.rest(), post({ message: { kind: 'card', card: CARD } }));
+    const button = (label: string, value: string) => ({
+      text: label,
+      onClick: { action: { function: 'https://connect.test/i/google-chat/events', parameters: [{ key: 'overdeckInstall', value: ADA }, { key: 'overdeckValue', value }] } },
+    });
+    expect(g.sent[0].body).toEqual({
+      fallbackText: 'Deploy?',
+      cardsV2: [{
+        cardId: 'overdeck',
+        card: {
+          header: { title: 'Deploy?' },
+          sections: [{ widgets: [
+            { textParagraph: { text: 'a &lt; b &amp; c &gt; d<br>next' } },
+            { textInput: { name: 'overdeckInput', label: 'Why?', type: 'MULTIPLE_LINE' } },
+            { buttonList: { buttons: CARD.buttons.map(({ label, value }) => button(label, value)) } },
+          ] }],
+        },
+      }],
+    });
+
+    type Built = { cardsV2: [{ card: { sections: [{ widgets: Array<{ buttonList?: { buttons: ReturnType<typeof button>[] } }> }] } }] };
+    const built = (g.sent[0].body as unknown as Built).cardsV2[0].card.sections[0].widgets[2].buttonList!.buttons;
+    const clicks = built.map(({ onClick }) => readGoogleChatEvent({
+      ...clickEvent(BO, ADA),
+      commonEventObject: { parameters: Object.fromEntries(onClick.action.parameters.map((p) => [p.key, p.value])) },
+    }));
+    expect(clicks.map((click) => [click?.text, click?.install])).toEqual(CARD.buttons.map(({ value }) => [value, ADA]));
+  });
+
+  it('leaves out the widgets a card does not have', async () => {
+    const g = google();
+    await updateMessage(g.rest(), update({ kind: 'card', card: { ...CARD, buttons: [], input: null } }));
+    expect(JSON.stringify(g.sent[0].body)).not.toMatch(/textInput|buttonList|fallbackText/);
+  });
+
+  it('updates the message of the same digest, and removes the card with a text', async () => {
+    const g = google();
+    const path = `spaces/AAAA/messages/client-${await digestOf(ADA, 'AAAA', 'p1')}`;
+    expect(await updateMessage(g.rest(), update({ kind: 'text', text: 'Answered.' }))).toEqual({ ok: true });
+    expect(await updateMessage(g.rest(), update({ kind: 'card', card: CARD }))).toEqual({ ok: true });
+    expect(g.sent.map((sent) => [sent.method, sent.path, sent.query])).toEqual([['PATCH', path, { updateMask: 'text,cardsV2' }], ['PATCH', path, { updateMask: 'cardsV2' }]]);
+    expect(g.sent[0].body).toEqual({ text: 'Answered.', markupSyntax: 'MARKUP_SYNTAX_MARKDOWN', cardsV2: [] });
+    expect(Object.keys(g.sent[1].body ?? {})).toEqual(['cardsV2']);
+  });
+
+  it('lists one page of the people who joined', async () => {
+    const member = (name: string, over: Json = {}, state = 'JOINED') => ({ state, member: { name, type: 'HUMAN', displayName: 'Bo\u0007 B', ...over } });
+    const g = google(() => Response.json({
+      nextPageToken: 'next==',
+      memberships: [member('users/1002'), member('users/1003', { displayName: undefined }), member('users/app', {}), member('users/1004', { type: 'BOT' }), member('users/1005', {}, 'INVITED'), { groupMember: {}, state: 'JOINED' }, null],
+    }));
+    expect(await listPeople(g.rest(), 'AAAA', null)).toEqual({ ok: true, people: [{ id: '1002', name: 'Bo B' }, { id: '1003', name: 'Google user' }], nextPage: 'next==' });
+    await listPeople(g.rest(), 'AAAA', 'next==');
+    const query = { pageSize: '1000', filter: 'member.type = "HUMAN"' };
+    expect(g.sent).toMatchObject([{ method: 'GET', path: 'spaces/AAAA/members', body: null }, {}]);
+    expect(g.sent.map((sent) => sent.query)).toEqual([query, { ...query, pageToken: 'next==' }]);
+    expect(await listPeople(google().rest(), 'AAAA', null)).toEqual({ ok: true, people: [], nextPage: null });
+  });
+
+  it('finds the direct messages with a person', async () => {
+    const g = google(() => Response.json({ name: 'spaces/DM1', spaceType: 'DIRECT_MESSAGE' }));
+    expect(await findDirect(g.rest(), BO)).toEqual({ ok: true, space: 'DM1' });
+    expect(g.sent[0]).toMatchObject({ method: 'GET', path: 'spaces:findDirectMessage', query: { name: `users/${BO}` } });
+    expect(await findDirect(google(() => Response.json({ name: 'spaces/a/b' })).rest(), BO)).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  it('refuses a body above 32,000 bytes without any request', async () => {
+    const g = google();
+    expect(await postMessage(g.rest(), post({ message: { kind: 'text', text: 'é'.repeat(16_000) } }))).toEqual({ ok: false, reason: 'refused' });
+    expect([g.sent.length, g.tokenRequests()]).toEqual([0, 0]);
+    expect((await postMessage(g.rest(), post({ message: { kind: 'text', text: 'e'.repeat(31_900) } }))).ok).toBe(true);
+  });
+});
+
+describe('the answers (PAN-7717 WI-3)', () => {
+  const PROJECT = { status: 'PERMISSION_DENIED', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }] };
+  const CHAT = { status: 'PERMISSION_DENIED', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'X', domain: 'chat.googleapis.com' }] };
+
+  it.each<[string, () => Response, Json]>([
+    ['429 with Retry-After', () => failure(429, {}, { 'Retry-After': '17' }), { reason: 'try_later', retryAfterSeconds: 17 }],
+    ['429 without Retry-After', () => failure(429), { reason: 'try_later', retryAfterSeconds: 2 }],
+    ['429 with a date', () => failure(429, {}, { 'Retry-After': 'Sun, 27 Dec 2026 12:00:00 GMT' }), { reason: 'try_later', retryAfterSeconds: 2 }],
+    ['429 with 0', () => failure(429, {}, { 'Retry-After': '0' }), { reason: 'try_later', retryAfterSeconds: 2 }],
+    ['429 with more than an hour', () => failure(429, {}, { 'Retry-After': '7200' }), { reason: 'try_later', retryAfterSeconds: 3600 }],
+    ['429 without JSON', () => new Response('slow down', { status: 429 }), { reason: 'try_later', retryAfterSeconds: 2 }],
+    ['403', () => failure(403), { reason: 'gone' }],
+    ['403 of Chat itself', () => failure(403, CHAT), { reason: 'gone' }],
+    ['403 about our project', () => failure(403, PROJECT), { reason: 'unavailable' }],
+    ['404', () => failure(404), { reason: 'missing' }],
+    ['400', () => failure(400), { reason: 'refused' }],
+    ['409 of another kind', () => failure(409, { status: 'ABORTED' }), { reason: 'refused' }],
+    ['500', () => failure(500), { reason: 'unavailable' }],
+    ['503 without JSON', () => new Response('<html>', { status: 503 }), { reason: 'unavailable' }],
+    ['200 without JSON', () => new Response('<html>'), { reason: 'unavailable' }],
+    ['no answer', () => { throw new TypeError('down'); }, { reason: 'unavailable' }],
+  ])('maps %s for every call', async (_name, answer, expected) => {
+    const g = google(answer);
+    const results = [await postMessage(g.rest(), post()), await updateMessage(g.rest(), update({ kind: 'text', text: 'x' })), await listPeople(g.rest(), 'AAAA', null), await findDirect(g.rest(), BO)];
+    for (const result of results) expect(result).toEqual({ ok: false, ...expected });
+    expect(g.sent).toHaveLength(4);
+  });
+
+  it('reads 409 ALREADY_EXISTS as posted, in the thread that was asked for', async () => {
+    const g = google(() => failure(409, { status: 'ALREADY_EXISTS' }));
+    expect(await postMessage(g.rest(), post({ thread: 't_1' }))).toEqual({ ok: true, thread: 't_1' });
+    expect(await updateMessage(g.rest(), update({ kind: 'text', text: 'x' }))).toEqual({ ok: false, reason: 'refused' });
+  });
+
+  it.each([['with JSON', () => failure(401)], ['without JSON', () => new Response(null, { status: 401 })]])('asks for a new token after a 401 %s', async (_name, unauthorized) => {
+    const g = google((sent) => (sent.headers.get('authorization') === 'Bearer chat-token-1' ? unauthorized() : Response.json({})));
+    expect(await postMessage(g.rest(), post())).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await postMessage(g.rest(), post())).toEqual({ ok: true, thread: null });
+    expect(g.tokenRequests()).toBe(2);
+  });
+
+  it('is unavailable without a token, and sends Google Chat nothing', async () => {
+    const g = google();
+    expect(await postMessage({ ...g.rest(), account: { ...account, privateKey: 'AAAA' } }, post())).toEqual({ ok: false, reason: 'unavailable' });
+    expect(g.sent).toEqual([]);
+  });
+
+  it('gives up after 5 seconds without an answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let arrived = (): void => undefined;
+    const waiting = new Promise<void>((resolve) => { arrived = resolve; });
+    const g = google(() => new Promise<Response>(() => arrived()));
+    let result: unknown = null;
+    void postMessage(g.rest(), post()).then((value) => { result = value; });
+    await waiting;
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(result).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ ok: false, reason: 'unavailable' });
+  });
+});
