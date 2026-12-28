@@ -378,6 +378,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/captures/:name`
 - `/api/browser/captures/:name/reveal`
 - `/api/browser/captures/prune`
+- `/api/browser/closed-tabs`
+- `/api/browser/closed-tabs/:closedTabId`
 - `/api/browser/cookie-import/:checkId`
 - `/api/browser/cookie-import/:checkId/run`
 - `/api/browser/cookie-import/check`
@@ -398,6 +400,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/extensions/settings`
 - `/api/browser/history`
 - `/api/browser/history/:entryId`
+- `/api/browser/open-tabs`
+- `/api/browser/open-tabs/close-finished`
 - `/api/browser/passwords/:profileId/entries`
 - `/api/browser/passwords/:profileId/entries/:entryId`
 - `/api/browser/passwords/:profileId/entries/:entryId/reveal`

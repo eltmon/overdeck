@@ -1,0 +1,124 @@
+/* PAN-7711: the list of open tabs, in the tab-limit message and as a sheet. Two quiet lines a row,
+   no colour. Only the list scrolls, so what is around it stays on the screen. */
+
+.root {
+  flex: 1 1 0;
+  min-height: 96px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  container-type: inline-size;
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px 5px 8px;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: var(--accent);
+}
+
+.row > button {
+  flex: 0 0 auto;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+}
+
+.owner {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+
+.title,
+.ownerTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.work,
+.end {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.end {
+  margin-left: auto;
+  padding-left: 10px;
+}
+
+/* A narrow pane has no room for the owner and the use on one line. */
+@container (max-width: 420px) {
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .title {
+    flex: 1 1 0;
+  }
+
+  .owner,
+  .use {
+    flex-basis: 100%;
+  }
+
+  .use {
+    margin-left: 0;
+    padding-left: 0;
+  }
+}
+
+.note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheetBody {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}

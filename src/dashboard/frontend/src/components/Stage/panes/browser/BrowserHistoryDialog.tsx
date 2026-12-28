@@ -3,14 +3,25 @@
  * scrolls a long list beside the page) with a search box, groups Today / Yesterday / Earlier, and
  * rows of favicon, title, host and time. A row opens its page; × removes it and offers Undo for
  * 6 s; Clear history asks first. More rows load as the list scrolls to its end.
+ *
+ * PAN-7711: above the days, the tabs of this conversation or issue that Overdeck closed. A row
+ * reopens its tab in the same profile and on the same machine, and leaves the list once it is open.
  */
-import type { BrowserHistoryEntry, BrowserHistoryPage } from '@overdeck/contracts'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import type { BrowserClosedTab, BrowserHistoryEntry, BrowserHistoryPage } from '@overdeck/contracts'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { clearBrowserHistory, listBrowserHistory, removeBrowserHistoryEntry, restoreBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
+import {
+  clearBrowserHistory,
+  listBrowserHistory,
+  listClosedBrowserTabs,
+  removeBrowserHistoryEntry,
+  removeClosedBrowserTab,
+  restoreBrowserHistoryEntry,
+} from '../../../../lib/browserHistoryApi'
 import { useConfirm } from '../../../DialogProvider'
+import { relativeTime, toEpoch } from '../../HomePane/timeline-utils'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserHistoryDialog.module.css'
 import paneStyles from './BrowserPane.module.css'
@@ -34,7 +45,7 @@ const hostOf = (url: string) => URL.parse(url)?.host ?? url
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 export function BrowserHistoryDialog() {
-  const { actions } = useBrowserChromeContext()
+  const { actions, owner } = useBrowserChromeContext()
   const confirm = useConfirm()
   const queryClient = useQueryClient()
   const [text, setText] = useState('')
@@ -59,6 +70,13 @@ export function BrowserHistoryDialog() {
     initialPageParam: null as string | null,
     getNextPageParam: (last: BrowserHistoryPage) => last.nextCursor,
   })
+  const closed = useQuery({
+    queryKey: ['browser', 'history', 'closed', owner],
+    queryFn: () => listClosedBrowserTabs(owner),
+    enabled: owner.kind !== 'floating',
+  })
+  const wanted = q.toLowerCase()
+  const closedTabs = cleared ? [] : (closed.data ?? []).filter((tab) => `${tab.url}\n${tab.title}`.toLowerCase().includes(wanted))
   const entries = cleared ? [] : (pages.data?.pages ?? []).flatMap((page) => page.entries).filter((entry) => !hidden.has(entry.entryId))
   const groups = (['Today', 'Yesterday', 'Earlier'] as const)
     .map((group) => ({ group, rows: entries.filter((entry) => historyGroup(entry.lastVisitedAt) === group) }))
@@ -80,6 +98,8 @@ export function BrowserHistoryDialog() {
       void refresh()
     })
   }
+
+  const removeClosed = (tab: BrowserClosedTab) => void removeClosedBrowserTab(tab.closedTabId).then(refresh, () => undefined)
 
   const clear = async () => {
     const ok = await confirm({
@@ -124,7 +144,33 @@ export function BrowserHistoryDialog() {
           }
         }}
       >
-        {groups.length === 0 ? <p className={styles.empty}>{q ? 'No pages match.' : 'No browser history yet.'}</p> : null}
+        {closedTabs.length > 0 ? (
+          <div role="group" aria-label="Tabs that Overdeck closed">
+            <h3 className={styles.group}>Tabs that Overdeck closed</h3>
+            {closedTabs.map((tab) => (
+              <div key={tab.closedTabId} className={styles.row}>
+                <button
+                  type="button"
+                  className={styles.open}
+                  title={tab.url}
+                  onClick={() => {
+                    actions.newTab(tab.url, { profileId: tab.profileId, executionHost: tab.executionHost, onOpened: () => removeClosed(tab) })
+                    actions.openPanel(null)
+                  }}
+                >
+                  <Globe size={14} className={styles.icon} aria-hidden="true" />
+                  <span className={styles.rowTitle}>{tab.title || hostOf(tab.url)}</span>
+                  <span className={styles.host}>{hostOf(tab.url)}</span>
+                  <span className={styles.time}>{relativeTime(toEpoch(tab.closedAt), closed.dataUpdatedAt)}</span>
+                </button>
+                <button type="button" className={styles.remove} aria-label={`Remove ${tab.title || tab.url}`} title="Remove from this list" onClick={() => removeClosed(tab)}>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {groups.length === 0 && closedTabs.length === 0 ? <p className={styles.empty}>{q ? 'No pages match.' : 'No browser history yet.'}</p> : null}
         {groups.map(({ group, rows }) => (
           <div key={group} role="group" aria-label={group}>
             <h3 className={styles.group}>{group}</h3>
