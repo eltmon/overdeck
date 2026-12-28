@@ -94,7 +94,8 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
         detail.push(`GitHub has not been read since Overdeck started. What you see was ${savedAt === undefined ? 'saved before that' : `last confirmed at ${clock(savedAt, now)}`} and can be out of date.`);
       }
     } else if (failed || dataMode.low ? now - lastPulseAt >= SHOW_AGE_MS : now - lastPulseAt >= OVERDUE_MS && isLate) {
-      said.push(`GitHub data ${age(now - lastPulseAt)}`);
+      // While data is saved it is read less often on purpose, so its age is news only when the next read is late.
+      if (failed || isLate) said.push(`GitHub data ${age(now - lastPulseAt)}`);
       detail.push(`GitHub was last read at ${clock(lastPulseAt, now)}.`);
     }
     if (gitHub.failure && !offline && said.length > 0) detail.push(`The last read failed: ${gitHub.failure.reason}.`);

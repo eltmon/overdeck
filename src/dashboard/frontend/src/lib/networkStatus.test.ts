@@ -66,7 +66,11 @@ describe('networkNotice (PAN-7396)', () => {
 
   it('says why data is saved; while offline, that is only in the tooltip', () => {
     expect(text({ dataMode: low })).toBe('Low data: iPhone hotspot');
-    expect(text({ dataMode: low, gitHub: gitHub({ lastPulseAt: NOW - 12 * MINUTE }) })).toBe('Low data: iPhone hotspot · GitHub data 12 min old');
+    // It reads less often on purpose: the age is in the tooltip, and beside the reason only when the next read is late (PAN-7683).
+    const between = networkNotice(status({ dataMode: low, gitHub: gitHub({ lastPulseAt: NOW - 180 * MINUTE }) }), NOW)!;
+    expect(between.text).toBe('Low data: iPhone hotspot');
+    expect(between.detail).toContain('GitHub was last read at');
+    expect(text({ dataMode: low, gitHub: gitHub({ lastPulseAt: NOW - 40 * MINUTE, nextPulseAt: NOW - LATE_MS }) })).toBe('Low data: iPhone hotspot · GitHub data 40 min old');
     const both = networkNotice(status({ dataMode: low, outages: [outage('api.github.com', at(14, 42))] }), NOW)!;
     expect(both.text).toBe('Offline since 14:42');
     expect(both.detail).toContain('iPhone hotspot');
