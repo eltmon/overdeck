@@ -63,7 +63,7 @@ function longNews(): ProjectNews[] {
   return NAMES.map((_, index) => ({
     key: keyOf(index), repositories: ['acme/a', 'acme/b', 'acme/c'], quietMain: false, since: { lookedAtMs: now - 30 * HOUR, seenToMs: now - 30 * HOUR }, seenToMs: now,
     merges: { count: 134, atLeast: true, knownFromMs: now - HOUR, href: 'https://github.com/search?merged' }, reviews: { count: 25, href: 'https://github.com/search?open' },
-    unread: ['acme/c'], checkedAtMs: now - 5 * HOUR, pulls: { merges: pulls(20), reviews: pulls(20) },
+    unread: ['acme/c'], pulls: { merges: pulls(20), reviews: pulls(20) },
   }));
 }
 

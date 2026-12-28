@@ -14,10 +14,12 @@
  * data shows as fast as before. The modules are imported on first use, as in
  * `page-status.ts`; none of them may import that file.
  */
-import { type HealthReason, type MachinesResponse, projectDeckKey, type ProjectSessionTree, type SystemHealthSnapshot } from '@overdeck/contracts';
+import { type CheckedFact, type HealthReason, type MachinesResponse, projectDeckKey, type ProjectFreshnessBody, type ProjectSessionTree, type SystemHealthSnapshot } from '@overdeck/contracts';
 import { conversationListMark } from './conversation-list-mark.js';
 import type { getConversationSearchStatus } from './conversation-search-status.js';
 import type { WatchedSource } from './watched-reads.js';
+
+const FACT_AGE_STEP_MS = 5 * 60_000;
 
 /** The route that a page reads after a change. Its access rule decides who learns that it changed from `GET /api/page-status`. */
 export const ANNOUNCED_ROUTES = {
@@ -32,6 +34,7 @@ export const ANNOUNCED_ROUTES = {
   sessionTrees: '/api/session-trees',
   flywheelStatus: '/api/flywheel/status',
   workspaceStacks: '/api/workspace-stack-health',
+  projectFreshness: '/api/registered-projects/freshness',
 } as const;
 
 /** The state and what is wrong, not the host's numbers. The file-watcher banner also shows how full that budget is, in whole percent. */
@@ -134,6 +137,14 @@ async function workspaceStacks(): Promise<Record<string, string>> {
   }));
 }
 
+const projectFreshness = async () => (await import('./project-freshness.js')).readProjectFreshness(Date.now());
+
+/** Without `asOf`, and the times in steps of 5 minutes: a page may show a fact as older than it is, never as younger. */
+function shownProjectFreshness({ projects }: ProjectFreshnessBody): unknown {
+  const inSteps = <T extends CheckedFact>(fact: T): T => ({ ...fact, at: fact.at === null ? null : Math.floor(fact.at / FACT_AGE_STEP_MS) });
+  return projects.map(({ facts, ...project }) => ({ ...project, facts: Object.entries(facts).map(([name, fact]) => [name, inSteps(fact)]) }));
+}
+
 export const announcedSources: Record<keyof typeof ANNOUNCED_ROUTES, WatchedSource> = {
   // The list as a page reads it: the first 500 rows, no filter.
   conversations: { everyMs: 10_000, large: true, changeKey: conversationListMark, read: async () => (await import('./conversation-list-merged.js')).getMergedConversationList(500, 0) },
@@ -148,6 +159,7 @@ export const announcedSources: Record<keyof typeof ANNOUNCED_ROUTES, WatchedSour
   deckProjects: { everyMs: 30_000, large: true, changeKey: shownDeckProjects, read: deckProjects },
   sessionTrees: { everyMs: 30_000, large: true, changeKey: shownSessionTrees, read: sessionTrees },
   flywheelStatus: { everyMs: 30_000, large: true, changeKey: shownFlywheelStatus, read: flywheelStatus },
+  projectFreshness: { everyMs: 60_000, large: true, changeKey: shownProjectFreshness, read: projectFreshness },
   // Small: the page compares it with the last one and reads the workspace of each issue that differs.
   workspaceStacks: { everyMs: 30_000, read: workspaceStacks },
 };

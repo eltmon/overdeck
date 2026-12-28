@@ -25,8 +25,6 @@ export interface NewsPart {
 
 export const PROJECT_NEWS_QUERY_KEY = ['project-news'] as const;
 const NEWS_URL = '/api/registered-projects/news';
-/** An answer that GitHub confirmed longer ago says its age. */
-const OLD_ANSWER_MS = 60 * 60_000;
 
 class ProjectNewsError extends Error {
   constructor(readonly status: number) {
@@ -137,7 +135,7 @@ function mergesPart({ repositories, since, merges, unread }: ProjectNews, nowMs:
  * end is cut off, and leaves out what is quiet; the project page starts with the merges and says that too.
  */
 export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: number, place: 'list' | 'page'): NewsPart[] {
-  const { repositories, since, reviews, unread, checkedAtMs } = news;
+  const { repositories, since, reviews, unread } = news;
   const onPage = place === 'page';
   const merges = mergesPart(news, nowMs, onPage);
   const waiting: NewsPart | null = reviews.count === 0 ? null : {
@@ -155,7 +153,6 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
     } else if (unread.length > 0 && !since) {
       gaps.push({ kind: 'gap', text: 'Merges and pull requests are not known', href: null, title: names });
     }
-    if (checkedAtMs !== null && nowMs - checkedAtMs > OLD_ANSWER_MS) gaps.push({ kind: 'gap', text: `checked ${when(checkedAtMs, nowMs)}`, href: null });
   }
   const parts = onPage ? [merges, main, waiting] : [waiting, main, merges];
   return [...parts, ...gaps].filter((part): part is NewsPart => part !== null);

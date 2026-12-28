@@ -16,7 +16,7 @@ const pull = (number: number, over: Partial<NewsPull> = {}): NewsPull => ({
 const news = (over: Partial<ProjectNews> = {}): ProjectNews => ({
   key: 'od', repositories: ['o/r'], quietMain: false, since: { lookedAtMs: NOW - 3 * HOUR, seenToMs: NOW - 3 * HOUR }, seenToMs: NOW - 9,
   merges: { count: 3, atLeast: false, knownFromMs: null, href: 'https://github.com/search?merged' }, reviews: { count: 0, href: null },
-  unread: [], checkedAtMs: NOW - 9, pulls: { merges: [pull(1), pull(2), pull(3)], reviews: [] }, ...over,
+  unread: [], pulls: { merges: [pull(1), pull(2), pull(3)], reviews: [] }, ...over,
 })
 
 let client: QueryClient

@@ -97,6 +97,18 @@ describe('periodic project resource refresh (PAN-7678)', () => {
     expect(turns()).toHaveLength(20);
   });
 
+  it('tells of each turn, and of no event refresh (PAN-7680)', async () => {
+    const { queue, turns } = recordingQueue();
+    const list = projects(10);
+    const heard: string[] = [];
+    stops.push(startProjectResourceConvergence(queue, () => list, neverScanned, (entry) => heard.push(entry.path)), () => queue.stop());
+    queue.enqueueProject(list[3]!, 'agent.started');
+
+    await advanceUntil(() => turns().length >= 20);
+
+    expect(heard.slice(0, 20)).toEqual(turns());
+  });
+
   it('a project added in the middle of a round gets the next turn, then waits for a whole round', async () => {
     const list = projects(500);
     const { queue, turns } = recordingQueue();

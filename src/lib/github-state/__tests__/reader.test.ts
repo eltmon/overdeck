@@ -429,6 +429,20 @@ describe('what a pulse makes the reader read', () => {
     expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success', workflows: 'workflows-1' });
   });
 
+  it('the date of the newest commit moves with it, and without a date there is no name either (PAN-7680)', async () => {
+    const repository = github.add(REPO, { head: { sha: 'main-1', rollup: 'SUCCESS', committedAt: '2026-12-25T10:00:00Z' } });
+    start();
+    await pass(1 * MINUTE);
+    const main = () => gitHubLocalState()!.defaultBranch(REPO)?.value;
+    expect(main()).toMatchObject({ sha: 'main-1', name: 'main', committedAt: '2026-12-25T10:00:00Z' });
+    repository.head = { sha: 'main-2', rollup: 'SUCCESS', committedAt: '2026-12-25T11:30:00Z' };
+    await pass(5 * MINUTE);
+    expect(main()).toMatchObject({ sha: 'main-2', name: 'main', committedAt: '2026-12-25T11:30:00Z' });
+    repository.head = { sha: 'main-3', rollup: 'SUCCESS' };
+    await pass(5 * MINUTE);
+    expect(main()).toEqual({ sha: 'main-3', checks: 'success', workflows: 'workflows-1' });
+  });
+
   it.each([
     ['main', 'workflows-1', { workflows: 'workflows-1' }],
     ['main', null, { workflows: null }],

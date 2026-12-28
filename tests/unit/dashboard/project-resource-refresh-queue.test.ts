@@ -15,6 +15,12 @@ function deferred() {
   return { promise, resolve };
 }
 
+describe('a refresh that a person asked for (PAN-7680)', () => {
+  it('reads the membership at once, however young the snapshot is', () => {
+    expect(membershipRefreshForProject(project('alpha'), new Set(['operator-refresh']), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
+  });
+});
+
 describe('project resource refresh queue', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

@@ -96,7 +96,11 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-4639: operator triage state. Null/absent = not settled / not snoozed. */
   settledAt?: string | null;
   settleReason?: 'manual' | 'merge' | 'idle' | null;
+  /** PAN-7712: on a root that a merge settled, the pull request that finished last before that. */
+  settledPullRequest?: { number: number; url: string; state: 'merged' | 'closed' } | null;
   snoozedUntil?: string | null;
+  /** PAN-7712: a merged issue of this thread needs a person. Only on a root that is not settled. */
+  issueNeed?: { issueId: string; text: string; details: string };
   /** PAN-4653: per-conversation auto-settle-on-merge override. Absent = inherit. */
   autoSettleOverride?: 'on' | 'off' | 'inherit';
   /** PAN-1520 — unified pending-input surfaces (same shape as AgentSnapshot). */

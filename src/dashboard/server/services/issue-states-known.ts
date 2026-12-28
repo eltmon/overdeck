@@ -7,6 +7,10 @@
  * "Needs you" mark their number as not complete and name the project. They never
  * hide the number: one project that cannot be reached says nothing about the
  * others. In memory only.
+ *
+ * PAN-7680: it also holds which projects were not checked lately, for the same
+ * readers. `check-plan-log.ts` tells it each minute. Only keys, never a time:
+ * the readers compare these lists every 5 s and announce a change.
  */
 type State = { kind: 'known' | 'failed' } | { kind: 'waiting'; /** When its own read started; null while it waits its turn. */ sinceMs: number | null };
 /** By project key. */
@@ -42,7 +46,17 @@ export function beginFullRead(projectKeys: Iterable<string>): FullRead {
 }
 /** For a refresh of single issues. */
 export const NOT_A_FULL_READ: FullRead = { started: () => {}, known: () => {}, failed: () => {} };
-export function resetIssueStatesKnownForTests(): void { states.clear(); }
+
+/** Project keys by their gap (`ProjectFreshness.gap`). */
+let checked: { old: ReadonlySet<string>; unreadable: ReadonlySet<string> } = { old: new Set(), unreadable: new Set() };
+export function noteCheckedProjects({ old, unreadable }: { old: Iterable<string>; unreadable: Iterable<string> }): void {
+  checked = { old: new Set(old), unreadable: new Set(unreadable) };
+}
+
+export function resetIssueStatesKnownForTests(): void {
+  states.clear();
+  noteCheckedProjects({ old: [], unreadable: [] });
+}
 
 export interface ProjectRef { key: string; name: string }
 export interface IssueStateGaps {
@@ -50,17 +64,28 @@ export interface IssueStateGaps {
   waiting: ProjectRef[];
   /** Projects whose tries all failed so far, or that gave no answer for `ISSUE_STATES_WAIT_MS`, by key. */
   failed: ProjectRef[];
+  /** PAN-7680: the other projects with a fact that is too old for a total, by key. */
+  old: ProjectRef[];
+  /** PAN-7680: those of them that could not be checked. In no other list. */
+  unreadable: ProjectRef[];
 }
 
-export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [] };
+export const hasIssueStateGap = (gaps: IssueStateGaps): boolean => Object.values(gaps).some((projects) => projects.length > 0);
+
+export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [], old: [], unreadable: [] };
 
 export function issueStateGaps(projects: ReadonlyArray<{ key: string; config: { name?: string } }>, nowMs = Date.now()): IssueStateGaps {
-  const gaps: IssueStateGaps = { waiting: [], failed: [] };
+  const gaps: IssueStateGaps = { waiting: [], failed: [], old: [], unreadable: [] };
   for (const { key, config } of [...projects].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const state = states.get(key);
-    if (!state || state.kind === 'known') continue;
+    const project = { key, name: config.name ?? key };
+    if (!state || state.kind === 'known') {
+      if (checked.unreadable.has(key)) gaps.unreadable.push(project);
+      else if (checked.old.has(key)) gaps.old.push(project);
+      continue;
+    }
     const waiting = state.kind === 'waiting' && (state.sinceMs === null || nowMs - state.sinceMs < ISSUE_STATES_WAIT_MS);
-    gaps[waiting ? 'waiting' : 'failed'].push({ key, name: config.name ?? key });
+    gaps[waiting ? 'waiting' : 'failed'].push(project);
   }
   return gaps;
 }

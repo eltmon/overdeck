@@ -158,6 +158,7 @@ const MEMBERSHIP_REFRESH_REASONS = new Set([
   'review-door',
   'merge.completed',
   'tracker:issues-changed',
+  'operator-refresh',
 ]);
 
 export function shouldRefreshMembershipForResourceRefresh(
@@ -220,11 +221,13 @@ export function stopProjectResourceRefreshQueue(): void {
  * last good scan first, then the one whose turn is longest ago. A step is 5 minutes / projects, at
  * least the debounce + 1 s, so with many projects a round gets longer. An event refresh is not a
  * turn. At most one periodic turn waits in the queue. The first turn comes 5 minutes after the start.
+ * `onTurn` hears of each turn (PAN-7680).
  */
 export function startProjectResourceConvergence(
   queue: Pick<ProjectResourceRefreshQueue, 'enqueueProject' | 'hasPending'> = projectResourceRefreshQueue,
   listProjects: () => ProjectConfig[] = () => listProjectsSync().map((entry) => entry.config),
   lastScanAt: (projectPath: string) => string | null = (path) => keptProjectList(path)?.at ?? null,
+  onTurn: (project: ProjectConfig) => void = () => {},
 ): () => void {
   const shortestStepMs = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + 1_000;
   /** In the order of the last turns, not by clock times: the clock can be set back. */
@@ -266,6 +269,7 @@ export function startProjectResourceConvergence(
     turns.delete(project.path);
     turns.add(project.path);
     queue.enqueueProject(project, 'periodic-convergence');
+    onTurn(project);
     return Math.max(shortestStepMs, Math.ceil(PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS / projects.length));
   };
 

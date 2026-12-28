@@ -179,15 +179,15 @@ describe('what is not known', () => {
       finished: { 'o/r': answer([merged(1, NOW - HOUR)]), 'o/s': answer([merged(2, NOW - 2 * HOUR)], NOW - 5 * HOUR, true) },
       open: { 'o/r': answer([]), 'o/s': answer([], NOW - 5 * HOUR, true) },
     });
-    expect(news).toMatchObject({ unread: ['o/t'], checkedAtMs: NOW - 5 * HOUR, merges: { count: 2, atLeast: true, knownFromMs: null } });
+    expect(news).toMatchObject({ unread: ['o/t'], merges: { count: 2, atLeast: true, knownFromMs: null } });
   });
 
   it('answers without any GitHub state, and for a project without a GitHub repository', async () => {
     const { deps } = world({ repositories: { p: ['o/r'], local: [] }, seen: [seenRow(NOW - HOUR), seenRow(NOW - HOUR, { key: 'local' })] });
     const { projects } = await readProjectNews({ person: 'operator', nowMs: NOW }, { ...deps, localState: () => null });
     expect(projects).toMatchObject([
-      { key: 'p', unread: ['o/r'], checkedAtMs: null, seenToMs: NOW, merges: { count: 0, atLeast: true, knownFromMs: null } },
-      { key: 'local', repositories: [], unread: [], checkedAtMs: null, seenToMs: NOW, merges: { count: 0, atLeast: true, knownFromMs: null } },
+      { key: 'p', unread: ['o/r'], seenToMs: NOW, merges: { count: 0, atLeast: true, knownFromMs: null } },
+      { key: 'local', repositories: [], unread: [], seenToMs: NOW, merges: { count: 0, atLeast: true, knownFromMs: null } },
     ]);
   });
 

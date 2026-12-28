@@ -50,7 +50,7 @@ const tileNames = () => screen.getAllByTestId(/^home-project-(?!active)/).filter
 describe('ProjectsGrid', () => {
   it('says on a tile what changed there, as links that open no project, and moves no tile (PAN-7685)', async () => {
     const news = (key: string, count: number) => ({
-      key, repositories: ['o/r'], quietMain: false, since: { lookedAtMs: 1, seenToMs: 1 }, seenToMs: 9, unread: [], checkedAtMs: 9,
+      key, repositories: ['o/r'], quietMain: false, since: { lookedAtMs: 1, seenToMs: 1 }, seenToMs: 9, unread: [],
       merges: { count, atLeast: false, knownFromMs: null, href: 'https://github.com/o/r/pull/1' }, reviews: { count: 0, href: null },
     });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/registered-projects/news' ? { asOf: 10, projects: [news('alpha', 1), news('bravo', 0)] } : personal)));

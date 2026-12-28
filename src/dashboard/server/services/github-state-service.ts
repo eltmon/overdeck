@@ -112,6 +112,7 @@ interface RunningService {
   stop: () => void;
   snapshot: (request: SnapshotRequest) => Promise<GitHubLocalStateSnapshot>;
   status: () => GitHubReaderStatus;
+  waitedOn: () => string[];
 }
 
 export interface SnapshotRequest {
@@ -137,6 +138,11 @@ export async function gitHubLocalStateSnapshot(request: SnapshotRequest = {}): P
 /** How current the GitHub data is. Null while no reader runs here. */
 export function gitHubReaderStatus(): GitHubReaderStatus | null {
   return running?.status() ?? null;
+}
+
+/** The repositories on which a wait, the Deacon or a merge waits now (PAN-7680). */
+export function gitHubRepositoriesWaitedOn(): string[] {
+  return running?.waitedOn() ?? [];
 }
 
 function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (repositories: readonly string[]) => void): RunningService {
@@ -320,6 +326,9 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       for (const stop of stops) stop();
     },
     status: () => reader.status(),
+    waitedOn: () => [...new Set([
+      ...reader.holds.keys(), ...interest.heldRepositories(), ...reader.repositories().filter((repository) => reader.isAskedFor(repository)),
+    ])],
     snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
       if (refresh !== undefined && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));

@@ -143,9 +143,7 @@ export async function readProjectNews(
     const merged: NewsPull[] = [];
     const reviews: NewsPull[] = [];
     const seenTo: number[] = [];
-    const confirmed: number[] = [];
     for (const { repository, state: { open, finished } } of own) {
-      for (const answer of [open, finished]) if (answer) confirmed.push(answer.confirmedAt);
       for (const pr of open?.value ?? []) if (waitsForReview(pr)) reviews.push(pullOf(repository, pr.key.number, pr.title, timeOf(pr.updatedAt)));
       const merges = (finished?.value ?? []).flatMap((pr) => {
         const at = pr.state === 'merged' ? timeOf(pr.mergedAt) : null;
@@ -178,7 +176,6 @@ export async function readProjectNews(
       },
       reviews: { count: reviews.length, href: hrefOf(reviews, 'is:pr is:open draft:false', repositories) },
       unread: own.filter(({ state }) => !state.open || !state.finished).map(({ repository }) => repository),
-      checkedAtMs: confirmed.length > 0 ? Math.min(...confirmed) : null,
       ...(project === undefined ? {} : { pulls: { merges: merged.slice(0, MAX_LISTED_PULLS), reviews: reviews.slice(0, MAX_LISTED_PULLS) } }),
     };
   });

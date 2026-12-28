@@ -11,7 +11,7 @@ import { HomeProjectNews } from './HomeProjectNews';
 const NOW = 1_800_000_000_000;
 const news = (key: string, over: Partial<ProjectNews> = {}): ProjectNews => ({
   key, repositories: ['o/r'], quietMain: false, since: { lookedAtMs: NOW, seenToMs: NOW }, seenToMs: NOW,
-  merges: { count: 0, atLeast: false, knownFromMs: null, href: null }, reviews: { count: 0, href: null }, unread: [], checkedAtMs: NOW, ...over,
+  merges: { count: 0, atLeast: false, knownFromMs: null, href: null }, reviews: { count: 0, href: null }, unread: [], ...over,
 });
 const merged = { merges: { count: 2, atLeast: false, knownFromMs: null, href: 'https://github.com/search?merged' } };
 const waiting = { reviews: { count: 1, href: 'https://github.com/o/r/pull/7' } };
@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe('HomeProjectNews', () => {
   it('shows the most urgent projects first, two of them and then the rest, and none that only has a gap', async () => {
-    answer = [news('alpha-key', merged), news('bravo-key', { ...merged, ...waiting }), news('charlie-key'), news('delta-key', waiting), news('echo-key', { checkedAtMs: 0 })];
+    answer = [news('alpha-key', merged), news('bravo-key', { ...merged, ...waiting }), news('charlie-key'), news('delta-key', waiting), news('echo-key', { repositories: ['o/r', 'o/s'], unread: ['o/s'] })];
     show();
     expect(await screen.findByRole('region', { name: 'Since you were there' })).toBeInTheDocument();
     expect(names()).toEqual(['Bravo', 'Delta']);

@@ -1,7 +1,7 @@
 /**
  * The GitHub repositories of each registered project, for the reader of the
- * GitHub state and for the news of a project (PAN-7685). Both use this one
- * mapping. Reads git config only.
+ * GitHub state and for the decision how often each is checked (PAN-7680). Both
+ * use this one mapping. Reads git config only.
  */
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';

@@ -19,7 +19,7 @@ type Merges = NonNullable<ProjectNews['merges']>;
 const merges = (over: Partial<Merges> = {}): Merges => ({ count: 0, atLeast: false, knownFromMs: null, href: null, ...over });
 const news = (over: Partial<ProjectNews> = {}): ProjectNews => ({
   key: 'od', repositories: ['o/r'], quietMain: false, since: { lookedAtMs: NOW - 3 * HOUR, seenToMs: NOW - 3 * HOUR }, seenToMs: NOW - 60_000,
-  merges: merges(), reviews: { count: 0, href: null }, unread: [], checkedAtMs: NOW - 60_000, ...over,
+  merges: merges(), reviews: { count: 0, href: null }, unread: [], ...over,
 });
 const texts = (over: Partial<ProjectNews>, main: NewsPart | null = null) => ({
   page: newsParts(news(over), main, NOW, 'page').map((part) => part.text),
@@ -47,26 +47,23 @@ describe('newsParts', () => {
     ['never looked', { since: null, merges: null }, ['Your first visit. Next time this line says what merged since.'], []],
     ['reviews', { reviews: { count: 2, href: 'x' } }, ['Nothing merged since you were here 3h ago', '2 pull requests to review'], ['2 pull requests to review']],
     ['one review', { reviews: { count: 1, href: 'x' } }, ['Nothing merged since you were here 3h ago', '1 pull request to review'], ['1 pull request to review']],
-    ['all unread', { unread: ['o/r'], checkedAtMs: null, merges: merges({ atLeast: true }) }, ['Merges and pull requests are not known'], ['merges and pull requests not known']],
+    ['all unread', { unread: ['o/r'], merges: merges({ atLeast: true }) }, ['Merges and pull requests are not known'], ['merges and pull requests not known']],
     ['some unread', { repositories: THREE, unread: ['o/t'], merges: merges({ count: 2, atLeast: true }) },
       ['at least 2 merges since you were here 3h ago', '1 of 3 repositories is not known'], ['at least 2 merges since you were here', '1 of 3 repositories is not known']],
     ['two unread', { repositories: THREE, unread: ['o/s', 'o/t'], merges: merges({ count: 2, atLeast: true }) },
       ['at least 2 merges since you were here 3h ago', '2 of 3 repositories are not known'], ['at least 2 merges since you were here', '2 of 3 repositories are not known']],
-    ['an old answer', { checkedAtMs: NOW - 5 * HOUR, merges: merges({ atLeast: true }) },
-      ['Merges since you were here 3h ago are not known', 'checked 5h ago'], ['merges not known', 'checked 5h ago']],
-    ['an answer of an hour', { checkedAtMs: NOW - HOUR }, ['Nothing merged since you were here 3h ago'], []],
-    ['no GitHub repository', { repositories: [], checkedAtMs: null, merges: merges({ atLeast: true }) }, ['Merges are only known for GitHub repositories'], []],
+    ['no GitHub repository', { repositories: [], merges: merges({ atLeast: true }) }, ['Merges are only known for GitHub repositories'], []],
   ])('%s', (_, over, page, list) => {
     expect(texts(over)).toEqual({ page, list });
   });
 
   it('says what is not known on a first visit, and in a list only what is known', () => {
-    const first = { since: null, merges: null, reviews: { count: 1, href: 'x' }, checkedAtMs: NOW - 5 * HOUR };
+    const first = { since: null, merges: null, reviews: { count: 1, href: 'x' }};
     expect(texts({ ...first, repositories: THREE, unread: ['o/t'] })).toEqual({
-      page: ['Your first visit. Next time this line says what merged since.', '1 pull request to review', '1 of 3 repositories is not known', 'checked 5h ago'],
+      page: ['Your first visit. Next time this line says what merged since.', '1 pull request to review', '1 of 3 repositories is not known'],
       list: ['1 pull request to review'],
     });
-    expect(texts({ since: null, merges: null, unread: ['o/r'], checkedAtMs: null })).toEqual({
+    expect(texts({ since: null, merges: null, unread: ['o/r']})).toEqual({
       page: ['Your first visit. Next time this line says what merged since.', 'Merges and pull requests are not known'], list: [],
     });
   });

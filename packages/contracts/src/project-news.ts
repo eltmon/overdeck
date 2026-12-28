@@ -30,8 +30,6 @@ export interface ProjectNews {
   reviews: { count: number; href: string | null }
   /** The repositories of which GitHub's answer is missing. */
   unread: string[]
-  /** The oldest confirmation of the others (ms). */
-  checkedAtMs: number | null
   /** Only for one project: at most 20 each, newest first. */
   pulls?: { merges: NewsPull[]; reviews: NewsPull[] }
 }

@@ -20,7 +20,7 @@ import { resolveMissingIssue, resolveMissingIssues } from './issue-title-fallbac
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
 import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
-import type { DerivedIssueState } from '@overdeck/contracts';
+import type { CheckedFact, DerivedIssueState } from '@overdeck/contracts';
 import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -643,6 +643,16 @@ export class IssueDataService {
     return asOf === null ? null : new Date(asOf).toISOString();
   }
 
+  /** When the issues were last known to be right, for GitHub those of one repository, and why they are not read now (PAN-7680). */
+  issuesChecked(tracker: TrackerName, repository?: string): CheckedFact {
+    const { lastFetchedAt, failures, refused, lastError } = this.trackers[tracker];
+    // The tracker's own failure says nothing about a repository whose rows wait for no read.
+    const waits = repository === undefined || this.githubSchedule.due([repository], gitHubIssuesChangedAt, { now: 0, lowData: false, force: 'unknown' }).length > 0;
+    const reason = (repository && this.githubSchedule.failureOf(repository)) || (failures > 0 && !refused && waits ? lastError ?? 'The last read failed' : null);
+    const at = repository ? this.githubSchedule.asOf([repository], gitHubIssuesChangedAt) : lastFetchedAt && Date.parse(lastFetchedAt);
+    return { at: at || null, failure: reason ? { reason, since: null } : null };
+  }
+
   /** The local GitHub state may be registered after this service started, so this is looked at again with each schedule. */
   private watchGitHubState(): void {
     const local = gitHubLocalStateForDisplay();
@@ -1235,7 +1245,7 @@ export class IssueDataService {
           this.notePollFailure('github', error);
           break;
         }
-        attempt.failed(Date.now());
+        attempt.failed(Date.now(), error.message);
         state.lastError = error.message;
       } finally {
         // The mark of the repository did not move, so nothing else would bring the rest of the read (PAN-7659).

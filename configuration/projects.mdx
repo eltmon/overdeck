@@ -386,7 +386,7 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 
 **What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
 
-**What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories, and `checked 5h ago` says that GitHub last answered more than an hour ago. Commits without a pull request and repositories outside GitHub are not counted.
+**What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories. How old the answers of GitHub are is on the project page, see [How current a project is](#how-current-a-project-is). Commits without a pull request and repositories outside GitHub are not counted.
 
 Your last look stays on this machine, like the stars. It is stored for each person, and it moves along when you rename the project.
 
@@ -412,6 +412,20 @@ projects:
 ```
 
 The grouping is display only. Which identity acts on a repository is still resolved per repository.
+
+### How current a project is
+
+Overdeck reads your projects from GitHub, or from your issue tracker, in the background. The Home of a project says below its repository, branch and CI state how old that data is:
+
+- **Issues** and **Pull requests** show when they were last checked. The time is that of the last check that worked, also after a restart of Overdeck.
+- The main branch shows when it last changed, and when it was last checked if that is more than 60 minutes ago.
+- **could not be checked** means that the last try failed, for example while you are offline. The data from before stays on the page.
+
+Point at the line for the exact times, the repositories, the reason of a failure and the planned pace. The planned pace says how often Overdeck intends to check this project, and why. Overdeck does not use it yet.
+
+Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
+
+A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total.
 
 ### Quality gates
 
