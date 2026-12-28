@@ -1930,6 +1930,8 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   `ignored-work.ts`): `.env*` and `.envrc`, a database, a dump or a database's
   data folder, a key, a secrets or credentials file, local configuration
   (`*.local.*`), Terraform state, and anything under `.tmp/`. A gitignored `.devcontainer/` is inspected too.
+  One exception, for the clean-up of a closed ticket only: a left-over file of a killed build of the documentation index
+  (`.pan-docs-index-tmp/docs-index.<pid>.<time>.tmp.sqlite`) that was not changed for a day (`docs/index-temp.ts`, PAN-7770).
 - A git checkout inside a gitignored folder (`vendor/x/`,
   `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
   output and is bounded at 20,000 folders and 16 levels; past a bound the

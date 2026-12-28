@@ -307,7 +307,7 @@ describe('reapIssueResidue', () => {
 
     const actions = await reapIssueResidue(projectPath, 'PAN-2054');
 
-    expect(mocks.checkWorkspaceUncommittedWork).toHaveBeenCalledWith(workspacePath, 'PAN-2054');
+    expect(mocks.checkWorkspaceUncommittedWork).toHaveBeenCalledWith(workspacePath, 'PAN-2054', undefined, { oldIndexTempsAreCache: true });
     expect(mocks.checkWorkspaceUncommittedWork.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });

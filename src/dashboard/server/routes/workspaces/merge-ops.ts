@@ -56,6 +56,7 @@ import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 import { freshMergeArtifact } from './merge-artifact.js';
@@ -1518,7 +1519,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
 
         try {
           await execAsync('git checkout main', { cwd: projectPath, encoding: 'utf-8' });
-          await execAsync('git fetch origin main', { cwd: projectPath, encoding: 'utf-8' });
+          await fetchAgain(() => execAsync('git fetch origin main', { cwd: projectPath, encoding: 'utf-8' }));
           // Detect local-only main commits without silently hard-resetting.
           const { stdout: divergenceRaw } = await execAsync(
             'git rev-list --left-right --count HEAD...origin/main',

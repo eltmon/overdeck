@@ -21,7 +21,8 @@ describe('with real git', () => {
     })) vi.stubEnv(name, value);
     root = mkdtempSync(join(tmpdir(), 'fetch-again-'));
     const [origin, seed] = [join(root, 'origin.git'), join(root, 'seed')];
-    clone = join(root, 'clone');
+    // An apostrophe, because git writes it into its message as it is.
+    clone = join(root, "my clone's");
     git(root, 'init', '-q', '--bare', '-b', 'main', origin);
     git(root, 'clone', '-q', origin, seed);
     git(seed, 'commit', '-q', '--allow-empty', '-m', 'one');
@@ -37,11 +38,15 @@ describe('with real git', () => {
   });
 
   it('brings the ref when another git lets its lock go in time', async () => {
-    const released = holdRefLock(join(clone, '.git'), 'refs/remotes/origin/main', 500);
-    await expect(fetchOnce('main')).rejects.toThrow(/main\.lock': File exists/);
-    await fetchAgain(() => fetchOnce('main'));
-    expect(git(clone, 'log', '-1', '--format=%s', 'origin/main')).toBe('two');
-    await released;
+    const lock = holdRefLock(join(clone, '.git'), 'refs/remotes/origin/main');
+    try {
+      await fetchAgain(() => fetchOnce('main'));
+      expect(fetchOnce).toHaveBeenCalledTimes(2);
+      await expect(fetchOnce.mock.results[0]!.value).rejects.toThrow(/main\.lock': File exists/);
+      expect(git(clone, 'log', '-1', '--format=%s', 'origin/main')).toBe('two');
+    } finally {
+      lock.end();
+    }
   });
 
   it('says at once that there is no such branch', async () => {
@@ -58,6 +63,7 @@ describe('the refusals of git', () => {
   it.each([
     [`${REF}is at 0e4bfdc1c61f but expected eceb30e08df3`, 5],
     [`${REF}reference already exists`, 5],
+    ["error: cannot lock ref 'refs/remotes/origin/it's': is at 0e4bfdc1c61f but expected eceb30e08df3", 5],
     [`${REF}Unable to create '/c/.git/refs/remotes/origin/main.lock': File exists.`, 5],
     ["error: cannot lock ref 'refs/remotes/origin/a/b': 'refs/remotes/origin/a' exists; cannot create 'refs/remotes/origin/a/b'", 1],
     ["fatal: Unable to create '/c/.git/refs/remotes/origin/main.lock': Permission denied", 1],

@@ -198,10 +198,15 @@ describe('a merge in a private tree (PAN-6855)', () => {
     const main = commitFile(seed, 'new.txt', 'new\n');
     git(seed, 'push', '-q', 'origin', 'main');
     const env = await trustedGitEnv(workspace, checkout);
-    const released = holdRefLock(join(checkout, '.git'), 'refs/remotes/origin/main', 500);
-    const fetched = await withPrivateWorktree({ dir: workspace, env }, await readHead({ dir: workspace, env }), (tree) => tree.fetch('main'));
-    await released;
-    expect(fetched).toBe(main);
+    const head = await readHead({ dir: workspace, env });
+    const lock = holdRefLock(join(checkout, '.git'), 'refs/remotes/origin/main');
+    try {
+      // `env` was read before, so it has no PATH with the git that sees the refusal.
+      expect(await withPrivateWorktree({ dir: workspace, env: { ...env, PATH: process.env.PATH } }, head, (tree) => tree.fetch('main'))).toBe(main);
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
   });
 
   describe('with settings chosen by folder or branch (includeIf)', () => {
