@@ -23,6 +23,15 @@ export const GOOGLE_CHAT_VALUES = {
   GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: 'google-chat-key' }),
 };
 
+/** A service-account JSON whose key is made at run time, for a test that posts. No PEM block: GitHub's push protection blocks one. */
+export async function chatServiceAccount(): Promise<string> {
+  const pair = (await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
+  )) as CryptoKeyPair;
+  const der = (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer;
+  return JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: Buffer.from(der).toString('base64') });
+}
+
 /** People, by the digits of their Google id. */
 export const ADA = '1001';
 export const BO = '1002';
