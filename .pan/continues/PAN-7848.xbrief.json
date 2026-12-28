@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7848",
   "created": "2026-12-28T20:51:43Z",
-  "updated": "2026-12-28T20:51:43Z",
+  "updated": "2026-12-28T21:08:58.315Z",
   "gitState": {
     "branch": "feature/pan-7848",
     "sha": "f4108de",
@@ -39,6 +39,39 @@
       "mitigation": "The note tells people to run the command again."
     }
   ],
-  "items": {},
+  "items": {
+    "backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "backfill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "backfill": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    },
+    "note": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:08:58.314Z"
+    }
+  },
   "feedback": []
 }
