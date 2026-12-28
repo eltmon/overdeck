@@ -44,7 +44,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     );
     expect(screen.getByTestId('flywheel-needs-you-link')).toHaveAttribute('href', 'https://fly.io/x');
     fireEvent.click(screen.getByTestId('flywheel-needs-you-jump'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m35', 'Approve the Fly image');
+    expect(onNeedsYouClick).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'm35', label: 'Approve the Fly image' }));
     expect(screen.queryByTestId('flywheel-needs-you-start')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-open')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-waiver')).toBeNull();
@@ -152,7 +152,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(onNavigateIssue).toHaveBeenCalledWith('PAN-5095');
     expect(onNeedsYouClick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('flywheel-needs-you-item'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m3', 'Merge eltmon/overdeck#5127 for PAN-5095');
+    expect(onNeedsYouClick).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'm3', label: 'Merge eltmon/overdeck#5127 for PAN-5095' }));
   });
 
   it('an item of the tick has an answer line, a card of an in-flight row has none (PAN-7710)', () => {
@@ -174,6 +174,27 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     };
     renderWithQuery(<FlywheelNeedsYouCards tick={null} inFlight={[]} nowMs={NOW} feed={{ ...EMPTY_QUESTION_FEED, questions: [question] }} />);
     expect(screen.getAllByTestId('agent-question-choice')).toHaveLength(2);
+  });
+
+  it('says on its own card how a jump stands, and that an item of the run before has no message (PAN-7710)', () => {
+    stubFetch(() => undefined);
+    const items = [
+      { text: 'which name?', firstRaisedTick: 3, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm3' },
+      { text: 'which address?', firstRaisedTick: 3, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm3' },
+      { text: 'from before', firstRaisedTick: 2, firstRaisedAt: raisedAt },
+    ];
+    const lines = (state: 'looking' | 'done' | 'message-only' | 'missing') => {
+      const { unmount } = renderWithQuery(<FlywheelNeedsYouCards tick={tick(items)} inFlight={[]} nowMs={NOW} jump={{ key: 'which name?', state }} />);
+      const text = screen.getAllByTestId('flywheel-needs-you-item').map((card) => within(card).queryByTestId('flywheel-needs-you-jump-status')?.textContent ?? null);
+      expect(within(screen.getAllByTestId('flywheel-needs-you-item')[2]!).queryByTestId('flywheel-needs-you-jump')).toBeNull();
+      unmount();
+      return text;
+    };
+    const before = 'The message that raised this is not in this conversation.';
+    expect(lines('looking')).toEqual(['Looking for the message…', null, before]);
+    expect(lines('done')).toEqual([null, null, before]);
+    expect(lines('message-only')).toEqual(['The message is open, but no paragraph in it matches this item.', null, before]);
+    expect(lines('missing')).toEqual(['This message could not be found in the conversation.', null, before]);
   });
 
   it('renders nothing when there is nothing to ask', () => {

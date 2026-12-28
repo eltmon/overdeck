@@ -157,14 +157,35 @@ function Question({ card, inFlight, onNavigateIssue }: {
   });
 }
 
-export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, onNeedsYouClick, feed = EMPTY_QUESTION_FEED }: {
+/** How the last "show message" of a card stands (PAN-7710). `done` needs no words: the message is open. */
+export interface NeedsYouJump {
+  key: string;
+  state: 'looking' | 'done' | 'message-only' | 'missing';
+}
+
+const JUMP_TEXT: Record<NeedsYouJump['state'], string | null> = {
+  looking: 'Looking for the message…',
+  done: null,
+  'message-only': 'The message is open, but no paragraph in it matches this item.',
+  missing: 'This message could not be found in the conversation.',
+};
+
+function JumpStatus({ card, jump }: { card: NeedsYouCard; jump: NeedsYouJump | null | undefined }) {
+  // An item of the run before has no message here; its since line stands all the same.
+  const text = !card.messageId && card.firstRaisedAt
+    ? 'The message that raised this is not in this conversation.'
+    : jump?.key === card.key ? JUMP_TEXT[jump.state] : null;
+  return text && <p role="status" data-testid="flywheel-needs-you-jump-status" className="mt-1 text-[11px] text-foreground">{text}</p>;
+}
+
+export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, onNeedsYouClick, jump, feed = EMPTY_QUESTION_FEED }: {
   tick: FlywheelLastTick | null | undefined;
   inFlight: readonly FlywheelInFlightRow[];
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
-  // The item's label travels with the jump (PAN-6356) so the conversation can
-  // highlight the item's own passage instead of the whole tick message.
-  onNeedsYouClick?: (messageId: string, itemText?: string) => void;
+  /** Called for a card with a `messageId`; its `context` is the paragraph to mark (PAN-7710). */
+  onNeedsYouClick?: (card: NeedsYouCard) => void;
+  jump?: NeedsYouJump | null;
   feed?: AgentQuestionFeed;
 }) {
   const all = buildNeedsYouCards(tick, inFlight);
@@ -207,7 +228,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 jumpId
                   ? (e: MouseEvent<HTMLLIElement>) => {
                       if (endsSelectionWithin(e.currentTarget)) return;
-                      onNeedsYouClick?.(jumpId, card.label);
+                      onNeedsYouClick?.(card);
                     }
                   : undefined
               }
@@ -230,12 +251,12 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                   <button
                     type="button"
                     aria-label="Show where this was raised"
-                    title="Open the conversation at the message that first raised this, or the question the flywheel is waiting on"
+                    title="Show the message that first raised this in the conversation, or the question the flywheel is waiting on"
                     data-testid="flywheel-needs-you-jump"
                     className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground group-hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onNeedsYouClick?.(jumpId, card.label);
+                      onNeedsYouClick?.(card);
                     }}
                   >
                     <MessageSquare className="h-3 w-3" aria-hidden="true" />
@@ -244,6 +265,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 )}
                 <CardAction card={card} onNavigateIssue={onNavigateIssue} />
               </span>
+              <JumpStatus card={card} jump={jump} />
               {/* A card of an in-flight row is no request of the loop, so there is nobody to answer. */}
               {!card.key.startsWith('row:') && <FlywheelRequestAnswer row={card} />}
             </li>

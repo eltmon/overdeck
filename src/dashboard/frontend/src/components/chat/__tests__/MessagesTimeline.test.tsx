@@ -16,9 +16,11 @@ import { MessagesTimeline, type RoundMarker } from '../MessagesTimeline';
 import type { ChatMessage, WorkLogEntry } from '../chat-types';
 import { useConnectionState } from '../../../lib/connectionState';
 import { ConversationBookmarksProvider, useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
-import { requestNeedsYouPassage } from '../../../lib/needsYouPassage';
+import { consumeNeedsYouPassage, requestNeedsYouPassage } from '../../../lib/needsYouPassage';
 
-const needsYouPassageMocks = vi.hoisted(() => ({ revealNeedsYouPassage: vi.fn(() => vi.fn()) }));
+const needsYouPassageMocks = vi.hoisted(() => ({
+  revealNeedsYouPassage: vi.fn((..._args: unknown[]) => vi.fn()),
+}));
 
 vi.mock('../../../lib/needsYouPassage', async () => {
   const actual = await vi.importActual<typeof import('../../../lib/needsYouPassage')>('../../../lib/needsYouPassage');
@@ -900,6 +902,7 @@ describe('MessagesTimeline — target jump flash (PAN-5239)', () => {
 });
 
 const PAN_3290_ITEM = 'PAN-3290 has an empty leftover workspace, remove it or start the issue?';
+const onOutcome = vi.fn();
 
 describe('MessagesTimeline — needs-you passage reveal (PAN-6356)', () => {
   beforeEach(() => {
@@ -912,16 +915,17 @@ describe('MessagesTimeline — needs-you passage reveal (PAN-6356)', () => {
   });
 
   it('reveals the pending passage after a handled target jump, without disturbing the row flash (ac1)', async () => {
-    requestNeedsYouPassage('a1', PAN_3290_ITEM);
+    requestNeedsYouPassage('a1', PAN_3290_ITEM, onOutcome);
     const messages: ChatMessage[] = [makeMessage('u1', 'user', 0, 'hi'), makeMessage('a1', 'assistant', 1000, 'hello')];
     render(<MessagesTimeline messages={messages} workLog={[]} streaming={false} targetMessageId="a1" targetMessageNonce={1} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(needsYouPassageMocks.revealNeedsYouPassage).toHaveBeenCalledTimes(1);
-    const [root, rowId, itemText] = needsYouPassageMocks.revealNeedsYouPassage.mock.calls[0]!;
+    const [root, rowId, passage, report] = needsYouPassageMocks.revealNeedsYouPassage.mock.calls[0]!;
     expect(root).toBeInstanceOf(HTMLElement);
     expect(rowId).toBe('a1');
-    expect(itemText).toBe(PAN_3290_ITEM);
+    expect(passage).toBe(PAN_3290_ITEM);
+    expect(report).toBe(onOutcome);
 
     const row = document.querySelector('[data-search-row-id="a1"]') as HTMLElement;
     expect(row).toHaveAttribute('data-flash', 'true');
@@ -946,7 +950,7 @@ describe('MessagesTimeline — needs-you passage reveal (PAN-6356)', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ bookmarks: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      requestNeedsYouPassage('a1', PAN_3290_ITEM);
+      requestNeedsYouPassage('a1', PAN_3290_ITEM, onOutcome);
       const messages: ChatMessage[] = [makeMessage('a1', 'assistant', 0, 'hello'), makeMessage('a2', 'assistant', 1000, 'world')];
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
@@ -1052,6 +1056,36 @@ describe('MessagesTimeline — older history (PAN-4558)', () => {
     expect(onTargetMessageHandled).not.toHaveBeenCalled();
     rerender(<MessagesTimeline {...props} history={{ hasOlder: false, loadingOlder: false }} />);
     await waitFor(() => expect(onTargetMessageHandled).toHaveBeenCalledTimes(1));
+  });
+
+  it('marks a target that arrives with an older page (PAN-7710)', async () => {
+    needsYouPassageMocks.revealNeedsYouPassage.mockClear();
+    const onOutcome = vi.fn();
+    requestNeedsYouPassage('m2', 'the passage', onOutcome);
+    const props = { workLog: [], streaming: false, targetMessageId: 'm2', targetMessageNonce: 1, onLoadOlderUntil: vi.fn(async () => true) };
+    const { rerender } = render(<MessagesTimeline messages={page(10, 14)} {...props} history={{ hasOlder: true, loadingOlder: false }} />);
+    await act(async () => {});
+    expect(needsYouPassageMocks.revealNeedsYouPassage).not.toHaveBeenCalled();
+    rerender(<MessagesTimeline messages={page(0, 14)} {...props} history={{ hasOlder: false, loadingOlder: false }} />);
+    expect(needsYouPassageMocks.revealNeedsYouPassage).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLElement), 'm2', 'the passage', onOutcome);
+    expect(onOutcome).not.toHaveBeenCalled();
+  });
+
+  it('reports a target that no older page holds (PAN-7710)', async () => {
+    const onOutcome = vi.fn();
+    requestNeedsYouPassage('gone', 'the passage', onOutcome);
+    const props = { workLog: [], streaming: false, targetMessageId: 'gone', targetMessageNonce: 1 };
+    const { unmount, rerender } = render(<MessagesTimeline messages={[]} {...props} history={{ hasOlder: false, loadingOlder: false }} />);
+    // Nothing has loaded yet, so nothing is known.
+    expect(onOutcome).not.toHaveBeenCalled();
+    rerender(<MessagesTimeline messages={page(0, 4)} {...props} history={{ hasOlder: false, loadingOlder: false }} />);
+    expect(onOutcome).toHaveBeenLastCalledWith('missing');
+    unmount();
+
+    onOutcome.mockClear();
+    render(<MessagesTimeline messages={page(10, 14)} {...props} history={{ hasOlder: true, loadingOlder: false }} onLoadOlderUntil={vi.fn(async () => false)} />);
+    await waitFor(() => expect(onOutcome).toHaveBeenCalledWith('missing'));
+    expect(consumeNeedsYouPassage('gone')).not.toBeNull();
   });
 
   it('loads older pages for a bookmark jump before reporting the bookmark missing', async () => {

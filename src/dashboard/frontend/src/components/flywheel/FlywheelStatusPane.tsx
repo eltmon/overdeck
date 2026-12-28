@@ -11,7 +11,8 @@ import type { AgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatAge } from '../../lib/flywheelApi';
 import { FlywheelHealthStrip } from './FlywheelHealthStrip';
 import { FlywheelLaneBoard } from './FlywheelLaneBoard';
-import { FlywheelNeedsYouCards } from './FlywheelNeedsYouCards';
+import { FlywheelNeedsYouCards, type NeedsYouJump } from './FlywheelNeedsYouCards';
+import type { NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { FlywheelShippedToday } from './FlywheelShippedToday';
 import { EmptyState, StatusBadge, type Tone } from './primitives';
 
@@ -52,11 +53,12 @@ interface FlywheelStatusPaneProps {
   unreachable: boolean;
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
-  onNeedsYouClick?: (messageId: string, itemText?: string) => void;
+  onNeedsYouClick?: (card: NeedsYouCard) => void;
+  needsYouJump?: NeedsYouJump | null;
   questions?: AgentQuestionFeed;
 }
 
-export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick, questions }: FlywheelStatusPaneProps) {
+export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick, needsYouJump, questions }: FlywheelStatusPaneProps) {
   if (unreachable && !status) {
     return <EmptyState title="Can't reach the server — retrying" detail="The flywheel's state is unknown, not gone. This pane retries every few seconds." />;
   }
@@ -136,6 +138,7 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
         nowMs={nowMs}
         onNavigateIssue={onNavigateIssue}
         onNeedsYouClick={onNeedsYouClick}
+        jump={needsYouJump}
         feed={questions}
       />
 
