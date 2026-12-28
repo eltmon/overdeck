@@ -12,7 +12,7 @@
  * so free text may contain spaces and `=`.
  */
 
-import { needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
+import { needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
 
 export type { TickMarker, TickMarkerPhase };
 
@@ -145,8 +145,8 @@ export function resolveNeedsYouItems(messages: readonly TickMarkerMessage[]): Fl
   });
 }
 
-/** Longest "why" excerpt a Needs-you card shows (PAN-5283 D18). */
-export const NEEDS_YOU_CONTEXT_MAX = 280;
+/** Most visible characters of the asking paragraph on a Needs-you card (PAN-7710 D-3). */
+export const NEEDS_YOU_CONTEXT_MAX = 600;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -221,7 +221,7 @@ export function needsYouBlocks(messageText: string): string[] {
     if (TABLE_ROW_RE.test(rawLine)) {
       flush();
       const stripped = rawLine.trim().replace(/^\|/, '').replace(/\|$/, '');
-      const cleaned = stripped.replace(/\s+/g, ' ').trim();
+      const cleaned = stripped.replace(/\s+/g, ' ').trim().replaceAll(' | ', ' · ');
       if (cleaned) blocks.push(cleaned);
       continue;
     }
@@ -273,102 +273,103 @@ function idsOf(label: string): string[] {
   return [...ids];
 }
 
+const ISSUE_ID_RE = /\b[A-Z]{2,}-\d+\b/;
+/** A `?` that ends a sentence: the end, a space, or a closing mark follows. */
+const ASKS_RE = /\?(?=$|[\s"')\]*_”’])/;
+
 interface BlockScore {
   index: number;
+  text: string;
   idCount: number;
-  idAnchor: number;
   wordCount: number;
-  wordAnchor: number;
+  asks: boolean;
 }
 
 function scoreBlock(index: number, block: string, ids: readonly string[], words: ReadonlySet<string>): BlockScore {
-  let idCount = 0;
-  let idAnchor = -1;
-  for (const id of ids) {
-    const match = new RegExp(`\\b${escapeRegex(id)}\\b`, 'i').exec(block);
-    if (match) {
-      idCount += 1;
-      if (idAnchor === -1 || match.index < idAnchor) idAnchor = match.index;
-    }
-  }
-  let wordCount = 0;
-  let wordAnchor = -1;
-  for (const word of words) {
-    const match = new RegExp(wordBoundaryPattern(word), 'iu').exec(block);
-    if (match) {
-      wordCount += 1;
-      if (wordAnchor === -1 || match.index < wordAnchor) wordAnchor = match.index;
-    }
-  }
-  return { index, idCount, idAnchor, wordCount, wordAnchor };
+  const text = needsYouPlainText(block);
+  return {
+    index,
+    text,
+    idCount: ids.filter((id) => new RegExp(`\\b${escapeRegex(id)}\\b`, 'i').test(text)).length,
+    wordCount: [...words].filter((word) => new RegExp(wordBoundaryPattern(word), 'iu').test(text)).length,
+    asks: ASKS_RE.test(text),
+  };
+}
+
+/** Most ids, then most words, then earliest. */
+function bestOf(scored: readonly BlockScore[]): BlockScore | undefined {
+  return scored.reduce<BlockScore | undefined>((best, block) => {
+    if (!best || block.idCount > best.idCount) return block;
+    return block.idCount === best.idCount && block.wordCount > best.wordCount ? block : best;
+  }, undefined);
 }
 
 /**
- * The needs-you block rule (PAN-6356 FR-2, D4, D5): which block of a tick
- * message is the item's passage. Returns the block's index and the anchor
- * position (D6) to trim around, or null when no block qualifies.
- *
- * Mirrored in src/dashboard/frontend/src/lib/needsYouPassage.ts — keep both
- * in step (PAN-6356).
+ * The asking block (PAN-7710 D-1): which block of a tick message puts the item
+ * to the operator. Its index, or null when no block belongs to the item. This
+ * rule exists only here: the page finds the paragraph by the text it shows.
  */
-export function pickNeedsYouBlock(blocks: readonly string[], itemText: string): { index: number; anchor: number } | null {
-  const label = parseNeedsYouTarget(itemText).label;
+export function pickNeedsYouBlock(blocks: readonly string[], itemText: string): number | null {
+  const label = needsYouPlainText(parseNeedsYouTarget(itemText).label);
   const ids = idsOf(label);
   const words = itemWordsOf(label);
   const scored = blocks.map((block, index) => scoreBlock(index, block, ids, words));
 
-  if (ids.length > 0) {
-    const named = scored.filter((c) => c.idCount > 0);
-    if (named.length > 0) {
-      const maxIds = Math.max(...named.map((c) => c.idCount));
-      const top = named.filter((c) => c.idCount === maxIds);
-      const maxWords = Math.max(...top.map((c) => c.wordCount));
-      const winner = top.find((c) => c.wordCount === maxWords)!;
-      return { index: winner.index, anchor: winner.idAnchor };
-    }
-  }
+  const named = scored.filter((block) => block.idCount > 0);
+  const candidates = named.length > 0 || words.size === 0
+    ? named
+    : scored.filter((block) => block.wordCount >= Math.min(2, words.size));
+  const top = bestOf(candidates);
+  if (!top) return null;
 
-  if (words.size > 0) {
-    const minShared = Math.min(2, words.size);
-    const eligible = scored.filter((c) => c.wordCount >= minShared);
-    if (eligible.length > 0) {
-      const maxWords = Math.max(...eligible.map((c) => c.wordCount));
-      const winner = eligible.find((c) => c.wordCount === maxWords)!;
-      return { index: winner.index, anchor: winner.wordAnchor };
-    }
-  }
+  // A question that names none of the item's ids can be about something else.
+  const asking = bestOf(candidates.filter((block) => block.asks));
+  if (asking && (asking.idCount > 0 || asking === top
+    || (asking.wordCount * 2 >= top.wordCount && !ISSUE_ID_RE.test(asking.text)))) return asking.index;
 
-  return null;
+  // "Should I start them?" often stands below what it is about, and names nothing.
+  const last = named.length > 0 ? candidates[candidates.length - 1]! : top;
+  const own = new Set(ids);
+  for (const block of scored.slice(last.index + 1, last.index + 3)) {
+    if (idsOf(block.text).some((id) => !own.has(id))) break;
+    if (block.asks) return block.index;
+  }
+  return top.index;
 }
 
-function trimAround(block: string, anchor: number): string {
-  if (block.length <= NEEDS_YOU_CONTEXT_MAX) return block;
-  const start = Math.max(0, Math.min(anchor - 40, block.length - NEEDS_YOU_CONTEXT_MAX));
-  const slice = block.slice(start, start + NEEDS_YOU_CONTEXT_MAX).trim();
-  return (start > 0 ? '…' : '') + slice + (start + NEEDS_YOU_CONTEXT_MAX < block.length ? '…' : '');
+/** `text` cut to {@link NEEDS_YOU_CONTEXT_MAX} characters around `anchor`, with `…` at each cut edge. */
+function cutAround(text: string, anchor: number): string {
+  // The two marks count, so the result never exceeds the limit.
+  const room = NEEDS_YOU_CONTEXT_MAX - 2;
+  const start = Math.max(0, Math.min(anchor, text.length - room));
+  const end = start + room;
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
+}
+
+/** Where a long block is cut: some words before the sentence that asks, else before the item's first id. */
+function anchorOf(text: string, itemText: string): number {
+  const question = ASKS_RE.exec(text);
+  if (question) {
+    const sentence = Math.max(...['. ', '! ', '? ', ': '].map((end) => text.lastIndexOf(end, question.index - 1) + 1), 0);
+    // A sentence longer than the room keeps its question mark.
+    return Math.max(sentence - 200, question.index - NEEDS_YOU_CONTEXT_MAX + 42, 0);
+  }
+  const positions = idsOf(itemText)
+    .map((id) => new RegExp(`\\b${escapeRegex(id)}\\b`, 'i').exec(text)?.index ?? -1)
+    .filter((index) => index >= 0);
+  return positions.length > 0 ? Math.max(0, Math.min(...positions) - 40) : 0;
 }
 
 /**
- * The "why" excerpt a Needs-you card shows (PAN-5283 D18, PAN-6356 FR-1).
- * When `itemText` is given, the block rule ({@link pickNeedsYouBlock}) picks
- * the message block that is the item's own passage, trimmed around its match
- * (D6). Otherwise — or when no block qualifies — falls back to the original
- * behaviour: every line holding a tick marker removed, whitespace collapsed,
- * and the last {@link NEEDS_YOU_CONTEXT_MAX} characters kept behind a
- * leading `…`. Null when nothing but the tick line was written.
+ * What a Needs-you card shows below the item (PAN-7710 D-3): the Markdown of
+ * the asking block, whole. A block with more than {@link NEEDS_YOU_CONTEXT_MAX}
+ * visible characters is cut as plain text, so no link or bold mark is split.
+ * Null when no block of the message belongs to the item.
  */
-export function needsYouContext(messageText: string, itemText?: string): string | null {
-  if (itemText) {
-    const blocks = needsYouBlocks(messageText);
-    const pick = pickNeedsYouBlock(blocks, itemText);
-    if (pick) return trimAround(blocks[pick.index]!, pick.anchor);
-  }
-  const prose = messageText
-    .split('\n')
-    .filter((line) => !line.includes(TICK_MARKER_PREFIX))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!prose) return null;
-  return prose.length > NEEDS_YOU_CONTEXT_MAX ? `…${prose.slice(-NEEDS_YOU_CONTEXT_MAX)}` : prose;
+export function needsYouContext(messageText: string, itemText: string): string | null {
+  const blocks = needsYouBlocks(messageText);
+  const index = pickNeedsYouBlock(blocks, itemText);
+  if (index === null) return null;
+  const text = needsYouPlainText(blocks[index]!);
+  return text.length <= NEEDS_YOU_CONTEXT_MAX ? blocks[index]! : cutAround(text, anchorOf(text, itemText));
 }

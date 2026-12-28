@@ -40,7 +40,7 @@ export interface NeedsYouCard {
   /** `text` without its trailing `<https://…>` target. */
   label: string;
   target?: string;
-  /** Why: the first-raised tick message's prose (D18). */
+  /** The paragraph of the first-raised tick message that asks, as Markdown (PAN-7710). */
   context?: string;
   firstRaisedTick?: number;
   firstRaisedAt?: string;

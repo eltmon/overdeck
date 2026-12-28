@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
 import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
+import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
 import { renderWithQuery, stubFetch } from './fixtures';
 
 vi.mock('../../../lib/wsTransport', () => ({
@@ -59,6 +60,35 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     );
     expect(screen.getByTestId('flywheel-needs-you-why')).toHaveTextContent('CI is red on main.');
     expect(screen.getByTestId('flywheel-needs-you-since')).toHaveTextContent('tick 12 · 14:12 · 9m ago');
+  });
+
+  it('renders bold text and links, and a click on a link does not jump (PAN-7710)', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    renderWithQuery(
+      <FlywheelNeedsYouCards
+        tick={tick([{
+          text: LONG_TICK_ITEM, firstRaisedTick: 1199, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm1199',
+          context: `${LONG_TICK_OLD_CONTEXT} <img src=x onerror=alert(1)>`,
+        }])}
+        inFlight={[]}
+        nowMs={NOW}
+        onNeedsYouClick={onNeedsYouClick}
+      />,
+    );
+    const text = screen.getByTestId('flywheel-needs-you-why');
+    expect(text.querySelector('strong')).toHaveTextContent('Deleting an account');
+    expect(text.textContent).not.toMatch(/\*\*|\]\(/);
+    // Raw HTML stays text.
+    expect(text.querySelector('img')).toBeNull();
+    expect(text).toHaveTextContent('<img src=x onerror=alert(1)>');
+    const link = within(text).getByRole('link', { name: 'PAN-9101' });
+    expect(link).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/issues/9101');
+    expect(link).toHaveAttribute('target', '_blank');
+    fireEvent.click(link);
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
+    fireEvent.click(text.querySelector('strong')!);
+    expect(onNeedsYouClick).toHaveBeenCalledTimes(1);
   });
 
   it('start button asks for confirmation before posting /api/agents', async () => {

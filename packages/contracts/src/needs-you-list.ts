@@ -12,7 +12,7 @@
  */
 import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText, type FeedRow } from './activity-feed';
 import type { DerivedIssueState } from './derived-issue-state';
-import { type FlywheelLastTick, needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
+import { type FlywheelLastTick, needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
 import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
 import { describePendingInput, formatIssueRef, needsYouAction, type PendingInputSubject } from './needs-you-input';
 
@@ -21,12 +21,12 @@ import { describePendingInput, formatIssueRef, needsYouAction, type PendingInput
 export interface FlywheelNeedsYouRow {
   key: string;
   text: string;
-  /** `text` without its trailing `<https://…>` target. */
+  /** `text` as plain text, without its trailing `<https://…>` target. */
   label: string;
   target?: string;
   /** The first-raised tick message's id, when the server sent one. */
   messageId?: string;
-  /** The first-raised tick message's prose (PAN-5283 D18). */
+  /** The paragraph of that message that asks, as Markdown (PAN-7710). */
   context?: string;
   firstRaisedTick?: number;
   firstRaisedAt?: string;
@@ -40,7 +40,7 @@ export function flywheelNeedsYouRows(tick: Pick<FlywheelLastTick, 'needsYou' | '
     return {
       key: needsYouItemKey(item.text),
       text: item.text,
-      label,
+      label: needsYouPlainText(label),
       ...(target ? { target } : {}),
       ...('firstRaisedMessageId' in item && item.firstRaisedMessageId ? { messageId: item.firstRaisedMessageId } : {}),
       ...('context' in item && item.context ? { context: item.context } : {}),

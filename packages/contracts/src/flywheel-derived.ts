@@ -70,7 +70,7 @@ export const FlywheelNeedsYouItem = Schema.Struct({
   firstRaisedAt: Schema.String,
   /** The first-raised tick message's id, when the harness records one. */
   firstRaisedMessageId: Schema.optional(Schema.String),
-  /** The first-raised message's prose without its tick line (PAN-5283 D18). */
+  /** The paragraph of that message that asks, as Markdown; plain text when it was too long and is cut (PAN-7710). */
   context: Schema.optional(Schema.String),
 })
 export type FlywheelNeedsYouItem = typeof FlywheelNeedsYouItem.Type
@@ -92,6 +92,16 @@ export function parseNeedsYouTarget(text: string): { label: string; target?: str
 /** Two items are the same item when their keys match; the target is not part of it. */
 export function needsYouItemKey(text: string): string {
   return parseNeedsYouTarget(text).label.toLowerCase()
+}
+
+/** Markdown as the words a reader sees: no marks, no addresses, single spaces (PAN-7710). */
+export function needsYouPlainText(markdown: string): string {
+  return markdown
+    .replace(/!?\[([^\]]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)/g, "$1")
+    .replace(/<https?:\/\/[^\s<>]+>/gi, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
 }
 
 /** Split a needs-you line on `;`: trimmed, empty pieces dropped, one per key. */

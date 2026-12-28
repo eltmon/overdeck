@@ -1,8 +1,8 @@
 /**
  * Needs-you action cards on the Flywheel Status tab (PAN-5283 FR-8, D14).
  *
- * Each card shows the question, why it was raised (the first-raised tick
- * message's prose), since when, a jump to that message, and — only when a
+ * Each card shows the question, the paragraph of the first-raised tick message
+ * that asks it (PAN-7710), since when, a jump to that message, and — only when a
  * structured source supplies one — a real control: the test-removal waiver,
  * a two-step Start, or Open <ID>. The whole card jumps to the message when it
  * has one (PAN-5275): inner controls stop the click so they keep their own
@@ -23,6 +23,7 @@ import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
+import { FlywheelRequestText } from '../needsYou/FlywheelRequest';
 import { clockTime } from './FlywheelHealthStrip';
 
 /** Shared link style for needs-you issue, PR and item-target links (PAN-5239 D6). */
@@ -213,9 +214,9 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 <Question card={card} inFlight={inFlight} onNavigateIssue={onNavigateIssue} />
               </span>
               {card.context && (
-                <span className="mt-0.5 block break-words text-xs text-muted-foreground" data-testid="flywheel-needs-you-why">
-                  {card.context}
-                </span>
+                <div className="mt-0.5 text-xs" data-testid="flywheel-needs-you-why">
+                  <FlywheelRequestText text={card.context} />
+                </div>
               )}
               <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
                 {card.firstRaisedTick !== undefined && card.firstRaisedAt && (

@@ -12,6 +12,7 @@ import {
   type TickMarker,
   type TickMarkerMessage,
 } from '../../../../src/lib/flywheel/tick-marker.js';
+import { LONG_TICK_ITEM, LONG_TICK_MESSAGE, LONG_TICK_PASSAGE } from '../../../../src/dashboard/frontend/tests/fixtures/flywheel-long-tick.js';
 
 const fixtures: TickMarker[] = [
   { tick: 3, pick: 'PAN-3964', phase: 'watch', inFlight: ['PAN-3964', 'PAN-3920'], needsYou: null },
@@ -192,12 +193,17 @@ describe('resolveNeedsYouItems (PAN-5198)', () => {
     expect(item).not.toHaveProperty('context');
   });
 
-  it('context is cut to the last 280 characters with a leading ellipsis', () => {
-    const prose = `${'a'.repeat(120)}\n  ${'b'.repeat(279)}`;
-    const [item] = resolveNeedsYouItems([proseTick(4, 'fix main', prose)]);
-    expect(item?.context).toHaveLength(281);
-    expect(item?.context).toBe(`… ${'b'.repeat(279)}`);
-    expect(item?.context?.startsWith('…')).toBe(true);
+  it('picks the paragraph that asks, not the first bullet that names one of two ids (PAN-7710)', () => {
+    const [item] = resolveNeedsYouItems([
+      { role: 'assistant', text: LONG_TICK_MESSAGE, createdAt: '2026-12-27T18:35:00Z', id: 'm1199' },
+    ]);
+    expect(item?.text).toBe(LONG_TICK_ITEM);
+    expect(item?.context).toBe(LONG_TICK_PASSAGE);
+  });
+
+  it('gives no context when no block belongs to the item (PAN-7710)', () => {
+    const [item] = resolveNeedsYouItems([proseTick(4, 'fix main', 'The deploy ran clean. Nothing else happened.')]);
+    expect(item).not.toHaveProperty('context');
   });
 });
 
@@ -243,23 +249,69 @@ describe('needsYouContext passage (PAN-6356)', () => {
     );
   });
 
-  it('returns exactly the previous tail output when nothing matches', () => {
-    const prose = `${'a'.repeat(120)}\n  ${'b'.repeat(279)}`;
-    const message = `${prose}\n${formatTickMarker({ tick: 4, pick: null, phase: 'watch', inFlight: [], needsYou: 'fix main' })}`;
-    expect(needsYouContext(message, 'fix main')).toBe(`… ${'b'.repeat(279)}`);
+  it('a question about another issue does not win for an item without ids (PAN-7710)', () => {
+    const message = [
+      '- The npm sign in expired on this machine, so the publish step waits for a sign in to npm.',
+      '- PAN-6978 has two approaches for the npm publish step. Which one do you prefer?',
+    ].join('\n');
+    expect(needsYouContext(message, 'npm needs a new sign in on this machine before the publish step')).toBe(
+      'The npm sign in expired on this machine, so the publish step waits for a sign in to npm.',
+    );
   });
 
-  it('trims a long block around the matched ID, keeping it under the 280-character budget', () => {
-    const before = 'x'.repeat(400);
-    const after = 'y'.repeat(196);
+  it('takes the question below an item without ids when it names no issue (PAN-7710)', () => {
     const message = [
-      `${before} PAN-3290 ${after}`,
-      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=PAN-3290 needs a decision',
+      'The npm sign in expired on this machine.',
+      '',
+      'Can you do it tonight?',
+      '',
+      'Will it rain?',
     ].join('\n');
-    const context = needsYouContext(message, 'PAN-3290 needs a decision');
-    expect(context?.startsWith('…')).toBe(true);
-    expect(context).toContain('PAN-3290');
-    expect(context?.length).toBeLessThanOrEqual(282);
+    expect(needsYouContext(message, 'npm sign in expired')).toBe('Can you do it tonight?');
+  });
+
+  it('an asking block after the bullets is not taken across a block about another issue (PAN-7710)', () => {
+    const own = 'PAN-9101 is not fixed yet.';
+    const other = 'PAN-9200 waits for its review.';
+    const question = 'Should I start it?';
+    expect(needsYouContext([`- ${own}`, '', question].join('\n'), 'start PAN-9101')).toBe(question);
+    expect(needsYouContext([`- ${own}`, `- ${other}`, '', question].join('\n'), 'start PAN-9101')).toBe(own);
+    // The third block after it is too far away to belong to it.
+    expect(needsYouContext([own, 'One.', 'Two.', question].join('\n\n'), 'start PAN-9101')).toBe(own);
+  });
+
+  it('the words of an address do not count, and an address with a ? asks nothing (PAN-7710)', () => {
+    const message = [
+      '- See [the log](https://ci.test/shared/mailbox/address?).',
+      '- The shared mailbox is not set up.',
+    ].join('\n');
+    expect(needsYouContext(message, 'set up the shared mailbox address')).toBe('The shared mailbox is not set up.');
+  });
+
+  it('keeps the Markdown of a block whole and cuts a long one as plain text (PAN-7710)', () => {
+    const link = `[PAN-3290](https://github.com/eltmon/overdeck/issues/3290?${'q'.repeat(700)})`;
+    const short = `**Decide** about ${link} today.`;
+    // Long only because of its address: the reader sees 30 characters.
+    expect(needsYouContext(short, 'PAN-3290 needs a decision')).toBe(short);
+
+    const long = `${'before '.repeat(100)}**${link}** has two ways out. Which **one** do you want? ${'after '.repeat(100)}`;
+    const cut = needsYouContext(long, 'PAN-3290 needs a decision')!;
+    expect(cut.length).toBeLessThanOrEqual(600);
+    expect(cut).toMatch(/^….*PAN-3290 has two ways out\. Which one do you want\? .*…$/);
+    expect(cut).not.toMatch(/\*\*|\]\(/);
+
+    const statement = `${'x'.repeat(900)} PAN-3290 ${'y'.repeat(196)}`;
+    const aroundId = needsYouContext(statement, 'PAN-3290 needs a decision')!;
+    expect(aroundId).toMatch(/^….*PAN-3290/);
+    expect(aroundId.length).toBeLessThanOrEqual(600);
+
+    const longSentence = `PAN-3290: ${'z'.repeat(900)} yes or no?`;
+    expect(needsYouContext(longSentence, 'PAN-3290 needs a decision')).toMatch(/yes or no\?$/);
+  });
+
+  it('shows a table row with dots between its cells (PAN-7710)', () => {
+    const message = ['| Issue | State |', '|---|---|', '| PAN-3290 | waits for you |'].join('\n');
+    expect(needsYouContext(message, 'PAN-3290 needs a decision')).toBe('PAN-3290 · waits for you');
   });
 
   it('pickNeedsYouBlock returns null when no block qualifies', () => {

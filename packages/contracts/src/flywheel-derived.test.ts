@@ -5,6 +5,7 @@ import {
   TickMarker,
   decodeFlywheelDerivedStatus,
   needsYouItemKey,
+  needsYouPlainText,
   needsYouTick,
   parseNeedsYouTarget,
   splitNeedsYouItems,
@@ -199,5 +200,12 @@ describe("needsYouTick (PAN-5666)", () => {
   it("is null with no tick in either run", () => {
     expect(needsYouTick({ lastTick: null })).toBeNull()
     expect(needsYouTick({ lastTick: null, previousRun: null })).toBeNull()
+  })
+})
+
+describe("needsYouPlainText (PAN-7710)", () => {
+  it("drops marks and addresses and keeps link text", () => {
+    expect(needsYouPlainText("**Read** [the plan](https://x.test/a_(b)?c=1) and `run`  __it__ <https://x.test/y>")).toBe("Read the plan and run it")
+    expect(needsYouPlainText("![a chart](https://x.test/c.png) shows 2 * 3, snake_case and [ ]")).toBe("a chart shows 2 * 3, snake_case and [ ]")
   })
 })
