@@ -24,6 +24,8 @@ import {
   type CrewRest,
 } from './tiered-crews';
 import { CrewRow, HarnessOptions, SessionModelOptions, WorkhorseOptions } from './CrewRow';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface TieredExecutionSectionProps {
   formData: SettingsConfig;
@@ -376,10 +378,10 @@ export function TieredExecutionSection({
   };
 
   return (
-    <section id="tiered-execution" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('tiered-execution')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Route className="w-4 h-4 text-muted-foreground" />
-        Tiered Execution
+        {settingsPlaceLabel('tiered-execution')}
       </h2>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-muted/20">

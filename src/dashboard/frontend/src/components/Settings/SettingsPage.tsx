@@ -61,6 +61,8 @@ import { useJevSettings } from './hooks/useJevSettings';
 import { type CloisterConfig, type OpenRouterCatalogResponse, type SaveSettingsResponse } from './SettingsPage.types';
 import { loadVoiceHardwareSettings, normalizeVoiceSettings, VOICE_HARDWARE_STORAGE_KEY } from './voiceSettingsDefaults';
 import { SETTINGS_NAV_ITEMS } from './settingsPageConstants';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from './settingsPlace';
 
 export { buildMiniMaxFormData } from './miniMaxFormData';
 
@@ -534,9 +536,9 @@ export function SettingsPage() {
       }
     >
       {/* Model Routing */}
-      <section id="model-routing" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('model-routing')} className="py-6 scroll-mt-4">
         <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-          Model Routing
+          {settingsPlaceLabel('model-routing')}
         </h2>
 
         <ModelPresetsBar onPresetChanged={handlePresetChanged} beforePreview={flushAutosave} />
@@ -709,7 +711,7 @@ export function SettingsPage() {
       />
 
       {/* Desktop App settings — shown only inside Electron */}
-      <div id="desktop" className="py-6 scroll-mt-4">
+      <div {...settingsPlaceProps('desktop')} className="py-6 scroll-mt-4">
         <DesktopSettingsSection />
       </div>
 

@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { popoutTerminal } from '../../TerminalPanel';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 export type AntigravityAuthMode = 'auto' | 'google-sign-in' | 'api-key' | 'agent-platform';
 type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent-platform';
@@ -140,8 +142,9 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
           {/* Explicit google-sign-in with an active marker: status.error is antigravityKeyringUnavailableMessage, already shown above. */}
           {!status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-foreground">Antigravity credential</span>
+            <span className="text-xs font-medium text-foreground">{settingsPlaceLabel('provider-google-credential')}</span>
             <select
+              {...settingsPlaceProps('provider-google-credential')}
               value={status.setting}
               disabled={busy !== null}
               onChange={(event) => void changeMode(event.target.value as AntigravityAuthMode)}

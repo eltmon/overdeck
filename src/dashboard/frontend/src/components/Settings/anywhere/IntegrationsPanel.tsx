@@ -42,6 +42,8 @@ import {
   type IntegrationsResponse,
 } from './integrationsApi';
 import { SlackChannelDefaults } from './SlackChannelDefaults';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const RECENT_REQUESTS_SHOWN = 20;
 
@@ -361,9 +363,9 @@ export function IntegrationsPanel() {
   };
 
   return (
-    <div data-component="anywhere-integrations-panel" data-state={panelState}>
+    <div {...settingsPlaceProps('anywhere-integrations')} data-component="anywhere-integrations-panel" data-state={panelState} className="scroll-mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h3 className="text-sm font-medium text-foreground">Integrations</h3>
+        <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('anywhere-integrations')}</h3>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void handleRefresh()} disabled={refreshing} className={buttonClass}>
             Refresh
