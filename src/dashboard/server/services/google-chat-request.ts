@@ -35,6 +35,7 @@ export const GOOGLE_CHAT_TEXT = {
   askEmpty: 'The text field is empty. Write your answer in it, then click Send my answer.',
   askAgain: 'The card shows another question now. Look at it and answer again.',
   askNotReady: 'Overdeck is still sending this card. Try again in a few seconds.',
+  askOnCard: 'Overdeck does not read a reply to a card. Answer on the card itself.',
 } as const;
 
 export const GOOGLE_CHAT_STOP_TEXT: ChatStopTexts = {

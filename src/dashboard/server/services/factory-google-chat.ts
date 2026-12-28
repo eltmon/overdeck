@@ -13,8 +13,11 @@
  *   else.
  * - "stop" ends the work of its record: in a direct message that is a known thread's, else the newest
  *   work that runs now.
- * - A click belongs to the record whose open question has the choice id of the button (D-7). Google may
+ * - A click on the card of a question or a permission request goes to `google-chat-asks.ts` (PAN-7719). Any
+ *   other click belongs to the record whose open question has the choice id of the button (D-7). Google may
  *   have opened a new thread for the card.
+ * - A reply or a "stop" in a direct message below a card that still waits answers nothing and reaches no
+ *   work: the person is told to use the card (PAN-7719 D-5).
  *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
@@ -32,7 +35,8 @@ import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
-import { createGoogleChatAsks } from './google-chat-asks.js';
+import { parseCardAnswer } from './google-chat-ask-card.js';
+import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import { startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { labelOf } from './google-chat-text.js';
@@ -53,6 +57,8 @@ const TO_AGENT_KEY = 'toAgent';
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
   readonly api: Pick<GoogleChatApi, 'post'>;
+  /** The answers to questions and permission requests on their cards (PAN-7719). */
+  readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
   config(): Promise<NormalizedIntegrationsConfig['googleChat']>;
   readonly github: GitHubProjectLookups;
   stopConversation(name: string): Promise<DoorAnswer>;
@@ -135,7 +141,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
   };
 }
 
-function defaultDeps(): Omit<GoogleChatHandlerDeps, 'store' | 'api'> {
+function defaultDeps(): Omit<GoogleChatHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
     ...defaultChatDeps(),
     config: async () => (await loadConfigNoMigration()).config.integrations.googleChat,
@@ -144,7 +150,7 @@ function defaultDeps(): Omit<GoogleChatHandlerDeps, 'store' | 'api'> {
   };
 }
 
-export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps> & Pick<GoogleChatHandlerDeps, 'store' | 'api'>): GoogleChatHandler {
+export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps> & Pick<GoogleChatHandlerDeps, 'store' | 'api' | 'asks'>): GoogleChatHandler {
   const deps: GoogleChatHandlerDeps = { ...defaultDeps(), ...overrides };
   const { store } = deps;
   const chat = new ChatDelegation(googleChatPort(deps), deps);
@@ -176,6 +182,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
   }
 
   async function message(written: Ask, action: 'start' | 'steer' | 'stop'): Promise<IntegrationHandlerOutcome> {
+    if (written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
     const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
     const named = readGoogleChatRequest(written.text, { ...lookups, defaultProject: null });
@@ -205,6 +212,8 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
   }
 
   async function click(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const answer = parseCardAnswer(ask.text);
+    if (answer !== null) return chat.done(ask, await deps.asks.click(ask, answer));
     const choiceId = parseProjectChoice(ask.text)?.choiceId;
     const [record] = choiceId === undefined ? [] : await store.find((candidate) => inSameSpace(ask)(candidate) && candidate.choice?.id === choiceId);
     // Without a record the core finds no open question under the click's own key, and says so.
@@ -237,7 +246,10 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       if (ask !== null) chat.recorded(ask);
     },
     isStarting: (key) => chat.isStarting(key),
-    idle: () => chat.idle(),
+    async idle(): Promise<void> {
+      await chat.idle();
+      await deps.asks.idle();
+    },
   };
 }
 
@@ -252,9 +264,9 @@ export function startGoogleChatDelegation({ directory, handlers, installs }: {
 }): () => void {
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
-  const handler = createGoogleChatHandler({ store, api });
+  const { asks, watch } = createGoogleChatAsks({ api, installs });
+  const handler = createGoogleChatHandler({ store, api, asks });
   const unregister = handlers.register(handler);
-  const { watch } = createGoogleChatAsks({ api, installs });
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   return () => {
     unregister();

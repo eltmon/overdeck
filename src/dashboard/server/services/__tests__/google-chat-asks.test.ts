@@ -303,3 +303,31 @@ describe('the end of an ask', () => {
     expect(messages().at(-1)).toMatchObject({ space: DM, thread: 't-click', text: GOOGLE_CHAT_TEXT.askFailed });
   });
 });
+
+describe('what others can see', () => {
+  it('no public post, record file or log line holds the question, the command or the answer', async () => {
+    direct = null;
+    waiting = { 'agent-pan-1': [QUESTION, PERMISSION] };
+    await pass([work()], 2);
+    const [question, permission] = await store.all();
+    const inSpace = { space: 'AAAA', thread: 't1', direct: false };
+    await click(`ask:${question!.id}:0:send\n`, inSpace);
+    await click(`perm:${permission!.id}:allow`, { ...inSpace, requester: ALICE });
+    await click(`ask:${question!.id}:0:send\nmy own words`, inSpace);
+    waiting = { 'agent-pan-1': [PERMISSION] };
+    await click(`perm:${permission!.id}:allow`, inSpace);
+    expect(answered.map(({ answer }) => answer)).toEqual([{ answers: ['my own words'] }, { behavior: 'allow', confirmedSince: null }]);
+    expect((await store.all()).map(({ state }) => state)).toEqual(['closed', 'closed']);
+
+    // The starter saw both on private cards, and everybody else one line.
+    expect(JSON.stringify(calls)).toMatch(SECRETS);
+    expect(publicTexts).toEqual([JSON.stringify({ kind: 'text', text: GOOGLE_CHAT_TEXT.asked })]);
+    expect(messages().filter(({ viewer }) => viewer === null)).toHaveLength(1);
+    expect(messages().filter(({ card }) => card !== null).map(({ card }) => card!.buttons)).toEqual([[], []]);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.join('\n')).not.toMatch(SECRETS);
+    const file = await readFile(join(dir, 'asks.json'), 'utf8');
+    expect(file).toContain('toolu_1');
+    expect(file).not.toMatch(SECRETS);
+  });
+});

@@ -19,7 +19,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { createChatAskSources, type ChatAskSources } from './chat-ask-sources.js';
 import { ChatAskStore, type ChatAskRecord } from './chat-ask-store.js';
 import { ChatAskWatch, type ChatAskSendPort } from './chat-ask-watch.js';
-import { ChatAsks, type ChatAskAnswerPort, type ChatAskEvent } from './chat-asks.js';
+import { ChatAsks, type ChatAskAnswerPort, type ChatAskEvent, type ChatAsksDeps } from './chat-asks.js';
 import { isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { askCard } from './google-chat-ask-card.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
@@ -46,7 +46,6 @@ export interface GoogleChatAskEvent extends ChatAskEvent {
   readonly direct: boolean;
 }
 
-export type GoogleChatAsks = ChatAsks<GoogleChatAskEvent, GoogleChatAskRecord>;
 export type GoogleChatAskWatch = ChatAskWatch<GoogleChatAskRecord, GoogleChatThreadRecord>;
 
 function isText(value: unknown): value is string {
@@ -147,6 +146,23 @@ function answerPort(api: AskApi): ChatAskAnswerPort<GoogleChatAskEvent, GoogleCh
   };
 }
 
+type AnswerDeps = Omit<ChatAsksDeps<GoogleChatAskEvent, GoogleChatAskRecord>, 'store' | 'port'> & { readonly store: GoogleChatAskStore; readonly api: AskApi };
+
+export class GoogleChatAsks extends ChatAsks<GoogleChatAskEvent, GoogleChatAskRecord> {
+  private readonly records: GoogleChatAskStore;
+
+  constructor({ api, ...deps }: AnswerDeps) {
+    super({ ...deps, port: answerPort(api) });
+    this.records = deps.store;
+  }
+
+  /** Does the thread belong to a card that still waits for its answer? */
+  async hasOpenCard({ installationId, space, thread }: Pick<GoogleChatAskEvent, 'installationId' | 'space' | 'thread'>): Promise<boolean> {
+    if (thread === null) return false;
+    return (await this.records.all()).some((ask) => ask.state !== 'closed' && ask.installationId === installationId && ask.dm?.space === space && ask.dm.thread === thread);
+  }
+}
+
 export interface GoogleChatAsksDeps {
   readonly api: AskApi;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
@@ -168,6 +184,6 @@ export function createGoogleChatAsks({
   log = (line) => console.info(line),
 }: GoogleChatAsksDeps): { readonly asks: GoogleChatAsks; readonly watch: GoogleChatAskWatch } {
   const shared = { store, installs, sources, now, log };
-  const asks: GoogleChatAsks = new ChatAsks({ ...shared, port: answerPort(api) });
+  const asks = new GoogleChatAsks({ ...shared, api });
   return { asks, watch: new ChatAskWatch({ ...shared, asks, port: sendPort(api), newId }) };
 }

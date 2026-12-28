@@ -15,10 +15,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import type { AskAnswer, AskResult, PendingAsk } from '../chat-ask-sources.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
-import type { GoogleChatApi, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
+import type { GoogleChatApi, GoogleChatCardPost, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
+import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskRecord, type GoogleChatAskWatch } from '../google-chat-asks.js';
 import { GOOGLE_CHAT_STOP_TEXT as STOP_TEXT, GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
@@ -72,10 +74,20 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
   };
 }
 
-function clickBody(value: string, { user = ALICE, thread = 't1', direct = false }: { user?: string; thread?: string | null; direct?: boolean } = {}): object {
+interface Clicked {
+  readonly user?: string;
+  readonly thread?: string | null;
+  readonly direct?: boolean;
+  /** What the text field holds; absent on a card without one. */
+  readonly typed?: string;
+}
+function clickBody(value: string, { user = ALICE, thread = 't1', direct = false, typed }: Clicked = {}): object {
   next += 1;
   return {
-    commonEventObject: { parameters: { overdeckValue: value, overdeckInstall: ALICE } },
+    commonEventObject: {
+      parameters: { overdeckValue: value, overdeckInstall: ALICE },
+      ...(typed === undefined ? {} : { formInputs: { overdeckInput: { stringInputs: { value: [typed] } } } }),
+    },
     chat: {
       user: { name: `users/${user}`, displayName: 'Someone', type: 'HUMAN' },
       eventTime: `2026-12-27T12:00:${String(next % 60).padStart(2, '0')}Z`,
@@ -95,8 +107,12 @@ interface Posted {
   readonly post: GoogleChatPost;
   readonly patienceMs: number | undefined;
 }
-class FakeGoogleChat implements Pick<GoogleChatApi, 'post'> {
+class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updateCard' | 'direct'> {
   readonly posts: Posted[] = [];
+  /** The cards of questions and permission requests as they look now, by space and key. */
+  readonly asked = new Map<string, IntegrationChatCard>();
+  directSpace: string | null = DIRECT;
+  cardFailure: Error | null = null;
   failure: Error | null = null;
   /** Until it resolves, every post waits. */
   gate: Promise<void> = Promise.resolve();
@@ -105,6 +121,19 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post'> {
     await this.gate;
     if (this.failure) throw this.failure;
     this.posts.push({ to, post, patienceMs: options?.patienceMs });
+  }
+  async postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: { readonly patienceMs?: number }): Promise<string | null> {
+    await this.post(installationId, to, post, options);
+    this.asked.set(`${to.space}/${post.key}`, post.card);
+    return to.thread ?? 'card-thread';
+  }
+  async updateCard(_installationId: string, space: string, post: GoogleChatCardPost): Promise<void> {
+    if (this.cardFailure) throw this.cardFailure;
+    expect(this.asked.has(`${space}/${post.key}`)).toBe(true);
+    this.asked.set(`${space}/${post.key}`, post.card);
+  }
+  async direct(): Promise<string | null> {
+    return this.directSpace;
   }
   /** `<viewer or everybody>@<thread>: <text or card title>` */
   said(): string[] {
@@ -136,11 +165,40 @@ let delegation: boolean;
 let spaceProjects: Record<string, string>;
 let projects: ProjectEntry[];
 let clock: number;
+let askStore: GoogleChatAskStore;
+let watch: GoogleChatAskWatch;
+/** What an agent or a conversation waits for, by its name. */
+let waiting: Record<string, PendingAsk[]>;
+let answered: Array<{ name: string; ref: string; answer: AskAnswer }>;
+/** What the door says to an answer. */
+let door: (answer: AskAnswer) => AskResult;
+/** Who is allowed besides the connected person; null when the connection is gone. */
+let allowlist: string[] | null;
+let askLogs: string[];
 
 function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler {
+  const { asks, watch: sender } = createGoogleChatAsks({
+    api: chat,
+    store: askStore,
+    installs: { get: async () => (allowlist === null ? null : ({ installer: { id: ALICE, name: 'Alice' }, allowlist: allowlist.map((id) => ({ id, name: id })) } as never)) },
+    sources: {
+      read: async ({ name }) => waiting[name] ?? [],
+      answer: async ({ name }, { ref }, answer) => {
+        const result = door(answer);
+        answered.push({ name, ref, answer });
+        if (result.kind === 'delivered') waiting[name] = [];
+        return result;
+      },
+    },
+    now: () => clock,
+    newId: () => `ask-${(next += 1)}`,
+    log: (line) => askLogs.push(line),
+  });
+  watch = sender;
   return createGoogleChatHandler({
     store,
     api: chat,
+    asks,
     config: async () => ({ delegation, spaceProjects }),
     listProjects: async () => projects,
     resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
@@ -211,13 +269,22 @@ beforeEach(async () => {
   projects = [project('myn', 'Mind Your Now'), project('krux', 'Krux')];
   clock = NOW;
   next = 0;
+  askStore = new GoogleChatAskStore(() => join(dir, 'asks.json'));
+  waiting = {};
+  answered = [];
+  door = () => ({ kind: 'delivered' });
+  allowlist = [];
+  askLogs = [];
   handler = open();
 });
 afterEach(async () => {
   await handler.idle();
   for (const line of logs) expect(line).toMatch(/^\[google-chat-agent\] [0-9a-f-]{36} [a-z_]+$/);
-  const file = await readFile(join(dir, 'records.json'), 'utf8').catch(() => '');
-  for (const secret of [SECRET_WORDS, 'Alice Example']) expect(file).not.toContain(secret);
+  for (const line of askLogs) expect(line).toMatch(/^\[google-chat-ask\] ask-\d+ [a-z_]+$/);
+  for (const name of ['records.json', 'asks.json']) {
+    const file = await readFile(join(dir, name), 'utf8').catch(() => '');
+    for (const secret of [SECRET_WORDS, 'Alice Example']) expect(file).not.toContain(secret);
+  }
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -556,6 +623,198 @@ describe('stop', () => {
     await send(clickBody(value));
     expect(created).toEqual([]);
     expect(last()).toBe(`${ALICE}@t1: ${GOOGLE_CHAT_TEXT.choiceClosed}`);
+  });
+});
+
+describe('the card of a question or a permission request', () => {
+  const AGENT = 'agent-pan-123';
+  const option = (label: string) => ({ label, description: '' });
+  const asked = (question: string, labels: string[]) => ({ question, header: '', multiSelect: false, options: labels.map(option) });
+  const QUESTION: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [asked(SECRET_WORDS, ['Postgres', 'SQLite'])] };
+  const TWO: PendingAsk = { kind: 'question', ref: 'toolu_2', questions: [asked('First?', ['a', 'b']), asked('Second?', ['c', 'd'])] };
+  const PERMISSION: PendingAsk = { kind: 'permission', ref: 'sha256:ab', tool: 'Bash command', details: `echo ${SECRET_WORDS}`, cut: false };
+
+  /** Alice's work in the space waits for `ask`, whose card is now in her direct messages. */
+  async function waitFor(ask: PendingAsk, user = ALICE): Promise<GoogleChatAskRecord> {
+    await say({ text: 'fix PAN-123', user });
+    waiting = { [AGENT]: [ask] };
+    await pass();
+    chat.posts.length = 0;
+    messages.length = 0;
+    const all = await askStore.all();
+    expect(all.at(-1)).toMatchObject({ state: 'open', person: user });
+    return all.at(-1)!;
+  }
+  async function pass(count = 1): Promise<void> {
+    for (let i = 0; i < count; i += 1) await watch.pass(await store.pending());
+  }
+  const cardOf = ({ id, dm }: GoogleChatAskRecord): IntegrationChatCard => chat.asked.get(`${dm!.space}/ask:${id}`)!;
+  const valueOf = (ask: GoogleChatAskRecord, label: string): string => cardOf(ask).buttons.find((button) => button.label === label)!.value;
+  /** A click on the button with this label, in the direct messages. */
+  const press = (ask: GoogleChatAskRecord, label: string, more: Clicked = {}): Promise<void> => send(clickBody(valueOf(ask, label), { direct: true, thread: 'card-thread', ...more }));
+  const state = async ({ id }: GoogleChatAskRecord): Promise<string> => (await askStore.get(id))!.state;
+  const answers = (): AskAnswer[] => answered.map(({ answer }) => answer);
+  const CLOSED = { title: 'PAN-123', buttons: [], input: null };
+
+  it('a click on a choice answers the question', async () => {
+    const ask = await waitFor(QUESTION);
+    await press(ask, 'SQLite', { typed: '' });
+    expect(answered).toEqual([{ name: AGENT, ref: 'toolu_1', answer: { answers: ['SQLite'] } }]);
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(await state(ask)).toBe('closed');
+    expect(chat.posts).toEqual([]);
+  });
+
+  it('a written answer arrives with its line breaks', async () => {
+    const ask = await waitFor(QUESTION);
+    await press(ask, 'Send my answer', { typed: 'MySQL:\n- one\n\n- two' });
+    expect(answers()).toEqual([{ answers: ['MySQL:\n- one\n\n- two'] }]);
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+  });
+
+  it('a click on a choice ignores what the field holds', async () => {
+    const ask = await waitFor(QUESTION);
+    await press(ask, 'Postgres', { typed: 'MySQL' });
+    expect(answers()).toEqual([{ answers: ['Postgres'] }]);
+  });
+
+  it('Send with an empty field delivers nothing', async () => {
+    const ask = await waitFor(QUESTION);
+    for (const typed of ['', ' \n ']) await press(ask, 'Send my answer', { typed });
+    await press(ask, 'Send my answer');
+    expect(answered).toEqual([]);
+    expect(chat.said()).toEqual(Array.from({ length: 3 }, () => `all@card-thread: ${GOOGLE_CHAT_TEXT.askEmpty}`));
+    expect(await state(ask)).toBe('open');
+    await press(ask, 'Send my answer', { typed: 'MySQL' });
+    expect(answers()).toEqual([{ answers: ['MySQL'] }]);
+  });
+
+  it.each([['Allow', 'allow', 'Allowed.'], ['Deny', 'deny', 'Denied.']])('Allow and Deny reach the door once: %s', async (label, behavior, text) => {
+    const ask = await waitFor(PERMISSION);
+    expect(cardOf(ask).text).toBe(`Bash command.\n\necho ${SECRET_WORDS}`);
+    const value = valueOf(ask, label);
+    await send(clickBody(value, { direct: true }), false);
+    await send(clickBody(value, { direct: true }));
+    await send(clickBody(value, { direct: true, thread: 't9' }));
+    expect(answers()).toEqual([{ behavior, confirmedSince: null }]);
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text });
+    expect(chat.said().at(-1)).toBe(`all@t9: ${GOOGLE_CHAT_TEXT.askClosed}`);
+  });
+
+  it('another person, a second click, a card in another space and a closed ask deliver nothing and say why', async () => {
+    chat.directSpace = null;
+    const ask = await waitFor(PERMISSION);
+    expect(ask.dm).toEqual({ space: SPACE, thread: 't1', viewer: ALICE });
+    const allow = valueOf(ask, 'Allow');
+    await send(clickBody(allow, { user: BOB }));
+    // Alice's own direct messages are another place than the card.
+    await send(clickBody(allow, { direct: true, thread: 't8' }));
+    expect(answered).toEqual([]);
+    expect(await state(ask)).toBe('open');
+    waiting = {};
+    await send(clickBody(allow));
+    expect(await state(ask)).toBe('closed');
+    await send(clickBody(allow));
+    expect(answered).toEqual([]);
+    // In the space only the person who clicked sees it.
+    expect(chat.said()).toEqual([
+      `${BOB}@t1: ${GOOGLE_CHAT_TEXT.askNotYours}`,
+      `all@t8: ${GOOGLE_CHAT_TEXT.askClosed}`,
+      `${ALICE}@t1: ${GOOGLE_CHAT_TEXT.askClosed}`,
+      `${ALICE}@t1: ${GOOGLE_CHAT_TEXT.askClosed}`,
+    ]);
+    expect(chat.posts.every(({ patienceMs }) => patienceMs === POST_PATIENCE_MS)).toBe(true);
+  });
+
+  it('a person removed from the allowlist', async () => {
+    allowlist = [BOB];
+    const ask = await waitFor(PERMISSION, BOB);
+    allowlist = [];
+    await press(ask, 'Allow', { user: BOB });
+    expect(answered).toEqual([]);
+    expect(chat.said()).toEqual([`all@card-thread: ${GOOGLE_CHAT_TEXT.askNotAllowed}`]);
+    expect(await state(ask)).toBe('open');
+  });
+
+  it('two questions in turn on one card', async () => {
+    const ask = await waitFor(TWO);
+    const [first] = cardOf(ask).buttons;
+    expect(cardOf(ask).text).toMatch(/^Question 1 of 2\./);
+    await press(ask, 'b');
+    expect(answered).toEqual([]);
+    expect(cardOf(ask).text).toMatch(/^Question 2 of 2\.\n\nSecond\?/);
+    // The card of the first question, still on another device: neither its buttons nor its field count.
+    await send(clickBody(first!.value, { direct: true, typed: 'old' }));
+    await send(clickBody(`ask:${ask.id}:0:send`, { direct: true, typed: 'old' }));
+    expect(answered).toEqual([]);
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.askAgain}`]);
+    await press(ask, 'Send my answer', { typed: 'my own' });
+    expect(answers()).toEqual([{ answers: ['b', 'my own'] }]);
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+  });
+
+  it('a late Allow needs Allow anyway', async () => {
+    const since = new Date(NOW - 3 * HOUR).toISOString();
+    door = (answer) => ('behavior' in answer && answer.behavior === 'allow' && answer.confirmedSince === null ? { kind: 'late', since } : { kind: 'delivered' });
+    const ask = await waitFor(PERMISSION);
+    const allow = valueOf(ask, 'Allow');
+    await press(ask, 'Allow');
+    expect(cardOf(ask).buttons.map(({ label }) => label)).toEqual(['Allow anyway', 'Deny']);
+    expect(cardOf(ask).text).toContain('It has waited 3 hours');
+    await send(clickBody(allow, { direct: true }));
+    expect(await state(ask)).toBe('open');
+    await press(ask, 'Allow anyway');
+    expect(answers()).toEqual([null, null, since].map((confirmedSince) => ({ behavior: 'allow', confirmedSince })));
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Allowed.' });
+  });
+
+  it('a card that is still being sent takes no answer yet', async () => {
+    const ask = await waitFor(PERMISSION);
+    await askStore.update(ask.id, (current) => ({ ...current!, state: 'sending', dm: null }), clock);
+    await press(ask, 'Allow');
+    expect(answered).toEqual([]);
+    expect(chat.said()).toEqual([`all@card-thread: ${GOOGLE_CHAT_TEXT.askNotReady}`]);
+  });
+
+  it('a reply and a stop below a card start and stop nothing', async () => {
+    await tell('fix PAN-123');
+    waiting = { [AGENT]: [QUESTION] };
+    await pass();
+    const [ask] = (await askStore.all()) as [GoogleChatAskRecord];
+    expect(ask.dm).toEqual({ space: DIRECT, thread: 'card-thread', viewer: null });
+    const before = { launches: launches.length, messages: messages.length };
+    chat.posts.length = 0;
+    await tell('use Postgres for web', { reply: true, thread: 'card-thread' });
+    await tell('stop', { reply: true, thread: 'card-thread' });
+    expect({ launches: launches.length, messages: messages.length }).toEqual(before);
+    expect([answered, created, stoppedConversations]).toEqual([[], [], []]);
+    expect(chat.said()).toEqual(Array.from({ length: 2 }, () => `all@card-thread: ${GOOGLE_CHAT_TEXT.askOnCard}`));
+    expect(await state(ask)).toBe('open');
+    // Below a closed card the usual rules hold.
+    await press(ask, 'Postgres');
+    await tell('stop', { reply: true, thread: 'card-thread' });
+    expect(launches.at(-1)![0]).toBe('kill');
+  });
+
+  it('a project card still works', async () => {
+    await waitFor(QUESTION);
+    spaceProjects = {};
+    await say({ text: 'why is CI red?', thread: 't2' });
+    const { value } = chat.card().buttons[0]!;
+    await send(clickBody(value, { thread: 't2' }));
+    expect(created).toMatchObject([{ projectKey: 'krux' }]);
+    expect(answered).toEqual([]);
+  });
+
+  it('handle returns before the answer is passed on', async () => {
+    const ask = await waitFor(PERMISSION);
+    let release = (): void => undefined;
+    chat.gate = new Promise((resolve) => { release = resolve; });
+    await send(clickBody(valueOf(ask, 'Allow'), { user: BOB, direct: true }), false);
+    expect(chat.posts).toEqual([]);
+    release();
+    await handler.idle();
+    expect(chat.posts).toHaveLength(1);
   });
 });
 
