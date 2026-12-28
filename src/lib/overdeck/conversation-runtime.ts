@@ -101,6 +101,7 @@ import { conversationContextEnvExports, conversationLaunchContext, type Conversa
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 const execAsync = promisify(exec);
 const PROCESS_CLEANUP_GRACE_MS = 750;
 const PTY_SUPERVISOR_SOCKET_WAIT_MS = 30_000;
@@ -216,7 +217,7 @@ export async function stopConversationRuntime(conv: Conversation, name: string):
 // wrapping at the launcher, not from this character set.
 const SAFE_MODEL_PATTERN = MODEL_ID_PATTERN;
 export const SAFE_EFFORT_PATTERN = /^(low|medium|high)$/; // lane door only (PAN-4223 D20); conversations validate through conversation-effort.ts (PAN-4254)
-const SAFE_ISSUE_ID_PATTERN = /^[A-Z0-9]+-[0-9]+$/;
+const SAFE_ISSUE_ID_PATTERN = new RegExp(`^(?:${RALLY_ID}|[A-Z0-9]+-[0-9]+)$`);
 const PI_CONVERSATION_SOURCE_CONTRACT = [
   'Pi conversation source contract:',
   "A message marked source:'extension' was injected by the Overdeck orchestrator or another agent, not typed by the human operator.",

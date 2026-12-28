@@ -128,6 +128,8 @@ export interface Conversation extends LinkedRowFields {
   unread?: boolean;
   /** PAN-7135: the operator chose **Mark as unread**; opening the conversation clears it. */
   markedUnread?: boolean;
+  /** PAN-7670: answers to the operator's questions that were not on screen yet. Absent until the server has counted. */
+  newAnswerCount?: number;
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;

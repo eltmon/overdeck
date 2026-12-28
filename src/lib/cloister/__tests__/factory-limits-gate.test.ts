@@ -62,6 +62,20 @@ describe('factory-limits-gate', () => {
     expect(holds.find((hold) => hold.kind === 'project')?.scopeKey).toBe('project:demo:2026-12-14');
   });
 
+  // PAN-6605: ENG-1 costs $4 and OPS-1 $7, so the two together would pass the limit of $10.
+  it.each([
+    [['ENG', 'OPS'], 'ENG-1', 'OPS-1', 'ENG-2'],
+    [['US', 'DE'], 'US100', 'DE100', 'US101'],
+  ])('counts only the prefix of the issue that starts for a project with the prefixes %j', async (issuePrefixes, own, other, started) => {
+    fx = await budgetFixture({ enforce: true, issuePrefixes, projectBudget: { period: 'day', max_usd: 10 } });
+    fx.cost(own, 4);
+    fx.cost(other, 7);
+    const workspace = fx.workspace(started);
+    expect(fx.gate.preflightWorkLaunch({ issueId: started, workspace })).toEqual({ status: 'allowed' });
+    fx.cost(own, 7);
+    expect(() => fx!.gate.preflightWorkLaunch({ issueId: started, workspace })).toThrow('spent $11.00');
+  });
+
   it('reserves an attempt with the plan uid and the book', async () => {
     fx = await budgetFixture({ enforce: true, reserveUsd: 2, book: { issues: ['DEMO-1'], budget: { max_usd: 10 } } });
     const workspace = fx.workspace('DEMO-1');

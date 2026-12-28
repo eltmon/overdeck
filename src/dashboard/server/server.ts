@@ -195,12 +195,14 @@ import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
 import { conversationArchivedChildrenRouteLayer } from './routes/conversation-archived-children.js';
 import { conversationReadStateRouteLayer } from './routes/conversation-read-state.js';
+import { projectPersonalRouteLayer } from './routes/project-personal.js';
 import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
 import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
 import { conversationOutlineRouteLayer } from './routes/conversation-outline.js';
+import { conversationQuestionsRouteLayer } from './routes/conversation-questions.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
@@ -590,12 +592,14 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationKickoffRouteLayer,
   conversationArchivedChildrenRouteLayer,
   conversationReadStateRouteLayer,
+  projectPersonalRouteLayer,
   conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,
   conversationPreviewPortsRouteLayer,
   linkedOpenRouteLayer,
   conversationBookmarksRouteLayer,
   conversationOutlineRouteLayer,
+  conversationQuestionsRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,

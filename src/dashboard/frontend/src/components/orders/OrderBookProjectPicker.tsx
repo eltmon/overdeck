@@ -1,6 +1,6 @@
 /**
  * The project choice of the Order books page (PAN-7687): a button that opens the shared
- * ProjectPickerList, with its filter and owner groups. The page offers All projects above the
+ * ProjectPickerList, with its search, stars and owner groups. The page offers All projects above the
  * projects; the form for a new book does not, because a book belongs to one project.
  */
 import { useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronsUpDown } from 'lucide-react';
 
+import { useProjectPersonal } from '../../lib/projectPersonal';
 import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL } from '../CommandDeck/projectsData';
 import { ProjectMark } from '../frame/ProjectMark';
@@ -33,6 +34,7 @@ export function OrderBookProjectPicker({ value, onChange, allowAll = false, labe
   const triggerRef = useRef<HTMLButtonElement>(null);
   const registered = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
   const projects = pickerProjects(registered.data ?? [], useDeckProjectList());
+  useProjectPersonal(projects.length > 0); // read before the menu opens, so its first rows are in their final order
 
   const isAll = value === ALL_PROJECTS_KEY;
   const text = isAll ? ALL_PROJECTS_LABEL : value === null ? placeholder : projects.find((project) => project.key === value)?.name ?? value;
@@ -66,7 +68,7 @@ export function OrderBookProjectPicker({ value, onChange, allowAll = false, labe
             returnFocusRef={triggerRef}
             anchorRef={triggerRef}
             anchorSide="bottom-start"
-            className="fixed z-[1000] max-h-[70vh] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto"
+            className="fixed z-[1000] max-h-[70vh] w-[460px] max-w-[calc(100vw-16px)] overflow-y-auto"
           >
             <ProjectPickerList
               projects={projects}

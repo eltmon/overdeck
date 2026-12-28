@@ -28,6 +28,18 @@ export function projectIssuePrefixes(key: string, project: ProjectConfig): strin
 }
 
 /**
+ * PAN-6605: the prefixes whose issues pipeline membership reads, upper-case and
+ * without duplicates; empty when it cannot read the project. A GitHub project
+ * builds its ids as `<issue_prefix>-<number>`, so its `issue_prefixes` do not count.
+ */
+export function membershipIssuePrefixes(project: ProjectConfig): string[] {
+  const tracker = tryResolveProjectTrackerType(project);
+  if (tracker === null) return [];
+  return [...new Set([getIssuePrefix(project), ...(tracker === 'github' ? [] : project.issue_prefixes ?? [])]
+    .flatMap((prefix) => (prefix?.trim() ? [prefix.trim().toUpperCase()] : [])))];
+}
+
+/**
  * PAN-6887: whether only an issue prefix makes this project resolve to Linear.
  * Such a project may keep its issues on GitHub, so a person can connect it. A
  * multi-repo root is left out: one tracker cannot be read from several remotes.

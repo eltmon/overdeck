@@ -18,6 +18,7 @@ import { HeaderDockButtons, StageHeaderChanges, type HeaderChanges } from './hea
 import { useStageDeck } from '../../Stage/StageDeckContext';
 import { SkillsButton } from '../../skills/SkillsButton';
 import { BookmarksButton } from '../bookmarks/BookmarksButton';
+import { QuestionsButton } from '../questions/QuestionsButton';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 export interface ConversationHeaderProps {
@@ -271,6 +272,7 @@ export function ConversationHeader({
             </button>
           )}
 
+          <QuestionsButton />
           <BookmarksButton />
 
           {/* Overflow menu — long-tail / prefs / config / destructive */}

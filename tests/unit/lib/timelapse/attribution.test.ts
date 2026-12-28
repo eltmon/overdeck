@@ -42,6 +42,14 @@ describe('attributeCommits', () => {
     });
   });
 
+  it('reads the Rally issue of an agent name, also with a slot (PAN-6605)', async () => {
+    const attributes = await attributeCommits([
+      commit({ sha: 'c1', attribution: { source: 'agent', value: 'agent-us100' } }),
+      commit({ sha: 'c2', attribution: { source: 'agent', value: 'agent-de100-slot-2' } }),
+    ], deps());
+    expect([attributes.c1!.issue, attributes.c2!.issue]).toEqual(['US100', 'DE100']);
+  });
+
   it('falls back to the latest session when every session ended before the commit', async () => {
     const sessionsFor = vi.fn(async () => [
       session('s-1', '2026-12-01T00:00:00Z', 'm-old', 'pi'),

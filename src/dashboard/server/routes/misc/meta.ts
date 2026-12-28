@@ -12,7 +12,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
-import { projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
+import { membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
 import { getUpdateManager } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
@@ -122,7 +122,7 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   path: p.config.path,
   linearTeam: getIssuePrefix(p.config) || null,
   issuePrefixes: projectIssuePrefixes(p.key, p.config), // PAN-6887
-  membershipQueryable: Boolean(getIssuePrefix(p.config)),
+  membershipQueryable: membershipIssuePrefixes(p.config).length > 0,
   githubRepo: p.config.github_repo || null,
   gitlabRepo: p.config.gitlab_repo || null, // PAN-5161
   owner: p.config.owner?.trim() || null, // PAN-5161

@@ -87,6 +87,7 @@ import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js'
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
@@ -640,17 +641,18 @@ export async function listPanesWithBackend(now: number): Promise<readonly Backen
  */
 export async function readIssueFromTracker(issueId: string): Promise<TrackerIssueFacts | null> {
   const { loadConfigSync } = await import('../config.js');
-  const { createJiraTrackerForIssue, createTracker, createTrackerFromConfig } = await import('../tracker/factory.js');
+  const factory = await import('../tracker/factory.js');
   const { resolveGitHubIssue, resolveTrackerType } = await import('../tracker-utils.js');
   const { Effect } = await import('effect');
 
-  // PAN-5152: a Jira issue is read from its project's Jira tracker first.
-  if (resolveTrackerType(issueId) === 'jira') {
+  // PAN-5152: a Jira issue is read from its project's Jira tracker first; a Rally one only from Rally (PAN-6605).
+  const owner = resolveTrackerType(issueId);
+  if (owner === 'jira' || owner === 'rally') {
     try {
-      const issue = await Effect.runPromise(createJiraTrackerForIssue(issueId).getIssue(issueId));
+      const issue = await Effect.runPromise((owner === 'jira' ? factory.createJiraTrackerForIssue(issueId) : factory.createRallyTrackerForIssue(issueId)).getIssue(issueId));
       return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
-      // Jira did not answer; the configured trackers below may.
+      if (owner === 'rally') return null; // When Jira did not answer, the configured trackers below may.
     }
   }
 
@@ -675,8 +677,8 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
     try {
       if (type === 'github' && !gh.isGitHub) continue;
       const tracker = type === 'github' && gh.isGitHub
-        ? createTracker({ ...trackers.github, type: 'github', owner: gh.owner, repo: gh.repo })
-        : createTrackerFromConfig(trackers, type);
+        ? factory.createTracker({ ...trackers.github, type: 'github', owner: gh.owner, repo: gh.repo })
+        : factory.createTrackerFromConfig(trackers, type);
       const issue = await Effect.runPromise(tracker.getIssue(issueId));
       return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
@@ -797,7 +799,7 @@ export async function getDerivedIssueState(
 
 /** `feature/pan-3917` → `PAN-3917`. Anything else has no issue. */
 export function issueIdFromBranch(branch: string | undefined): string | null {
-  const match = /^feature\/([a-z]+-\d+)$/i.exec(branch ?? '');
+  const match = new RegExp(`^feature/(${RALLY_ID}|[a-z]+-\\d+)$`, 'i').exec(branch ?? '');
   return match?.[1] ? match[1].toUpperCase() : null;
 }
 

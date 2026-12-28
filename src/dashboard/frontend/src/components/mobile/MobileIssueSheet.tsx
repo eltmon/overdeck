@@ -18,6 +18,7 @@
 import type { PhoneIssueEvent } from '@overdeck/contracts';
 
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { useOpenClaim } from '../../lib/openProjects';
 import { derivedForIssue, firstAgentByIssueId, getPipelineIssuePhase } from '../../lib/pipeline-state';
 import { useDashboardStore, selectAgents } from '../../lib/store';
 import type { Agent, Issue } from '../../types';
@@ -55,6 +56,7 @@ export function MobileIssueSheet({
   event?: { kind: PhoneIssueEvent; at: string | null } | null;
   onBack: () => void;
 }) {
+  useOpenClaim({ issue: issueId });
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const { issue, status } = useIssueRecord(issueId);

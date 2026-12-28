@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { backgroundExecFile } from '../background-exec.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { resolveGitCommonDir } from '../git/git-dir-fs.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { findProjectByPath } from '../projects.js';
 import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import { PR_LISTING_ACTIVE_TTL_MS, PR_LISTING_IDLE_TTL_MS, prListingIdleTtlMs } from './pr-freshness.js';
@@ -56,7 +57,7 @@ export async function shouldListPullRequests(projectPath: string): Promise<boole
 export const PR_CACHE_IDLE_TTL_MS = PR_LISTING_IDLE_TTL_MS;
 
 /** An Overdeck issue branch (same pattern as `issueIdFromBranch` in webhook-handlers.ts; inlined to avoid an import cycle). */
-const ISSUE_BRANCH_PATTERN = /(?:feature|strike|bypass)\/[a-z]+-\d+$/i;
+const ISSUE_BRANCH_PATTERN = new RegExp(`(?:feature|strike|bypass)/(?:${RALLY_ID}|[a-z]+-\\d+)$`, 'i');
 
 /**
  * `activeTtlMs`, or `prListingIdleTtlMs()` when `rows` is a listing with no

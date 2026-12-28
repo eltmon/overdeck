@@ -108,8 +108,9 @@ you** (a table with the agent and how long it has waited), **Ready for a go-ahea
 with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
 running agent or conversation; expand a row to read its workspace's memory status and latest
 observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
-**Finished this week**. **Projects** (busiest first) and **Memory activity** (the latest actionable
-memory observations) sit side by side at the bottom. The summary tiles, the Activity Feed and the
+**Finished this week**. **Projects** (starred, used lately, then the others by owner, the busiest
+first; a star on each tile) and **Memory activity** (the latest actionable memory observations) sit
+side by side at the bottom. The summary tiles, the Activity Feed and the
 Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
 their content is in Memory activity and Working now. The Feature registry moved to the
 [Knowledge](#knowledge) page; Memory activity shows its size and links there.
@@ -125,9 +126,10 @@ The arrow beside the send button opens a **When you send** menu that lists every
 shortcut, including **Talk it through first**, which discusses the task before filing anything. A
 hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
 Talk it through first** link. The project chip picks where the work runs: pick a project from the
-owner-grouped list (the same rows as the project switcher, each showing
-`<n> working`, else `<n> in review`, else `idle`), filter it by name or key
-once there are more than 8, choose **Not in a project** to run in your home
+list (the same rows and order as the project switcher: Starred, Used lately, then the rest by
+owner, each showing `<n> working`, else `<n> in review`, else `idle`), search it by name, issue
+number, path or a pasted GitHub link once there are more than 8
+([Find a project](/configuration/projects#find-a-project)), choose **Not in a project** to run in your home
 folder, or **Add a project…**. Model and Thinking pickers sit in the same toolbar, and
 the mic button dictates into the composer. The send button always stays at the right end of that
 toolbar. When the window is narrow, the Send-mode and Thinking pickers shorten to an icon and one

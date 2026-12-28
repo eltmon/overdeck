@@ -4,6 +4,7 @@ import { printAgentTargetFailure, resolveCliSingleAgentId } from '../agent-targe
 import { getAgentState, messageAgent } from '../../lib/agents.js';
 import { issueOwesRework } from '../../lib/work-agent-lifecycle.js';
 import { loadRemoteAgentState, sendToRemoteAgent } from '../../lib/remote/index.js';
+import { isInsideHarness } from '../../lib/harness-process.js';
 import { closeOpenDecisionOnOperatorMessage } from '../../lib/cloister/operator-decision.js';
 
 export interface TellOptions {
@@ -127,12 +128,12 @@ async function laneVerdictRefusal(agentId: string): Promise<string | null> {
 /**
  * PAN-6286: whether this process speaks with the operator's rights, so its message answers an open
  * `pan ask`: an operator shell, or a conversation that holds the operator credential (the operator's
- * own and the Flywheel's). An agent or a lane does not, and one that tells itself never answers its
- * own question. It runs after delivery, so a failed lookup leaves the question open and never reports
+ * own and the Flywheel's). An agent or a lane does not, also when it cleared its agent id (PAN-7670),
+ * and one that tells itself never answers its own question. It runs after delivery, so a failed lookup leaves the question open and never reports
  * a delivered message as failed.
  */
 async function answersAsOperator(agentId = process.env.OVERDECK_AGENT_ID): Promise<boolean> {
-  if (!agentId) return true;
+  if (!agentId) return !isInsideHarness(process.env);
   if (!agentId.startsWith('conv-')) return false;
   const [{ getConversationByAgentId }, { readConversationPaneRole }, { conversationTokenRole }, { isIsolatedTokenRole }] = await Promise.all([
     import('../../lib/overdeck/conversations.js'),
