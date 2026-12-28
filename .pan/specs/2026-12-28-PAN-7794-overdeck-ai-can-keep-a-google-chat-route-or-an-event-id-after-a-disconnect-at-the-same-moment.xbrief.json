@@ -1,0 +1,321 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:15:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7794: overdeck.ai can keep a Google Chat route or an event id after a disconnect at the same moment",
+    "updated": "2026-12-28T18:21:57.772Z"
+  },
+  "plan": {
+    "id": "pan-7794",
+    "title": "overdeck.ai can keep a Google Chat route or an event id after a disconnect at the same moment",
+    "status": "proposed",
+    "uid": "5f93f89d-9ce8-4358-81b8-4bff81e04419",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T18:15:19Z",
+    "updated": "2026-12-28T18:21:57.772Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7794",
+        "label": "PAN-7794",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7827",
+        "label": "PAN-7720 (must merge before privacy-text)",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "connect",
+      "google-chat",
+      "privacy",
+      "concurrency"
+    ],
+    "narratives": {
+      "Problem": "Four races between messages, connects, disconnects and takeovers leave Google Chat routes, event ids or an unlisted record on overdeck.ai.",
+      "Proposal": "The install object runs connects and disconnects one at a time and ends a connection only after its running events, and the account object deletes its entry only for the connection that ended.",
+      "NonGoals": "- No change in the install objects of Linear, Slack and Jira; moving Jira's queue into the base class changes no behavior. Only two rules in the account object are shared on purpose: `removed: false` keeps the entry, and a list drops only the entry it asked about.\n- No fix for the same connect-during-disconnect race of Linear, Slack and Jira.\n- No retry for an uninstall call that fails during machine removal or account deletion (PAN-7695), and no change to `uninstallAllIntegrations`.\n- No retry for a route whose clear call failed: it is cleared when it is next used, as today.\n- No change to the time limits of handled ids (PAN-7696).\n- No new table, column, provider status or setting.\n- No deploy of a Worker, no publication of the privacy page and no change of its date (PAN-7721).\n- No changelog.d entry: nobody can use Google Chat yet.\n- No Google Chat section written here if PR #7827 has not merged."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Connects and disconnects of one Google Chat connection run one at a time (PRD D-1).",
+        "rationale": "Jira's install object already does this, so it is a known pattern here."
+      },
+      {
+        "summary": "A disconnect waits for the events that are running (PRD D-2, D-3).",
+        "rationale": "It also removes a held message that would otherwise stay for up to 24 hours; checked on real workerd."
+      },
+      {
+        "summary": "When a connect meets a disconnect, the later one wins (PRD D-1, D-6).",
+        "rationale": "The issue accepts both or neither; the order of arrival is what the person did last."
+      },
+      {
+        "summary": "The privacy text keeps a smaller P159 instead of losing it.",
+        "rationale": "A failed clear call can still leave a route, so deleting the block would make the page untrue."
+      },
+      {
+        "summary": "The fix covers Google Chat only.",
+        "rationale": "The issue names Google Chat; the other providers store their tokens under other rules and have PAN-7695."
+      }
+    ],
+    "items": [
+      {
+        "id": "end-connection",
+        "title": "A Google Chat connection ends completely, also when messages and a takeover meet it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:15:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7794",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-install.ts",
+            "services/connect/src/integrations/install-base.ts",
+            "services/connect/src/integrations/jira-install.ts",
+            "tests/unit/services/connect/integration-google-chat-end.test.ts",
+            "tests/unit/services/connect/integration-google-chat-install.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-end.test.ts tests/unit/services/connect/integration-google-chat-install.test.ts tests/unit/services/connect/integration-google-chat-routes.test.ts tests/unit/services/connect/integration-google-chat-calls.test.ts tests/unit/services/connect/integration-jira-install.test.ts",
+            "npm run typecheck:connect",
+            "npx vitest run tests/integration/services/connect/miniflare-google-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "all named unit test files pass",
+            "typecheck:connect completes without errors",
+            "miniflare-google-chat.test.ts passes on real workerd"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "account-entry",
+            "privacy-text"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7794.md: queue connects and disconnects, end a connection in one place after its running events, and check the connection again after a forward."
+        },
+        "items": [
+          {
+            "id": "end-connection.ac1",
+            "title": "Given a mention or a click that waits for the account object, when the person disconnects, then the event still answers `forwarded`, and afterwards `seen_deliveries` and `chat_routes` are empty and no route object names the connection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "end-connection.ac2",
+            "title": "Given a route write or a forward that is still running, when an uninstall arrives, then the uninstall returns only after that event has finished and its route is cleared.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "end-connection.ac3",
+            "title": "Given a forward that is still running, when the same account connects again, then the old event records no id and writes no route.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "end-connection.ac4",
+            "title": "When another overdeck.ai account takes the Google account over, then every route object of the first connection is cleared and its handled ids are deleted; and when the call to the new account fails, for a takeover or a first connect, then no record, id or route persists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "end-connection.ac5",
+            "title": "When the first account cannot be told of a takeover, then the first connection persists with its record, allowlist, routes and handled ids, and accepts the next message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-entry",
+        "title": "A disconnect that meets a new connect leaves the record and its account entry, or neither",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:15:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7794",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-google-chat-end.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-end.test.ts tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/integration-jira-config.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "all named unit test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7794.md: delete the account entry only up to the connection that the install object says it removed."
+        },
+        "items": [
+          {
+            "id": "account-entry.ac1",
+            "title": "Given a disconnect that is running, when the same account connects again before or after the uninstall answers, then the install record and the entry in `integration_installs` both persist with the same `installed_at`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-entry.ac2",
+            "title": "Given a connect that is running, when a disconnect queues behind it, then both the record and the entry are deleted; and when a connect fails during a disconnect, then neither persists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-entry.ac3",
+            "title": "When an install list meets a new connect after `unknown_install`, or a machine is removed after the connection moved to another machine, then the entry of the living connection persists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-entry.ac4",
+            "title": "When a disconnect ends, then held messages of the ended connection are deleted, and a message received for the newer connection persists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-entry.ac5",
+            "title": "When an uninstall answers without `installedAt` (Linear, Slack, Jira), then `removeInstall` deletes the entry and all held events of that workspace, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-text",
+        "title": "The privacy page says only what can still stay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:15:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7794",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7794.md: wait for PR #7827 on main, replace block P159 and its proof rows, and get the operator's yes for the wording."
+        },
+        "items": [
+          {
+            "id": "privacy-text.ac1",
+            "title": "Block P159 of `docs/legal/privacy.md` renders the exact text of WI-3: only a route note whose clear call failed can stay, with no statement about left-over event ids, a whole record, or a takeover.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac2",
+            "title": "`docs/legal/EVIDENCE.md` names `clearRoutes`, `tellRoute`, `deliver` and `spaceChanged` in row P159, names only P145 for `chat_routes`, and contains no reference to #7794.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac3",
+            "title": "When the operator has approved the new wording, then row P159 of `docs/legal/EVIDENCE.md` shows the id of that answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac4",
+            "title": "A comment on PAN-7721 shows the approved text and states that the connect Worker with this change is deployed before the page goes online.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "end-connection",
+        "to": "account-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "end-connection",
+        "to": "privacy-text",
+        "type": "blocks"
+      },
+      {
+        "from": "account-entry",
+        "to": "privacy-text",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7794-overdeck-ai-can-keep-a-google-chat-route-or-an-event-id-after-a-disconnect-at-the-same-moment.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
