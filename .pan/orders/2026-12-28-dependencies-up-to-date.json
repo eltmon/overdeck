@@ -6,7 +6,28 @@
     "laneAConcurrency": 1,
     "posture": "open"
   },
-  "items": [],
+  "items": [
+    {
+      "issue": "PAN-7804",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T17:16:27.966Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7806",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T17:16:27.966Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
   "createdAt": "2026-12-28T17:16:25.655Z",
-  "updatedAt": "2026-12-28T17:16:25.655Z"
+  "updatedAt": "2026-12-28T17:16:27.967Z"
 }
