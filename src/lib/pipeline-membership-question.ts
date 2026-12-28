@@ -11,6 +11,7 @@
  */
 import { EPIC_LABEL } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
+import { limitRefusedUntil } from './github-quota/second-try.js';
 
 /** Every label a gather reads. */
 export const PIPELINE_LABELS: readonly string[] = [...STALE_PIPELINE_LABELS, 'ready', EPIC_LABEL];
@@ -37,6 +38,8 @@ export interface RepositoryAnswer {
   newestChange: string | null;
   openCount: number;
   labelled?: ChangedIssue[];
+  /** What changed while its pages were read is in it already. */
+  hasLateChanges?: true;
   /** Branches of every pull request merged since then; null: every merge there is. A fork's are left out. */
   merged: { heads: string[]; since: number | null };
 }
@@ -154,36 +157,105 @@ function mergedOf({ merged }: RawRepository): RepositoryAnswer['merged'] {
   };
 }
 
-/** The answer of one repository, after the pages behind `first`. */
-async function complete(question: RepositoryQuestion, first: RawRepository, readAt: number, graphql: MembershipGraphql): Promise<RepositoryAnswer> {
-  const { repository, since, labelled } = question;
-  const askOne = async (asked: RepositoryQuestion, body: string): Promise<RawRepository> => {
-    const [raw] = await send([{ repository: asked.repository, body }], graphql);
-    if (raw instanceof Error) throw raw;
-    return raw!;
-  };
+/** The read of one repository's lists, page by page. */
+interface Reading {
+  /** What is really read: all open ones when that is fewer pages. */
+  as: RepositoryQuestion;
+  /** Before its first request left (ms). */
+  readAt: number;
+  first: RawRepository | null;
+  lists: IssuePages[] | null;
+}
 
-  const openCount = totalOf(first.count, 'the open count');
-  const total = totalOf(first.issues, 'the number of issues');
-  if (since !== null && total > PAGE && total > openCount) {
-    // All open ones are fewer pages. The labelled closed ones would be missing then, so they are read too.
-    const all = { repository, since: null, labelled: true };
-    return complete(all, await askOne(all, firstPages(all)), readAt, graphql);
+/**
+ * Reads that the limit for looks cut off, by repository. The next question for the same goes on at the page where it
+ * stopped: from page one again, a long list would never end while each page needs a place (PAN-7499).
+ */
+const cutOff = new Map<string, Reading & { question: RepositoryQuestion }>();
+/** The clock of this machine may be ahead of GitHub's. */
+const OVERLAP_MS = 5 * 60_000;
+
+export function resetCutOffReadsForTests(): void {
+  cutOff.clear();
+}
+
+function cutOffRead({ repository, since, labelled }: RepositoryQuestion): Reading | null {
+  const reading = cutOff.get(repository.toLowerCase());
+  return reading && reading.question.since === since && reading.question.labelled === labelled ? reading : null;
+}
+
+/** The answer of one repository, after the pages behind the first. */
+async function complete(question: RepositoryQuestion, reading: Reading, graphql: MembershipGraphql): Promise<RepositoryAnswer> {
+  const key = question.repository.toLowerCase();
+  const wasCutOff = cutOff.get(key) === reading && reading.lists !== null;
+  try {
+    await readPages(question, reading, graphql);
+    const whole = wasCutOff ? await withChangesSince(answerOf(reading), question.repository, graphql) : answerOf(reading);
+    cutOff.delete(key);
+    return whole;
+  } catch (error) {
+    if (limitRefusedUntil(error) === null) cutOff.delete(key);
+    else cutOff.set(key, Object.assign(reading, { question }));
+    throw error;
   }
+}
 
-  const lists = [new IssuePages('issues', first.issues), ...(labelled ? [new IssuePages('labelled', first.labelled)] : [])];
+/** After `readPages`. */
+function answerOf({ as, readAt, first, lists }: Reading): RepositoryAnswer {
+  return {
+    readAt, since: as.since, issues: lists![0]!.issues, openCount: totalOf(first!.count, 'the open count'),
+    newestChange: rowsOf(first!.newest, 'the newest issue')[0]?.updatedAt ?? null,
+    ...(lists![1] ? { labelled: lists![1].issues } : {}),
+    merged: mergedOf(first!),
+  };
+}
+
+async function askOne(asked: RepositoryQuestion, body: string, graphql: MembershipGraphql): Promise<RawRepository> {
+  const [raw] = await send([{ repository: asked.repository, body }], graphql);
+  if (raw instanceof Error) throw raw;
+  return raw!;
+}
+
+async function readPages(question: RepositoryQuestion, reading: Reading, graphql: MembershipGraphql): Promise<void> {
+  if (reading.lists === null) {
+    const total = reading.first && totalOf(reading.first.issues, 'the number of issues');
+    if (question.since !== null && total !== null && total > PAGE && total > totalOf(reading.first!.count, 'the open count')) {
+      // All open ones are fewer pages. The labelled closed ones would be missing then, so they are read too.
+      reading.as = { repository: question.repository, since: null, labelled: true };
+      reading.first = null;
+    }
+    if (reading.first === null) {
+      reading.readAt = Date.now();
+      reading.first = await askOne(reading.as, firstPages(reading.as), graphql);
+    }
+    totalOf(reading.first.issues, 'the number of issues');
+    reading.lists = [new IssuePages('issues', reading.first.issues), ...(reading.as.labelled ? [new IssuePages('labelled', reading.first.labelled)] : [])];
+  }
   for (;;) {
-    const unfinished = lists.filter((list) => list.next !== undefined);
-    if (unfinished.length === 0) break;
-    const page = await askOne(question, unfinished.map((list) => issueList(list.name, question, list.next)).join(' '));
+    const unfinished = reading.lists.filter((list) => list.next !== undefined);
+    if (unfinished.length === 0) return;
+    const page = await askOne(reading.as, unfinished.map((list) => issueList(list.name, reading.as, list.next)).join(' '), graphql);
     for (const list of unfinished) list.add(page[list.name]);
   }
-  return {
-    readAt, since, issues: lists[0]!.issues, openCount,
-    newestChange: rowsOf(first.newest, 'the newest issue')[0]?.updatedAt ?? null,
-    ...(lists[1] ? { labelled: lists[1].issues } : {}),
-    merged: mergedOf(first),
-  };
+}
+
+/** A read that was cut off took minutes, so what changed meanwhile is asked for at its end. */
+async function withChangesSince(answer: RepositoryAnswer, repository: string, graphql: MembershipGraphql): Promise<RepositoryAnswer> {
+  const as = { repository, since: answer.readAt - OVERLAP_MS, labelled: false };
+  const reading: Reading = { as, readAt: Date.now(), first: await askOne(as, firstPages(as), graphql), lists: null };
+  await readPages(as, reading, graphql);
+  const late = answerOf(reading);
+  // So much changed that all open ones were read again.
+  if (late.since === null) return late;
+  const issues = new Map(answer.issues.map((issue) => [issue.number, issue]));
+  const labelled = answer.labelled && new Map(answer.labelled.map((issue) => [issue.number, issue]));
+  for (const issue of late.issues) {
+    if (answer.since === null && issue.state === 'closed') issues.delete(issue.number);
+    else issues.set(issue.number, issue);
+    if (issue.labels.some((label) => PIPELINE_LABELS.includes(label.toLowerCase()))) labelled?.set(issue.number, issue);
+    else labelled?.delete(issue.number);
+  }
+  return { ...late, since: answer.since, issues: [...issues.values()], ...(labelled ? { labelled: [...labelled.values()] } : {}), hasLateChanges: true };
 }
 
 function requestsOf(questions: readonly RepositoryQuestion[]): RepositoryQuestion[][] {
@@ -207,14 +279,19 @@ function requestsOf(questions: readonly RepositoryQuestion[]): RepositoryQuestio
  */
 export async function askMembership(questions: readonly RepositoryQuestion[], graphql: MembershipGraphql): Promise<Map<string, RepositoryAnswer | Error>> {
   const readAt = Date.now();
-  const firsts: Array<{ question: RepositoryQuestion; raw: RawRepository | Error }> = [];
-  for (const request of requestsOf(questions)) {
+  const firsts: Array<{ question: RepositoryQuestion; raw: RawRepository | Reading | Error }> = [];
+  for (const question of questions) {
+    const reading = cutOffRead(question);
+    if (reading) firsts.push({ question, raw: reading });
+  }
+  for (const request of requestsOf(questions.filter((question) => cutOffRead(question) === null))) {
     const answers = await send(request.map((question) => ({ repository: question.repository, body: firstPages(question) })), graphql);
     firsts.push(...request.map((question, index) => ({ question, raw: answers[index]! })));
   }
   const result = new Map<string, RepositoryAnswer | Error>();
   for (const { question, raw } of firsts) {
-    const answer = raw instanceof Error ? raw : await complete(question, raw, readAt, graphql).catch(asError);
+    const reading = raw instanceof Error || 'as' in raw ? raw : { as: question, readAt, first: raw, lists: null };
+    const answer = reading instanceof Error ? reading : await complete(question, reading, graphql).catch(asError);
     result.set(question.repository.toLowerCase(), answer);
   }
   return result;

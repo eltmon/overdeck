@@ -212,7 +212,7 @@ async function read(repository: string, mark: string | undefined, { ask }: Repos
   const labelsAt = answer.readAt;
   let state = new IssueState().take(answer);
   let whole = true;
-  if (answer.issues.length > PAGE || (answer.labelled?.length ?? 0) > PAGE) {
+  if (!answer.hasLateChanges && (answer.issues.length > PAGE || (answer.labelled?.length ?? 0) > PAGE)) {
     // The pages are not of one moment: what changed while they were read is asked for, not taken from an answer that is there.
     answer = await ask(repository, { since: answer.readAt - OVERLAP_MS, labelled: false }, { fresh: true });
     if (answer.since === null) {
