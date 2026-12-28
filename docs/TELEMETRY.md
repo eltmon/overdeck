@@ -542,6 +542,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
 - `/api/github/local-state`
+- `/api/github/organizations`
+- `/api/github/organizations/repositories`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`
 - `/api/github/pull-requests/by-issue/:issueId`

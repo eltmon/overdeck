@@ -49,7 +49,29 @@ export async function getGhUserToken(read: ReadGhToken = execGhAuthToken): Promi
   return token;
 }
 
-/** Forget the token: after GitHub answered 401 to it, and between tests. */
+export type GitProtocol = 'ssh' | 'https';
+
+let cachedProtocol: { protocol: Promise<GitProtocol>; at: number } | null = null;
+
+async function readGitProtocol(): Promise<GitProtocol> {
+  try {
+    const { stdout } = await execFileAsync('gh', ['config', 'get', 'git_protocol', '--host', 'github.com'], {
+      encoding: 'utf-8', timeout: 10_000, env: { ...process.env, OVERDECK_GH_METERED: '1' },
+    });
+    return stdout.trim() === 'ssh' ? 'ssh' : 'https';
+  } catch {
+    return 'https';
+  }
+}
+
+/** PAN-7686: how `gh` clones from github.com. It reads a local file, so it spends no limit. */
+export function ghGitProtocol(): Promise<GitProtocol> {
+  if (!cachedProtocol || Date.now() - cachedProtocol.at >= USER_TOKEN_TTL_MS) cachedProtocol = { protocol: readGitProtocol(), at: Date.now() };
+  return cachedProtocol.protocol;
+}
+
+/** Forget the token: after GitHub answered 401 to it, when a person asks anew, and between tests. A new login can change the protocol too. */
 export function forgetGhUserToken(): void {
   cached = null;
+  cachedProtocol = null;
 }
