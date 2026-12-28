@@ -1,0 +1,519 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T21:06:48Z",
+    "author": "overdeck/0.102.1",
+    "description": "Plan for PAN-7841: costs that were counted twice are corrected where a transcript proves it"
+  },
+  "plan": {
+    "id": "pan-7841",
+    "title": "Past costs of Claude Code sessions with other providers' models were counted twice: correct what a transcript proves",
+    "status": "running",
+    "uid": "3e53da22-5b4a-48d3-825c-da4f3dc6f688",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T21:06:48Z",
+    "updated": "2026-12-28T21:06:48Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7841",
+        "label": "PAN-7841",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7828",
+        "label": "PAN-7828, the cause",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs",
+      "hooks"
+    ],
+    "narratives": {
+      "Problem": "Until PAN-7828 the recorder counted a reply without a request id once for each transcript line. On the measured machine that is 11 % of all recorded cost, in 1,479 sessions, nearly all from July and August 2026. The usage page, the issues and the public spend report show too much.",
+      "Proposal": "A background step compares the stored lines with the transcripts. What is proven to be too many goes into a file beside the archive, then out of the database, then the archive line is overwritten with spaces in place. The readers notice, the cost view says it, one command puts it back.",
+      "NonGoals": "- A figure that no transcript proves stays as it is.\n- No estimate and no rule without a transcript; POST /api/costs/deduplicate stays as it is and is not used.\n- Costs that were never recorded are PAN-7830.\n- The archive is not renamed, shortened or sorted.\n- No setting and no flag.\n- The public spend report is not made anew here."
+    },
+    "metadata": {
+      "sizeJustification": "One result for the user: past figures that are proven wrong are right, with a way back. Taking out without the sums, the readers or the way back would leave the stores in disagreement."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "proof",
+        "title": "A pure check says which lines a transcript proves to be too many",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/lib/costs/double-count-proof.ts",
+            "src/lib/costs/claude-transcript-file.ts",
+            "src/lib/costs/__tests__/double-count-proof.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/double-count-proof.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New file. A group is all archive lines of one session with the same model and the same four token counts that have no requestId and no source, when the first and the last are less than 1 second apart. provenKeys(transcripts of the session: main and subagents) reads assistant lines with usage and without requestId, line by line, and gives for each model and token counts the set of message ids and the number of lines. A group of n lines is proven when exactly one message id has these counts and the transcript has at least n lines of it. Then the first line stays and n - 1 are too many. Everything else stays: two message ids, fewer lines than n, no transcript, a span of 1 second or more. The function also takes a ready list of proven groups in place of transcripts (see D6)."
+        },
+        "items": [
+          {
+            "id": "proof.ac1",
+            "title": "Given one reply with two transcript lines and two archive lines, when it is checked, then exactly the second archive line is too many",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac2",
+            "title": "Given two replies with different message ids and the same model and counts, when they are checked, then none is too many",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac3",
+            "title": "Given a group without a transcript, or with fewer transcript lines than archive lines, or that spans 1 second or more, when it is checked, then it stays as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac4",
+            "title": "Given an entry of pan cost backfill for a reply that the recorder has too, when the whole transcript has exactly one such reply, then the entry of the backfill is too many and that of the recorder stays; given a transcript that is cut off, damaged, still written, or without the counts of another entry of the session, then both stay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sums",
+        "title": "The sum per issue follows a deletion",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/lib/overdeck/cost-issue-rollup.ts",
+            "tests/lib/overdeck/cost-issue-rollup-update.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-issue-rollup-update.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "cost_agent_rollup, cost_session_rollup and cost_issue_day_rollup have an AFTER DELETE trigger, cost_issue_rollup has only AFTER INSERT and AFTER UPDATE. Add cost_issue_rollup_ad_v1 with the first half of the update trigger: subtract OLD, delete an emptied grain, find last_ts again. Existing databases get it in the same way as the other triggers of this file."
+        },
+        "items": [
+          {
+            "id": "sums.ac1",
+            "title": "Given rows of an issue, when one is deleted, then the row of cost_issue_rollup equals the sums over cost_events again, also when it was the newest or the last one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sums.ac2",
+            "title": "Given a database without the trigger, when it is opened, then it has it and the sums are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "take-out",
+        "title": "The surplus goes into a file first, then out of both stores",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/lib/costs/double-count-correction.ts",
+            "src/lib/costs/__tests__/double-count-correction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/double-count-correction.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New correctDoubleCounts({maxMs, now, proof?}). Sessions with groups come from one streamed read of the archive that keeps the byte offset of each line. In each turn: (1) append to costs/double-counted.jsonl, next to the archive, one line for each surplus archive line (offset, the exact text) and for each surplus cost_events row (all columns), mode 600, then fsync; (2) delete these rows in small paced transactions, the triggers correct the sums (the one for the days adds up a whole day for each row, so all at once would hold the lock for seconds); (3) overwrite each surplus archive line and the line break before it in place with spaces of the same number of bytes, after a check that the text at the offset is exactly the kept text; (4) append a line that says this batch is finished. The archive is never renamed or shortened, so a recorder that appends at the same time loses nothing and the offsets of all readers stay valid. The spaces are then the end of the line before, which stays the same JSON: no blank line is left, on which a script such as the one of the spend report would fail. A batch without its finished line is done again from the file: the deletion and the overwriting change nothing the second time. When the text at the offset is another one, the archive was replaced: nothing is changed, the finished line says so, and the next run reads the archive again. app_settings keeps double_count_correction with done, the number and the sum. It is done after one pass over all sessions with a transcript, in the order of their ids; the last id is kept, so that no session is read twice."
+        },
+        "items": [
+          {
+            "id": "take-out.ac1",
+            "title": "Given proven groups, when it runs, then archive, cost_events and the four sums count each reply once, and double-counted.jsonl has every removed line and row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "take-out.ac2",
+            "title": "Given a stop after each of the four steps, when it runs again, then the result is the same as without a stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "take-out.ac3",
+            "title": "Given the real recorder writing to the archive at the same time, when both end, then no new line is lost or damaged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "take-out.ac4",
+            "title": "Given a group that nothing proves, when it runs, then its lines and rows are byte for byte the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "take-out.ac5",
+            "title": "Given an archive that was replaced after the scan, when it would overwrite, then it changes nothing and reports it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readers",
+        "title": "The usage ledger and the spend index notice the change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/lib/timelapse/spend-index.ts",
+            "src/dashboard/server/services/__tests__/usage-ledger-double-count.test.ts",
+            "src/lib/timelapse/__tests__/spend-index.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-ledger-double-count.test.ts src/lib/timelapse/__tests__/spend-index.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Both keep sums of the bytes they have read and see only a new inode or a shorter file. They also compare size and mtime of double-counted.jsonl now; when that file changed, they drop their rows and read again. usage-ledger.json keeps these two values too; the version stays 2, because rows that were kept before are right as long as the file does not exist. The finished line of a batch is written after the archive, so the last read always comes after the last change. The key index (archive-keys.db) needs nothing: the lines have no key and offsets stay; only when the first 4 KB change it resets itself."
+        },
+        "items": [
+          {
+            "id": "readers.ac1",
+            "title": "Given a ledger that has read the archive, when a batch is finished, then the next catchUp has the corrected sums, also after a restart with kept rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readers.ac2",
+            "title": "Given double-counted.jsonl is missing or unchanged, when catchUp runs, then it reads only the added bytes, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restore",
+        "title": "One command puts everything back",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/cli/commands/cost.ts",
+            "src/lib/costs/double-count-correction.ts",
+            "src/lib/costs/__tests__/double-count-restore.test.ts",
+            "reference/cli.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/double-count-restore.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "`pan cost restore-double-counted` prints how many lines and which sum it will put back, and does it with --write, like `pan cost backfill`. It writes each kept text back to its offset when that place is blank, appends it at the end when the archive was replaced, and inserts the kept rows. Then it renames the file to double-counted-restored-<date>.jsonl and sets app_settings so that the correction does not run again. A second call finds nothing to do. It works from this file alone."
+        },
+        "items": [
+          {
+            "id": "restore.ac1",
+            "title": "Given a finished correction, when it is restored, then the archive is byte for byte the old one and cost_events and the sums equal the old ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore.ac2",
+            "title": "Given a restored machine, when the dashboard starts again, then nothing is corrected again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore.ac3",
+            "title": "Given no --write, when it runs, then it only prints and changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service",
+        "title": "It runs once in the background",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New source claude-double-count of costReconcileSweep, after claude-makeup, on the lane for long jobs, at most 30 s in each turn, in the next turns while sessions are left, and not again after done."
+        },
+        "items": [
+          {
+            "id": "service.ac1",
+            "title": "Given sessions are left, when the next turn comes, then it goes on; given it said done, then it is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac2",
+            "title": "Given it fails, when the turn ends, then the other sweeps have run and the error is in the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notice",
+        "title": "The cost view says it in one line",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "src/dashboard/server/services/cost-summary.ts",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/MadeUpNotice.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/MadeUpNotice.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/usage/spend/__tests__/MadeUpNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "GET /api/costs/summary gets doubleCounted: {usd, from, to} or null. The Usage page shows 'Costs from <day> to <day> are lower by <sum>: replies had been counted twice.' until it is closed in this browser, with the same component as the notice of PAN-7830. No new route."
+        },
+        "items": [
+          {
+            "id": "notice.ac1",
+            "title": "Given something was corrected, when the Usage page opens, then it says the days and the sum; given it was restored or nothing was corrected, then it says nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac2",
+            "title": "Given a person closed it, when the page opens again in that browser, then it is not there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documents and the note",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:06:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7841",
+          "files_scope": [
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7841.md",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "features/costs.mdx: what is corrected, what stays, how to go back. docs/DASHBOARD-ARCHITECTURE.md: the step, the file, spaces at the end of archive lines. changelog.d: past costs can go down, why, and the command. cli/core-commands.mdx: the command."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the release note, when a person reads it, then it says that past costs can go down, why, what stays, and the command to go back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/costs.mdx, when a person reads how costs are counted, then the correction and its limits are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "proof",
+        "to": "take-out",
+        "type": "blocks"
+      },
+      {
+        "from": "sums",
+        "to": "take-out",
+        "type": "blocks"
+      },
+      {
+        "from": "take-out",
+        "to": "readers",
+        "type": "blocks"
+      },
+      {
+        "from": "take-out",
+        "to": "restore",
+        "type": "blocks"
+      },
+      {
+        "from": "take-out",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "service",
+        "to": "notice",
+        "type": "blocks"
+      },
+      {
+        "from": "readers",
+        "to": "notice",
+        "type": "blocks"
+      },
+      {
+        "from": "restore",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "notice",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

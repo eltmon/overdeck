@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7841",
+  "created": "2026-12-28T21:06:48Z",
+  "updated": "2026-12-28T21:06:48Z",
+  "gitState": {
+    "branch": "feature/pan-7841",
+    "sha": "9361d29",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "An entry of pan cost backfill (source reconciler:) is compared without its time, because the recorder stored the time of its hook, up to a minute later (measured: 196 entries, all in both stores). It needs a whole transcript, and the entry of the recorder stays (order of the lead conversation, 2026-12-28). The list of a backup says nothing about these entries.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only what a transcript proves is corrected, with a copy and a way back (operator, 2026-12-28).",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D3",
+      "summary": "In place with spaces, and not a new file with a rename as deduplicateEvents does: recorders append without a lock, and a line that is appended between the copy and the rename would be lost.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Not a counter entry with negative numbers: more than 25 queries count rows or read tokens, and prices that are applied when reading need every entry to be a real request.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Counted from the archive lines, not from cost_events: on the measured machine 54 of 75,269 proven groups have one more line in the archive than in the database.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Rule for a group: same session, model and four token counts, less than 1 second from the first to the last. 60 groups that take longer stay.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D7",
+      "summary": "For the measured machine most transcripts are deleted. The proof is a list of groups that was made from old backup copies. It is at ~/.overdeck/pan-7841-double-costs-proof.json (mode 600), outside of every repository, and is deleted when the correction has run. It is given once to correctDoubleCounts as `proof` by hand; the product gets no command for it.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The process stops between the file, the database and the archive.",
+      "mitigation": "The file comes first and has everything; an unfinished batch is done again from it, and each step changes nothing the second time. A test stops after every step."
+    },
+    {
+      "id": "H2",
+      "summary": "The usage ledger keeps sums of bytes it has read and would show the old figures for up to 91 days.",
+      "mitigation": "It compares size and time of double-counted.jsonl, which gets its last line after the archive was changed."
+    },
+    {
+      "id": "H3",
+      "summary": "Someone replaces the archive (POST /api/costs/deduplicate) and the offsets are wrong.",
+      "mitigation": "Nothing is overwritten unless the exact text is at the offset."
+    },
+    {
+      "id": "H4",
+      "summary": "The archive has more than 1 GB.",
+      "mitigation": "One streamed read in the database worker with the pacing of the other sweeps; only offsets and counts of the affected sessions are kept in memory."
+    },
+    {
+      "id": "H5",
+      "summary": "Tests with fresh databases run over their limit on a busy disk.",
+      "mitigation": "Few databases for each file, and TMPDIR in memory for local runs."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}
