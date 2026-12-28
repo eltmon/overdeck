@@ -1251,20 +1251,52 @@ door that does not exist; a real record read door would be a separate change.
   boot +2 min then every 15 min, non-overlapping, skipped while the Deacon is
   frozen and with `OVERDECK_DISABLE_IDLE_SETTLE=1`, and invalidates the
   conversation-list cache after a settle. `services/conversation-sweeps.ts` is the
-  host for PR sync, schedules, and idle-settle. The days come from app_settings
+  host for PR sync, schedules, idle-settle and the settle pass. The days come from app_settings
   `conversations.auto_settle_idle_days` (default 3, `0` = off), read and written by
   `GET/PUT /api/conversations/triage/auto-settle` and `pan conv auto-settle-idle-days`.
-  PAN-5611 reverses an `idle` settle (never `manual` or `merge`) on new activity,
-  through two paths that both write with the guarded door
-  `resurfaceIdleSettledConversation` (`conversation-triage-store.ts`, guarded on
-  `settle_reason = 'idle'`) and both emit `conversation.schedules_changed`:
-  `resurfaceIdleSettleAfterMessage` (`services/conversation-idle-resurface.ts`),
-  called from the message route's receipt callback on a 2xx response, targeting
-  the messaged conversation and its display root (`displayRootNameOf`); and
-  `resurfaceActiveIdleSettles` (`conversation-idle-settle.ts`), run by the
-  idle-settle service immediately before the settle pass on each tick, for
-  idle-settled groups with a live member whose transcript activity is newer
-  than `settled_at`.
+- Waking and settling on merge (PAN-7712). Only the root of a thread is settled;
+  `src/lib/overdeck/conversation-groups.ts` finds it and the thread's own members
+  (the root and its successors, not lanes or critics).
+  - **A person's message** wakes at delivery, whatever the settle reason:
+    `withMessageOrigin` (`src/lib/agents/message-origin.ts`), which every delivery
+    passes in the server and the CLI, calls `wakeConversation`
+    (`conversation-wake.ts`) after a delivery with the origin `typed`. It wakes the
+    row and its root. A delivered schedule does the same.
+    `conversation-wake.ts` must not import the delivery code or the conversation
+    list, so it only calls the listeners of `onSettleChanged`;
+    `services/conversation-sweeps.ts` registers one that drops the list cache and
+    emits `conversation.schedules_changed`.
+  - **The settle pass** (`conversation-settle-pass.ts`) finds the rest. Its host is
+    `services/conversation-settle-service.ts`, started by `conversation-sweeps.ts`
+    in the primary dashboard: boot +45 s, then every 60 s, never two at once. It is
+    not part of the PR sweep, which stops during a GitHub pause, and it runs while
+    the Deacon is frozen. It first wakes, then settles.
+  - **Wake:** a settled thread with a live member wakes when `wroteSince`
+    (`conversation-wrote.ts`) says that somebody wrote after `settled_at`: a person,
+    or an agent or Overdeck when the turn of that message ran for 2 minutes. A
+    thread settled by `merge` also wakes when an issue of its finished PRs needs
+    somebody (`services/issue-needs-somebody.ts`: a close-out with `needsYou`, or
+    `not-live` with a failed deployment of the project).
+  - **Settle on merge:** a rule over stored facts, asked again in every pass, so a
+    restart loses nothing. The questions, cheapest first; the first "no" ends it:
+    the root may settle (not the Flywheel, not released, no fork in progress, not
+    settled or snoozed, `autoSettlesOnMerge`); every PR of the thread's own members
+    is finished, and the last one finished after `idle_reset_at`
+    (`conversation-finished-prs.ts`; a PR linked after its finish does not count);
+    no issue of them needs somebody; no stored message of a person since that
+    finish; no member owns a PR watch; no member works, compacts or has a background
+    task, and no worker of a member runs without a report; `wroteSince` that finish
+    is empty, where the notice of the finished PR does not count; no member is in
+    the pending-input feed. `settleMergedConversation` checks the row once more in
+    its `UPDATE`.
+  - Every wake writes `idle_reset_at`, so a thread that woke stays open until a
+    later PR finishes. A read that fails changes nothing; the next pass asks again.
+    A transcript is opened only for a thread still in question, and only when the
+    file changed since the last look.
+  - **The row:** `conversation-thread-fields.ts` adds `issueNeed` to an open root and
+    `settledPullRequest` to one that a merge settled. `settledText`
+    (`CommandDeck/conversation-triage.ts`) writes the words. `ConversationList` keeps
+    a root that wakes under the mouse in Settled until the mouse leaves it.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
