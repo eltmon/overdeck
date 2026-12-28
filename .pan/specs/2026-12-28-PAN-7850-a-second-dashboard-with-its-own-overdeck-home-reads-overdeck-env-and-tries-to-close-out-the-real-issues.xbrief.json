@@ -4,17 +4,17 @@
     "created": "2026-12-28T21:11:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7850: A second dashboard with its own OVERDECK_HOME reads ~/.overdeck.env and tries to close out the real issues",
-    "updated": "2026-12-28T21:11:04.876Z"
+    "updated": "2026-12-28T21:11:36.993Z"
   },
   "plan": {
     "id": "pan-7850",
     "title": "A second dashboard with its own OVERDECK_HOME reads ~/.overdeck.env and tries to close out the real issues",
-    "status": "proposed",
+    "status": "running",
     "uid": "799544a5-7768-4b00-b7fb-dde2330a2b23",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T21:11:03Z",
-    "updated": "2026-12-28T21:11:04.876Z",
+    "updated": "2026-12-28T21:11:36.993Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7850",
@@ -686,5 +686,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
