@@ -113,7 +113,7 @@ describe('account page (PAN-4959 WI-6)', () => {
       'Remove signs that machine out of overdeck.ai and frees its place. Sign in on it again to add it back.',
       '<h2>Billing</h2>',
       '<h2>Delete account</h2>',
-      'Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.',
+      'Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.',
       '<form method="post" action="/account/delete">',
     ]) {
       expect(body, text).toContain(text);
@@ -347,7 +347,7 @@ describe('deleting the account from the page (PAN-4959 WI-8)', () => {
     const res = await client.post('/account/delete');
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).toContain('Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.');
+    expect(body).toContain('Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.');
     expect(body).toContain('<form method="post" action="/account/delete/confirm">');
     expect(body).toContain('name="confirm"');
     expect(body).toContain(`<input type="hidden" name="csrf" value="${client.csrf}">`);

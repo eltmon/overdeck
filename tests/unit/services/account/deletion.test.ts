@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { boundHolders, requestDeletion, runDeletionJob, type DeletionJobRow } from '../../../../services/account/src/deletion.ts';
 import { mintDevice, verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import type { AccountDataHolder, Env } from '../../../../services/account/src/env.ts';
+import { createOrg } from '../../../../services/account/src/factory-teams.ts';
 import { addGrant, getActiveGrant, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { runMaintenance } from '../../../../services/account/src/maintenance.ts';
+import { claimHostname } from '../../../../services/account/src/mcp-hostnames.ts';
 import { makeAccountClient } from './helpers/account.ts';
 import { billingEnv, fakeCreem, seedSubscription } from './helpers/billing.ts';
 import { call, dbOf, fakeCtx, makeDeps, makeEnv, makeRc, type TestDeps } from './helpers/harness.ts';
@@ -310,5 +312,53 @@ describe('billing holder (PAN-4294 cancel-on-delete-revoke)', () => {
     expect(await count(env, 'subscriptions')).toBe(0);
     expect(await count(env, 'users')).toBe(0);
     expect(creem.requests.filter((r) => r.path.endsWith('/sub_ended/cancel'))).toEqual([]);
+  });
+
+  it('a failing holder does not delay the clean-up', async () => {
+    const vault: AccountDataHolder = {
+      async deleteAccountData() {
+        throw new Error('down');
+      },
+    };
+    const { env, rc, alice } = await setup(vault);
+    const { org } = await createOrg(rc, { userId: 'u-alice' }, { name: 'T', project: { name: 'p', repo: null } });
+    await dbOf(env).prepare("INSERT INTO org_members (org_id, user_id, org_role, joined_at) VALUES (?, 'u-bob', 'admin', 1)").bind(org.org_id).run();
+    await claimHostname(rc, 'u-alice', alice.deviceId);
+    await requestDeletion(rc, 'u-alice');
+
+    expect(await runDeletionJob(rc, 'u-alice')).toMatchObject({ completed_at: null, last_error: 'down' });
+    expect(await count(env, 'org_events', "actor_id = 'u-alice' OR subject_id = 'u-alice'")).toBe(0);
+    expect(await count(env, 'orgs', "created_by = 'u-alice'")).toBe(0);
+    expect(await count(env, 'mcp_hostnames', "user_id = 'u-alice'")).toBe(0);
+    expect(await count(env, 'mcp_hostnames', "user_id = 'deleted-account'")).toBe(1);
+    expect(await count(env, 'users', "user_id = 'u-alice'")).toBe(1);
+    expect(await count(env, 'devices', "user_id = 'u-alice'")).toBe(2);
+  });
+
+  it('a failing clean-up keeps the job open and completes on the next run', async () => {
+    let asked = 0;
+    const vault: AccountDataHolder = {
+      async deleteAccountData() {
+        asked += 1;
+        return { deleted: true };
+      },
+    };
+    const { env, rc, deps, alice } = await setup(vault);
+    await claimHostname(rc, 'u-alice', alice.deviceId);
+    await requestDeletion(rc, 'u-alice');
+    await dbOf(env)
+      .prepare("CREATE TRIGGER fail_forget BEFORE UPDATE ON mcp_hostnames WHEN NEW.user_id = 'deleted-account' BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+      .run();
+
+    const failed = await runDeletionJob(rc, 'u-alice');
+    expect(failed).toMatchObject({ completed_at: null, holders_pending: '[]', attempts: 1 });
+    expect(failed?.last_error).toMatch(/^forget rows: .*disk full/);
+    expect(asked).toBe(1);
+    expect(await count(env, 'users', "user_id = 'u-alice'")).toBe(1);
+
+    await dbOf(env).prepare('DROP TRIGGER fail_forget').run();
+    expect(await runDeletionJob(rc, 'u-alice')).toMatchObject({ completed_at: deps.now() });
+    expect(asked).toBe(1);
+    expect(await count(env, 'users', "user_id = 'u-alice'")).toBe(0);
   });
 });

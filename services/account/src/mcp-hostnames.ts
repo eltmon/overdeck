@@ -2,7 +2,8 @@
  * MCP relay hostnames: allocation, lookup and release (PAN-5490 W-3; PRD PAN-5058 D-2, D-3).
  *
  * One active hostname per device, sticky until released. A released row is kept, so its label is
- * never allocated again (D-6). At most MAX_ACTIVE_RELAY_HOSTNAMES active rows per account, checked
+ * never allocated again (D-6); account deletion replaces its account and device ids (forget-accounts.ts,
+ * PAN-7698). At most MAX_ACTIVE_RELAY_HOSTNAMES active rows per account, checked
  * and inserted in one statement so concurrent claims cannot pass the limit (NFR-8).
  *
  * devices.ts, grants.ts and deletion.ts import the release statements from here, so this module

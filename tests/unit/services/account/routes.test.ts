@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HTML_CSP, HTML_REFERRER_POLICY } from '../../../../services/account/src/http.ts';
 import { escapeHtml, errorPage, inviteOnlyPage, rateLimitedPage } from '../../../../services/account/src/pages.ts';
-import { call, form, makeEnv } from './helpers/harness.ts';
+import { call, dbOf, form, makeDeps, makeEnv } from './helpers/harness.ts';
 
 const seen: Response[] = [];
 async function track(p: Promise<Response>): Promise<Response> {
@@ -52,6 +52,21 @@ describe('account service route table (PAN-4293 account-scaffold)', () => {
     const res = await track(call('GET', '/healthz', { env: makeEnv({ GITHUB_CLIENT_SECRET: undefined }) }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, configured: false, mcpRelay: false, gtsEab: false, mcpGateway: false });
+  });
+
+  it('GET /healthz/deletions is overdue from 24 hours on and ignores completed jobs', async () => {
+    const env = makeEnv();
+    const requestedAt = Date.UTC(2026, 11, 1, 12);
+    const deps = makeDeps({ now: requestedAt + 24 * 3_600_000 - 1 });
+    const overdue = async () => (await track(call('GET', '/healthz/deletions', { env, deps }))).json();
+    await dbOf(env).prepare("INSERT INTO deletion_jobs (user_id, requested_at, holders_pending) VALUES ('u1', ?, '[]')").bind(requestedAt).run();
+
+    expect(await overdue()).toEqual({ ok: true, overdue: false });
+    deps.clock.advance(1);
+    expect(await overdue()).toEqual({ ok: true, overdue: true });
+    await dbOf(env).prepare('UPDATE deletion_jobs SET completed_at = ?').bind(deps.now()).run();
+    expect(await overdue()).toEqual({ ok: true, overdue: false });
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM rate_limits').first<number>('n')).toBe(0);
   });
 
   it('an unknown path returns 404 not_found', async () => {
