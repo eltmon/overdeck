@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7686",
   "created": "2026-12-28T01:57:07.584Z",
-  "updated": "2026-12-28T02:17:43.214Z",
+  "updated": "2026-12-28T02:39:55.773Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T02:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T02:39:55.772Z"
+    }
+  ],
   "items": {
     "organization-read": {
       "status": "completed",
@@ -161,5 +167,14 @@
       "status": "completed",
       "doneAt": "2026-12-28T02:17:43.214Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T02:39:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7686\n\nPull request: https://github.com/eltmon/overdeck/pull/7731 (head `3a2f9cc4`)\n\nSource: check_run:test-e2e-shard (2/4)\n\n## Failing checks (1)\n\n### test-e2e-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161451960222/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52209869902/job/161451960222  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
