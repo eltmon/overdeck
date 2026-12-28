@@ -79,8 +79,8 @@ describe("connect protocol constants", () => {
     expect(FREE_MACHINE_LIMIT_MESSAGE).toBe("The free account includes 3 machines")
     expect(NO_DIRECT_PATH_MESSAGE).toBe("No direct path; install Tailscale or use the relay plan")
     expect(RELAY_CAP_MESSAGE).toBe("Relay allowance used; install Tailscale or add 50 GB")
-    expect(CLIENT_LIMIT_MESSAGE).toBe("This account already has 5 phones. Remove one in the app or on a machine.")
-    expect(CONNECTOR_LIMIT_MESSAGE).toBe("This account already has 10 Overdeck connectors. Remove one in Settings → Anywhere → Bots.")
+    expect(CLIENT_LIMIT_MESSAGE).toBe("This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account")
+    expect(CONNECTOR_LIMIT_MESSAGE).toBe("This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account")
   })
 
   it("exports the numeric limits", () => {

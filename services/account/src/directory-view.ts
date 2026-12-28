@@ -102,29 +102,34 @@ export async function deleteDirectoryAccount(env: Env, userId: string): Promise<
 
 /**
  * PAN-5701: closes the revoked device's open directory sockets (machine, phone or connector) at once;
- * `deviceId` null closes every socket of the user. Best effort: a failure leaves the connect
- * Worker's periodic re-check (AccountRpc.deviceStatus) to close them.
+ * `deviceId` null closes every socket of the user. PAN-7699: the directory also deletes its client
+ * records. True only when the directory confirmed that with a number in `forgotten`; an older connect
+ * Worker answers 200 without it and deletes nothing. On false, the hourly cron pushes again
+ * (directory-forget.ts) and the connect Worker's periodic re-check closes the sockets.
  */
-export async function pushDeviceRevocation(env: Env, userId: string, deviceId: string | null): Promise<boolean> {
+export async function pushDeviceRevocation(env: Env, userId: string, deviceId: string | null, attempts = 3): Promise<boolean> {
   if (!env.DIRECTORY) return false;
   // PAN-6231: retry a transient failure a few times instead of dropping it silently. A push that
   // never lands used to leave the directory socket open until its next frame; the connect service's
   // timer re-check is the backstop, but a delivered push closes the socket at once, so it is worth
-  // retrying. Bounded and best-effort: the re-check still covers a push that never succeeds.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // retrying. Bounded: the cron and the re-check still cover a push that never succeeds.
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const res = await stubFor(env.DIRECTORY, userId).fetch(`https://directory${PATHS.revokeDevice}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceId }),
       });
-      if (res.status === 200) return true;
+      if (res.status === 200) {
+        const body = (await res.json().catch(() => null)) as { forgotten?: unknown } | null;
+        return typeof body?.forgotten === 'number';
+      }
       // A 4xx is a permanent rejection (e.g. a malformed request); retrying it only wastes attempts.
       if (res.status >= 400 && res.status < 500) return false;
     } catch {
       // A transient error (network/Durable Object): fall through to the next attempt.
     }
-    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return false;
 }

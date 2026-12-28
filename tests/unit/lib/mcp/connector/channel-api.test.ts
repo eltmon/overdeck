@@ -60,7 +60,7 @@ class FakeDirectory {
 
 const fakeSocket = (): ChannelSocket => ({ destroy: vi.fn() }) as unknown as ChannelSocket;
 
-function setup(opts: { relayRefusal?: string | null; probe?: (url: TransportUrl) => Promise<ChannelSocket> } = {}) {
+function setup(opts: { relayRefusal?: string | null; probe?: (url: TransportUrl) => Promise<ChannelSocket>; onRemoved?: () => void } = {}) {
   const directory = new FakeDirectory();
   const transport = { close: vi.fn() };
   const probes: TransportUrl[] = [];
@@ -77,6 +77,7 @@ function setup(opts: { relayRefusal?: string | null; probe?: (url: TransportUrl)
     rtc: { transport, relayRefusal: () => opts.relayRefusal ?? null },
     directory,
     openProbe,
+    ...(opts.onRemoved ? { onRemoved: opts.onRemoved } : {}),
   });
   return { link, directory, transport, probes, order, openProbe };
 }
@@ -308,6 +309,103 @@ describe('ConnectorLink', () => {
     const key = await link.localKey();
     expect(Buffer.from(key.publicKey).toString('hex')).toBe(IDENTITY.linkPublicKey);
     expect(Buffer.from(key.secretKey).toString('hex')).toBe(IDENTITY.linkSecretKey);
+    link.stop();
+  });
+});
+
+describe('ConnectorLink removed by its machine (PAN-7699 D-6)', () => {
+  const MINUTE = 60_000;
+  const REMOVED = 'studio no longer accepts this connector: it was removed there. To use it again, pair it again from Connect a bot.';
+
+  /** A link whose probe outcome the test picks: a ChannelOpenError code, or 'ok'. Direct path only. */
+  function refusing(first: 'unknown-peer' | 'identity-refused' | 'unreachable' = 'unknown-peer') {
+    const answer = { code: first as 'unknown-peer' | 'identity-refused' | 'unreachable' | 'ok' };
+    const onRemoved = vi.fn();
+    const made = setup({
+      relayRefusal: 'no relay',
+      onRemoved,
+      probe: async () => {
+        if (answer.code === 'ok') return fakeSocket();
+        throw new ChannelOpenError(answer.code, answer.code);
+      },
+    });
+    return { ...made, answer, onRemoved };
+  }
+
+  it('calls onRemoved once the machine has refused the key for 5 minutes, and keeps the text', async () => {
+    const { link, directory, onRemoved, answer } = refusing();
+    await link.connect();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE - 1);
+    expect(onRemoved).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(onRemoved).toHaveBeenCalled();
+    expect(link.lastError()).toBe(REMOVED);
+    directory.update([{ ...MACHINE, online: false }]);
+    expect(link.lastError()).toBe(REMOVED);
+    answer.code = 'ok';
+    directory.update([MACHINE]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.lastError()).toBeNull();
+    directory.update([{ ...MACHINE, online: false }]);
+    expect(link.lastError()).toBe('studio is offline in the overdeck.ai directory.');
+    link.stop();
+  });
+
+  it('asks the machine no more once the directory has closed the socket', async () => {
+    const { link, directory, probes, onRemoved } = refusing();
+    await link.connect();
+    await vi.advanceTimersByTimeAsync(6 * MINUTE);
+    expect(onRemoved).toHaveBeenCalled();
+    directory.state = 'refused';
+    directory.update([MACHINE]);
+    const asked = probes.length;
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(probes).toHaveLength(asked);
+    link.stop();
+  });
+
+  it.each(['ok', 'unreachable'] as const)('starts the 5 minutes again after a round that ends %s', async (between) => {
+    const { link, onRemoved, answer } = refusing();
+    await link.connect();
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    answer.code = between;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    answer.code = 'unknown-peer';
+    link.markLost();
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(onRemoved).not.toHaveBeenCalled();
+    link.stop();
+  });
+
+  it('does not count the time the machine was offline', async () => {
+    const { link, directory, onRemoved } = refusing();
+    await link.connect();
+    directory.update([{ ...MACHINE, online: false }]);
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    directory.update([MACHINE]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onRemoved).not.toHaveBeenCalled();
+    link.stop();
+  });
+
+  it.each(['identity-refused', 'unreachable'] as const)('never calls onRemoved for %s', async (code) => {
+    const { link, onRemoved } = refusing(code);
+    await link.connect();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(onRemoved).not.toHaveBeenCalled();
+    link.stop();
+  });
+
+  it('keeps the refusal text and code of a link without onRemoved', async () => {
+    const { link } = setup({
+      probe: async () => {
+        throw new ChannelOpenError('unknown-peer', 'unknown peer');
+      },
+    });
+    await link.connect();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(link.lastError()).toBe('relay: unknown peer; direct: unknown peer');
+    expect(link.lastErrorCode()).toBe('unknown-peer');
     link.stop();
   });
 });

@@ -611,7 +611,7 @@ describe('device revocation on real workerd (PAN-5701)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId: 'd-k3' }),
     });
-    expect(await res.json()).toEqual({ closed: 1 });
+    expect(await res.json()).toEqual({ closed: 1, forgotten: 0 });
     expect(await pushed.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
     expect(kept.closed).toBeNull();
     kept.close();
@@ -869,6 +869,21 @@ describe('sealed push on real workerd (PAN-4830)', () => {
   it('answers unknown_client for a phone the account does not have', async () => {
     const mark = pushRequests.length;
     expect(await push(clientId(99))).toMatchObject({ ok: false, error: 'unknown_client' });
+    expect(pushRequests.length).toBe(mark);
+  }, SLOW);
+
+  it('deletes an offline phone on POST /revoke-device, after which a push to it is unknown_client (PAN-7699)', async () => {
+    const REVOKED = 14;
+    await phoneWithPush(pushToken(5), REVOKED, 'ios', { type: 'push-register', platform: 'ios', token: 'c3'.repeat(32), apsEnvironment: 'sandbox' });
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-push')).fetch('https://directory/revoke-device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'd-u5' }),
+    });
+    expect(await res.json()).toEqual({ closed: 0, forgotten: 1 });
+    const mark = pushRequests.length;
+    expect(await push(clientId(REVOKED))).toMatchObject({ ok: false, error: 'unknown_client' });
     expect(pushRequests.length).toBe(mark);
   }, SLOW);
 
