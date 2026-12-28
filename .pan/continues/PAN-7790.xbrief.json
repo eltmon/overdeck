@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7790",
   "created": "2026-12-28T14:08:15Z",
-  "updated": "2026-12-28T14:08:15Z",
+  "updated": "2026-12-28T14:12:45.752Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -37,28 +37,36 @@
   ],
   "items": {
     "check": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "check.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "check.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "check.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "check.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "check.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T14:12:45.752Z"
     }
   }
 }
