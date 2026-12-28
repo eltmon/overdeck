@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7680",
   "created": "2026-12-28T01:23:16.824Z",
-  "updated": "2026-12-28T01:37:48.193Z",
+  "updated": "2026-12-28T01:37:49.051Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "honest-totals.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:37:48.192Z"
+    },
+    "refresh-now": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7680",
+      "claimedAt": "2026-12-28T01:37:49.051Z"
     }
   }
 }
