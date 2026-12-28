@@ -2,10 +2,11 @@
  * The shape of a known skill pack entry. A leaf module: `adapters.ts` holds the entries and re-exports
  * these types, and the entry files it spreads in (`known-frontend.ts`) import them without a cycle.
  */
-export type PackAdapterId = 'plain' | 'claude-plugin' | 'deft-readonly' | 'gstack-runtime';
+export type PackAdapterId = 'plain' | 'claude-plugin' | 'deft-readonly' | 'gstack-runtime' | 'npm-packages';
 
 export interface KnownPack {
   id: string;
+  /** A git url, or `npm:<package or @scope/*>` for an `npm-packages` pack. */
   url?: string;
   adapter?: PackAdapterId;
   /** Directory the `plain` adapter scans instead of `skills/`, relative to the plugin root. */

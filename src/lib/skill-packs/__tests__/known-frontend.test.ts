@@ -33,11 +33,12 @@ afterEach(() => {
 });
 
 describe('frontend packs', () => {
-  it('pins every pack to a full commit of its maker and registers it as a known pack', () => {
+  it('pins every git pack to a full commit of its maker and registers it as a known pack', () => {
     for (const [id, pack] of Object.entries(FRONTEND_PACKS)) {
       expect(KNOWN_PACKS[id], id).toBe(pack);
       expect(pack.id).toBe(id);
-      expect(pack.ref, id).toMatch(/^[0-9a-f]{40}$/);
+      if (pack.adapter === 'npm-packages') expect(pack.url, id).toBe('npm:@tanstack/*');
+      else expect(pack.ref, id).toMatch(/^[0-9a-f]{40}$/);
       expect(pack.author, id).toBeTruthy();
       expect(pack.disclosure, id).toBeTruthy();
     }

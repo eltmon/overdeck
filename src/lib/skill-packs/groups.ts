@@ -15,7 +15,7 @@ import { PACK_ID_PATTERN } from './sources.js';
 
 export const KNOWN_PACK_GROUPS: Readonly<Record<string, readonly string[]>> = {
   video: ['remotion', 'hyperframes', 'openmontage', 'video-use'],
-  frontend: ['vite', 'motion', 'stitch'],
+  frontend: ['vite', 'motion', 'stitch', 'tanstack'],
 };
 
 export class PackGroupError extends Error {}

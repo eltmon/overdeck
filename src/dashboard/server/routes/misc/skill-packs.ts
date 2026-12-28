@@ -64,6 +64,7 @@ const PACK_SOURCE_STATUS: Record<PackSourceErrorCode, number> = {
   'unknown-pack': 404,
   git: 502,
   render: 500,
+  'no-packages': 422,
 };
 
 function errorResponse(error: unknown) {

@@ -25,6 +25,7 @@ import {
 } from './gstack.js';
 import { FRONTEND_PACKS } from './known-frontend.js';
 import type { KnownPack, KnownPackMcpServer, PackAdapterId, RootSkill } from './known-pack-types.js';
+import { readSnapshotPackages, snapshotSkillNames } from './npm-packages.js';
 import { OPENMONTAGE_DISCLOSURE, OPENMONTAGE_EXCLUDE } from './openmontage.js';
 
 export type { KnownPack, KnownPackMcpServer, PackAdapterId, RootSkill } from './known-pack-types.js';
@@ -42,7 +43,7 @@ export interface PackSkill {
   optIn: boolean;
   /** SKILL.md frontmatter `disable-model-invocation: true`: only a person can run it (PAN-6239). */
   userInvoked?: boolean;
-  /** The frontmatter name held `::`, so the mounted name is its last part (PAN-7837 D-8). */
+  /** The mounted name differs from the frontmatter's: it held `::`, or it names an npm package's skill (PAN-7837). */
   renamed?: true;
 }
 
@@ -627,6 +628,12 @@ async function readLicense(root: string, plugin: Record<string, unknown> | null)
   return null;
 }
 
+/** The licences the packages of an npm snapshot state, each once. */
+async function snapshotLicense(root: string): Promise<string | null> {
+  const licenses = new Set((await readSnapshotPackages(root)).map((pkg) => pkg.license ?? 'not stated'));
+  return [...licenses].join(', ') || null;
+}
+
 export async function readPackManifest(
   root: string,
   adapter: PackAdapterId,
@@ -651,6 +658,7 @@ export async function readPackManifest(
   const plugin = await readPluginJson(base, adapter === 'claude-plugin');
   const mcp = adapter === 'claude-plugin' ? await readPackMcpServers(base, plugin) : null;
   const deft = adapter === 'deft-readonly';
+  const npm = adapter === 'npm-packages';
   const gstack = adapter === 'gstack-runtime' ? await gstackSkillDirs(base, opts.browser === true) : null;
   const excludeDirs = new Set((opts.skillsExclude ?? []).map(toRepoRelative).filter((dir): dir is string => dir !== null));
   const skillDirs =
@@ -690,6 +698,8 @@ export async function readPackManifest(
     }
   }
   const contents = await Promise.all(skillDirs.map((dir) => limitFs(() => readTextOrNull(join(base, dir, 'SKILL.md')))));
+  // PAN-7837: skills of npm packages are named by package and directory, so two packages never collide.
+  const npmNames = npm ? snapshotSkillNames(skillDirs) : null;
   const executableDirs: string[] = [];
   const includedDirs: string[] = [];
   skillDirs.forEach((dir, index) => {
@@ -704,8 +714,9 @@ export async function readPackManifest(
         ? dir
         : (frontmatter.name ?? basename(dir));
     // PAN-7837 D-8: `stitch::react-components` is no skill name a harness accepts; its last part is.
-    const renamed = !deft && !gstack && upstreamName.includes('::');
-    const name = renamed ? upstreamName.slice(upstreamName.lastIndexOf('::') + 2) : upstreamName;
+    const name = npmNames?.get(dir)
+      ?? (!deft && !gstack && upstreamName.includes('::') ? upstreamName.slice(upstreamName.lastIndexOf('::') + 2) : upstreamName);
+    const renamed = name !== upstreamName;
     if (!SKILL_NAME_PATTERN.test(name) || seen.has(name)) return;
     seen.add(name);
     const repoDir = prefix ? posix.join(prefix, dir) : dir;
@@ -759,7 +770,7 @@ export async function readPackManifest(
   const manifest: PackManifest = {
     skills,
     capabilities,
-    license: (await readLicense(base, plugin)) ?? opts.licenseNote ?? null,
+    license: npm ? await snapshotLicense(base) : ((await readLicense(base, plugin)) ?? opts.licenseNote ?? null),
     pluginName,
     ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
   };

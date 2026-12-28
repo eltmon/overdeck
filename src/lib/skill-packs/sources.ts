@@ -2,6 +2,8 @@
  * Skill pack sources (PAN-4334): the pack registry and the pack cache paths.
  *
  * - registry: `~/.overdeck/config.yaml` → `skills.packs.<id>: { url, ref, commit, adapter?, browser? }`
+ *   (an npm package pack, PAN-7837: `url: npm:<pattern>`, `ref: installed`, `commit` = a content hash, and
+ *   `projects.<key>: [<hash>, …]`, the texts a person confirmed per project; ./npm-pack.ts adds and updates it)
  *   (the trusted commit and the browser-runtime consent are operator decisions, so they are stored)
  * - cache:    `~/.overdeck/packs/<id>/` (derived; deletable at any time)
  *
@@ -36,13 +38,16 @@ import {
   isBrowserReady,
 } from './browser.js';
 import { assertGoAvailable, buildOx, isOxBuildReady, OxBuildError, oxBuildCommands, oxBuildDownloads } from './ox-build.js';
+import { NPM_URL_PREFIX, type InstalledPackage } from './npm-packages.js';
 import { assertRenderable, isRenderReady, RenderError, renderCommand, renderRuntimePack } from './render.js';
 import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 import { throughGitDoor } from '../network/git-network.js';
 
 export const PACK_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
-const ADAPTERS: readonly PackAdapterId[] = ['plain', 'claude-plugin', 'deft-readonly', 'gstack-runtime'];
+const ADAPTERS: readonly PackAdapterId[] = ['plain', 'claude-plugin', 'deft-readonly', 'gstack-runtime', 'npm-packages'];
+/** Texts of an npm package pack a project keeps confirmed, so a branch with older packages still loads them. */
+export const MAX_CONFIRMED_HASHES = 8;
 const LS_REMOTE_TIMEOUT_MS = 5000;
 
 const execFileAsync = promisify(execFile);
@@ -57,6 +62,20 @@ export interface PackRegistryEntry {
   browser?: true;
   /** The operator confirmed a preview that listed this pack's MCP servers (PAN-5165). */
   mcp?: true;
+  /** npm-packages only: the content hashes a person confirmed, newest first, by project key (PAN-7837). */
+  projects?: Record<string, string[]>;
+}
+
+/** Valid confirmed hashes by project; undefined when there are none. */
+function confirmedProjects(raw: unknown): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const projects: Record<string, string[]> = {};
+  for (const [key, hashes] of Object.entries(raw)) {
+    if (!Array.isArray(hashes)) continue;
+    const valid = hashes.filter((hash): hash is string => typeof hash === 'string' && COMMIT_PATTERN.test(hash));
+    if (valid.length > 0) projects[key] = valid.slice(0, MAX_CONFIRMED_HASHES);
+  }
+  return Object.keys(projects).length > 0 ? projects : undefined;
 }
 
 function assertPackId(id: string): void {
@@ -118,6 +137,7 @@ async function readTextOrEmpty(path: string): Promise<string> {
 function toEntry(id: string, raw: unknown): PackRegistryEntry | null {
   if (!PACK_ID_PATTERN.test(id) || !raw || typeof raw !== 'object') return null;
   const { url, ref, commit, adapter, browser, mcp } = raw as Record<string, unknown>;
+  const projects = confirmedProjects((raw as Record<string, unknown>)['projects']);
   if (typeof url !== 'string' || !url || typeof ref !== 'string' || !ref) return null;
   if (typeof commit !== 'string' || !COMMIT_PATTERN.test(commit)) return null;
   if (adapter !== undefined && !ADAPTERS.includes(adapter as PackAdapterId)) return null;
@@ -130,6 +150,7 @@ function toEntry(id: string, raw: unknown): PackRegistryEntry | null {
     ...(adapter ? { adapter: adapter as PackAdapterId } : {}),
     ...(browser === true ? { browser: true as const } : {}),
     ...(mcp === true ? { mcp: true as const } : {}),
+    ...(projects ? { projects } : {}),
   };
 }
 
@@ -211,6 +232,7 @@ export async function writePackEntry(entry: PackRegistryEntry): Promise<void> {
     ...(entry.adapter ? { adapter: entry.adapter } : {}),
     ...(entry.browser === true ? { browser: true } : {}),
     ...(entry.mcp === true ? { mcp: true } : {}),
+    ...(entry.projects ? { projects: entry.projects } : {}),
   };
   await editGlobalConfig((doc) => {
     doc.setIn(['skills', 'packs', entry.id], doc.createNode(value));
@@ -410,7 +432,7 @@ export async function treeHash(id: string, commit: string, path: string): Promis
  * Derived on demand, never stored.
  */
 export async function packUpdateAvailable(entry: PackRegistryEntry): Promise<string | null> {
-  if (COMMIT_PATTERN.test(entry.ref) || entry.ref === entry.commit) return null;
+  if (entry.adapter === 'npm-packages' || COMMIT_PATTERN.test(entry.ref) || entry.ref === entry.commit) return null;
   if (!entry.url || entry.url.startsWith('-') || entry.ref.startsWith('-')) return null;
   let stdout: string;
   try {
@@ -433,7 +455,7 @@ export async function packUpdateAvailable(entry: PackRegistryEntry): Promise<str
   return remote && remote !== entry.commit ? remote : null;
 }
 
-export type PackSourceErrorCode = 'bad-id' | 'exists' | 'unknown-pack' | 'git' | 'render';
+export type PackSourceErrorCode = 'bad-id' | 'exists' | 'unknown-pack' | 'git' | 'render' | 'no-packages';
 
 export class PackSourceError extends Error {
   constructor(
@@ -461,6 +483,16 @@ export interface PackPreview {
   browser?: { command: string[]; downloads: string[]; writes: string[] };
   /** sageox (PAN-4852 AD-8): the `go build` commands, every path they write, and what they download. */
   oxBuild?: { commands: string[][]; writes: string[]; downloads: string[] };
+  /** npm-packages (PAN-7837): the project's packages the text comes from, and what is not loaded. */
+  packages?: PackagePreview;
+}
+
+export interface PackagePreview {
+  project: string;
+  loaded: Array<InstalledPackage & { skills: string[] }>;
+  broughtAlong: InstalledPackage[];
+  withoutSkills: InstalledPackage[];
+  refused: Array<{ name: string; reason: string }>;
 }
 
 export type ConfirmPack = (preview: PackPreview) => Promise<boolean>;
@@ -571,6 +603,13 @@ async function buildPackOx(id: string, dir: string, commit: string): Promise<voi
   await renderStep(() => buildOx({ extractDir: dir, commit, goDir: packGoDir(id) }));
 }
 
+/** PAN-7837: an npm package pack has no git source; ./npm-pack.ts adds, updates and syncs it for a project. */
+function assertGitPack(id: string, url: string): void {
+  if (url.startsWith(NPM_URL_PREFIX)) {
+    throw new PackSourceError('bad-id', `pack ${id} holds skills from a project's npm packages; name the project with --project <key>`);
+  }
+}
+
 async function requirePack(id: string): Promise<PackRegistryEntry> {
   if (!PACK_ID_PATTERN.test(id)) throw new PackSourceError('bad-id', `invalid pack id: ${JSON.stringify(id)}`);
   const entry = await getPack(id);
@@ -591,6 +630,7 @@ export async function addPack(
   if (input.reservedIds?.includes(id)) {
     throw new PackSourceError('bad-id', `pack id ${id} is reserved by a core skill; choose another id`);
   }
+  assertGitPack(id, url);
   if (await getPack(id)) throw new PackSourceError('exists', `pack ${id} is already registered; use pan skills pack update ${id}`);
 
   const commit = await gitStep(id, async () => {
@@ -638,6 +678,7 @@ export async function updatePack(
   confirm: ConfirmPack,
 ): Promise<{ written: boolean; preview: PackPreview }> {
   const entry = await requirePack(id);
+  assertGitPack(id, entry.url);
   const ref = opts.ref ?? entry.ref;
   const commit = await gitStep(id, async () => {
     await fetchPackSource(id, entry.url);
@@ -824,6 +865,7 @@ export async function removePack(id: string): Promise<{ removed: boolean; keptBi
  */
 export async function syncPack(id: string): Promise<{ commit: string; dir: string }> {
   const entry = await requirePack(id);
+  assertGitPack(id, entry.url);
   const dir = await gitStep(id, async () => {
     await fetchPackSource(id, entry.url);
     await resolveRef(id, entry.commit);

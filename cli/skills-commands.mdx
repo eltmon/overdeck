@@ -271,6 +271,37 @@ pan skills pack gc --max-age-days 14
 Exits 1 if `--max-age-days` is not a number of days of 0 or more, or if the
 global config cannot be read or parsed (gc then removes nothing).
 
+## pan skills packages
+
+```bash
+pan skills packages [--project <key> | --issue <id>] [--json]
+```
+
+Lists the skills that come with the npm packages a project names in its
+`package.json` files, with version and licence. It also lists packages that the
+named ones brought along, and packages that were not read, with the reason. It
+loads nothing. Without an option it reads the project of the current directory;
+`--issue` reads the issue's workspace.
+
+To let agents read such a text, a person confirms it for the project:
+
+```bash
+pan skills pack add tanstack --project my-app
+pan skills pack add npm:@vueuse/skills --project my-app
+pan skills set --pack tanstack on --project my-app
+```
+
+A launch loads the skills only when the installed text is one the project
+confirmed. After an install that changes the text, launches go on without the
+pack and print a warning. Review the change with
+`pan skills pack update tanstack --project my-app`. A new version with the same
+text needs nothing.
+
+`pack add` and `pack update` refuse to run for an agent on these packs. The
+Skills page of the project has the same choice.
+
+Exits 1 when the project is unknown, or names no package that ships skills.
+
 ## pan skills pack key
 
 ```bash

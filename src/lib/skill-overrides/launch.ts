@@ -29,6 +29,7 @@ import { dirname, join } from 'node:path';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
 import type { SageoxLaunch } from '../sageox/launch.js';
 import type { MountSelection } from '../skill-packs/mount.js';
+import type { PackCatalogEntry } from './catalog.js';
 import { resolveLaunchScope, type LaunchSkillContext } from './launch-scope.js';
 import type { SkillOverrideLayers } from './resolve.js';
 import { claudeAvailableSkillsPath, codexAvailableSkillsPath } from './launcher-lines.js';
@@ -89,6 +90,48 @@ export async function resolveLaunchDisabledSkills(ctx: LaunchSkillContext): Prom
 }
 
 /**
+ * PAN-7837: an npm package pack at the text installed where the launch runs, when its project confirmed exactly
+ * that text; else no pack, with a warning when the pack is on. A pack that is off reads no `node_modules`.
+ */
+async function confirmedPackagePack(
+  pack: PackCatalogEntry,
+  layers: SkillOverrideLayers,
+  cwd: string,
+  scope: { projectKey?: string; issueId?: string },
+): Promise<{ pack: PackCatalogEntry | null; warnings: string[] }> {
+  const confirmed = pack.confirmed ?? [];
+  const { resolvePackToggle } = await import('./resolve.js');
+  const on = resolvePackToggle(pack.id, layers).enabled
+    || [layers.conversation, layers.global, layers.project, layers.issue].some(map =>
+      Object.entries(map ?? {}).some(([id, enabled]) => enabled && id.startsWith(`${pack.id}/`)));
+  if (!on) return { pack: confirmed.length > 0 ? pack : null, warnings: [] };
+  let hash: string | null = null;
+  if (scope.projectKey && confirmed.length > 0) {
+    const [{ installedPackageHash, packageRootFor }, { findProject }] = await Promise.all([
+      import('../skill-packs/npm-pack.js'),
+      import('./issue-file.js'),
+    ]);
+    const root = await packageRootFor(cwd, (await findProject(scope.projectKey))?.path ?? null);
+    // NFR-2: a tree that cannot be read counts as not installed.
+    hash = await installedPackageHash(root, pack.url).catch(() => null);
+  }
+  if (!hash || !confirmed.includes(hash)) {
+    const target = scope.issueId ? `--issue ${scope.issueId}` : `--project ${scope.projectKey ?? '<key>'}`;
+    return {
+      pack: null,
+      warnings: [
+        `[launcher] WARNING: skill pack ${pack.id} not loaded: its npm packages changed or are not installed; `
+          + `review them with pan skills pack update ${pack.id} ${target}`,
+      ],
+    };
+  }
+  if (hash === pack.commit) return { pack, warnings: [] };
+  const { listPackCatalog } = await import('./catalog.js');
+  const entries = await listPackCatalog({ projectKey: scope.projectKey, commits: { [pack.id]: hash } });
+  return { pack: entries.find(entry => entry.id === pack.id) ?? null, warnings: [] };
+}
+
+/**
  * The pack skills enabled for this launch, from the cached extraction of each
  * pack's trusted commit (a `gstack-runtime` pack's render of it). PD-4: a pack whose commit is not cached is skipped,
  * with a warning when anything in it would have been on.
@@ -114,15 +157,27 @@ export async function resolveLaunchPackSelection(
     import('../skill-packs/adapters.js'),
     import('../skill-packs/gstack.js'),
   ]);
-  const [layers, packs, deftPipeline] = await Promise.all([loadLaunchLayers(ctx), listPackCatalog(), isDeftPipelineLaunch(ctx)]);
+  const scope = await resolveLaunchScope(ctx);
+  const [layers, packs, deftPipeline] = await Promise.all([
+    loadLaunchLayers(ctx),
+    listPackCatalog({ projectKey: scope.projectKey }),
+    isDeftPipelineLaunch(ctx),
+  ]);
   const selection: MountSelection = { packs: [] };
   const warnings: string[] = [];
   const mcp: LaunchPackMcp[] = [];
   const unloaded: UnloadedPack[] = [];
-  for (const pack of packs) {
+  for (const registered of packs) {
+    let pack = registered;
     if (exclude.has(pack.id)) continue;
     // PAN-4820: a Deft-pipeline issue runs Deft's own deposit, never the read-only deft pack.
     if (deftPipeline && pack.id === 'deft') continue;
+    if (pack.adapter === 'npm-packages') {
+      const found = await confirmedPackagePack(pack, layers, ctx.cwd, scope);
+      warnings.push(...found.warnings);
+      if (!found.pack) continue;
+      pack = found.pack;
+    }
     if (!pack.manifest) {
       const perSkillOn = [layers.conversation, layers.global, layers.project, layers.issue].some(map =>
         Object.entries(map ?? {}).some(([id, enabled]) => enabled && id.startsWith(`${pack.id}/`)));

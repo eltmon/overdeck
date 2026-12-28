@@ -1,6 +1,6 @@
 /**
  * Known packs for frontend work (PAN-7837): skills by the makers of the tools, fetched from the makers'
- * own repositories at fixed commits. No text of a maker is kept in this repository.
+ * own repositories at fixed commits, or read from a project's installed npm packages. No text of a maker is kept in this repository.
  *
  * The source review of every pinned file is `docs/research/frontend-skill-packs.md`. Review the new
  * files there before you move a pin.
@@ -80,11 +80,30 @@ const STITCH_PACK: KnownPack = {
     'puts it on a command line. code-to-design and manage-design-system name the same step for files the server does not take.',
 };
 
+const TANSTACK_PACK: KnownPack = {
+  id: 'tanstack',
+  displayName: 'TanStack',
+  author: 'TanStack',
+  aliases: [
+    'react query', 'react-query', 'tanstack query', 'tanstack router', 'tanstack start', 'tanstack table', 'react table',
+    'tanstack form', 'react form', 'tanstack virtual', 'react virtual', 'tanstack db', 'tanstack ai',
+  ],
+  summary:
+    'Skills from the TanStack packages your project has installed: Router, Start, Table, DB and AI. TanStack Query, Form and Virtual ship none.',
+  url: 'npm:@tanstack/*',
+  ref: 'installed',
+  adapter: 'npm-packages',
+  disclosure:
+    "The text comes from your project's node_modules. Some skills tell the agent to run npx or intent load, which loads " +
+    'code from npm, or name skills of packages your project does not list.',
+};
+
 /** The known-pack entries `KNOWN_PACKS` spreads in, by id. */
 export const FRONTEND_PACKS: Readonly<Record<string, KnownPack>> = {
   vite: VITE_PACK,
   motion: MOTION_PACK,
   stitch: STITCH_PACK,
+  tanstack: TANSTACK_PACK,
 };
 
 /** A tool people search for that has no pack yet: its everyday names and the sentence a search shows. */

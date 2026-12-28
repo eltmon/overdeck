@@ -8,6 +8,8 @@
  *   pan skills set --group <name> on|off|inherit [--project <key> | --issue <id>]   (PAN-5464; every pack of a pack group)
  *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>] [--launch-record <path>] [--role <role>]   (hidden; launchers)
  *   pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]      (PAN-4334; known packs default url/ref, PAN-4728)
+ *   pan skills packages [--project <key> | --issue <id>] [--json]   (PAN-7837; skills that come with npm packages, ./skills-packages.ts)
+ *   pan skills pack add <tanstack | npm:<name>> | update <id> [--project <key> | --issue <id>] [--yes]   (PAN-7837)
  *   pan skills pack add --group <name> [--yes]   (PAN-5464; adds each pack of a pack group in order)
  *   pan skills pack update <id> [--ref <ref>] [--yes]
  *   pan skills pack browser <id> [on|off] [--yes]   (PAN-4730; gstack's browser runtime, second consent; ./skills-pack-browser.ts)
@@ -43,9 +45,9 @@ interface LaunchSettingsOptions {
   /** PAN-7457: the pipeline role whose skills and MCP servers apply (claude-code). */
   role?: string;
 }
-interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string }
+interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string; project?: string; issue?: string }
 interface PackBrowserOptions { yes?: boolean }
-interface PackUpdateOptions { ref?: string; yes?: boolean }
+interface PackUpdateOptions { ref?: string; yes?: boolean; project?: string; issue?: string }
 interface PackListOptions { json?: boolean; offline?: boolean }
 interface PackGcOptions { maxAgeDays?: string }
 interface SageoxStatusOptions { project?: string; json?: boolean }
@@ -394,6 +396,15 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
     ['Works in', `${harnesses.join(', ')}. Other harnesses load no packs.`],
     ['Skills', `${manifest.skills.length}${optIn.length > 0 ? ` (${optIn.length} opt-in: ${optIn.join(', ')})` : ''}`],
   ];
+  if (preview.packages) {
+    // PAN-7837: which installed packages the text comes from, and what the project has but this pack does not load.
+    const { loaded, broughtAlong, withoutSkills, refused } = preview.packages;
+    const section = (label: string, lines: string[]): void => lines.forEach((line, i) => rows.push([i === 0 ? label : '', line]));
+    section('Packages', loaded.map(pkg => `${pkg.name} ${pkg.version ?? ''} (${pkg.license ?? 'no licence stated'}): ${pkg.skills.join(', ')}`));
+    section('Not loaded', broughtAlong.map(pkg => `${pkg.name} ${pkg.version ?? ''} (has skills; your project does not name it)`));
+    section('No skills', withoutSkills.map(pkg => `${pkg.name} ${pkg.version ?? ''} (ships no skills)`));
+    section('Not read', refused.map(pkg => `${pkg.name}: ${pkg.reason}`));
+  }
   if (manifest.excluded?.length) {
     rows.push(['Not mounted', `${manifest.excluded.length}: ${manifest.excluded.map(skill => `${skill.name} (${skill.reason})`).join('; ')}`]);
   }
@@ -531,6 +542,17 @@ async function addOnePack(id: string, url: string | undefined, options: AddOneOp
     import('../../lib/skill-packs/adapters.js'),
     import('../../lib/skill-packs/known.js'),
   ]);
+  const packages = await (await import('./skills-packages.js')).confirmPackages(url?.startsWith('npm:') ? url : id, options, async (packId, project) =>
+    packConfirm(
+      options.yes,
+      `Confirming lets agents of ${project.key} read this text and enables nothing. Turn it on with: pan skills set --pack ${packId} on --project ${project.key}`,
+      'Trust this text? [y/N] ',
+    ));
+  if (packages) {
+    if (packages.outcome === 'unchanged') console.log(`${packages.id}: the installed text is already confirmed for ${packages.project}.`);
+    if (packages.outcome === 'written') console.log(`Confirmed ${packages.id} for ${packages.project}.`);
+    return packages.outcome === 'declined' ? 'declined' : 'added';
+  }
   const known = KNOWN_PACKS[id];
   const { url: resolvedUrl, ref } = knownPackSource(id, { url, ref: options.ref });
   const runtimeNote =
@@ -591,6 +613,15 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
   const confirm = await packConfirm(options.yes);
   let result;
   try {
+    const packages = await (await import('./skills-packages.js')).confirmPackages(id, options, () =>
+      packConfirm(options.yes, undefined, 'Trust this text? [y/N] '));
+    if (packages) {
+      if (packages.outcome === 'declined') return exitCli(1);
+      console.log(packages.outcome === 'written'
+        ? `Confirmed ${packages.id} for ${packages.project}.`
+        : `${packages.id} is up to date for ${packages.project}.`);
+      return;
+    }
     result = await updatePack(id, options.ref ? { ref: options.ref } : {}, async preview => {
       asked = true;
       return confirm(preview);
@@ -728,11 +759,13 @@ export async function skillsPackRemoveCommand(id: string): Promise<void> {
 
 export async function skillsPackSyncCommand(id: string | undefined): Promise<void> {
   const { listPacks, syncPack } = await import('../../lib/skill-packs/sources.js');
-  const ids = id ? [id] : (await listPacks()).map(entry => entry.id);
+  const packs = await listPacks();
+  const ids = id ? [id] : packs.map(entry => entry.id);
   let failed = false;
   for (const packId of ids) {
     try {
-      const { commit } = await syncPack(packId);
+      const npm = packs.some(entry => entry.id === packId && entry.adapter === 'npm-packages');
+      const { commit } = npm ? await (await import('./skills-packages.js')).syncPackages(packId) : await syncPack(packId);
       console.log(`${packId}: cached ${short(commit)}`);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -853,6 +886,11 @@ export function registerSkillsCommands(program: Command): void {
     .option('--off <id>', 'pack/skill or skill to turn off', collect, []).option('--restart', 'Restart the conversation when it cannot load them in place')
     .action(async (conversation: string, options: SkillsAddOptions) =>
       (await import('./skills-add.js')).skillsAddCommand(conversation, options));
+  skills.command('packages').description('List the skills that come with a project\'s installed npm packages (loads nothing)')
+    .option('--project <key>', 'Project to read (default: the current directory)').option('--issue <id>', "Read the issue's workspace")
+    .option('--json', 'Output as JSON')
+    .action(async (options: { project?: string; issue?: string; json?: boolean }) =>
+      (await import('./skills-packages.js')).skillsPackagesCommand(options));
   skills.command('launch-settings', { hidden: true }).description('Resolve skill overrides for a managed launch (used by launchers)')
     .requiredOption('--harness <harness>', 'claude-code or codex').requiredOption('--cwd <dir>', 'Launch working directory')
     .option('--issue <id>', 'Issue id').option('--codex-home <dir>', 'CODEX_HOME to write (codex)')
@@ -869,9 +907,13 @@ export function registerSkillsCommands(program: Command): void {
     .option('--ref <ref>', 'Tag, branch or commit to pin (default: the known pack ref)')
     .option('--adapter <adapter>', 'plain, claude-plugin, deft-readonly, or gstack-runtime')
     .option('--browser', 'Also build the browser runtime (gstack; asks separately)')
+    .option('--project <key>', 'Project whose npm packages are read (tanstack, npm:<name>)')
+    .option('--issue <id>', "Read the npm packages in the issue's workspace")
     .option('--yes', 'Trust the resolved commit without asking').action(skillsPackAddCommand);
   pack.command('update <id>').description('Move a pack to the commit its ref (or --ref) now resolves to')
     .option('--ref <ref>', 'Switch to a different tag or branch').option('--yes', 'Trust the new commit without asking')
+    .option('--project <key>', 'Project whose npm packages are read (npm package packs)')
+    .option('--issue <id>', "Read the npm packages in the issue's workspace")
     .action(skillsPackUpdateCommand);
   pack.command('browser <id> [state]').description("Turn a runtime pack's browser runtime on or off (gstack)")
     .option('--yes', 'Trust without asking').action(skillsPackBrowserCommand);

@@ -78,6 +78,7 @@ export function notAddableReason(id: string): NotAddableReason | null {
 
 /** `pan skills pack add <id>` when the known pack has a default ref, else `pan skills pack add <id> --ref <ref>`. */
 export function packAddCommand(id: string): string {
+  if (KNOWN_PACKS[id]?.adapter === 'npm-packages') return `pan skills pack add ${id} --project <key>`;
   return KNOWN_PACKS[id]?.ref ? `pan skills pack add ${id}` : `pan skills pack add ${id} --ref <ref>`;
 }
 
@@ -133,7 +134,10 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
         added: true,
         dashboardAddable: false,
         reason: 'needs-ref',
-        addCommand: `pan skills pack add ${entry.id} ${entry.url} --ref ${entry.ref}`,
+        addCommand:
+          entry.adapter === 'npm-packages'
+            ? `pan skills pack add ${entry.url} --project <key>`
+            : `pan skills pack add ${entry.id} ${entry.url} --ref ${entry.ref}`,
         groups: groupNamesFor(entry.id),
       }),
     );
