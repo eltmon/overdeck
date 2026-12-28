@@ -1,0 +1,150 @@
+# Google Chat live check
+
+How to register Overdeck's Google Chat app, prove the facts that Google does not document, and try the whole way with the real service ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)). How the app works is in [CONNECT-SERVICE.md](CONNECT-SERVICE.md). The evidence files are in `.pan/uat/pan-7721/`.
+
+**Status (2026-12-28): not started with Google.** Every fact in [the table](#the-open-facts) is open.
+
+## Terms
+
+- **Probe app:** a second, throwaway Google Cloud project with its own Chat app. Its endpoint is the recorder.
+- **Recorder:** `google-chat-live-check.ts record`. It receives the probe app's events through a tunnel and stores them masked.
+- **Dark deploy:** the Workers run the new code without Google secrets, so `/healthz` says `googleChat: false`.
+- **Person A** administers the Google Workspace and connects. **Person B** is a second user in it. **Person C** is a private Google account outside it.
+- **Machine G:** an extra dashboard on the same computer with its own home.
+
+## Rules
+
+- No token, key, code, name, address or message text goes into a commit, a log, a comment or a tool's output. Write `<person-a>`, `<person-b>` and `<person-c>`.
+- Evidence holds times, counts, statuses and Overdeck's own fixed texts. Before each evidence commit, both scans exit 0:
+
+  ```bash
+  node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721
+  node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721
+  ```
+
+- Downloaded secrets stay in `~/.overdeck/tmp/pan-7721/` (folder 0700, files 0600) and are deleted by their exact paths. Take no picture of a page while it shows a secret.
+- Change no Worker or product code during the check. A fact that turns out different becomes an issue, and the step is done again after its fix is live.
+- People open every page in their own Chrome. Send the page's public address to the conversation `conv-flywheel`, which opens it there. Never send a localhost link, and do not use `request_sign_in`.
+- Each deploy needs the operator's yes at that time, with the exact commit.
+- Never change an MX record of `overdeck.ai`, and skip Google's "Activate Gmail". Otherwise mail to `support@overdeck.ai` stops.
+
+## The check tool
+
+`scripts/anywhere/google-chat-live-check.ts` (logic in `google-chat-live-check-lib.ts`, tests in `tests/unit/scripts/google-chat-live-check.test.ts`) runs the connect Worker's own functions, so a pass here is a pass of that code. Run it with `npx tsx`. Each line is `ok   <step> (<detail>)` or `FAILED <step>: <detail>`; the exit code is 0 or 1. It reads secrets only from files.
+
+| Command | What it does |
+| --- | --- |
+| `health --expect dark\|live [--connect <url>] [--account <url>]` | Four requests without a secret, no retry. `/healthz` has `googleChat` false or true. `/i/google-chat/install` answers 503 or 400. An event without a token answers 503 or 401. The account Worker's owner check names `state`; an old account Worker names `redirect_uri`. |
+| `record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir>` | Listens on 127.0.0.1 for the probe app's events, checks Google's token, and writes each masked body to `<dir>/<nn>-<kind>.json`. `<dir>` must be new or empty. It prints the probe's sign-in page at the start. Ends with Ctrl+C. |
+| `probe-off --key-file <path> --space <id>` | One post while the probe project's Chat API is off (C3). Any well-formed space id will do, for example `AAAA`. |
+
+**Words.** The first word of a message to the probe app chooses the answer. On a card, it is the first word typed into the field.
+
+| Word | What happens |
+| --- | --- |
+| `retry` | The first delivery fails with 500. The next one is compared with it and answered. |
+| `private` | The answer goes to the writer only (`privateMessageViewer`). |
+| `probe` | About 13 posts and changes in that place: five sizes, a reply, a repeated message id, and cards. Wait for the line `probe-done`. |
+| any other word | "Recorded." |
+
+**What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
+
+## 1. Dark deploy
+
+1. Merge everything the app needs, then do the preflight of [CONNECT-SERVICE.md](CONNECT-SERVICE.md), "Deploy".
+2. Publish the privacy text with the Google Chat section first. `node scripts/render-legal.mjs --check https://overdeck.ai/privacy` prints `ok`.
+3. Deploy `overdeck-account`, then `overdeck-connect`, from a throwaway worktree at the approved commit of `main`.
+4. `npx tsx scripts/anywhere/google-chat-live-check.ts health --expect dark` exits 0. If it does not, run `npx wrangler rollback`, connect first.
+
+## 2. The operator's visit
+
+Do this only after the dark deploy, because the trial lasts 14 days. Prove machine G and the tunnel first (below). Then ask once, with this list. Everything that binds the operator or lowers a protection is theirs; the agent does every other click.
+
+| # | The operator does | Page |
+| --- | --- | --- |
+| 1 | Sign in to Cloudflare (DNS record, stored rows) and GitHub, if the browser is signed out | <https://dash.cloudflare.com>, <https://github.com/login> |
+| 2 | Start the 14-day trial: Business Standard, domain `overdeck.ai`, payment. Skip "Activate Gmail" | <https://workspace.google.com/business/signup/welcome> |
+| 3 | Wait for the agent's TXT record, then press "Verify" | <https://admin.google.com> |
+| 4 | Add a second user, `chat-check@overdeck.ai` | <https://admin.google.com/ac/users> |
+| 5 | Sign in as person A, as person B and as person C (a private account), each in its own Chrome profile | <https://accounts.google.com> |
+| 6 | Accept Google Cloud's terms as person A | <https://console.cloud.google.com> |
+| 7 | Give person A the role "Organization Policy Administrator", then turn off `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation` | <https://console.cloud.google.com/iam-admin/orgpolicies> |
+
+The question also says:
+
+- the last day of the trial and the monthly price on Google's page. Without payment Google deletes the account, and the four secrets are deleted before that day;
+- that "yes" also means: the production secrets are set, and `googleChat` becomes true;
+- whether a Google account with an `@overdeck.ai` address exists already (YouTube, Play, Firebase). A Workspace on that domain would conflict with it.
+
+**Machine G.** Set it up as [FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md#test-machines) describes, with home `~/.overdeck-google-chat-check`, link `/tmp/odk-gc`, port 3415, tmux socket `overdeck-gc` and wrapper `gc`. Leave the deacon on: Google Chat runs only on a primary dashboard. The project is `eltmon/overdeck-github-check` with prefix `OGC`, gates that run `true`, and a CI job. One issue must go from `gc pan start` to a pull request before the visit. Never touch ports 3411 to 3414.
+
+**Tunnel.** `cloudflared tunnel --url http://127.0.0.1:3416` prints the public address. A `POST` to `<address>/i/google-chat/events` without a token answers 401, and the recorder prints one line. If Google later refuses the `trycloudflare.com` address, use a named tunnel on `chat-check.overdeck.ai` and remove its DNS record afterwards.
+
+## 3. The probe
+
+1. As person A, create the project `overdeck-chat-probe` and a service account without roles, and download its JSON key. While the Chat API is off, run `probe-off`.
+2. Turn on the Google Chat API, the People API and the Google Workspace add-ons API.
+3. Start the tunnel. Its address changes when it restarts, and steps 4 and 6 then need the new one.
+4. Sign-in: "External" and "In production", with links to `overdeck.ai`, `/privacy` and `/terms`. Create a web client with the one redirect `<tunnel>/callback` and download its JSON.
+5. Start the recorder with the tunnel's address and port 3416.
+6. Chat API → Configuration: "Build this Chat app as a Google Workspace add-on" stays on. Name `Overdeck probe`, the address `<tunnel>/i/google-chat/events` as the one HTTP endpoint for all triggers, "Join spaces and group conversations" on, visible to persons A and B, "Log errors to Logging" on.
+7. In a space, as person A: add the app, mention it, mention it in a thread, quote a message, then `retry`, `private` and `probe`. Person B looks at the space after `private` and after `probe`.
+8. Click the normal card and the private card, each with typed text. Take the picture of the cards (C1).
+9. In a direct message: a message, a reply to it, `retry`, `probe`, and a click on the card.
+10. Open the recorder's sign-in page (an `accounts.google.com` address) as person A, after a message of person A (F2), and as person C (F7). For person C, `sign-in` must be ok, and `person-id` fails because person C never wrote in Chat.
+11. Remove the app from the space. The recorder then posts once and checks Google's refusal (C3).
+
+Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
+
+## The open facts
+
+| Fact | What the code relies on | How it is settled | Status |
+| --- | --- | --- | --- |
+| F1 | `iss`, `aud`, `email` and key set of Google's token | line `token` | open |
+| F2 | The People API id is the Chat id | line `person-id` | open |
+| F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | open |
+| F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | open |
+| F5 | The direct answer may name one reader | word `private`; person B looks | open |
+| F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | open |
+| F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | open |
+| F8 | The real size limit of a message | lines `size-4000` to `size-31000` | open |
+| C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | open |
+| C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | open |
+| C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | open |
+| C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | open |
+| C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | open |
+| C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | open |
+| C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | open |
+
+## 4. The production app
+
+1. Create the project `overdeck-chat` with the same three APIs. Sign-in: "Internal", name `Overdeck`, one web client with the redirect `https://connect.overdeck.ai/i/google-chat/callback`. Create a service account without roles and one key.
+2. Chat API → Configuration: name `Overdeck`, avatar `https://overdeck.ai/icon-512.png`, description `Start coding work from Google Chat`, add-on format, the one endpoint `https://connect.overdeck.ai/i/google-chat/events`, spaces on, visible to persons A and B, "Log errors to Logging" **off**, because error logs can hold message data.
+3. Turn both key rules of step 7 of the visit on again.
+4. `npx wrangler secret put` for the four `GOOGLE_CHAT_*` values in `services/connect`. Delete the local files. `health --expect live` exits 0.
+5. To turn the app off: `npx wrangler secret delete GOOGLE_CHAT_CLIENT_ID`.
+
+"Internal" stays until [PAN-7676](https://github.com/eltmon/overdeck/issues/7676). Every Overdeck shows a working **Connect Google Chat** once the secrets are set, and "Internal" makes Google refuse outsiders before anything is stored.
+
+## 5. The live check
+
+On machine G, as person A, with person B off the list at first. The test issue is the one in [FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md#rules).
+
+1. **Connect** in Settings → Anywhere → Integrations. The page says "Connected as".
+2. **Person B is refused** in a space and in a direct message. Machine G receives nothing.
+3. **Space:** a mention starts the issue, the private card's choice answers the question, and the pull request link and a conversation's answer arrive in the thread. `stop` stops a second run. Person B does not see the card.
+4. **Direct message:** the same four.
+5. **Person B allowed:** a mention works on machine G, and the status line names person A. Then take person B off again.
+6. **Offline:** stop machine G, mention, read "Queued", start machine G, and the message runs.
+7. **Nothing stays:** remove the app from the space, then disconnect. In Cloudflare's Data Studio run only `SELECT COUNT(*)`:
+   - on the objects `google-chat:<A>`, `google-chat-route:space-<id>` and `google-chat-route:user-<B>`, for the tables `install`, `allowlist`, `seen_deliveries`, `chat_routes`, `chat_spaces`, `chat_people` and `chat_route`;
+   - on person A's account object, for the `google-chat` rows of `integration_installs` and `integration_events`.
+
+   Every count is 0. "No such table" counts as 0, because the objects differ. A direct message by person B then gets "not connected". Without Data Studio, use that answer and an empty `pan integrations list`, and say so in the evidence.
+
+## Clean-up
+
+- Delete the project `overdeck-chat-probe`, the tunnel and its DNS record, person B's account and the folder `~/.overdeck/tmp/pan-7721/`.
+- Check that both key rules are on.
+- Stop machine G by the pid that listens on port 3415.
+- Keep machine G's home, the test repository and the production app.
