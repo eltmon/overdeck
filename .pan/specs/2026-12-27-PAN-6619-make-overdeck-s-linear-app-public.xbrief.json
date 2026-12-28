@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:15:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6619: Make Overdeck's Linear app public",
-    "updated": "2026-12-27T23:12:24.113Z"
+    "updated": "2026-12-27T23:12:46.814Z"
   },
   "plan": {
     "id": "pan-6619",
     "title": "Make Overdeck's Linear app public",
-    "status": "proposed",
+    "status": "running",
     "uid": "08c1d59f-f388-476f-8162-eb5d72e35fb9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:15:00Z",
-    "updated": "2026-12-27T23:12:24.113Z",
+    "updated": "2026-12-27T23:12:46.814Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6619",
@@ -248,5 +248,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
