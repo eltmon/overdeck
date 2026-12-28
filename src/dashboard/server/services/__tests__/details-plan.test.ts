@@ -53,7 +53,7 @@ const decide = (kinds: Record<string, Kind>) => ({
 }) as unknown as RepositoryDecisions;
 /** A full scan that read everything, `ago` before now. */
 const scanned = (path: string, ago = 0) => {
-  for (const times of [ended, tried, membership]) times.set(path, Date.now() - ago);
+  for (const times of [ended, tried, membership]) times.set(path, Date.now() - ago); // wall-clock-ok: the faked clock
 };
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
