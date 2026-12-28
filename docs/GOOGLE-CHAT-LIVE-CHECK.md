@@ -63,7 +63,7 @@ Do this only after the dark deploy, because the trial lasts 14 days. Prove machi
 | # | The operator does | Page |
 | --- | --- | --- |
 | 1 | Sign in to Cloudflare (DNS record, stored rows) and GitHub, if the browser is signed out | <https://dash.cloudflare.com>, <https://github.com/login> |
-| 2 | Start the 14-day trial: Business Standard, domain `overdeck.ai`, payment. Skip "Activate Gmail" | <https://workspace.google.com/business/signup/welcome> |
+| 2 | Start the 14-day trial: Business Standard, **monthly** and not annual (the page offers annual first), domain `overdeck.ai`, payment. Skip "Activate Gmail" | <https://workspace.google.com/business/signup/welcome> |
 | 3 | Wait for the agent's TXT record, then press "Verify" | <https://admin.google.com> |
 | 4 | Add a second user, `chat-check@overdeck.ai` | <https://admin.google.com/ac/users> |
 | 5 | Sign in as person A, as person B and as person C (a private account), each in its own Chrome profile | <https://accounts.google.com> |
@@ -72,7 +72,8 @@ Do this only after the dark deploy, because the trial lasts 14 days. Prove machi
 
 The question also says:
 
-- the last day of the trial and the monthly price on Google's page. Without payment Google deletes the account, and the four secrets are deleted before that day;
+- the last day of the trial and the price. On 2026-12-28 [Google's page](https://workspace.google.com/pricing) said $16.80 per user and month without a commitment, $8.40 in the first three months, before tax. [The paid subscription starts by itself](https://knowledge.workspace.google.com/admin/getting-started/about-your-google-workspace-free-trial) when the trial ends;
+- how to avoid the payment: [cancel](https://knowledge.workspace.google.com/admin/billing/cancel-google-workspace) before that day under Billing → Subscriptions. Google then deletes the account and the app ends, so the four secrets are deleted first;
 - that "yes" also means: the production secrets are set, and `googleChat` becomes true;
 - whether a Google account with an `@overdeck.ai` address exists already (YouTube, Play, Firebase). A Workspace on that domain would conflict with it.
 
