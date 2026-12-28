@@ -2,12 +2,13 @@
  * Worker entry for the connect service: the ONLY module that imports `cloudflare:workers`.
  * HTTP goes to routes.handle(); each account's Durable Object delegates to DirectoryHost (directory.ts).
  * PAN-6140: IntegrationInstall is the per-provider-workspace Durable Object of the integration intake.
- * PAN-6141, PAN-6924: it serves Slack and Jira too, picking the host from the `X-Connect-Provider` header.
+ * PAN-6141, PAN-6924, PAN-7672: it serves Slack, Jira and Google Chat too, picking the host from the `X-Connect-Provider` header.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { DirectoryHost } from './directory.ts';
 import type { Env } from './env.ts';
-import { productionDeps } from './env.ts';
+import { HDR_PROVIDER, productionDeps } from './env.ts';
+import { GOOGLE_CHAT_ROUTE, GoogleChatInstallHost, GoogleChatRouteHost } from './integrations/google-chat-install.ts';
 import { IntegrationInstallHost } from './integrations/install.ts';
 import { JiraInstallHost } from './integrations/jira-install.ts';
 import { installHostFor, SlackInstallHost } from './integrations/slack-install.ts';
@@ -49,11 +50,15 @@ export class AccountDirectory extends DurableObject<Env> {
  * `X-Connect-Provider` is `slack` or `jira`, to SlackInstallHost (integrations/slack-install.ts, PAN-6141)
  * or JiraInstallHost (integrations/jira-install.ts, PAN-6924). Both are created on first use, so
  * Linear's objects never get their tables. A Jira object is one person's grant, not a workspace.
+ * Google Chat has two kinds of object (integrations/google-chat-install.ts, PAN-7672): one person's
+ * connection (`google-chat`) and a route to one (`google-chat-route`).
  */
 export class IntegrationInstall extends DurableObject<Env> {
   private readonly linear: IntegrationInstallHost;
   private slackHost: SlackInstallHost | null = null;
   private jiraHost: JiraInstallHost | null = null;
+  private googleChatHost: GoogleChatInstallHost | null = null;
+  private googleChatRouteHost: GoogleChatRouteHost | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -61,6 +66,9 @@ export class IntegrationInstall extends DurableObject<Env> {
   }
 
   override fetch(req: Request): Promise<Response> {
+    const provider = req.headers.get(HDR_PROVIDER);
+    if (provider === 'google-chat') return (this.googleChatHost ??= new GoogleChatInstallHost(this.ctx, this.env, productionDeps)).fetch(req);
+    if (provider === GOOGLE_CHAT_ROUTE) return (this.googleChatRouteHost ??= new GoogleChatRouteHost(this.ctx)).fetch(req);
     return installHostFor(
       req,
       this.linear,

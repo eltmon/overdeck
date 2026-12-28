@@ -179,7 +179,7 @@ export function statusOfIntegrationError(code: string): number {
   }
 }
 
-const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
+const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally', 'google-chat': 'Google Chat' };
 
 /** PAN-6603 D-3: until overdeck.ai has the Slack app, its own message says what is missing. */
 const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';

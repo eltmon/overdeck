@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AccountBinding, AccountVerifyResult } from '../../../../services/connect/src/account.ts';
 import { directoryToken, verifyIdentity } from '../../../../services/connect/src/account.ts';
 import type { ConnectIdentity, Deps, Env } from '../../../../services/connect/src/env.ts';
-import { HDR_IDENTITY, parseConfig } from '../../../../services/connect/src/env.ts';
+import { HDR_IDENTITY, parseConfig, parseGoogleChatConfig } from '../../../../services/connect/src/env.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
 
 const BASE = 'https://connect.test';
@@ -67,10 +67,10 @@ describe('connect routes (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: false, googleChat: false });
 
     const withTurn = await handle(new Request(`${BASE}/healthz`), envWith({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), deps);
-    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false, slack: false, jira: false });
+    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false, slack: false, jira: false, googleChat: false });
   });
 
   it('GET /healthz reports APNs and FCM when their secrets parse, without revealing values (PAN-4830)', async () => {
@@ -83,7 +83,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false, slack: false, jira: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false, slack: false, jira: false, googleChat: false });
     for (const value of ['apns-p8-secret-value', 'apns-key-id-value', 'apns-team-id-value', 'fcm-email-value', 'fcm-private-key-value', 'fcm-project-id-value']) {
       expect(text).not.toContain(value);
     }
@@ -98,11 +98,25 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true, slack: false, jira: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true, slack: false, jira: false, googleChat: false });
     for (const value of Object.values(secrets)) expect(text).not.toContain(value);
 
     const partial = await handle(new Request(`${BASE}/healthz`), envWith({ ...secrets, INTEGRATION_TOKEN_KEYS: ' ' }), deps);
     expect(await partial.json()).toMatchObject({ linear: false });
+  });
+
+  it('GET /healthz reports Google Chat only when its three values parse and PUBLIC_BASE_URL is https (PAN-7672)', async () => {
+    const values = { GOOGLE_CHAT_PROJECT_NUMBER: '123456789012', GOOGLE_CHAT_CLIENT_ID: 'google-client-id-value', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret-value' };
+    const text = await (await handle(new Request(`${BASE}/healthz`), envWith(values), deps)).text();
+    const others = { ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: false };
+    expect(JSON.parse(text)).toEqual({ ...others, googleChat: true });
+    for (const value of Object.values(values)) expect(text).not.toContain(value);
+
+    const missing = Object.keys(values).map((name) => ({ ...values, [name]: ' ' }));
+    for (const env of [...missing, { ...values, GOOGLE_CHAT_PROJECT_NUMBER: 'my-project' }, { ...values, PUBLIC_BASE_URL: 'http://connect.test' }]) {
+      expect(await (await handle(new Request(`${BASE}/healthz`), envWith(env), deps)).json()).toEqual({ ...others, googleChat: false });
+    }
+    expect(parseGoogleChatConfig(envWith(values))?.senderEmail).toBe('service-123456789012@gcp-sa-gsuiteaddons.iam.gserviceaccount.com');
   });
 
   it('GET /healthz reports Slack only when all four of its secrets are set, without revealing values (PAN-6141)', async () => {
@@ -114,7 +128,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: true, jira: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: true, jira: false, googleChat: false });
     for (const value of Object.values(secrets)) expect(text).not.toContain(value);
 
     for (const name of Object.keys(secrets)) {

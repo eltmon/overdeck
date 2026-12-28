@@ -6,9 +6,11 @@
  */
 import { directoryToken, verifyIdentity } from './account.ts';
 import type { Config, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
+import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseGoogleChatConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { GOOGLE_CHAT_PATHS } from './integrations/google-chat-api.ts';
+import { googleChatCallback, googleChatEvents, googleChatInstall } from './integrations/google-chat-routes.ts';
 import { JIRA_PATHS } from './integrations/jira-api.ts';
 import { OWNER_PATHS, ownerReturn } from './integrations/install-owner.ts';
 import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
@@ -33,10 +35,10 @@ interface Route {
   handler: Handler;
 }
 
-/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs, FCM, Linear, Slack and new Jira sign-ins are available; reveals no value. */
+/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs, FCM, Linear, Slack, new Jira sign-ins and Google Chat are available; reveals no value. */
 function healthz(env: Env): Response {
   const push = parsePushConfig(env);
-  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null, linear: parseLinearConfig(env) !== null, slack: parseSlackConfig(env) !== null, jira: jiraInstallsOpen(env) });
+  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null, linear: parseLinearConfig(env) !== null, slack: parseSlackConfig(env) !== null, jira: jiraInstallsOpen(env), googleChat: parseGoogleChatConfig(env) !== null });
 }
 
 /** The account's Durable Object stub, named by the account user id (D-2356-2). */
@@ -87,10 +89,15 @@ const ROUTES: Route[] = [
   // PAN-6924: the Jira sign-in (integrations/jira-routes.ts). Jira sends no webhooks here.
   { method: 'GET', pattern: JIRA_PATHS.install, handler: jiraInstall },
   { method: 'GET', pattern: JIRA_PATHS.callback, handler: jiraCallback },
+  // PAN-7672: the Google Chat app (integrations/google-chat-routes.ts).
+  { method: 'GET', pattern: GOOGLE_CHAT_PATHS.install, handler: googleChatInstall },
+  { method: 'GET', pattern: GOOGLE_CHAT_PATHS.callback, handler: googleChatCallback },
+  { method: 'POST', pattern: GOOGLE_CHAT_PATHS.events, handler: googleChatEvents },
   // PAN-6957: the owner check's return from account.overdeck.ai (integrations/install-owner.ts).
   { method: 'GET', pattern: OWNER_PATHS.linear, handler: ownerReturn('linear') },
   { method: 'GET', pattern: OWNER_PATHS.slack, handler: ownerReturn('slack') },
   { method: 'GET', pattern: OWNER_PATHS.jira, handler: ownerReturn('jira') },
+  { method: 'GET', pattern: OWNER_PATHS['google-chat'], handler: ownerReturn('google-chat') },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

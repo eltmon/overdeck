@@ -1,5 +1,5 @@
 /**
- * The owner check for integration install links (PAN-6957), shared by the Linear, Slack and Jira routes.
+ * The owner check for integration install links (PAN-6957), shared by the Linear, Slack, Jira and Google Chat routes.
  *
  * An install link (`/i/<provider>/install?state=<doId>.<nonce>`) must be finished by the overdeck.ai account
  * that asked for it, in the browser that opened it. connect cannot read the account.overdeck.ai session, so
@@ -22,12 +22,13 @@
  * a user id or a token; pages are `htmlPage` (escaped, `default-src 'none'`). This module imports no
  * `*-routes.ts` file.
  */
-import { jiraInstallsOpen, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
+import { jiraInstallsOpen, parseGoogleChatConfig, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import { sha256Hex } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
+import { GOOGLE_CHAT_PATHS, googleAuthorizeUrl } from './google-chat-api.ts';
 import type { InstallState } from './install-state.ts';
 import { integrationStateOp, redirect, stateOf } from './install-state.ts';
 import { JIRA_PATHS, JIRA_PAUSED_TEXT, jiraAuthorizeUrl } from './jira-api.ts';
@@ -35,12 +36,13 @@ import { linearAuthorizeUrl } from './linear-api.ts';
 import { htmlPage } from './pages.ts';
 import { SLACK_PATHS, slackAuthorizeUrl } from './slack-api.ts';
 
-export type OwnerProvider = 'linear' | 'slack' | 'jira';
+export type OwnerProvider = 'linear' | 'slack' | 'jira' | 'google-chat';
 
 export const OWNER_PATHS: Record<OwnerProvider, string> = {
   linear: '/i/linear/owner',
   slack: '/i/slack/owner',
   jira: '/i/jira/owner',
+  'google-chat': '/i/google-chat/owner',
 };
 
 /** How long the owner cookie lives: the state's own 15 minutes. */
@@ -164,6 +166,13 @@ const PROVIDERS: Record<OwnerProvider, { gate(rc: RequestContext): Response | nu
     authorizeUrl: (rc, state) => {
       const config = parseJiraConfig(rc.env);
       return config === null ? null : jiraAuthorizeUrl(config, `${rc.config.publicBaseUrl}${JIRA_PATHS.callback}`, state);
+    },
+  },
+  'google-chat': {
+    gate: (rc) => (parseGoogleChatConfig(rc.env) === null ? json({ error: 'google_chat_not_configured' }, 503) : null),
+    authorizeUrl: (rc, state) => {
+      const config = parseGoogleChatConfig(rc.env);
+      return config === null ? null : googleAuthorizeUrl(config, `${rc.config.publicBaseUrl}${GOOGLE_CHAT_PATHS.callback}`, state);
     },
   },
 };
