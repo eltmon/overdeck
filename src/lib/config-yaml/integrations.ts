@@ -1,10 +1,13 @@
 /**
- * Raw `integrations:` block in ~/.overdeck/config.yaml (PAN-6147, PAN-6507, PAN-6509). Global layer
- * only: `stripProjectSecurity` drops it from a project file, because whether a Linear, GitHub or
- * Rally user can start agents on this machine is the operator's call.
+ * Raw `integrations:` block in ~/.overdeck/config.yaml (PAN-6147, PAN-6507, PAN-6509, PAN-6601).
+ * Global layer only: `stripProjectSecurity` drops it from a project file, because whether a Linear,
+ * GitHub, Rally or Slack user can start agents on this machine is the operator's call.
  *
  * `rally.allowed_users` lists the Rally user ObjectIDs whose `@overdeck start` posts may start work
  * (PAN-6509 D-5). An empty list lets nobody start work, even with delegation on.
+ *
+ * `slack.channel_projects` maps a Slack channel id to the project key that requests from the channel
+ * use when they name no issue and no project (PAN-6601 FR-7). A later layer replaces the whole map.
  */
 export interface YamlIntegrationsConfig {
   linear?: { delegation?: boolean };
@@ -12,6 +15,8 @@ export interface YamlIntegrationsConfig {
   github?: { repositories?: string[]; assignee?: string | null };
   /** PAN-6509: Rally discussion commands; `allowed_users` holds Rally user ObjectIDs. */
   rally?: { delegation?: boolean; allowed_users?: ReadonlyArray<number | string> };
+  /** PAN-6601: requests from Slack; `channel_projects` maps a channel id to a project key. */
+  slack?: { delegation?: boolean; channel_projects?: Record<string, string> };
 }
 
 export interface NormalizedIntegrationsConfig {
@@ -20,25 +25,31 @@ export interface NormalizedIntegrationsConfig {
   github: { repositories: readonly string[]; assignee: string | null };
   /** `allowedUsers` holds Rally user ObjectIDs as strings without duplicates. */
   rally: { delegation: boolean; allowedUsers: readonly string[] };
+  /** `channelProjects` maps a Slack channel id to a project key, which may name no registered project. */
+  slack: { delegation: boolean; channelProjects: Readonly<Record<string, string>> };
 }
 
 export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
   linear: { delegation: false },
   github: { repositories: [], assignee: null },
   rally: { delegation: false, allowedUsers: [] },
+  slack: { delegation: false, channelProjects: {} },
 };
 
-/** A copy of `config` that shares no array with it (defaults and merges must not alias the default lists). */
+/** A copy of `config` that shares no array or map with it (defaults and merges must not alias the default ones). */
 export function cloneIntegrationsConfig(config: NormalizedIntegrationsConfig): NormalizedIntegrationsConfig {
   return {
     linear: { ...config.linear },
     github: { ...config.github, repositories: [...config.github.repositories] },
     rally: { ...config.rally, allowedUsers: [...config.rally.allowedUsers] },
+    slack: { ...config.slack, channelProjects: { ...config.slack.channelProjects } },
   };
 }
 
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+/** A public channel (`C…`), a direct message (`D…`) or a private channel (`G…`). */
+const SLACK_CHANNEL = /^[CDG][A-Z0-9]{2,31}$/;
 
 /** The named provider block, or null when it is absent; anything but a mapping throws. */
 function blockOf<T extends object>(value: T | null | undefined, key: string): T | null {
@@ -126,6 +137,45 @@ function rallyUserId(value: unknown): string | null {
   return /^[1-9]\d*$/.test(trimmed) ? trimmed : null;
 }
 
+function slackOf(
+  raw: YamlIntegrationsConfig['slack'],
+  current: NormalizedIntegrationsConfig['slack'],
+): NormalizedIntegrationsConfig['slack'] {
+  const slack = blockOf(raw, 'integrations.slack');
+  if (slack === null) return current;
+  let { delegation, channelProjects } = current;
+  if (slack.delegation !== undefined) {
+    if (typeof slack.delegation !== 'boolean') {
+      throw new Error(
+        `config.yaml: integrations.slack.delegation must be true or false (got: ${String(slack.delegation)})`,
+      );
+    }
+    delegation = slack.delegation;
+  }
+  if (slack.channel_projects !== undefined) {
+    const mapped: unknown = slack.channel_projects;
+    if (typeof mapped !== 'object' || mapped === null || Array.isArray(mapped)) {
+      throw new Error('config.yaml: integrations.slack.channel_projects must be a mapping of Slack channel ids to project keys');
+    }
+    const next: Record<string, string> = {};
+    for (const [channel, project] of Object.entries(mapped)) {
+      if (!SLACK_CHANNEL.test(channel)) {
+        throw new Error(
+          `config.yaml: integrations.slack.channel_projects has a key that is not a Slack channel id such as C0123ABCD (got: ${JSON.stringify(channel)})`,
+        );
+      }
+      if (typeof project !== 'string' || project.trim() === '') {
+        throw new Error(
+          `config.yaml: integrations.slack.channel_projects.${channel} must be a project key (got: ${JSON.stringify(project)})`,
+        );
+      }
+      next[channel] = project.trim();
+    }
+    channelProjects = next;
+  }
+  return { delegation, channelProjects };
+}
+
 /** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
 export function normalizeIntegrationsConfig(
   raw: YamlIntegrationsConfig | null | undefined,
@@ -137,5 +187,6 @@ export function normalizeIntegrationsConfig(
     linear: linearOf(block.linear, current.linear),
     github: githubOf(block.github, current.github),
     rally: rallyOf(block.rally, current.rally),
+    slack: slackOf(block.slack, current.slack),
   };
 }

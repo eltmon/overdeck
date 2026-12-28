@@ -9,7 +9,8 @@
  *
  *   open the box → parse → known provider → not stale (D-7) → install from the cache → target
  *   machine → decodeDelegation (PAN-6506) → refetch once before a refusal (D-16) → claim in the
- *   ledger (D-4) → handler for `run` effects, recorder for the rest (D-9) → ack, or release + nack.
+ *   ledger (D-4) → handler for `run` effects, recorder for the rest (D-9), then the
+ *   handler's `recorded` hook (PAN-6601 D-4) → ack, or release + nack.
  *
  * Dedupe is by delegation key, so a held event re-sent after a lost ack and a provider retry with a
  * new delivery id are both duplicates (D-3). What is acked and what is nacked follows D-5; the
@@ -201,6 +202,14 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
         return nack(LOCAL_FAILURE_RETRY_SECONDS);
       }
       say(effect.kind === 'dashboard' ? 'dashboard' : 'recorded');
+      if (effect.kind === 'dashboard') {
+        // PAN-6601 D-4: the request is stored, so a hook that throws changes nothing here.
+        try {
+          handler?.recorded?.(effect, { install: view, tokens: deps.tokens, now });
+        } catch {
+          say('recorded_hook_failed');
+        }
+      }
       return ACK;
     }
     let outcome: IntegrationHandlerOutcome;

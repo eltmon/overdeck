@@ -1,0 +1,641 @@
+/**
+ * PAN-6601 WI-6: Slack payloads decoded by the real contract reader, a real record store in a
+ * temporary folder, and fakes for Slack, the agents and the conversations. Nothing here calls Slack
+ * or starts an agent.
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import type { WorkAgentAction } from '../delegation-agents.js';
+import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
+import { createSlackHandler, startSlackDelegation, type SlackHandler, type SlackHandlerDeps } from '../factory-slack.js';
+import { IntegrationHandlerRegistry } from '../integration-handlers.js';
+import { IntegrationLedgerStore } from '../integration-ledger.js';
+import type { ProjectEntry } from '../linear-project-choice.js';
+import { SLACK_TEXT } from '../slack-request.js';
+import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
+import { SlackApiError, type SlackButton, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
+
+const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
+const TEAM = 'T1';
+const ALICE = 'U0ALICE';
+const BOB = 'U0BOB';
+const ROOT = '1700000000.000100';
+const LATER = '1700000050.000200';
+const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
+const SECRET_WORDS = 'the confidential question';
+
+const project = (key: string, name: string): ProjectEntry => ({ key, config: { name, path: `/work/${key}` } as ProjectEntry['config'] });
+
+interface Said {
+  readonly text: string;
+  readonly user?: string;
+  readonly ts?: string;
+  readonly thread?: string | null;
+  readonly channel?: string;
+  /** Default `mention`. */
+  readonly as?: 'mention' | 'reply' | 'dm';
+}
+
+/** The JSON body Slack sends for a message. */
+function messageBody(said: Said): string {
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention' } = said;
+  return JSON.stringify({
+    type: 'event_callback',
+    team_id: TEAM,
+    event: {
+      type: as === 'mention' ? 'app_mention' : 'message',
+      ...(as === 'mention' ? {} : { channel_type: as === 'dm' ? 'im' : 'channel' }),
+      user,
+      channel,
+      ts,
+      text: as === 'mention' ? `<@U0BOT> ${text}` : text,
+      ...(thread === null ? {} : { thread_ts: thread }),
+    },
+  });
+}
+
+function clickBody(value: string, user = ALICE, channel = 'C1', actionTs = '1700000060.000300'): string {
+  return JSON.stringify({
+    type: 'block_actions',
+    team: { id: TEAM },
+    user: { id: user },
+    channel: { id: channel },
+    container: { message_ts: '1700000055.000100' },
+    message: { thread_ts: ROOT },
+    actions: [{ action_ts: actionTs, value }],
+  });
+}
+
+function envelopeOf(body: string, actorId: string): Record<string, unknown> {
+  return { v: 2, eventId: randomUUID(), provider: 'slack', installationId: TEAM, receivedAt: NOW, actorId, body };
+}
+
+class FakeSlack implements SlackWebApi {
+  readonly posts: SlackPost[] = [];
+  readonly whispers: Array<{ user: string; text: string; threadTs: string }> = [];
+  readonly reads: Array<{ threadTs: string; before: string }> = [];
+  thread: SlackThread | Error = { messages: [], more: false };
+  postFailure: Error | null = null;
+
+  async post(_team: string, message: SlackPost): Promise<void> {
+    if (this.postFailure) throw this.postFailure;
+    this.posts.push(message);
+  }
+  async postEphemeral(_team: string, message: { channel: string; threadTs: string; user: string; text: string }): Promise<void> {
+    this.whispers.push({ user: message.user, text: message.text, threadTs: message.threadTs });
+  }
+  async readThread(_team: string, thread: { channel: string; threadTs: string; before: string }): Promise<SlackThread> {
+    this.reads.push({ threadTs: thread.threadTs, before: thread.before });
+    if (this.thread instanceof Error) throw this.thread;
+    return this.thread;
+  }
+  texts(): string[] {
+    return this.posts.map((post) => ('text' in post ? post.text : post.markdown));
+  }
+  buttons(): readonly SlackButton[] {
+    const asked = this.posts.filter((post) => 'text' in post && post.buttons !== undefined).at(-1);
+    return asked !== undefined && 'text' in asked ? (asked.buttons ?? []) : [];
+  }
+}
+
+let dir: string;
+let store: SlackThreadStore;
+let slack: FakeSlack;
+let handler: SlackHandler;
+let logs: string[];
+let launches: Array<{ args: readonly string[]; cwd: string }>;
+let messages: Array<{ agentId: string; text: string; key: string | undefined }>;
+let created: Array<{ message: string; projectKey: string }>;
+let sentToConversation: Array<{ name: string; message: string }>;
+let action: WorkAgentAction;
+let agent: string | null;
+let derived: DerivedIssueState | null;
+let delegation: boolean;
+let channelProjects: Record<string, string>;
+let projects: ProjectEntry[];
+let clock: number;
+
+function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
+  return createSlackHandler({
+    store,
+    api: slack,
+    config: async () => ({ delegation, channelProjects }),
+    listProjects: async () => projects,
+    resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
+    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, hasJiraProject: () => false },
+    derivedState: () => derived,
+    workAgentAction: async () => action,
+    runningAgentOf: async () => agent,
+    launch: async (args, { cwd }) => {
+      launches.push({ args, cwd });
+      agent = 'agent-pan-123';
+      return { completion: Promise.resolve() };
+    },
+    messageAgent: async (agentId, text, _caller, opts) => {
+      messages.push({ agentId, text, key: opts.dedupKey });
+      return { delivered: true } as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
+    },
+    createConversation: async (body) => {
+      created.push(body);
+      return { status: 201, body: { name: `otter-${created.length}` } };
+    },
+    messageConversation: async (name, message) => {
+      sentToConversation.push({ name, message });
+      return { status: 200, body: {} };
+    },
+    conversationLastMessageId: async () => 'm1',
+    now: () => clock,
+    log: (line) => logs.push(line),
+    ...overrides,
+  });
+}
+
+/** Decodes a Slack body as the intake does, and gives the handler its effect. */
+async function send(body: string, wait = true): Promise<void> {
+  const parsed = JSON.parse(body) as { event?: { user: string }; user?: { id: string } };
+  const actorId = parsed.event?.user ?? parsed.user!.id;
+  const decoded = decodeDelegation(envelopeOf(body, actorId), { provider: 'slack', installationId: TEAM, capabilities: { start: true, steer: true, answer: true } });
+  if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+  const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock })).toEqual({ kind: 'done' });
+  if (wait) await handler.idle();
+}
+const say = (said: Said, wait = true): Promise<void> => send(messageBody(said), wait);
+const record = async (key = KEY): Promise<SlackThreadRecord> => (await store.get(key))!;
+/** The later messages in ROOT's thread, each at its own time. */
+let next = 0;
+const inThread = (said: Said): Said => ({ ts: `17000001${String(10 + (next += 1))}.000100`, ...said });
+const reply = (text: string, user = ALICE): Promise<void> => say(inThread({ text, user, as: 'reply' }));
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'factory-slack-'));
+  store = new SlackThreadStore(() => join(dir, 'slack-threads.json'));
+  slack = new FakeSlack();
+  logs = [];
+  launches = [];
+  messages = [];
+  created = [];
+  sentToConversation = [];
+  action = 'start';
+  agent = null;
+  derived = null;
+  delegation = true;
+  channelProjects = { C1: 'myn' };
+  projects = [project('myn', 'Mind Your Now'), project('krux', 'Krux')];
+  clock = NOW;
+  next = 0;
+  handler = open();
+});
+afterEach(async () => {
+  await handler.idle();
+  for (const line of logs) expect(line).toMatch(/^\[slack-agent\] [0-9a-f-]{36} [a-z_]+$/);
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('a mention that names an issue', () => {
+  it('launches pan start with an automatic plan, then sends the request to the agent once', async () => {
+    await say({ text: `fix pan-123, ${SECRET_WORDS}` });
+    expect(launches).toEqual([{ args: ['start', 'PAN-123', '--plan', 'auto'], cwd: '/work/overdeck' }]);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ agentId: 'agent-pan-123', key: `slack:msg:C1:${ROOT}` });
+    expect(messages[0]!.text).toContain(SECRET_WORDS);
+    expect(slack.posts).toEqual([]);
+    expect(await record()).toMatchObject({ starting: null, projectKey: 'overdeck', requestedBy: ALICE, issue: { issueId: 'PAN-123', lastState: null, postedKeys: [] } });
+    expect(JSON.stringify(await record())).not.toContain(SECRET_WORDS);
+  });
+
+  it('sends nothing to the agent before the launched command ends', async () => {
+    let exit = (): void => undefined;
+    handler = open({ launch: async (args, { cwd }) => { launches.push({ args, cwd }); return { completion: new Promise<void>((resolve) => { exit = resolve; }) }; } });
+    agent = 'agent-pan-123';
+    await say({ text: 'fix PAN-123' }, false);
+    await eventually(() => expect(launches).toHaveLength(1));
+    await say(inThread({ text: 'and run the tests', as: 'reply' }), false);
+    expect(messages).toEqual([]);
+    exit();
+    await handler.idle();
+    expect(messages.map((message) => message.key)).toEqual([`slack:msg:C1:${ROOT}`, 'slack:msg:C1:1700000111.000100']);
+  });
+
+  it('joins an agent that already runs, and says so once per thread', async () => {
+    action = 'running';
+    agent = 'agent-pan-123';
+    await say({ text: 'fix PAN-123' });
+    await say(inThread({ text: 'PAN-123: also update the docs' }));
+    expect(launches).toEqual([]);
+    expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]);
+    expect(messages).toHaveLength(2);
+  });
+
+  it('resumes the same run after its agent stopped, and keeps what was posted for it', async () => {
+    await say({ text: 'fix PAN-123' });
+    const first = await record();
+    await store.update(KEY, (current) => ({ ...current!, issue: { ...current!.issue!, postedKeys: ['pr:7'], lastState: 'in-review' } }), NOW);
+    action = 'resume';
+    await say(inThread({ text: 'PAN-123 needs another change' }));
+    expect(launches.map((launch) => launch.args)).toEqual([['start', 'PAN-123', '--plan', 'auto'], ['resume', 'PAN-123']]);
+    expect((await record()).issue).toEqual({ issueId: 'PAN-123', runId: first.issue!.runId, postedKeys: ['pr:7'], lastState: 'in-review' });
+  });
+
+  it('launches an issue once when two threads ask for it together', async () => {
+    let exit = (): void => undefined;
+    handler = open({ launch: async (args, { cwd }) => { launches.push({ args, cwd }); agent = 'agent-pan-123'; return { completion: new Promise<void>((resolve) => { exit = resolve; }) }; } });
+    await say({ text: 'fix PAN-123' }, false);
+    await say({ text: 'fix PAN-123', channel: 'C2' }, false);
+    await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
+    exit();
+    await handler.idle();
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(2);
+  });
+
+  it('starts nothing for a second issue in a thread that follows one', async () => {
+    await say({ text: 'fix PAN-123' });
+    await say(inThread({ text: 'and KRUX-4' }));
+    expect(slack.texts()).toEqual([SLACK_TEXT.oneIssue('PAN-123')]);
+
+    // Also when the first one has not started yet when the second one arrives.
+    await say({ text: 'fix PAN-123', channel: 'C2' }, false);
+    await say({ text: 'fix KRUX-4', channel: 'C2', ts: LATER, thread: ROOT }, false);
+    await handler.idle();
+    expect(launches.map((launch) => launch.args[1])).toEqual(['PAN-123', 'PAN-123']);
+    expect(slack.texts()).toEqual([SLACK_TEXT.oneIssue('PAN-123'), SLACK_TEXT.oneIssue('PAN-123')]);
+    expect((await record(slackRecordKey(TEAM, 'C2', ROOT)!)).starting).toBeNull();
+  });
+
+  it.each([
+    ['the agent is held', () => { action = 'blocked'; }, SLACK_TEXT.blocked('PAN-123')],
+    ['the issue is closed', () => { derived = { issueId: 'PAN-123', state: 'closed' }; }, SLACK_TEXT.closed('PAN-123')],
+  ])('starts nothing and says why when %s', async (_label, arrange, text) => {
+    arrange();
+    await say({ text: 'fix PAN-123' });
+    expect(launches).toEqual([]);
+    expect(slack.texts()).toEqual([text]);
+    expect(await record()).toMatchObject({ starting: null, issue: null });
+  });
+
+  it('starts an issue that still reads merged: it may have been reopened', async () => {
+    derived = { issueId: 'PAN-123', state: 'merged' };
+    await say({ text: 'fix PAN-123' });
+    expect(launches).toHaveLength(1);
+  });
+
+  it.each([
+    ['cannot be launched', async () => { throw new Error('spawn failed'); }],
+    ['exits with an error', async () => ({ completion: Promise.reject(new Error('exit 1')) })],
+  ])('ends the run and says so when the command %s', async (_label, launch) => {
+    handler = open({ launch });
+    await say({ text: 'fix PAN-123' });
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-123')]);
+    expect(await record()).toMatchObject({ starting: null, issue: null });
+    expect(messages).toEqual([]);
+  });
+
+  it.each([
+    ['fix PAN-123 and KRUX-4', SLACK_TEXT.severalIssues],
+    ['fix <https://github.com/a/b/issues/1>', SLACK_TEXT.unknownLink],
+    ['thanks!', SLACK_TEXT.help],
+  ])('answers "%s" with its text and starts nothing', async (text, expected) => {
+    await say({ text });
+    expect(slack.texts()).toEqual([expected]);
+    expect(launches).toEqual([]);
+    expect(created).toEqual([]);
+    expect(await store.get(KEY)).toBeNull();
+  });
+});
+
+describe('a question', () => {
+  it('creates one conversation in the project of the channel', async () => {
+    await say({ text: 'why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(created[0]!.projectKey).toBe('myn');
+    expect(created[0]!.message).toContain('@U0BOT why is CI red?');
+    expect(await record()).toMatchObject({
+      starting: null,
+      projectKey: 'myn',
+      issue: null,
+      conversation: { name: 'otter-1', turn: { sentAt: NOW, baselineMessageId: null, attempts: 0 } },
+    });
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('sends the next mention to the same conversation, and "thanks" nowhere', async () => {
+    await say({ text: 'why is CI red?' });
+    clock += 5_000;
+    await say(inThread({ text: 'and since when?' }));
+    await say(inThread({ text: 'thanks' }));
+    expect(created).toHaveLength(1);
+    expect(sentToConversation.map((sent) => sent.name)).toEqual(['otter-1']);
+    expect((await record()).conversation).toEqual({ name: 'otter-1', turn: { sentAt: clock, baselineMessageId: 'm1', attempts: 0 } });
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('starts an issue beside the conversation, and then replies reach the agent', async () => {
+    await say({ text: 'why is CI red?' });
+    await say(inThread({ text: 'then fix PAN-123' }));
+    expect(await record()).toMatchObject({ issue: { issueId: 'PAN-123' }, conversation: { name: 'otter-1', turn: { sentAt: NOW } } });
+    await reply('use the new API');
+    expect(sentToConversation).toEqual([]);
+    expect(messages).toHaveLength(2);
+  });
+
+  it('says so when the conversation does not start, and never tries twice', async () => {
+    handler = open({ createConversation: async (body) => { created.push(body); return { status: 500, body: {} }; } });
+    await say({ text: 'why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(slack.texts()).toEqual([SLACK_TEXT.conversationFailed]);
+    expect(await record()).toMatchObject({ starting: null, conversation: null });
+  });
+
+  it('says so when the machine has no project', async () => {
+    projects = [];
+    await say({ text: 'why is CI red?' });
+    expect(slack.texts()).toEqual([SLACK_TEXT.noProjects]);
+  });
+});
+
+describe('the project question', () => {
+  const ask = async (): Promise<readonly SlackButton[]> => {
+    channelProjects = {};
+    await say({ text: `why is CI red? ${SECRET_WORDS}` });
+    return slack.buttons();
+  };
+
+  it('posts one button per project, up to 25', async () => {
+    projects = Array.from({ length: 30 }, (_, i) => project(`p${i}`, `P${i}`));
+    expect(await ask()).toHaveLength(25);
+    expect(slack.texts()).toEqual([SLACK_TEXT.choose]);
+    expect(created).toEqual([]);
+    expect(JSON.stringify(await record())).not.toContain(SECRET_WORDS);
+  });
+
+  it('creates one conversation for two clicks of the person who asked', async () => {
+    const [krux] = await ask();
+    await send(clickBody(krux!.value));
+    await send(clickBody(krux!.value, ALICE, 'C1', '1700000061.000300'));
+    expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining(SECRET_WORDS) as string }]);
+    expect(slack.whispers).toEqual([{ user: ALICE, text: SLACK_TEXT.choiceClosed, threadTs: ROOT }]);
+  });
+
+  it('starts nothing for the click of another person', async () => {
+    const [krux] = await ask();
+    await send(clickBody(krux!.value, BOB));
+    expect(created).toEqual([]);
+    expect(slack.whispers).toEqual([{ user: BOB, text: SLACK_TEXT.notYours, threadTs: ROOT }]);
+    expect((await record()).choice).not.toBeNull();
+  });
+
+  it('asks for the message again when a restart lost it', async () => {
+    const [krux] = await ask();
+    handler = open();
+    await send(clickBody(krux!.value));
+    expect(created).toEqual([]);
+    expect(slack.texts().at(-1)).toBe(SLACK_TEXT.textLost);
+    expect((await record()).choice).toBeNull();
+  });
+
+  it('takes the name of a project as the click, from the person who asked only', async () => {
+    await ask();
+    await reply('Krux', BOB);
+    expect(created).toEqual([]);
+    await reply('Krux');
+    expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining(SECRET_WORDS) as string }]);
+  });
+
+  it('closes the old question when the person starts something else', async () => {
+    const [krux] = await ask();
+    await say(inThread({ text: 'fix PAN-123' }));
+    await send(clickBody(krux!.value));
+    expect(created).toEqual([]);
+    expect(slack.whispers.map((whisper) => whisper.text)).toEqual([SLACK_TEXT.choiceClosed]);
+  });
+
+  it('ignores a button of another kind', async () => {
+    await ask();
+    await send(clickBody('permission:1:allow'));
+    expect(slack.whispers).toEqual([]);
+    expect(slack.posts).toHaveLength(1);
+  });
+});
+
+describe('a reply in the thread', () => {
+  it('reaches the agent once, keyed by its event', async () => {
+    await say({ text: 'fix PAN-123' });
+    await reply('use the new API', BOB);
+    expect(messages[1]).toMatchObject({ agentId: 'agent-pan-123', key: 'slack:msg:C1:1700000111.000100' });
+    expect(messages[1]!.text).toContain('The requester is Slack user U0BOB.');
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('posts nothing and starts nothing without work in the thread', async () => {
+    await reply('fix PAN-123 please');
+    expect(launches).toEqual([]);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('says once that no agent runs, and a mention of the issue resumes it', async () => {
+    await say({ text: 'fix PAN-123' });
+    agent = null;
+    await reply('one');
+    await reply('two');
+    await reply('three');
+    expect(slack.texts()).toEqual([SLACK_TEXT.noAgent('PAN-123')]);
+    action = 'resume';
+    await say(inThread({ text: 'PAN-123 go on' }));
+    expect(launches.at(-1)!.args).toEqual(['resume', 'PAN-123']);
+    expect(messages).toHaveLength(2);
+  });
+
+  it.each([
+    ['is saved', { delivered: false, queuedToMail: true }, SLACK_TEXT.saved],
+    ['does not arrive', { delivered: false }, SLACK_TEXT.notDelivered],
+  ])('says so when the message %s', async (_label, outcome, text) => {
+    await say({ text: 'fix PAN-123' });
+    handler = open({ messageAgent: async () => outcome as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>> });
+    await reply('use the new API');
+    expect(slack.texts()).toEqual([text]);
+  });
+
+  it.each([
+    [404, SLACK_TEXT.ended, null],
+    [422, SLACK_TEXT.ended, null],
+    [500, SLACK_TEXT.notDelivered, 'otter-1'],
+  ])('answers a conversation that refuses with %i', async (status, text, name) => {
+    await say({ text: 'why is CI red?' });
+    handler = open({ messageConversation: async () => ({ status, body: {} }) });
+    await reply('and now?');
+    expect(slack.texts()).toEqual([text]);
+    expect((await record()).conversation?.name ?? null).toBe(name);
+  });
+});
+
+describe('the thread as background', () => {
+  it('is not read for the message that opened it, and once for a later one', async () => {
+    await say({ text: 'why is CI red?', channel: 'C1' });
+    expect(slack.reads).toEqual([]);
+    await say({ text: 'fix PAN-123', ts: LATER, thread: ROOT });
+    expect(slack.reads).toEqual([{ threadTs: ROOT, before: LATER }]);
+  });
+
+  it('starts the work from the message alone when Slack refuses the read', async () => {
+    slack.thread = new SlackApiError('rate_limited', 'Slack asked to slow down');
+    await say({ text: 'fix PAN-123', ts: LATER });
+    expect(slack.texts()).toEqual([SLACK_TEXT.threadNotRead]);
+    expect(slack.reads).toHaveLength(1);
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  it('names the person of each message as the requester when two people start work in one thread', async () => {
+    slack.thread = { more: false, messages: [{ user: ALICE, text: 'from Alice', ts: '1.1', fromBot: false }, { user: BOB, text: 'from Bob', ts: '1.2', fromBot: false }] };
+    await say({ text: 'why is CI red?', user: ALICE, ts: LATER });
+    await say(inThread({ text: 'fix PAN-123', user: BOB }));
+    const [first, second] = [created[0]!.message, messages[0]!.text];
+    expect(first).toContain(`The requester is Slack user ${ALICE}.`);
+    expect(first).toContain('requester: from Alice\nanother person: from Bob');
+    expect(second).toContain(`The requester is Slack user ${BOB}.`);
+    expect(second).toContain('another person: from Alice\nrequester: from Bob');
+    expect((await record()).requestedBy).toBe(BOB);
+  });
+});
+
+describe('claims', () => {
+  it('counts the thread as starting before the record says so, until the record is clear again', async () => {
+    const seen: Array<{ inMemory: boolean; inRecord: boolean }> = [];
+    const look = (value: SlackThreadRecord | null): void => {
+      seen.push({ inMemory: handler.isStarting(KEY), inRecord: (value?.starting ?? null) !== null });
+    };
+    const watched: SlackHandlerDeps['store'] = {
+      get: (key) => store.get(key),
+      update: async (key, change, now) => {
+        look(await store.get(key));
+        const written = await store.update(key, change, now);
+        look(written);
+        return written;
+      },
+    };
+    handler = open({ store: watched });
+    await say({ text: 'fix PAN-123' });
+    expect(seen[0]).toEqual({ inMemory: true, inRecord: false });
+    expect(seen[1]).toEqual({ inMemory: true, inRecord: true });
+    for (const moment of seen) expect(moment.inMemory || !moment.inRecord).toBe(true);
+    expect(handler.isStarting(KEY)).toBe(false);
+    expect((await record()).starting).toBeNull();
+  });
+
+  it('throws and starts nothing when the record cannot be written, so the event comes again', async () => {
+    handler = open({ store: { get: async () => null, update: async () => { throw new Error('disk full'); } } });
+    await expect(say({ text: 'fix PAN-123' })).rejects.toThrow('disk full');
+    await handler.idle();
+    expect(launches).toEqual([]);
+    expect(handler.isStarting(KEY)).toBe(false);
+  });
+
+  it('works on when a notice cannot be posted', async () => {
+    slack.postFailure = new SlackApiError('refused', 'Slack refused the request');
+    action = 'running';
+    agent = 'agent-pan-123';
+    await say({ text: 'fix PAN-123' });
+    expect(messages).toHaveLength(1);
+    expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
+  });
+});
+
+describe('startSlackDelegation', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('registers the handler and starts the relay, and its undo ends both', () => {
+    vi.useFakeTimers();
+    const handlers = new IntegrationHandlerRegistry();
+    const stop = startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers });
+    expect(handlers.get('slack')?.provider).toBe('slack');
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(handlers.get('slack')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    // Free again for the next boot.
+    startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers })();
+  });
+});
+
+describe('through the intake', () => {
+  interface Sodium {
+    crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+  }
+  const keys: MachineKeyPair = { publicKey: Buffer.alloc(32), secretKey: Buffer.alloc(32) };
+  (createRequire(import.meta.url)('sodium-native') as Sodium).crypto_box_seed_keypair(keys.publicKey, keys.secretKey, Buffer.alloc(32, 23));
+  let deps: IntakeDeps;
+
+  beforeEach(() => {
+    const handlers = new IntegrationHandlerRegistry();
+    handlers.register(handler);
+    deps = {
+      keyPair: async () => keys,
+      environmentId: async () => 'env-1',
+      installs: {
+        get: async () => ({
+          provider: 'slack', workspaceId: TEAM, workspaceName: 'Acme', environmentId: 'env-1', status: 'active', installedAt: NOW,
+          installer: { id: ALICE, name: 'Alice' }, allowlist: [],
+        }),
+      },
+      ledger: new IntegrationLedgerStore(() => join(dir, 'ledger.json')),
+      handlers,
+      tokens: null,
+      now: () => NOW,
+      log: () => undefined,
+    };
+  });
+
+  async function deliver(body: string, actorId = ALICE): Promise<void> {
+    const envelope = envelopeOf(body, actorId);
+    const sealed = Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify(envelope)))).toString('base64');
+    const answer = await receiveIntegration(
+      { type: 'integration-event', eventId: envelope['eventId'] as string, provider: 'slack', workspaceId: TEAM, receivedAt: NOW, sealed },
+      deps,
+    );
+    expect(answer).toEqual({ kind: 'ack' });
+    await handler.idle();
+  }
+
+  it('launches once for one Slack message that is delivered twice', async () => {
+    await deliver(messageBody({ text: 'fix PAN-123' }));
+    await deliver(messageBody({ text: 'fix PAN-123' }));
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  it('starts nothing for a person who is not allowed', async () => {
+    await deliver(messageBody({ text: 'fix PAN-123', user: BOB }), BOB);
+    expect(launches).toEqual([]);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('runs nothing with the opt-in off: a start is told so, a reply is not', async () => {
+    delegation = false;
+    expect(await handler.install!({} as never)).toEqual({ capabilities: {}, project: null });
+    await deliver(messageBody({ text: 'fix PAN-123' }));
+    await deliver(messageBody(inThread({ text: 'hello?', as: 'reply' })));
+    expect(launches).toEqual([]);
+    expect(slack.texts()).toEqual([SLACK_TEXT.off]);
+    expect((await deps.ledger.snapshot()).requests).toHaveLength(2);
+  });
+
+  it('delivers a button click with the opt-in on', async () => {
+    channelProjects = {};
+    await deliver(messageBody({ text: 'why is CI red?' }));
+    await deliver(clickBody(slack.buttons()[0]!.value));
+    expect(created.map((body) => body.projectKey)).toEqual(['krux']);
+  });
+});

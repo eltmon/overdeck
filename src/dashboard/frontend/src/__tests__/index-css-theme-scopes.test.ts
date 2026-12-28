@@ -1,10 +1,10 @@
 // PAN-3706, PAN-7134 — mechanical no-loss gate for the theme scope contract
 // (see "The combined form" in index.css for the contract's own writeup). Every
 // theme of the registry has a light scope and a dark scope in two forms;
-// Ledger and Broadsheet are in index.css, Blueprint in themes/blueprint.css.
+// Ledger and Broadsheet are in index.css, other themes in themes/*.css.
 //
 // This is a PARSE-AND-ASSERT test, not a rendered-DOM test: it reads
-// both files as text, in the order main.tsx imports them, parses it with postcss, and reasons about the parsed
+// the files as text, in the order main.tsx imports them, parses it with postcss, and reasons about the parsed
 // selector/declaration AST directly. It deliberately does not mount a
 // stylesheet into happy-dom/jsdom and read getComputedStyle() — neither
 // implements color-mix(), oklch(), or the real CSS cascade faithfully, so a
@@ -30,7 +30,7 @@ import postcss from 'postcss';
 import type { Rule } from 'postcss';
 
 /** In the import order of main.tsx: a later file wins at equal specificity. */
-const CSS_PATHS = ['../index.css', '../themes/blueprint.css'].map((file) => path.resolve(__dirname, file));
+const CSS_PATHS = ['../index.css', '../themes/blueprint.css', '../themes/studio.css'].map((file) => path.resolve(__dirname, file));
 
 type ThemeKind = DesignLanguage;
 
@@ -60,6 +60,7 @@ function classify(selector: string): Category | null {
 
 let cssText: string;
 let entries: ScopeEntry[];
+const scopes = new Map<Category, Map<string, string>>();
 /** Every rule whose selector list includes at least one contract-shaped selector, in source order, with its start offset. */
 let contractRules: { selectors: string[]; offset: number; props: string[] }[];
 let darkBlockOffset: number;
@@ -118,12 +119,15 @@ beforeAll(() => {
 
 /** All prop -> value pairs declared under a given category, keyed by prop (last declaration in source order wins, matching real cascade behavior for same-category duplicates). */
 function propsIn(category: Category): Map<string, string> {
+  const cached = scopes.get(category);
+  if (cached) return cached;
   const map = new Map<string, string>();
   for (const entry of entries) {
     if (classify(entry.selector) === category) {
       map.set(entry.prop, entry.value);
     }
   }
+  scopes.set(category, map);
   return map;
 }
 
@@ -146,11 +150,11 @@ describe('theme scope contract (PAN-3706, PAN-7134)', () => {
       expect(missing).toEqual([]);
     });
 
-    it('sets in Blueprint\'s dark scope every property the unscoped .dark block sets', () => {
+    it.each(DESIGN_LANGUAGE_IDS)('sets in %s dark mode every property the unscoped .dark block sets', (theme) => {
       // --color-* aliases follow the mode, not the theme.
       const themed = [...propsIn('dark').keys()].filter((prop) => !prop.startsWith('--color-'));
       expect(themed.length).toBeGreaterThan(0);
-      expect(missingIn(themed, propsIn('blueprint-dark-combined'))).toEqual([]);
+      expect(missingIn(themed, propsIn(`${theme}-dark-combined`))).toEqual([]);
     });
 
     it('sets in every dark scope what the Broadsheet and Blueprint dark scopes set', () => {
@@ -317,7 +321,6 @@ describe('theme scope contract (PAN-3706, PAN-7134)', () => {
 
     const pairs = DESIGN_LANGUAGE_IDS.flatMap((inner) => DESIGN_LANGUAGE_IDS.filter((outer) => outer !== inner).map((outer) => ({ inner, outer })));
     it.each(pairs)('a $inner specimen inside a $outer page keeps its own values, in both modes', ({ inner, outer }) => {
-      expect(pairs).toHaveLength(6);
       for (const dark of [false, true]) {
         for (const prop of sampledProps) {
           expect(resolveVarForElement(prop, { theme: inner, isRoot: false, hasDarkAncestor: dark }), prop).toBe(ownValue(inner, dark, prop));
