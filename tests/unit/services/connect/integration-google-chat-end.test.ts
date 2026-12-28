@@ -1,10 +1,24 @@
 /** PAN-7794: a Google Chat connection that ends leaves no route, event id or record behind. */
+import { createRequire } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IntegrationRequestFrame } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
 import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import {
-  ACCOUNT_A, ACCOUNT_B, ADA, BO, clickEvent, googleChatWorld, type GoogleChatWorld, jsonAnswer, messageEvent, type ObjectCall, SPACE,
+  forgetIntegrationMachine, handleIntegrationInternal, handleIntegrationRequest, IntegrationAccountStore, type IntegrationRequestContext,
+} from '../../../../services/connect/src/integrations/account-store.ts';
+import {
+  ACCOUNT_A, ACCOUNT_B, ADA, BO, clickEvent, ENV_1, googleChatWorld, type GoogleChatWorld, jsonAnswer, messageEvent, NOW, type ObjectCall, SPACE, sqlShim,
 } from './google-chat-harness.ts';
+
+interface Sodium {
+  crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+}
+const sodium = createRequire(import.meta.url)('sodium-native') as Sodium;
+const publicKey = Buffer.alloc(32);
+sodium.crypto_box_seed_keypair(publicKey, Buffer.alloc(32), Buffer.alloc(32, 1));
+const ENV_2 = '00000000-0000-4000-8000-000000000002';
 
 const CONNECTION = `google-chat:${ADA}`;
 
@@ -144,5 +158,155 @@ describe('the end of a Google Chat connection (PAN-7794 WI-1)', () => {
     expect(t.rows(CONNECTION, 'install')).toMatchObject([{ account_do_id: ACCOUNT_A }]);
     expect(t.rows(CONNECTION, 'allowlist')).toMatchObject([{ user_id: BO }]);
     expect((await send(t, messageEvent(BO))).body['outcome']).toBe('forwarded');
+  });
+});
+
+/**
+ * Ada is connected through a real account store, the account object of ACCOUNT_A. Its machines are
+ * offline, so a forwarded message is held.
+ */
+async function listed() {
+  const db = new DatabaseSync(':memory:');
+  const store = new IntegrationAccountStore(sqlShim(db), { now: () => world.clock.now, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) });
+  /** Runs before the account object handles a call; a response answers instead of it. */
+  const intercept: { account: ((call: ObjectCall) => Promise<Response | null>) | null } = { account: null };
+  const world = googleChatWorld({
+    account: async (call, init) => (await intercept.account?.(call))
+      ?? handleIntegrationInternal(call.path, new Request(`https://directory${call.path}`, init), host),
+  });
+  const sent: unknown[] = [];
+  const host: IntegrationRequestContext = {
+    env: world.env, store, accountDoId: ACCOUNT_A, environmentId: ENV_1, publicKeyHex: null,
+    broadcastChanged: () => {}, machine: () => ({ label: 'Studio', publicKeyHex: publicKey.toString('hex') }),
+    sendToMachine: () => false, rearm: async () => {}, send: (frame) => { sent.push(frame); },
+  };
+  await world.connect(ADA, 'Ada Lovelace');
+  const select = (table: string, column: string) => db.prepare(`SELECT ${column} FROM ${table} ORDER BY ${column}`).all().map((r) => r[column]);
+  const request = async (frame: Omit<IntegrationRequestFrame, 'requestId'>) => {
+    await handleIntegrationRequest({ ...frame, requestId: 'r' } as IntegrationRequestFrame, host);
+    expect(sent.at(-1)).toMatchObject({ type: 'integration-installs' });
+  };
+  return {
+    ...world,
+    host,
+    accountIntercept: intercept,
+    disconnect: () => request({ type: 'integration-uninstall', provider: 'google-chat', workspaceId: ADA } as Omit<IntegrationRequestFrame, 'requestId'>),
+    list: () => request({ type: 'integration-list' } as Omit<IntegrationRequestFrame, 'requestId'>),
+    held: () => select('integration_events', 'received_at'),
+    /** When the record and the account entry were made: both the same, or neither. */
+    both: () => ({ record: world.rows(CONNECTION, 'install').map((r) => r['installed_at']), entry: select('integration_installs', 'installed_at') }),
+    /** Connects Ada again, later than before. */
+    async reconnect(environmentId = ENV_1): Promise<void> {
+      world.clock.now += 1;
+      const body = { accountDoId: ACCOUNT_A, environmentId, workspaceId: ADA, workspaceName: 'Ada Lovelace', installer: { id: ADA, name: 'Ada Lovelace' } };
+      expect((await world.post(CONNECTION, INSTALL_PATHS.install, body)).status).toBe(200);
+    },
+  };
+}
+
+/** Runs `meanwhile` after the object has answered `path` once, and before that answer arrives. */
+function beforeAnswer(t: Awaited<ReturnType<typeof listed>>, path: string, meanwhile: () => Promise<unknown>): void {
+  t.intercept.object = async (call) => {
+    if (call.path !== path) return null;
+    t.intercept.object = null;
+    const res = await t.post(call.name, path, call.body, ACCOUNT_A);
+    await meanwhile();
+    return jsonAnswer(res.body, res.status);
+  };
+}
+
+describe('the account entry of a Google Chat connection (PAN-7794 WI-2)', () => {
+  const NEITHER = { record: [], entry: [] };
+
+  it('a connect during the disconnect keeps the record and its entry, while the routes are cleared', async () => {
+    const t = await listed();
+    await send(t, messageEvent(ADA));
+    let reconnect: Promise<void> | undefined;
+    t.intercept.object = async (call) => {
+      if (call.path === '/route-clear') reconnect = t.reconnect();
+      return null;
+    };
+    await t.disconnect();
+    await reconnect;
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
+  });
+
+  it('a connect during the disconnect keeps the record and its entry, before the answer arrives', async () => {
+    const t = await listed();
+    beforeAnswer(t, INSTALL_PATHS.uninstall, () => t.reconnect());
+    await t.disconnect();
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
+  });
+
+  it('a disconnect that waited for a connect removes both', async () => {
+    const t = await listed();
+    const gate = hold();
+    t.accountIntercept.account = async (call) => {
+      if (call.path === '/integration-installed') await gate.wait();
+      return null;
+    };
+    const reconnect = t.reconnect();
+    await settle();
+    const disconnect = t.disconnect();
+    await settle();
+    gate.release();
+    await Promise.all([reconnect, disconnect]);
+    expect(t.both()).toEqual(NEITHER);
+  });
+
+  it('a connect that fails during the disconnect leaves neither', async () => {
+    const t = await listed();
+    await send(t, messageEvent(ADA));
+    t.accountIntercept.account = async (call) => (call.path === '/integration-installed' ? jsonAnswer({}, 500) : null);
+    let failed: Promise<void> | undefined;
+    t.intercept.object = async (call) => {
+      if (call.path === '/route-clear' && failed === undefined) failed = expect(t.reconnect()).rejects.toThrow();
+      return null;
+    };
+    await t.disconnect();
+    await failed;
+    expect(t.both()).toEqual(NEITHER);
+  });
+
+  it('a list that meets a new connect keeps its entry', async () => {
+    const t = await listed();
+    // The object forgot the connection and the account did not hear of it.
+    await uninstall(t);
+    beforeAnswer(t, INSTALL_PATHS.status, () => t.reconnect());
+    await t.list();
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
+  });
+
+  it('removing the old machine keeps a connection that moved', async () => {
+    const t = await listed();
+    t.intercept.object = async (call) => {
+      if (call.path === INSTALL_PATHS.uninstall) await t.reconnect(ENV_2);
+      return null;
+    };
+    await forgetIntegrationMachine(t.host, ENV_1);
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
+    expect(t.rows(CONNECTION, 'install')).toMatchObject([{ environment_id: ENV_2 }]);
+  });
+
+  it('a disconnect deletes a message that was on its way, and keeps one of the new connection', async () => {
+    const t = await listed();
+    const gate = hold();
+    t.accountIntercept.account = async (call) => {
+      if (call.path === '/integration-event') await gate.wait();
+      return null;
+    };
+    beforeAnswer(t, INSTALL_PATHS.uninstall, async () => {
+      await t.reconnect();
+      await send(t, messageEvent(ADA));
+    });
+    const onItsWay = send(t, messageEvent(ADA));
+    await settle();
+    const disconnect = t.disconnect();
+    await settle();
+    gate.release();
+    expect((await onItsWay).body['outcome']).toBe('held');
+    await disconnect;
+    expect(t.held()).toEqual([NOW + 1]);
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
   });
 });
