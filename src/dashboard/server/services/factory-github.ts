@@ -13,13 +13,18 @@
  *    else is ignored without a ledger write.
  * 5. This dashboard is the primary, which owns the ledger and the records.
  * 6. GitHub says this installation covers the repository.
- * 7. GitHub reports `admin` or `write` for the sender now (D-5). When that cannot be read in three
- *    tries nothing runs: the request is recorded, the issue's status comment says so, the receipt is
+ * 7. GitHub reports `admin` or `write` for the sender now (D-5). Without an answer to 6 or 7 the
+ *    request waits and both are asked again for up to `ACCESS_WAIT_MS` (PAN-7796). Then nothing
+ *    runs: the request is recorded, the issue's status comment says so, the receipt is
  *    `unavailable` and the ledger key stays free, so GitHub's Redeliver runs it again (D-7).
  * 8. The ledger claims the event, so it runs at most once. A sender without write access is refused
  *    silently (D-6).
- * 9. The request runs on its record's promise chain, so an assignment and a mention that arrive
- *    together start the issue once.
+ * 9. The request runs. Steps 6 to 9 are on the record's promise chain, so an assignment and a mention
+ *    that arrive together start the issue once, and a stop never overtakes the start that waits.
+ *
+ * Steps 6 to 9 are work of the ticket (`outside-request.ts`): no limit refuses them. A waiting
+ * request is in memory only; the store lists its ids, and `endLostChecks` puts the line of step 7
+ * on the ticket of each one that a restart ended.
  *
  * A start launches `pan start <ID> --plan auto`, or `pan resume <ID>`, or joins the agent that
  * already runs. `--force` is never passed, so a paused or troubled agent stays held (D-12). Nothing
@@ -71,9 +76,12 @@ import {
   type GitHubNote,
 } from './github-delegations.js';
 import { currentIntegrationLedger, type IntegrationLedgerStore } from './integration-ledger.js';
+import { asOutsideRequest } from './outside-request.js';
 
-/** D-7: the waits between the three tries of the permission lookup. */
-export const PERMISSION_RETRY_WAITS_MS: readonly number[] = [2_000, 5_000];
+/** PAN-7796: the waits between two tries to read the sender's access; the last one repeats. */
+const ACCESS_RETRY_WAITS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
+/** How long a request waits for GitHub's answer, from its arrival. */
+export const ACCESS_WAIT_MS = 5 * 60_000;
 
 export interface GitHubDelivery {
   readonly event: 'issues' | 'issue_comment';
@@ -148,7 +156,7 @@ export interface GitHubDelegationDeps {
   installationOf(owner: string, repo: string): Promise<string | null>;
   permissionOf(owner: string, repo: string, login: string): Promise<GitHubRepoPermission>;
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
-  store(): Pick<GitHubDelegationStore, 'get' | 'update'> | null;
+  store(): Pick<GitHubDelegationStore, 'get' | 'update' | 'openCheck' | 'closeCheck'> | null;
   readonly projects: GitHubProjectLookups;
   runningAgent: typeof runningAgentOf;
   pendingQuestions: typeof pendingQuestionsOf;
@@ -258,7 +266,7 @@ function textOf(value: unknown): string | null {
 /** One accepted request and everything its action needs. */
 interface Request {
   readonly deps: GitHubDelegationDeps;
-  readonly store: Pick<GitHubDelegationStore, 'get' | 'update'>;
+  readonly store: NonNullable<ReturnType<GitHubDelegationDeps['store']>>;
   readonly key: string;
   readonly installationId: string;
   /** Lower case. */
@@ -282,6 +290,7 @@ export async function delegateGitHub(delivery: GitHubDelivery, deps: GitHubDeleg
 }
 
 async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDelegationDeps): Promise<GitHubReceipt> {
+  const arrivedAt = Date.now();
   // 1-2. Before any network call or file write.
   if (!delivery.verified) return { kind: 'ignored', reason: 'unverified' };
   const payload = objOf(delivery.payload);
@@ -301,7 +310,10 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
   try {
     botLogin = await deps.botLogin();
   } catch {
-    return unavailable('app_unreadable');
+    // Without the App's name nobody can tell whether this is a request, so it is asked for as one.
+    const again = await asOutsideRequest(fullName, () => untilAnswered(arrivedAt, async () => ({ login: await deps.botLogin() })));
+    if (again === null) return unavailable('app_unreadable');
+    botLogin = again.login;
   }
   if (botLogin === null) return { kind: 'ignored', reason: 'no_app' };
   const viaApp = objOf(objOf(payload['comment'])['performed_via_github_app'])['id'];
@@ -330,16 +342,6 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
   };
   if (!asked.ok) return deny(asked);
 
-  // 6. GitHub's own answer for the installation that covers the repository.
-  let covering: string | null;
-  try {
-    covering = await deps.installationOf(owner, repo);
-  } catch {
-    return unavailable('installation_unreadable');
-  }
-  if (covering !== installationId) return deny({ ok: false, code: 'cross_install', deliveryId: eventId });
-
-  // 7. What the sender may do in the repository now.
   const login = textOf(sender['login']) ?? '';
   const number = Number(issue['number']);
   const request: Request = {
@@ -355,28 +357,48 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
     closed: issue['state'] === 'closed',
     issueUrl: issueUrl ?? `https://github.com/${fullName}/issues/${number}`,
   };
-  const permission = await permissionOf(request, owner, repo);
-  if (permission === null) {
-    await recordUnproven(request, asked.command, ledger, now);
-    return unavailable('access_unproven');
+
+  /** Steps 6 to 8: the command this request may run, or the receipt that ends it. */
+  async function claim(command: DelegationCommand): Promise<DelegationCommand | GitHubReceipt> {
+    // 6-7. GitHub's own answers: the installation that covers the repository, and what the sender may do in it now.
+    const access = await untilAnswered(arrivedAt, async () => {
+      const covering = await deps.installationOf(owner, repo);
+      return { covering, permission: covering === installationId ? await deps.permissionOf(owner, repo, login) : null };
+    });
+    if (access === null) {
+      await recordUnproven(request, command, ledger!, now);
+      return unavailable('access_unproven');
+    }
+    const { covering, permission } = access;
+    if (covering !== installationId) return deny({ ok: false, code: 'cross_install', deliveryId: eventId });
+
+    // 8. Claim the event.
+    const permitted = permission === 'admin' || permission === 'write';
+    const decoded = decodeDelegation(envelope, { ...install, installationId: covering, allowedActorIds: permitted ? [command.actorId] : [] });
+    if (!decoded.ok) return deny(decoded);
+    return (await ledger!.apply(decoded, now)).length === 0 ? { kind: 'duplicate' } : decoded.command;
   }
 
-  // 8. Claim the event.
-  const permitted = permission === 'admin' || permission === 'write';
-  const decoded = decodeDelegation(envelope, { ...install, installationId: covering, allowedActorIds: permitted ? [asked.command.actorId] : [] });
-  if (!decoded.ok) return deny(decoded);
-  if ((await ledger.apply(decoded, now)).length === 0) return { kind: 'duplicate' };
-
-  // 9. Run it, one request per record at a time.
-  const result = await inTurn(request, () => runCommand(request, decoded.command));
-  if (result === null) {
-    // The record or the agent's state could not be read or written, and nothing was launched: free
-    // the event, so a redelivery runs it.
-    await ledger.release(delegationKey(decoded.command)).catch(() => undefined);
-    return unavailable('local_failure');
+  async function decide(command: DelegationCommand): Promise<GitHubReceipt> {
+    // Best effort: a list that cannot be written must not stop the request.
+    const claimed = await claim(command).finally(() => request.store.closeCheck(eventId).catch(() => undefined));
+    if ('kind' in claimed) return claimed;
+    // 9. Run it.
+    try {
+      const result = await runCommand(request, claimed);
+      deps.refresh(request.key);
+      return { ...result, issueUrl: request.issueUrl };
+    } catch {
+      // The record or the agent's state could not be read or written, and nothing was launched: free
+      // the event, so a redelivery runs it.
+      await ledger!.release(delegationKey(claimed)).catch(() => undefined);
+      return unavailable('local_failure');
+    }
   }
-  deps.refresh(request.key);
-  return { ...result, issueUrl: request.issueUrl };
+
+  await store.openCheck({ id: eventId, installationId, repository: fullName, number, isPrivate: request.isPrivate, login }).catch(() => undefined);
+  const receipt = await asOutsideRequest(`${fullName}#${number}`, () => inTurn(request, () => decide(asked.command)));
+  return receipt ?? unavailable('local_failure');
 }
 
 /** Runs `work` after every earlier request of the same record; null when it threw. */
@@ -388,14 +410,14 @@ async function inTurn<T>(request: Request, work: () => Promise<T>): Promise<T | 
   return value;
 }
 
-/** D-5, D-7: the live answer, never cached; null when three tries could not read it. */
-async function permissionOf(request: Request, owner: string, repo: string): Promise<GitHubRepoPermission | null> {
+/** D-5, D-7: the live answer, never cached; null when none came in the time a request waits. */
+async function untilAnswered<T>(arrivedAt: number, ask: () => Promise<T>): Promise<T | null> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await request.deps.permissionOf(owner, repo, request.login);
+      return await ask();
     } catch {
-      const wait = PERMISSION_RETRY_WAITS_MS[attempt];
-      if (wait === undefined) return null;
+      const wait = ACCESS_RETRY_WAITS_MS[Math.min(attempt, ACCESS_RETRY_WAITS_MS.length - 1)]!;
+      if (Date.now() + wait > arrivedAt + ACCESS_WAIT_MS) return null;
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
@@ -422,12 +444,34 @@ async function recordUnproven(
       subject: command.subject,
     })
     .catch(() => undefined);
-  await inTurn(request, () => note(request, mapGitHubIssue(request.repository, request.number, deps.projects), 'access_unproven'));
+  await note(request, mapGitHubIssue(request.repository, request.number, deps.projects), 'access_unproven').catch(() => undefined);
   deps.refresh(request.key);
 }
 
+/**
+ * PAN-7796: puts the line of step 7 on the ticket of each request whose check was open when the last
+ * dashboard ended. Its text is gone, so it cannot run. Called at boot, before the first delivery.
+ */
+export async function endLostChecks(
+  store: Pick<GitHubDelegationStore, 'update' | 'openChecks' | 'closeCheck'>,
+  deps: Pick<GitHubDelegationDeps, 'projects' | 'now' | 'newId' | 'log'> = defaultDeps(),
+): Promise<void> {
+  for (const check of await store.openChecks()) {
+    const noted = { ...check, store, deps, key: githubDelegationKey(check.installationId, check.repository, check.number) };
+    await note(noted, mapGitHubIssue(check.repository, check.number, deps.projects), 'access_unproven');
+    await store.closeCheck(check.id);
+    deps.log(`[github-agent] ${check.id} ended by a restart`);
+  }
+}
+
+/** What a record needs to know of a request. */
+type Noted = Pick<Request, 'key' | 'installationId' | 'repository' | 'number' | 'isPrivate' | 'login'> & {
+  readonly deps: Pick<GitHubDelegationDeps, 'now' | 'newId'>;
+  readonly store: Pick<GitHubDelegationStore, 'update'>;
+};
+
 /** A record for an issue that has none, or for its next run. */
-function newRecord(request: Request, mapping: GitHubIssueMapping, createdAt: number): GitHubDelegationRecord {
+function newRecord(request: Noted, mapping: GitHubIssueMapping, createdAt: number): GitHubDelegationRecord {
   return {
     key: request.key,
     installationId: request.installationId,
@@ -452,7 +496,7 @@ function newRecord(request: Request, mapping: GitHubIssueMapping, createdAt: num
 }
 
 /** Writes what the request led to. A running run stays `started`; any other record becomes `refused`. */
-async function note(request: Request, mapping: GitHubIssueMapping, value: GitHubNote): Promise<void> {
+async function note(request: Noted, mapping: GitHubIssueMapping, value: GitHubNote): Promise<void> {
   const now = request.deps.now();
   await request.store.update(
     request.key,

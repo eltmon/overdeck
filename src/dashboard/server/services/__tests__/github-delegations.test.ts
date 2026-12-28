@@ -56,6 +56,22 @@ afterEach(async () => {
 });
 
 describe('GitHubDelegationStore', () => {
+  it('keeps the open checks next to the records, and reads a file that has none (PAN-7796)', async () => {
+    const check = (id: string) => ({ id, installationId: '9001', repository: 'acme/web', number: 42, isPrivate: false, login: 'alice' });
+    await store.openCheck(check('a'));
+    await put(store, record(42));
+    await store.openCheck(check('b'));
+    await store.closeCheck('a');
+    await expect(open().openChecks()).resolves.toEqual([check('b')]);
+    await expect(open().get(record(42).key)).resolves.toMatchObject({ number: 42 });
+
+    const { checks: _none, ...older } = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    await writeFile(path, JSON.stringify(older));
+    await expect(open().openChecks()).resolves.toEqual([]);
+    await writeFile(path, JSON.stringify({ ...older, checks: [{ id: 'c' }, check('d')] }));
+    await expect(open().openChecks()).resolves.toEqual([check('d')]);
+  });
+
   it('keys a record by installation, lower-case repository and number', () => {
     expect(githubDelegationKey('9001', 'Acme/Web', 42)).toBe('9001:acme/web#42');
   });
