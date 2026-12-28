@@ -7218,6 +7218,8 @@ Neither the server nor the dialog repeats a create. After a 504, a lost connecti
 
 **Repositories the GitHub poller reads** (`services/tracker-config.ts`). Without `GITHUB_REPOS`, every `github_repo` in `projects.yaml`. With it, the `GITHUB_REPOS` entries, then each `projects.yaml` entry that has an explicit `issue_prefix`, is not `tracker: jira`, and whose prefix and `owner/repo` are not listed yet. An entry without `issue_prefix` stays out, because the poller reads every page and such an entry can point at a repository with thousands of open issues.
 
+**Repositories the webhook route accepts** (`webhookRepositories()`, same module, PAN-7792). Every `GITHUB_REPOS` entry and every `github_repo` in `projects.yaml`, with or without `issue_prefix`, Jira or not, with or without a GitHub token. A polyrepo member repository is admitted for some events only (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). Both lists are read from `projects.yaml` at the time of use, so a project that `pan project add` or a hand edit registers counts within about 2 seconds, without a restart. While the file does not parse, the last good lists stay.
+
 ## UI commands (PAN-5349)
 
 A UI command is a short-lived instruction from the server to the open
