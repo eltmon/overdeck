@@ -95,6 +95,7 @@ import { startVaultService, stopVaultService } from './services/vault-service.js
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
+import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -669,6 +670,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   networkBoot.stop();
   closeConversationSearchService();
   closeMemoryFtsDatabases();
+  await flushLedgerWrites(); // PAN-7705: nobody waits for it while the server runs, so the last requests would be lost
   process.exit(0);
 };
 process.once('SIGTERM', () => void handleShutdownSignal('SIGTERM'));
