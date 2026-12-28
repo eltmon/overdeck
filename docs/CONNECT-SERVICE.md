@@ -219,6 +219,8 @@ The `message.channels` copy of the same top-level message has no mention and no 
 
 [`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
 
+Slack and Google Chat share their rules (PAN-7718 D-1). `chat-delegation.ts` claims, starts and steers the work, `chat-thread-relay.ts` posts what it leads to, `chat-request.ts` reads a request and holds the shared texts and prompts, and `chat-threads.ts` keeps the records. None of them knows a provider. The `slack-*.ts` files and `factory-slack.ts` add Slack's syntax, posts, record fields and questions.
+
 **Settings.** Both keys are read from the global `~/.overdeck/config.yaml` only:
 
 ```yaml
@@ -362,7 +364,7 @@ For a conversation, "Your conversation" stands in place of the issue id.
 
 ### Google Chat (PAN-7672)
 
-People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each with a status line, and posts for the machine. No machine handles a Google Chat request yet; one that gets it records it and runs nothing. The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
+People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each with a status line, and posts for the machine. What the machine does with a request is in [Google Chat on the machine](#google-chat-on-the-machine-pan-7718). The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
 
 **A connection is a person** (D-2), not a company: Google leaves the customer id out for direct messages and personal accounts. So `workspaceId` is the digits of the person's Google id and `workspaceName` is their name.
 
@@ -379,7 +381,7 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 
 **No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`. The machine asks the Worker to post instead ("Posting for a machine" below).
 
-**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. The route, the connection and the machine all read events with that one reader.
+**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. When the message quotes another one, that includes the quoted text, cut to 8,000 characters, and nothing else about the quoted message but its name. The route, the connection and the machine all read events with that one reader.
 
 **Who gets a message (D-7, D-8).** The Worker asks at most two connections, and the first that allows the person takes the message. Each connection decides for itself: it allows its own person and the people on its allowlist. A route is only a hint.
 
@@ -405,7 +407,7 @@ So a person with a connection always works on their own machine, also where a co
 | Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine." |
 | Delivered click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
 
-All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12).
+All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12). A message that is only "stop", "stop." or "stop!" decodes to `stop` (PAN-7718). A `start` carries the text of the message it quotes as `context`, and `replyTo.direct` says whether the event came from a direct message.
 
 **Worked example.** Ada (`users/1001`) has connected Google Chat with the machine `Studio`, has allowed Bo (`users/1002`), and has mentioned Overdeck in the space `AAAA` before. Bo has no connection and writes `@Overdeck fix PAN-123` there:
 
@@ -434,9 +436,9 @@ All of these are status 200, because Google repeats a request that fails. Only a
 2. The route builds the new body, without `authorizationEventObject`, and asks `google-chat:1002`, which answers `not_installed`. The route `google-chat-route:space-AAAA` names `1001`, so it asks `google-chat:1001`.
 3. Ada's connection finds Bo on the allowlist and the key `msg:AAAA:m1.m1` unseen. It sends the account DO the envelope `{ v: 2, eventId: <UUID>, provider: "google-chat", installationId: "1001", receivedAt, actorId: "1002", body }`, which is sealed to Studio's key and delivered. It then sets `google-chat-route:user-1002` to `1001`, so Bo's direct messages reach Studio too.
 4. Google shows Bo "Sent to Studio (Ada's machine)."
-5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1" }`.
+5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1", direct: false }`. The [worked example](#google-chat-on-the-machine-pan-7718) of the machine goes on from here.
 
-**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of five fixed calls and never passes on a request to Google as the machine wrote it. No machine sends the frame yet ([PAN-7718](https://github.com/eltmon/overdeck/issues/7718)).
+**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of five fixed calls and never passes on a request to Google as the machine wrote it. The machine's side is [`google-chat-api.ts`](../src/dashboard/server/services/google-chat-api.ts).
 
 | `call.op` | What it does | Allowed when |
 | --- | --- | --- |
@@ -513,6 +515,123 @@ A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope i
 **The 24-hour notice.** When a first message expires, the connection posts into its thread: "Studio did not reconnect within 24 hours, so nothing ran. Ask again once it is online." The rules for the space are the same. After a 429 it waits 1 second and tries once more. An expired reply or click gets no notice.
 
 `tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. **Nobody has recorded a real request from Google yet**, so its bodies follow Google's documentation. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
+
+### Google Chat on the machine (PAN-7718)
+
+[`factory-google-chat.ts`](../src/dashboard/server/services/factory-google-chat.ts) is the Google Chat handler and [`google-chat-relay.ts`](../src/dashboard/server/services/google-chat-relay.ts) posts what the work leads to, both over the files that Slack uses too (`chat-*.ts`, see [Slack on the machine](#slack-on-the-machine-pan-6601)). `startGoogleChatDelegation` makes both over one record store and one posting client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
+
+**Settings.** Both keys are read from the global `~/.overdeck/config.yaml` only. Nothing writes them yet; Settings and `pan integrations` follow with [PAN-7720](https://github.com/eltmon/overdeck/issues/7720).
+
+```yaml
+integrations:
+  google_chat:
+    delegation: true          # off by default
+    space_projects:           # the id in spaces/<id> -> project key
+      AAAAbcd1234: web
+```
+
+With `integrations.google_chat.delegation` on, `install()` grants `start`, `steer`, `answer` and `stop`. With it off, the intake records each request and nothing runs; a mention, direct message, reply or "stop" gets the `off` line below, and a click gets nothing.
+
+**What a message does.** The rules are Slack's: one issue is started, resumed or joined, any other request opens a conversation, more than one issue starts nothing, and "thanks" asks for nothing. The project comes from the issue, then from the text, then from `integrations.google_chat.space_projects`, then from a card with one button per project, at most 50. Only the person who asked can choose, with a click or by writing the project's key or name. These things are different:
+
+- **A quoted message is background.** Its text reaches the agent or conversation in its own untrusted envelope, after the line "They quoted this message. It is background." An issue that only the quote names starts nothing. Google sends the text with the event; the machine reads no other message, because Google does not document that an app may read what others wrote. In a reply inside a direct message's thread the quote is dropped, because it can only quote its own thread.
+- **In a space there is one record per thread**, and a mention in a thread that has work goes to that work. Google sends the app no message without a mention, so there are no plain replies.
+- **A click finds its record by the choice id** in the button's value, within the connection and the space. Google may have opened a new thread for the card.
+
+**Direct messages.** Many direct messages have no threads, so there is one record per message that started work. The first row that fits says which record a message goes to:
+
+| Message in a direct message | Goes to |
+| --- | --- |
+| A reply, or "stop", in a thread that a record knows | the newest such record |
+| Any other "stop" | the newest record whose work runs now, however old it is |
+| Names an issue | the record that follows this issue, else a new one |
+| Names a project ("web: why is CI red?") | a new record |
+| Only a project's name, and the newest record has an open project question of this person | that question |
+| "Thanks" and the like | the newest record with work, where it is dropped; without one, the help line |
+| Anything else, within 2 hours of the last message to the newest record, and that record's work is open | that record |
+| Anything else | a new record |
+
+Open work is a start, a conversation, or an issue whose agent runs. A reply in a known thread whose work has ended is read like a new message, and starts work in the same record. The first message that goes to an issue's agent by the 2-hour rule is confirmed once per run, because the person may have meant something else.
+
+**Stop.** A message that is only "stop" ends the work of its own record and of no other. It waits behind a start that is still launching, because a kill during `pan start` finds no agent.
+
+| Case | What happens |
+| --- | --- |
+| Only a project question is open | The question is closed |
+| An issue that this thread started last | `pan kill <ID>`. The command also exits 0 when a kill failed, so the machine then looks whether the agent is gone |
+| An issue that this thread only joined, or that another Google Chat thread resumed later | The thread stops following it, and the agent keeps running |
+| A conversation | It is stopped; one that is gone counts as stopped |
+| An issue whose agent does not run | Nothing: the record stays, so its pull request is still posted |
+
+A thread with a conversation and a running issue stops both, with one text each. A message that waited behind the stop is told that it did not arrive. A dashboard restart during a stop loses it, and the person has to write it again.
+
+**What the machine posts.** The Worker answers each message with its status line. The machine posts these:
+
+| When | Post |
+| --- | --- |
+| The opt-in is off | "Nothing started: Google Chat requests are off on this machine. Overdeck recorded it." |
+| The message asks for nothing, without work | "Nothing started. Name an issue, for example "fix PAN-123", or ask a question." |
+| More than one issue is named | "Nothing started: the message names more than one issue. Name one." |
+| No project owns the linked issue | "Nothing started: no project on this machine owns that issue." |
+| The thread already follows another issue | "This thread follows PAN-123. Start a new thread for another issue." |
+| The issue is closed | "Nothing started: PAN-123 is closed." |
+| The issue's agent is held | "Nothing started: PAN-123's agent is held. Open it in Overdeck." |
+| The machine has no project | "Nothing started: this machine has no Overdeck project." |
+| The project is not clear | A card: "Which project is this about?", with "Click one, or mention Overdeck with its name." in a space and "Click one, or answer with its name." in a direct message |
+| Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
+| The question is no longer open | "That question is closed." (only the person who clicked sees it) |
+| A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
+| A direct message goes to an agent by the 2-hour rule (once per run) | "Your message goes to PAN-123's agent. For something else, start with a project, for example "web: why is CI red?"." |
+| The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
+| The conversation cannot be created | "The conversation did not start. Open Overdeck to see why." |
+| A restart cut a start off | "Overdeck restarted before this work started. Ask again." |
+| A message finds no agent (once per run) | "No agent runs for PAN-123. Mention Overdeck with PAN-123 to resume it." |
+| A message is saved for the agent | "Your message is saved for the agent." |
+| A message is not delivered | "Your message did not arrive." |
+| The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
+| The conversation's turn ends | Its last message |
+| The turn ends without a message | "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine." |
+| The turn takes more than 30 minutes | "The conversation is still working after 30 minutes. Its answer will be in the Overdeck dashboard on this machine." |
+| The pull request opens (once) | "PAN-123: pull request opened: <url>" |
+| No agent came up after planning (once) | "PAN-123: no agent came up after planning. Open it in Overdeck." |
+| The issue is merged or closed, which ends the run | "PAN-123 is merged: <url>", "PAN-123 is merged." or "PAN-123 was closed." |
+| Stop: only a project question was open | "Cancelled. Nothing was started." |
+| Stop: nothing runs | "Nothing is running here, so nothing was stopped." |
+| Stop: the agent is gone | "Stopped PAN-123. Its workspace and branch are kept." |
+| Stop: the agent belongs to another thread | "This thread no longer follows PAN-123. Its agent keeps running, because this thread did not start it." |
+| Stop: the agent still runs | "PAN-123 did not stop. Open it in Overdeck." |
+| Stop: the conversation | "Stopped the conversation.", or "The conversation did not stop. Open it in Overdeck." |
+
+Posts go to the last thread that the record knows. In a direct message the two click answers are normal posts.
+
+**How it posts.** Every post is an `integration-chat` frame ("Posting for a machine" above). Its `postId` is the first 32 hex characters of SHA-256 over `<record key>\n<what>`, where `<what>` names the post, for example `pr:<run id>:9`. So a post that is sent again, also after a restart, appears once. An answer loses its secrets (`redactSensitiveText`) and its power to notify people: a zero-width space follows the `<` of `<users/…>` and `<chat-…>`. It is cut into parts of at most 4,000 bytes, at most 5, at an empty line, a line end or a space where there is one; a code block that is cut is closed, and opened again in the next part. The later parts have `-2`, `-3` … after the `postId` and are 1.1 seconds apart, because Google takes one write per second and space. An answer that does not fit ends with "The full answer is in the Overdeck dashboard on this machine."
+
+**The relay.** It is Slack's: every 10 seconds, one pass at a time, over the records with live work. A pass does nothing with the opt-in off or while the overdeck.ai directory is offline. Losing the directory during a pass ends it and counts as no failed try. After `try_later`, a timeout or `upstream_unavailable` an answer is sent again on the next pass, 20 times at most; the handler instead waits for `try_later` itself, up to 30 seconds. Any other error is final. Before [PAN-7719](https://github.com/eltmon/overdeck/issues/7719) the relay cannot see that a conversation waits for a person: it posts the question as the answer, or the 30-minute line.
+
+**Record file.** `${OVERDECK_HOME}/integrations/google-chat-threads.json` (mode 0600). The key is `<connection>|<googleChatThreadKey(space, thread)>` in a space and `<connection>|dm-<space>-<message id>` in a direct message. A record is Slack's plus the space, whether it is a direct message, the last 20 threads, and when the last message reached it. It holds no message, no person's name and no token. The limits are Slack's: 30 days without live work, 1000 records, and a file that does not parse is moved aside.
+
+Log lines are `[google-chat-agent] <deliveryId> <outcome>` and `[google-chat-relay] <thread key> <outcome>`, without any text, name or token.
+
+**Worked example.** It goes on from [the one above](#google-chat-pan-7672). Studio has `delegation: true`, and Bo's `@Overdeck fix PAN-123` has arrived from thread `t1` of the space `AAAA` on Ada's connection `1001`:
+
+1. The message names one issue, and a project on Studio claims `PAN`. The handler writes the record `1001|4-AAAA-t1` with `starting`, and the intake acks the event.
+2. The machine runs `pan start PAN-123 --plan auto`. The record now has `issue: { issueId: "PAN-123", startedBy: { user: "1002", … } }`. When the command has ended, the agent gets Bo's request in an untrusted envelope, once, with the key `google-chat:msg:AAAA:m1.m1`.
+3. Bo writes `@Overdeck also update the docs` in the thread. The record has work, so the agent gets that message too.
+4. The agent opens pull request 9. The next pass of the relay sends this, and then writes `pr:9` to the record:
+
+   ```json
+   {
+     "type": "integration-chat", "requestId": "…", "provider": "google-chat", "workspaceId": "1001",
+     "call": {
+       "op": "post", "postId": "<32 hex characters>", "space": "AAAA", "thread": "t1", "viewer": null,
+       "message": { "kind": "text", "text": "PAN-123: pull request opened: https://github.com/acme/web/pull/9" }
+     }
+   }
+   ```
+
+5. If the dashboard stops between the post and the write, the next pass sends the same `postId`, and Google Chat still shows one message.
+6. Bo writes `@Overdeck stop`. This thread started PAN-123 last, so the machine runs `pan kill PAN-123`, sees that no agent is left, and posts "Stopped PAN-123. Its workspace and branch are kept."
 
 ### Jira sign-in (PAN-6924)
 
