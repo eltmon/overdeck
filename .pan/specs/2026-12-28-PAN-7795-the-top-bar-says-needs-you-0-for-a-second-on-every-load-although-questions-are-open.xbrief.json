@@ -4,17 +4,17 @@
     "created": "2026-12-28T15:34:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7795: The top bar says \"Needs you · 0\" for a second on every load, although questions are open",
-    "updated": "2026-12-28T15:34:59.256Z"
+    "updated": "2026-12-28T15:35:20.977Z"
   },
   "plan": {
     "id": "pan-7795",
     "title": "The top bar says \"Needs you · 0\" for a second on every load, although questions are open",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2c0087a-112b-447a-ab5d-db69c4918921",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T15:34:53Z",
-    "updated": "2026-12-28T15:34:59.256Z",
+    "updated": "2026-12-28T15:35:20.977Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7795",
@@ -332,5 +332,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
