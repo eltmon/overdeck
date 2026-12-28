@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7717",
   "created": "2026-12-28T03:10:57.660Z",
-  "updated": "2026-12-28T03:10:57.660Z",
+  "updated": "2026-12-28T03:12:35.200Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "chat-app-token": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7717",
-      "claimedAt": "2026-12-28T03:10:57.660Z"
+      "claimedAt": "2026-12-28T03:10:57.660Z",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-app-token.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:12:35.199Z"
     }
   }
 }
