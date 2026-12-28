@@ -15,7 +15,8 @@ import { TrackerError } from '../../../../lib/errors.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../../lib/tracker/interface.js';
 import { JiraTracker, type JiraCommentDetail } from '../../../../lib/tracker/jira.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
-import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
+import { _resetTrustedOriginsForTests } from '../../routes/origin-validation.js';
+import { jiraIssueLink, startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
 
 const SITE = 'https://acme.atlassian.net';
 const KEY = jiraDelegationKey(SITE, 'ACME-12');
@@ -157,6 +158,51 @@ afterEach(async () => {
   mirror.stop();
   vi.useRealTimers();
   await rm(directory, { recursive: true, force: true });
+});
+
+describe('jiraIssueLink', () => {
+  // `directory` is the empty folder of the outer beforeEach, so no config file supplies an address.
+  beforeEach(() => {
+    for (const name of [
+      'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS',
+      'OVERDECK_TRAEFIK_ENABLED', 'OVERDECK_TRAEFIK_DOMAIN', 'TRAEFIK_DOMAIN',
+    ]) vi.stubEnv(name, undefined);
+    vi.stubEnv('OVERDECK_HOME', directory);
+    _resetTrustedOriginsForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    _resetTrustedOriginsForTests();
+  });
+
+  it('links to API_PORT when no address is configured', () => {
+    vi.stubEnv('API_PORT', '3413');
+    vi.stubEnv('PORT', '4000');
+    expect(jiraIssueLink('ODF-1')).toBe('http://localhost:3413/issues/ODF-1');
+  });
+
+  it('links to PORT when API_PORT is unset', () => {
+    vi.stubEnv('PORT', '3414');
+    expect(jiraIssueLink('ODF-1')).toBe('http://localhost:3414/issues/ODF-1');
+  });
+
+  it('links to 3011 when no port is set', () => {
+    expect(jiraIssueLink('ODF-1')).toBe('http://localhost:3011/issues/ODF-1');
+  });
+
+  it('prefers DASHBOARD_URL over the port', () => {
+    vi.stubEnv('DASHBOARD_URL', 'https://overdeck.localhost');
+    vi.stubEnv('API_PORT', '3413');
+    expect(jiraIssueLink('ODF-1')).toBe('https://overdeck.localhost/issues/ODF-1');
+  });
+
+  it('prefers a trusted https address over DASHBOARD_URL and the port', () => {
+    vi.stubEnv('OVERDECK_TRUSTED_ORIGINS', 'https://box.tail1234.ts.net');
+    vi.stubEnv('DASHBOARD_URL', 'https://overdeck.localhost');
+    vi.stubEnv('API_PORT', '3413');
+    expect(jiraIssueLink('ODF-1')).toBe('https://box.tail1234.ts.net/issues/ODF-1');
+  });
 });
 
 describe('startJiraMirror (PAN-6508)', () => {
