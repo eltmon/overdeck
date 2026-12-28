@@ -3,22 +3,27 @@
  *
  * - `GET /api/github/organizations` (`read:state`)
  * - `GET /api/github/organizations/repositories?org=&after=&archived=1&forks=1` (`read:state`): one page of 100
+ * - `POST /api/github/organizations/star` (`approve`), body `{ id, owner, starred }`: a star of a repository that is no
+ *   project here. It asks nobody, and it is no star on github.com.
  *
- * Agents, linked machines and team members hold `read:state` too, so both also ask for a person's credential. A read
- * that GitHub did not answer is a 200 with `problem`. A person waits for each of them, so they run in the foreground
- * lane. Nothing is kept: not here, and not by the browser's HTTP cache.
+ * Agents, linked machines and team members hold these scopes too, so all three also ask for a person's credential. A
+ * read that GitHub did not answer is a 200 with `problem`. A person waits for each of them, so they run in the
+ * foreground lane. No list is kept: not here, and not by the browser's HTTP cache.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { readOrganizationRepositories, readOrganizations } from '../../../lib/github-organizations.js';
 import { withDeliberateLane } from '../../../lib/network/network-call.js';
+import { setRepositoryStar } from '../../../lib/overdeck/repository-stars.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { parseObject, refuseUnlessPerson } from './project-personal.js';
 
 const ORGANIZATION_LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const REPOSITORY_ID = /^[A-Za-z0-9_=-]{1,100}$/;
 const MAX_CURSOR_LENGTH = 200;
 
 const noStore = (body: unknown, status = 200) => jsonResponse(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -50,4 +55,21 @@ const repositoriesRoute = HttpRouter.add(
   })),
 );
 
-export const githubOrganizationsRouteLayer = Layer.mergeAll(organizationsRoute, repositoriesRoute);
+const starRoute = HttpRouter.add(
+  'POST',
+  '/api/github/organizations/star',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refusal = refuseUnlessPerson(request);
+    if (refusal) return refusal;
+    const { id, owner, starred } = parseObject(yield* request.text);
+    if (typeof id !== 'string' || !REPOSITORY_ID.test(id)) return noStore({ error: "id must be GitHub's id of a repository" }, 400);
+    if (typeof owner !== 'string' || !ORGANIZATION_LOGIN.test(owner) || typeof starred !== 'boolean') {
+      return noStore({ error: 'owner must be the login of its owner and starred true or false' }, 400);
+    }
+    setRepositoryStar({ id, owner, starred }, Date.now());
+    return noStore({ id, starred });
+  })),
+);
+
+export const githubOrganizationsRouteLayer = Layer.mergeAll(organizationsRoute, repositoriesRoute, starRoute);

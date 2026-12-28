@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readOrganizationRepositories, readOrganizations, type RepositoriesPage, type RepositoriesRequest } from '../../../src/lib/github-organizations.js';
 import { flushLedgerWrites } from '../../../src/lib/github-quota/ledger.js';
+import { closeOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
+import { listRepositoryStars, setRepositoryStar } from '../../../src/lib/overdeck/repository-stars.js';
 import { forgetGhUserToken } from '../../../src/lib/github-quota/user-token.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../../src/lib/network/data-mode.js';
@@ -16,6 +18,7 @@ let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'pan-7686-lib-'));
   vi.stubEnv('OVERDECK_HOME', home);
+  closeOverdeckDatabase();
   resetBreakersForTests();
   resetDataModeForTests();
   resetNetworkCallsForTests();
@@ -24,11 +27,12 @@ beforeEach(() => {
 afterEach(async () => {
   forgetGhUserToken();
   await flushLedgerWrites();
+  closeOverdeckDatabase();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });
 });
 
-interface Asked { org: string; after: string | null; archived?: boolean; forks?: boolean }
+interface Asked { org: string; after: string | null; archived?: boolean; forks?: boolean; stars?: string[] }
 type Answer = (asked: Asked, init: RequestInit) => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -81,10 +85,10 @@ describe('readOrganizationRepositories', () => {
     const { asked, deps } = gitHub(() => data(acme()));
     for (const wish of [{}, { archived: true }, { forks: true }, { archived: true, forks: true }]) await readOrganizationRepositories(request(wish), deps);
     expect(asked).toEqual([
-      { org: 'acme', after: null, archived: false, forks: false },
-      { org: 'acme', after: null, forks: false },
-      { org: 'acme', after: null, archived: false },
-      { org: 'acme', after: null },
+      { org: 'acme', after: null, archived: false, forks: false, stars: [] },
+      { org: 'acme', after: null, forks: false, stars: [] },
+      { org: 'acme', after: null, archived: false, stars: [] },
+      { org: 'acme', after: null, stars: [] },
     ]);
   });
 
@@ -101,6 +105,47 @@ describe('readOrganizationRepositories', () => {
     }]);
     const ssh = await readOrganizationRepositories(request(), gitHub(answer, 'ssh').deps) as RepositoriesPage;
     expect(ssh.repositories[0]!.cloneUrl).toBe('git@github.com:acme/repo-1.git');
+  });
+});
+
+describe('the starred repositories', () => {
+  const star = (index: number, nowMs: number, owner = 'Acme') => setRepositoryStar({ id: `R_${index}`, owner, starred: true }, nowMs);
+
+  it('come with the question of the first page, wherever they are', async () => {
+    star(300, 1);
+    star(301, 2);
+    star(5, 3, 'other');
+    const { asked, deps } = gitHub(({ stars }) => json({ data: {
+      viewer: { login: 'me' }, organization: acme(), nodes: stars?.map((id) => repository(Number(id.slice(2)), { isArchived: true })),
+    } }));
+    const first = await readOrganizationRepositories(request(), deps) as RepositoriesPage;
+    expect(first.starred!.map((entry) => entry.nameWithOwner)).toEqual(['acme/repo-301', 'acme/repo-300']);
+    expect(first.starredIds).toEqual(['R_301', 'R_300']);
+    const next = await readOrganizationRepositories(request({ after: 'c1' }), deps) as RepositoriesPage;
+    expect(next).not.toHaveProperty('starred');
+    expect(next.starredIds).toEqual(['R_301', 'R_300']);
+    expect(asked).toEqual([{ org: 'acme', after: null, archived: false, forks: false, stars: ['R_301', 'R_300'] }, { org: 'acme', after: 'c1', archived: false, forks: false }]);
+  });
+
+  it('stay quiet and stay stored when GitHub no longer shows them', async () => {
+    star(300, 1);
+    star(301, 2);
+    const gone = [{ type: 'NOT_FOUND', path: ['nodes', 0], message: "Could not resolve to a node with the global id of 'R_301'" }];
+    const answer = (organization: unknown) => gitHub(() => json({ data: { viewer: { login: 'me' }, organization, nodes: [null, {}] }, errors: gone })).deps;
+    const page = await readOrganizationRepositories(request(), answer(acme())) as RepositoriesPage;
+    expect(page).toMatchObject({ starred: [], withheld: false, starredIds: ['R_301', 'R_300'] });
+    expect(listRepositoryStars()).toHaveLength(2);
+    // Nor is it the reason when the organization itself is held back.
+    expect(await readOrganizationRepositories(request(), answer(null))).toEqual({ problem: { reason: 'no-access', account: 'me' } });
+  });
+
+  it('asks for the newest 100, and knows all', async () => {
+    for (let i = 0; i < 101; i += 1) star(i, i);
+    const { asked, deps } = gitHub(() => data(acme()));
+    const page = await readOrganizationRepositories(request(), deps) as RepositoriesPage;
+    expect(asked[0]!.stars).toHaveLength(100);
+    expect(asked[0]!.stars).not.toContain('R_0');
+    expect(page.starredIds).toHaveLength(101);
   });
 });
 

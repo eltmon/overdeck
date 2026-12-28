@@ -6,7 +6,8 @@
  * outlives a lost access.
  */
 import { useEffect, useState } from 'react';
-import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { fetchWithTimeout } from './apiFetch';
 import { GITHUB_LINK } from './projectSearch';
@@ -49,6 +50,10 @@ export interface RepositoriesPage {
   repositories: CatalogRepository[];
   next: string | null;
   withheld: boolean;
+  /** Starred repositories that GitHub shows. Only on the first page. */
+  starred?: CatalogRepository[];
+  /** GitHub's id of every starred repository of this owner. */
+  starredIds: string[];
   readAt: string;
 }
 
@@ -207,5 +212,61 @@ export function useOrganizationRepositories(org: string, filters: CatalogFilters
       else if (isFetchNextPageError) void readNext();
       else refresh();
     },
+  };
+}
+
+interface RepositoryStarChange {
+  id: string;
+  owner: string;
+  starred: boolean;
+}
+
+const REPOSITORY_STAR_KEY = ['repository-star'] as const;
+
+export const ownerOf = ({ nameWithOwner }: CatalogRepository): string => nameWithOwner.slice(0, nameWithOwner.indexOf('/'));
+export const nameOf = ({ nameWithOwner }: CatalogRepository): string => nameWithOwner.slice(nameWithOwner.indexOf('/') + 1);
+
+export interface RepositoryStars {
+  isStarred: (id: string) => boolean;
+  /** At once on the page, then on the server. A failed save puts the star back and says so. */
+  setStar: (repository: CatalogRepository, starred: boolean) => void;
+}
+
+/**
+ * The stars of repositories that are no project here. What a person changes lies over the ids of the first page and not
+ * in the query's data: a page that is being read ends with the data it began with, and would undo a star.
+ */
+export function useRepositoryStars(starredIds: readonly string[]): RepositoryStars {
+  const queryClient = useQueryClient();
+  const [saved, setSaved] = useState<Readonly<Record<string, boolean>>>({});
+  const [wanted, setWanted] = useState<Readonly<Record<string, boolean | undefined>>>({});
+  const { mutate } = useMutation({
+    mutationKey: REPOSITORY_STAR_KEY,
+    // One after another, so the last click is the last to be saved.
+    scope: { id: REPOSITORY_STAR_KEY[0] },
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (change: RepositoryStarChange) => {
+      const res = await fetchWithTimeout('/api/github/organizations/star', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+      });
+      if (!res.ok) throw new Error(`The server answered ${res.status}`);
+    },
+    // Here and not in `mutate(…)`: they also run after the page is gone.
+    onMutate: ({ id, starred }) => setWanted((all) => ({ ...all, [id]: starred })),
+    onSuccess: (_answer, { id, starred }) => setSaved((all) => ({ ...all, [id]: starred })),
+    onError: () => { toast.error('Could not save the star.'); },
+    onSettled: (_answer, _error, { id }) => {
+      // This save still counts. With another one waiting, the page shows what that one wants.
+      const ofThisOne = queryClient.isMutating({
+        mutationKey: REPOSITORY_STAR_KEY, predicate: (mutation) => (mutation.state.variables as RepositoryStarChange | undefined)?.id === id,
+      });
+      if (ofThisOne <= 1) setWanted((all) => ({ ...all, [id]: undefined }));
+    },
+  });
+  const ids = new Set(starredIds);
+  return {
+    isStarred: (id) => wanted[id] ?? saved[id] ?? ids.has(id),
+    setStar: (repository, starred) => mutate({ id: repository.id, owner: ownerOf(repository), starred }),
   };
 }

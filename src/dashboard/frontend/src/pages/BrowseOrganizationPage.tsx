@@ -13,8 +13,10 @@ import { RepositoryRow } from '../components/project/browse/RepositoryRow';
 import { useAddProjectDialog } from '../components/project/new/addProjectDialogStore';
 import {
   BROWSE_ORGANIZATION_PATH, clockTime, openOrganizationPage, organizationOf, organizationsQuery, problemWords,
-  useOrganizationRepositories, type RepositoriesPage,
+  useOrganizationRepositories, useRepositoryStars, type CatalogRepository, type RepositoriesPage,
 } from '../lib/organizationCatalog';
+import { useProjectPersonal, useToggleProjectStar } from '../lib/projectPersonal';
+import { fetchRegisteredProjects, type RegisteredProject } from '../lib/registeredProjects';
 
 const ROWS_AT_ONCE = 100;
 const INPUT = 'h-8 w-full max-w-[360px] rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground';
@@ -133,14 +135,34 @@ function Summary({ first }: { first: RepositoriesPage }) {
   );
 }
 
+/** The projects here, by their repository. With several projects of one repository, the first one. */
+function useProjectsByRepository(): ReadonlyMap<string, RegisteredProject> {
+  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
+  const byRepository = new Map<string, RegisteredProject>();
+  for (const project of projects ?? []) {
+    const repository = project.githubRepo?.toLowerCase();
+    if (repository && !byRepository.has(repository)) byRepository.set(repository, project);
+  }
+  return byRepository;
+}
+
 function Repositories({ org }: { org: string }) {
   const [archived, setArchived] = useState(false);
   const [forks, setForks] = useState(false);
   const [shown, setShown] = useState(ROWS_AT_ONCE);
   const { pages, error, refused, isReading, hasMore, readNext, refresh, tryAgain } = useOrganizationRepositories(org, { archived, forks });
   const first = pages.at(0);
+  const projects = useProjectsByRepository();
+  const projectOf = ({ nameWithOwner }: CatalogRepository) => projects.get(nameWithOwner.toLowerCase());
+  const projectStars = useProjectPersonal(projects.size > 0);
+  const setProjectStar = useToggleProjectStar();
+  const { isStarred, setStar } = useRepositoryStars(first?.starredIds ?? []);
+
+  // As the first page brought them: a click fills or empties a star, and moves no row. A project's star is not here.
+  const starred = (first?.starred ?? []).filter((repository) => !projectOf(repository));
+  const above = new Set(starred.map(({ id }) => id));
   // A repository that changes between two reads moves up, and can come twice.
-  const repositories = [...new Map(pages.flatMap((page) => page.repositories).map((entry) => [entry.id, entry])).values()];
+  const repositories = [...new Map(pages.flatMap((page) => page.repositories).map((entry) => [entry.id, entry])).values()].filter(({ id }) => !above.has(id));
 
   const filter = (set: (on: boolean) => void) => (on: boolean) => {
     set(on);
@@ -150,6 +172,22 @@ function Repositories({ org }: { org: string }) {
     if (repositories.length <= shown) void readNext();
     setShown(shown + ROWS_AT_ONCE);
   };
+
+  const starOf = (repository: CatalogRepository) => {
+    const project = projectOf(repository);
+    if (!project) {
+      const on = isStarred(repository.id);
+      return { starred: on, onToggle: () => setStar(repository, !on) };
+    }
+    if (!projectStars.canStar(project.key)) return undefined;
+    const on = projectStars.stars.has(project.key);
+    return { starred: on, onToggle: () => setProjectStar(project.key, !on) };
+  };
+  const list = (label: string, entries: CatalogRepository[], readAt: string) => (
+    <ul aria-label={label} className="mt-2 rounded-md border border-border bg-card">
+      {entries.map((repository) => <RepositoryRow key={repository.id} repository={repository} readAt={readAt} star={starOf(repository)} />)}
+    </ul>
+  );
 
   return (
     <>
@@ -176,16 +214,23 @@ function Repositories({ org }: { org: string }) {
       {pages.some((page) => page.withheld) && (
         <p className="mt-4 text-muted-foreground">GitHub keeps some repositories of this organization back from this account.</p>
       )}
-      {first && repositories.length === 0 && (
+      {first && starred.length > 0 && (
+        <section className="mt-4">
+          <h2 className="text-xs text-muted-foreground">Starred</h2>
+          {list('Starred', starred, first.readAt)}
+        </section>
+      )}
+      {first && starred.length + repositories.length === 0 && (
         <div className="mt-4">
           <p className="mb-3 text-muted-foreground">There is no repository to show.</p>
           <OtherWays />
         </div>
       )}
       {first && repositories.length > 0 && (
-        <ul aria-label="Repositories" className="mt-4 rounded-md border border-border bg-card">
-          {repositories.slice(0, shown).map((repository) => <RepositoryRow key={repository.id} repository={repository} readAt={first.readAt} />)}
-        </ul>
+        <section className="mt-4">
+          <h2 className="text-xs text-muted-foreground">All repositories</h2>
+          {list('All repositories', repositories.slice(0, shown), first.readAt)}
+        </section>
       )}
       {first && (repositories.length > shown || hasMore) && (
         <div className="mt-3 flex justify-center">

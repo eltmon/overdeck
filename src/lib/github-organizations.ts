@@ -2,7 +2,8 @@
  * PAN-7686: which organizations a person belongs to on GitHub, and the repositories of one of them, 100 for each request.
  *
  * GitHub is asked when a person asks, with the `gh` login of this computer, and nothing is kept: no file, no table, no
- * log line with a repository's name. So a list never outlives an access that was taken away.
+ * log line with a repository's name. So a list never outlives an access that was taken away. The one thing that stays is
+ * a star, by GitHub's id (`overdeck/repository-stars.ts`); the first page asks for the starred ones in the same question.
  *
  * A read that GitHub did not answer is an answer too: it has a `problem` in place of a list. An organization that GitHub
  * leaves out of its answer is a problem, never an empty list.
@@ -12,6 +13,7 @@ import { isNoAnswer } from './github-quota/no-answer.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from './github-quota/pause-gate.js';
 import { forgetGhUserToken, getGhUserToken, ghGitProtocol, type GitProtocol } from './github-quota/user-token.js';
 import { NetworkPausedError } from './network/network-call.js';
+import { listRepositoryStars } from './overdeck/repository-stars.js';
 
 export interface CatalogProblem {
   reason: 'signed-out' | 'not-found' | 'no-access' | 'limit' | 'offline' | 'failed';
@@ -59,6 +61,10 @@ export interface RepositoriesPage {
   next: string | null;
   /** GitHub left something of this organization out. */
   withheld: boolean;
+  /** The starred repositories of this owner that GitHub shows, the newest star first, whatever the filters say. Only on the first page. */
+  starred?: CatalogRepository[];
+  /** Every star of this owner, by GitHub's id. */
+  starredIds: string[];
   readAt: string;
 }
 
@@ -81,7 +87,12 @@ const ORGANIZATIONS_QUERY = `query {
   viewer { login organizations(first: 100) { nodes { login name } } }
 }`;
 
-const REPOSITORIES_QUERY = `query($org: String!, $after: String, $archived: Boolean, $forks: Boolean) {
+const MAX_STARS_ASKED = 100;
+
+const REPOSITORY_FIELDS = 'id nameWithOwner description isArchived isFork pushedAt primaryLanguage { name }';
+
+/** The first page also asks for the starred repositories: they can be on any page, or hidden by the filters. */
+const repositoriesQuery = (isFirstPage: boolean): string => `query($org: String!, $after: String, $archived: Boolean, $forks: Boolean${isFirstPage ? ', $stars: [ID!]!' : ''}) {
   rateLimit { cost }
   viewer { login }
   organization(login: $org) {
@@ -90,9 +101,10 @@ const REPOSITORIES_QUERY = `query($org: String!, $after: String, $archived: Bool
     repositories(first: 100, after: $after, isArchived: $archived, isFork: $forks, orderBy: {field: PUSHED_AT, direction: DESC}) {
       totalCount
       pageInfo { hasNextPage endCursor }
-      nodes { id nameWithOwner description isArchived isFork pushedAt primaryLanguage { name } }
+      nodes { ${REPOSITORY_FIELDS} }
     }
   }
+  ${isFirstPage ? `nodes(ids: $stars) { ... on Repository { ${REPOSITORY_FIELDS} } }` : ''}
 }`;
 
 interface RepositoryNode extends Omit<CatalogRepository, 'language' | 'cloneUrl'> {
@@ -113,6 +125,8 @@ interface RepositoriesData {
       nodes: Array<RepositoryNode | null> | null;
     } | null;
   }) | null;
+  /** Null for an id that GitHub does not show, empty for one that is no repository. */
+  nodes?: Array<RepositoryNode | Record<string, never> | null> | null;
 }
 
 function problemOf(error: unknown): CatalogProblem {
@@ -162,14 +176,24 @@ export async function readOrganizationRepositories(
   { org, after, archived, forks }: RepositoriesRequest,
   deps: OrganizationDeps = {},
 ): Promise<RepositoriesPage | { problem: CatalogProblem }> {
-  if (after === null) forgetGhUserToken();
-  const [answer, protocol] = await Promise.all([
+  const isFirstPage = after === null;
+  if (isFirstPage) forgetGhUserToken();
+  const starredIds = listRepositoryStars().filter((star) => star.owner === org.toLowerCase()).map((star) => star.id);
+  const variables = {
+    org, after,
     // A filter that is left out is no filter; `true` would show only the archived ones.
-    ask<RepositoriesData>(REPOSITORIES_QUERY, { org, after, ...(archived ? {} : { archived: false }), ...(forks ? {} : { forks: false }) }, deps),
+    ...(archived ? {} : { archived: false }),
+    ...(forks ? {} : { forks: false }),
+    ...(isFirstPage ? { stars: starredIds.slice(0, MAX_STARS_ASKED) } : {}),
+  };
+  const [answer, protocol] = await Promise.all([
+    ask<RepositoriesData>(repositoriesQuery(isFirstPage), variables, deps),
     (deps.gitProtocol ?? ghGitProtocol)(),
   ]);
   if ('problem' in answer) return answer;
-  const { data: { viewer, organization }, errors } = answer;
+  const { data: { viewer, organization, nodes: starred } } = answer;
+  // A star that GitHub no longer shows is not a problem of this read.
+  const errors = answer.errors.filter((error) => error.path?.[0] !== 'nodes');
   if (organization === null && errors.some((error) => error.type === 'NOT_FOUND')) return { problem: { reason: 'not-found' } };
   if (!organization?.repositories?.nodes) return { problem: noAccess(errors, viewer?.login) };
   const { totalCount, pageInfo, nodes } = organization.repositories;
@@ -181,8 +205,14 @@ export async function readOrganizationRepositories(
     repositories: nodes.flatMap((node) => (node ? [repositoryOf(node, protocol)] : [])),
     next: pageInfo.hasNextPage ? pageInfo.endCursor : null,
     withheld: errors.some((error) => error.path?.[0] === 'organization'),
+    ...(isFirstPage ? { starred: (starred ?? []).flatMap((node) => (isRepository(node) ? [repositoryOf(node, protocol)] : [])) } : {}),
+    starredIds,
     readAt: new Date().toISOString(),
   };
+}
+
+function isRepository(node: RepositoryNode | Record<string, never> | null): node is RepositoryNode {
+  return typeof node?.nameWithOwner === 'string';
 }
 
 function repositoryOf({ primaryLanguage, ...node }: RepositoryNode, protocol: GitProtocol): CatalogRepository {

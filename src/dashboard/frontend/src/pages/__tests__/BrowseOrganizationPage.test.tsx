@@ -7,6 +7,9 @@ import { BrowseOrganizationPage } from '../BrowseOrganizationPage';
 import { useAddProjectDialog } from '../../components/project/new/addProjectDialogStore';
 import type { CatalogProblem, CatalogRepository, RepositoriesPage } from '../../lib/organizationCatalog';
 
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
 const READ_AT = '2026-12-27T12:00:00.000Z';
 
 function repository(index: number, extra: Partial<CatalogRepository> = {}): CatalogRepository {
@@ -18,7 +21,25 @@ function repository(index: number, extra: Partial<CatalogRepository> = {}): Cata
 
 /** What GitHub has, and what the server was asked. A test changes it as it goes. */
 let github: { account: string; repositories: CatalogRepository[]; readAt: string; problem: CatalogProblem | null; withheld: boolean };
+/** What is here: stars of repositories by id, projects and their stars. */
+let here: { stars: string[]; projects: Array<{ key: string; name: string; path: string; githubRepo: string | null }>; projectStars: string[]; refuseStars: boolean };
+/** Every request about GitHub. */
 let asked: string[];
+let posted: Array<[string, unknown]>;
+
+async function local(path: string, init?: RequestInit): Promise<Response> {
+  if (init?.method !== 'POST') return Response.json(path === '/api/registered-projects' ? here.projects : { stars: here.projectStars, lastUsed: {}, open: [] });
+  const body = JSON.parse(String(init.body)) as { id?: string; key?: string; starred: boolean };
+  posted.push([path, body]);
+  if (here.refuseStars) return Response.json({ error: 'no' }, { status: 500 });
+  const toggled = (all: string[], one: string) => (body.starred ? [...all, one] : all.filter((entry) => entry !== one));
+  if (path === '/api/registered-projects/personal/star') {
+    here.projectStars = toggled(here.projectStars, body.key!);
+    return Response.json({ stars: here.projectStars, lastUsed: {}, open: [] });
+  }
+  here.stars = toggled(here.stars, body.id!);
+  return Response.json({ id: body.id, starred: body.starred });
+}
 
 function answer(url: URL): unknown {
   if (github.problem) return url.pathname.endsWith('/repositories') ? { problem: github.problem } : { account: null, organizations: [], problem: github.problem };
@@ -33,6 +54,7 @@ function answer(url: URL): unknown {
   return {
     account: github.account, organization: { login: 'acme', name: 'Acme Inc' }, total: listed.length, all: github.repositories.length,
     repositories: listed.slice(start, next), next: next < listed.length ? String(next) : null, withheld: github.withheld, readAt: github.readAt,
+    ...(start === 0 ? { starred: github.repositories.filter((entry) => here.stars.includes(entry.id)) } : {}), starredIds: here.stars,
   } satisfies RepositoriesPage;
 }
 
@@ -47,10 +69,14 @@ const REPOSITORIES = '/api/github/organizations/repositories?org=acme';
 
 beforeEach(() => {
   asked = [];
+  posted = [];
+  here = { stars: [], projects: [], projectStars: [], refuseStars: false };
+  toast.error.mockReset();
   github = { account: 'me', repositories: Array.from({ length: 200 }, (_, i) => repository(i)), readAt: READ_AT, problem: null, withheld: false };
   client = new QueryClient();
   useAddProjectDialog.getState().hide();
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === 'POST' || !input.startsWith('/api/github/')) return local(input, init);
     asked.push(input);
     return Response.json(answer(new URL(input, 'http://localhost')));
   }));
@@ -152,7 +178,7 @@ describe('the repositories', () => {
     expect(names()).toHaveLength(100);
 
     view.unmount();
-    await waitFor(() => expect(client.getQueryCache().getAll()).toEqual([])); // nothing outlives the page
+    await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['organization-repositories'] })).toEqual([])); // nothing outlives the page
     github.repositories = [repository(7)];
     open('/projects/browse?org=acme');
     expect(names()).toEqual([]);
@@ -167,6 +193,72 @@ describe('the repositories', () => {
     expect(screen.getByText('There is no repository to show.')).toBeInTheDocument();
     click('Open a folder');
     expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'existing' });
+  });
+});
+
+describe('stars', () => {
+  const pressed = (name: string) => screen.getByTestId(`browse-star-${name}`).getAttribute('aria-pressed') === 'true';
+  const rowsOf = (list: string) => within(screen.getByRole('list', { name: list })).getAllByRole('listitem').map((row) => row.getAttribute('data-testid')!.replace('browse-repository-', ''));
+
+  it('shows a starred repository first, also from page three or archived, with one request', async () => {
+    github.repositories = [...Array.from({ length: 300 }, (_, i) => repository(i)), repository(900, { isArchived: true })];
+    here.stars = ['R_900', 'R_250', 'R_3', 'R_gone'];
+    open('/projects/browse?org=acme');
+    await screen.findByRole('heading', { name: 'Starred' });
+    expect(rowsOf('Starred')).toEqual(['repo-3', 'repo-250', 'repo-900']);
+    expect(screen.getByTestId('browse-repository-repo-900')).toHaveTextContent('archived');
+    expect(rowsOf('All repositories')).toHaveLength(99);
+    expect(rowsOf('All repositories')).not.toContain('repo-3');
+    expect(screen.queryByTestId('browse-problem')).not.toBeInTheDocument();
+    expect(asked).toEqual([REPOSITORIES]);
+  });
+
+  it('changes a star at once, moves no row and asks GitHub nothing', async () => {
+    here.stars = ['R_3'];
+    open('/projects/browse?org=acme');
+    await screen.findByRole('heading', { name: 'Starred' });
+    const before = names();
+    fireEvent.click(screen.getByRole('button', { name: 'Star repo-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unstar repo-3' }));
+    await waitFor(() => expect([pressed('repo-1'), pressed('repo-3')]).toEqual([true, false]));
+    await waitFor(() => expect(posted).toEqual([
+      ['/api/github/organizations/star', { id: 'R_1', owner: 'acme', starred: true }],
+      ['/api/github/organizations/star', { id: 'R_3', owner: 'acme', starred: false }],
+    ]));
+    expect(names()).toEqual(before);
+    expect(asked).toEqual([REPOSITORIES]);
+    // A page that is read afterwards does not undo it.
+    click('Show more');
+    await waitFor(() => expect(names().length).toBeGreaterThan(100));
+    expect([pressed('repo-1'), pressed('repo-3')]).toEqual([true, false]);
+    click('Refresh');
+    await waitFor(() => expect(rowsOf('Starred')).toEqual(['repo-1']));
+  });
+
+  it('puts the star back when it cannot be saved, also after two quick clicks', async () => {
+    here.refuseStars = true;
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Star repo-1' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save the star.'));
+    await waitFor(() => expect(pressed('repo-1')).toBe(false));
+    fireEvent.click(screen.getByTestId('browse-star-repo-1'));
+    await waitFor(() => expect(pressed('repo-1')).toBe(true));
+    fireEvent.click(screen.getByTestId('browse-star-repo-1'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(pressed('repo-1')).toBe(false));
+  });
+
+  it("shows and changes the project's star for a repository that is a project", async () => {
+    here.projects = [{ key: 'one', name: 'One', path: '/p/one', githubRepo: 'Acme/Repo-1' }];
+    Object.assign(here, { projectStars: ['one'], stars: ['R_1'] });
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-1');
+    await waitFor(() => expect(pressed('repo-1')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Starred' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Unstar repo-1' }));
+    await waitFor(() => expect(pressed('repo-1')).toBe(false));
+    await waitFor(() => expect(posted).toEqual([['/api/registered-projects/personal/star', { key: 'one', starred: false }]]));
   });
 });
 
@@ -187,6 +279,7 @@ describe('a read without an answer', () => {
     expect(await screen.findByTestId('browse-problem')).toHaveTextContent(words);
     expect(names()).toEqual([]);
     expect(cached()).not.toContain('repo-');
+    expect(client.isMutating()).toBe(0);
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); // wall-clock-ok: time for a read that must not come
     expect(asked).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Open a folder' })).toBeInTheDocument();

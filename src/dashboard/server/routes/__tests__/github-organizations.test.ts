@@ -26,6 +26,7 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { flushLedgerWrites } = await import('../../../../lib/github-quota/ledger.js');
 const { currentNetworkLane, isDeliberate } = await import('../../../../lib/network/network-call.js');
+const { listRepositoryStars } = await import('../../../../lib/overdeck/repository-stars.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { githubOrganizationsRouteLayer } = await import('../github-organizations.js');
@@ -52,8 +53,10 @@ const PROJECTS = 'projects:\n  alpha:\n    name: Alpha\n    path: /p/alpha\n';
 const github = vi.spyOn(globalThis, 'fetch');
 let lanes: unknown[] = [];
 
-async function call(path: string) {
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`));
+async function call(path: string, body?: unknown, origin = 'http://localhost:3011') {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, body === undefined ? {} : {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }));
   const response = await Effect.runPromise(Effect.scoped(
     Effect.flatMap(HttpRouter.toHttpEffect(githubOrganizationsRouteLayer), (app) =>
       Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
@@ -125,7 +128,7 @@ describe('GET /api/github/organizations/repositories', () => {
     await call(`${REPOSITORIES}?org=acme&after=c1&archived=1`);
     await call(`${REPOSITORIES}?org=acme&after=&forks=1`);
     expect(github.mock.calls.map(([, init]) => (JSON.parse(String(init!.body)) as { variables: unknown }).variables))
-      .toEqual([{ org: 'acme', after: 'c1', forks: false }, { org: 'acme', after: null, archived: false }]);
+      .toEqual([{ org: 'acme', after: 'c1', forks: false }, { org: 'acme', after: null, archived: false, stars: [] }]);
   });
 
   it('is a 200 with the problem when GitHub gave no answer', async () => {
@@ -150,5 +153,37 @@ describe('GET /api/github/organizations/repositories', () => {
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
     for (const spy of spies) spy.mockRestore();
     expect(logged).not.toContain(SECRET);
+  });
+});
+
+describe('POST /api/github/organizations/star', () => {
+  const STAR = `${ORGANIZATIONS}/star`;
+  const good = { id: 'R_kgDOAB12_-=', owner: 'Acme', starred: true };
+
+  it('keeps the id and the owner over a restart, and nothing else changes', async () => {
+    for (const credential of PEOPLE) {
+      auth.credential = credential;
+      expect(await call(STAR, good), credential.kind).toMatchObject({ status: 200, body: { id: good.id, starred: true } });
+      closeOverdeckDatabase(); // as after a restart
+      expect(listRepositoryStars()).toEqual([{ id: good.id, owner: 'acme', starredAtMs: expect.any(Number) }]);
+      expect((await call(STAR, { ...good, starred: false })).body).toEqual({ id: good.id, starred: false });
+      expect(listRepositoryStars()).toEqual([]);
+    }
+    expect(github).not.toHaveBeenCalled();
+    expect(readFileSync(PROJECTS_CONFIG_FILE, 'utf-8')).toBe(PROJECTS);
+  });
+
+  it('refuses everybody else, another origin and a wrong body', async () => {
+    for (const credential of OTHERS) {
+      auth.credential = credential;
+      expect(await call(STAR, good), JSON.stringify(credential)).toMatchObject({ status: 403, body: { error: 'Only a person can do this' } });
+    }
+    auth.credential = ROOT;
+    expect((await call(STAR, good, 'https://evil.example')).status).toBe(403);
+    for (const wrong of [{ id: '' }, { id: 'a/b' }, { id: 'x'.repeat(101) }, { id: 7 }, { owner: 'a/b' }, { owner: undefined }, { starred: 'yes' }]) {
+      expect((await call(STAR, { ...good, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
+    }
+    expect(listRepositoryStars()).toEqual([]);
+    expect(requiredScopeFor('POST', STAR)).toBe('approve');
   });
 });

@@ -46,14 +46,15 @@ function personalBody(registered: ReadonlySet<string>): ProjectPersonalBody {
 }
 
 /** The 403 for a page of another origin or a credential that is not a person's, else null. */
-function refuseUnlessPerson(request: HttpServerRequest.HttpServerRequest): HttpServerResponse.HttpServerResponse | null {
+export function refuseUnlessPerson(request: HttpServerRequest.HttpServerRequest): HttpServerResponse.HttpServerResponse | null {
   const originCheck = validateOrigin(request);
   if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
   if (!isPersonCredential(resolveRequestCredential(request))) return jsonResponse({ error: 'Only a person can do this' }, { status: 403 });
   return null;
 }
 
-function parseObject(text: string): Record<string, unknown> {
+/** The object in a request's body; empty for anything else. */
+export function parseObject(text: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text);
     return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
