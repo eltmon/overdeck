@@ -27,6 +27,37 @@ describe('the pulse (PAN-7396)', () => {
     expect(query.length).toBeLessThan(12_000);
   });
 
+  describe('the short question (PAN-7683)', () => {
+    const short = target({ short: true });
+    const said = async (over: object, errors: unknown[] = []) => {
+      const [result] = await ask({ r0: { issues: { nodes: [] }, branch: null, ...over } }, errors, [short]);
+      return result!.ok ? [result.answer.newest, result.answer.openCount] : 'no answer';
+    };
+
+    it('asks for the newest pull request and the count of open ones, and names no fragment that nothing uses', () => {
+      const query = pulseQuery([short]);
+      expect(query).toContain('newest:pullRequests(first:1,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number updatedAt}} open:pullRequests(states:OPEN){totalCount}');
+      const used = (text: string) => [...text.matchAll(/\.\.\.(\w+)/g)].map(([, name]) => name).filter((name) => name !== 'on');
+      const defined = (text: string) => [...text.matchAll(/fragment (\w+) on/g)].map(([, name]) => name);
+      for (const targets of [[short], [target()], [short, target()]]) expect(new Set(defined(pulseQuery(targets)))).toEqual(new Set(used(pulseQuery(targets))));
+    });
+
+    it('costs three connections', () => {
+      expect(estimatedPulseCost(Array.from({ length: 100 }, () => short))).toBe(3);
+    });
+
+    it('is answered with both, or null without any pull request', async () => {
+      expect(await said({ newest: { nodes: [{ number: 7, updatedAt: '2026-12-25T11:00:00Z' }] }, open: { totalCount: 1 } })).toEqual([{ number: 7, updatedAt: '2026-12-25T11:00:00Z' }, 1]);
+      expect(await said({ newest: { nodes: [] }, open: { totalCount: 0 } })).toEqual([null, 0]);
+    });
+
+    it('what GitHub left out is not said, which is not 0 and not "none"', async () => {
+      expect(await said({ newest: null, open: null })).toEqual([undefined, undefined]);
+      expect(await said({ newest: { nodes: [null] }, open: {} })).toEqual([undefined, undefined]);
+      expect(await said({ newest: { nodes: [] }, open: { totalCount: 0 } }, [{ path: ['r0', 'newest'], message: 'timeout' }, { path: ['r0', 'open', 'totalCount'], message: 'timeout' }])).toEqual([undefined, undefined]);
+    });
+  });
+
   it('a null repository is unreadable with or without an error that names it, and its neighbour is applied', async () => {
     const targets = [target(), target({ repository: 'o/a' }), target({ repository: 'o/b' })];
     const results = await ask({ r0: null, r1: repository([pr()]), r2: null }, [{ path: ['r0'], message: 'Resource not accessible' }], targets);

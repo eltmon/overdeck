@@ -6,6 +6,7 @@ import type { SaidPlan } from './check-plans.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
+import type { PulseMark } from './pulse-marks.js';
 import { FIRST_FINISHED_PAGE, type PulseBranch, type PulseGraphql, type Rollup } from './pulse.js';
 import type { SavedState } from './saved.js';
 import type { GitHubStateStore } from './store.js';
@@ -86,6 +87,8 @@ export interface RepoState {
   /** When GitHub last answered for the open PRs, completely (ms). */
   confirmedAt: number | null;
   finishedAt: number | null;
+  /** What a short answer is compared with. Null: nothing whole was answered since the start or since a webhook. */
+  mark: PulseMark | null;
   issuesChangedAt: LocalAnswer<string> | null;
   defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
   defaultBranchName: string | null;
@@ -118,7 +121,7 @@ export interface RepoState {
 
 /** Nothing is known of it yet. */
 export const newRepoState = (repository: string): RepoState => ({
-  repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
+  repository, askedAt: null, confirmedAt: null, finishedAt: null, mark: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
   gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, movedUp: false, approvedAt: null, tasks: new Map(), failures: new Map(),
   checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
 });

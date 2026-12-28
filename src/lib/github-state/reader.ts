@@ -35,7 +35,8 @@ import { Holds } from './holds.js';
 import { isPipelineBranch } from './interest.js';
 import { NO_ISSUES } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
-import { pulseTargetOf, viewOf } from './repo-state-parts.js';
+import { markOf } from './pulse-marks.js';
+import { pulseTargetOf, settleShort, viewOf } from './repo-state-parts.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type Rollup,
 } from './pulse.js';
@@ -375,7 +376,10 @@ export class GitHubStateReader {
 
   /** A webhook was applied to the store. */
   webhookApplied(repository: string): void {
-    if (this.tracks(repository)) this.#touch(repository.toLowerCase());
+    const state = this.#repos.get(repository.toLowerCase());
+    if (!state) return;
+    state.mark = null;
+    this.#touch(state.repository);
   }
 
   /** Judge again what is due: something it depends on changed. */
@@ -449,6 +453,9 @@ export class GitHubStateReader {
     return state.approvedAt !== null || this.isAskedFor(state.repository)
       || this.#waiters.some((waiter) => waiter.asked && (waiter.repository === state.repository || this.#isUntried(waiter, state)));
   }
+
+  /** Somebody goes on with the next answer about it. */
+  #isAwaited = (state: RepoState): boolean => this.#isWaitedOn(state) || this.#isAskedFor(state) || this.#waiters.some(({ repository }) => repository === state.repository);
 
   /** This one waits for all, and this repository is one of them that was not tried yet. */
   #isUntried({ repository, asked, tried }: Waiter, state: RepoState): boolean {
@@ -597,7 +604,7 @@ export class GitHubStateReader {
   async #pulse(states: readonly RepoState[], forSomebody: boolean): Promise<void> {
     const startedAt = Date.now();
     this.#pulsedAt = startedAt;
-    const targets = await Promise.all(states.map((state) => pulseTargetOf(state, this.#deps)));
+    const targets = await Promise.all(states.map((state) => pulseTargetOf(state, this.#deps, this.#isAwaited(state))));
     try {
       this.#spend('graphql');
       const ask = () => askPulse(targets, this.#deps.graphql, this.#end.signal);
@@ -611,7 +618,7 @@ export class GitHubStateReader {
         state.aloneFailures = 0;
         // An approval that came while this was on its way may not be in the answer.
         if (state.approvedAt === null || state.approvedAt <= startedAt) state.wantedAt = state.approvedAt = null;
-        if (result.ok) await this.#apply(state, result.answer, startedAt);
+        if (result.ok) await this.#apply(state, result.answer, startedAt, targets[index]!.short === true);
         else this.#failed(state, result.reason);
       }
     } catch (error) {
@@ -680,7 +687,7 @@ export class GitHubStateReader {
     state.failure = { reason, since: state.failure?.since ?? Date.now() };
   }
 
-  async #apply(state: RepoState, answer: PulseAnswer, startedAt: number): Promise<void> {
+  async #apply(state: RepoState, answer: PulseAnswer, startedAt: number, isShort: boolean): Promise<void> {
     const { repository } = state;
     const { store } = this.#deps;
     const first = state.confirmedAt === null;
@@ -702,8 +709,10 @@ export class GitHubStateReader {
     }
     answer.asked.forEach(apply);
     answer.open?.prs.forEach(apply);
+    if (!isShort) state.mark = markOf(answer);
     const failure = answer.open ? this.#settleOpen(state, answer.open, startedAt) : 'GitHub did not list the pull requests';
-    if (failure !== null) this.#failed(state, failure);
+    if (isShort) settleShort(state, answer, startedAt);
+    else if (failure !== null) this.#failed(state, failure);
     else if (!state.tasks.has('list')) state.failure = null;
     if (answer.issuesChangedAt !== undefined) {
       const value = answer.issuesChangedAt ?? NO_ISSUES;

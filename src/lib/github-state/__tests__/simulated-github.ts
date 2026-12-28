@@ -50,6 +50,8 @@ export interface SimulatedRepository {
   unreadable: string | null;
   /** Every pulse that holds it ends with HTTP 502. */
   tooLarge?: boolean;
+  /** A part of the short question that GitHub does not answer. */
+  leftOut?: 'newest' | 'openCount' | undefined;
 }
 export interface SimulatedRequest { at: number; kind: 'graphql' | 'rest'; path: string; repositories: string[]; status: number; etag?: string | undefined }
 
@@ -272,6 +274,15 @@ export class SimulatedGitHub {
     }));
   }
 
+  /** The newest pull request of all, and the count of open ones. */
+  #shortParts(repository: SimulatedRepository, open: readonly SimulatedPr[]): object {
+    const [newest] = [...open, ...this.#sorted(repository, false)].sort((a, b) => Date.parse(b.updatedAt ?? DEFAULT_TIME) - Date.parse(a.updatedAt ?? DEFAULT_TIME));
+    return {
+      newest: repository.leftOut === 'newest' ? null : { nodes: newest ? [{ number: newest.number, updatedAt: newest.updatedAt ?? DEFAULT_TIME }] : [] },
+      open: repository.leftOut === 'openCount' ? null : { totalCount: open.length },
+    };
+  }
+
   #graphqlRepository(repository: SimulatedRepository, body: string): unknown {
     if (/(?:issues|labelled):issues\(/.test(body)) return this.#membership(repository, body);
     const newestIssueAt = this.#newestIssueAt(repository);
@@ -283,8 +294,10 @@ export class SimulatedGitHub {
       branch,
       ...(repository.workflows === 'unsaid' ? {} : { workflows: repository.workflows === null ? null : { oid: repository.workflows ?? 'workflows-1' } }),
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
-      open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
-      finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },
+      ...(body.includes(' newest:pullRequests(') ? this.#shortParts(repository, open) : {
+        open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
+        finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },
+      }),
       ...Object.fromEntries([...body.matchAll(/ p(\d+):pullRequest/g)].map(([, number]) => {
         const pr = repository.prs.find((candidate) => candidate.number === Number(number) && candidate.gone !== true);
         return [`p${number}`, pr ? this.#graphqlPr(repository, pr) : null];

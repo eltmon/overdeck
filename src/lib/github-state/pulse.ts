@@ -10,6 +10,9 @@
  * asked for: three connections per repository, and one more for each open PR
  * asked for (`reviewRequests`). The rollup is read through `headRef.target`,
  * which is no connection; `commits(last: 1)` would double the price.
+ *
+ * PAN-7683: a quiet repository gets a short question: its newest pull request and the count of the open ones, not
+ * their lists. `pulse-marks.ts` says what the answer proves.
  */
 import { aboutRequest } from '../github-quota/about.js';
 import type { PrFacts } from './types.js';
@@ -35,7 +38,11 @@ export interface PulseTarget {
   numbers: readonly number[];
   /** The branch whose CI is tracked, when it is not the default branch. */
   ciBranch?: string | undefined;
+  /** Only whether anything happened to its pull requests, without a list of them. */
+  short?: boolean;
 }
+
+export interface NewestPullRequest { number: number; updatedAt: string }
 
 export interface PulsePullRequest {
   facts: PrFacts;
@@ -57,6 +64,10 @@ export interface PulseAnswer {
   nameOnGitHub?: string;
   open?: { total: number; prs: PulsePullRequest[] };
   finished?: PulsePullRequest[];
+  /** The one that changed last, open or finished; null without any. Only a short question asks for it. */
+  newest?: NewestPullRequest | null;
+  /** Also only of a short question. */
+  openCount?: number;
   /** PRs asked for by number. */
   asked: PulsePullRequest[];
   /** Null for a repository without issues. */
@@ -74,9 +85,11 @@ const NEWEST = 'orderBy:{field:UPDATED_AT,direction:DESC}';
 const FRAGMENTS = `
 fragment C on Commit{oid statusCheckRollup{state}}
 fragment B on Ref{name target{...C ...on Commit{committedDate}}}
-fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
-fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}
 fragment R on Repository{nameWithOwner issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
+/** GitHub refuses a question that names a fragment and does not use it. */
+const LIST_FRAGMENTS = `
+fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
+fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}`;
 
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
@@ -85,20 +98,22 @@ export function isRepositoryName(repository: string): boolean {
 }
 
 export function pulseQuery(targets: readonly PulseTarget[]): string {
-  const aliases = targets.map(({ repository, openPage, finishedPage, numbers, ciBranch }, index) => {
+  const aliases = targets.map(({ repository, openPage, finishedPage, numbers, ciBranch, short }, index) => {
     const [owner, name] = repository.split('/');
-    return `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){...R`
+    const start = `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){...R`;
+    if (short) return `${start} newest:pullRequests(first:1,${NEWEST}){nodes{number updatedAt}} open:pullRequests(states:OPEN){totalCount}}`;
+    return start
       + ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`
       + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P}}`
       + numbers.map((number) => ` p${number}:pullRequest(number:${number}){...H}`).join('')
       + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`;
   });
-  return `query Pulse{rateLimit{cost remaining resetAt limit}\n${aliases.join('\n')}}${FRAGMENTS}`;
+  return `query Pulse{rateLimit{cost remaining resetAt limit}\n${aliases.join('\n')}}${FRAGMENTS}${targets.some(({ short }) => !short) ? LIST_FRAGMENTS : ''}`;
 }
 
 /** GitHub's price of `pulseQuery`, in points of the 5,000 per hour. */
 export function estimatedPulseCost(targets: readonly PulseTarget[]): number {
-  const requests = targets.reduce((sum, target) => sum + 3 + target.openPage + target.numbers.length, 0);
+  const requests = targets.reduce((sum, target) => sum + 3 + (target.short ? 0 : target.openPage + target.numbers.length), 0);
   return Math.max(1, Math.round(requests / 100));
 }
 
@@ -129,7 +144,8 @@ interface RawRepository {
   nameWithOwner?: string;
   workflows?: { oid?: string } | null;
   ci?: RawRef | null;
-  open?: { totalCount: number; nodes?: Array<RawPullRequest | null> | null } | null;
+  newest?: { nodes?: Array<NewestPullRequest | null> | null } | null;
+  open?: { totalCount?: number; nodes?: Array<RawPullRequest | null> | null } | null;
   finished?: { nodes?: Array<RawPullRequest | null> | null } | null;
   [alias: `p${number}`]: RawPullRequest | null | undefined;
 }
@@ -174,6 +190,16 @@ function branchOf(ref: RawRef | null, failed: boolean): PulseBranch | null | und
   return { name: ref.name, sha: oid, rollup: rollupOf(ref.target, failed), ...(committedDate ? { committedAt: committedDate } : {}) };
 }
 
+/** Undefined for a part that GitHub left out. */
+function shortPartsOf({ newest, open }: RawRepository, failed: Failed): Pick<PulseAnswer, 'newest' | 'openCount'> {
+  const [first] = newest?.nodes ?? [];
+  const isSaid = Boolean(first?.updatedAt) || newest?.nodes?.length === 0;
+  return {
+    ...(isSaid && !failed('newest') ? { newest: first ? { number: first.number, updatedAt: first.updatedAt } : null } : {}),
+    ...(typeof open?.totalCount === 'number' && !failed('open') ? { openCount: open.totalCount } : {}),
+  };
+}
+
 function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): PulseAnswer {
   const rows = (nodes: Array<RawPullRequest | null> | null | undefined, part: string): PulsePullRequest[] => (
     (nodes ?? []).flatMap((row, index) => (row ? [pullRequestOf(row, failed(part, 'nodes', index))] : []))
@@ -181,7 +207,8 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): Puls
   const defaultBranch = raw.branch === undefined ? undefined : branchOf(raw.branch, failed('branch'));
   const ciBranch = raw.ci === undefined ? undefined : branchOf(raw.ci, failed('ci'));
   return {
-    ...(raw.open?.nodes ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
+    ...(target.short ? shortPartsOf(raw, failed) : {}),
+    ...(raw.open?.nodes && raw.open.totalCount !== undefined ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
     ...(raw.finished?.nodes ? { finished: rows(raw.finished.nodes, 'finished') } : {}),
     asked: target.numbers.flatMap((number) => {
       const row = raw[`p${number}`];
