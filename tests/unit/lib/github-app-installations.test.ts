@@ -18,7 +18,6 @@ import { currentGitHubCaller, withGitHubCaller } from '../../../src/lib/github-q
 import { setGitHubLocalState, type GitHubLocalState } from '../../../src/lib/github-state/local-state.js';
 import { collectGitHubIdentities } from '../../../src/lib/github-repo-identity.js';
 import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
-import { flushLedgerWrites } from '../../../src/lib/github-quota/ledger.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
   appCoversRepo,
@@ -32,7 +31,6 @@ import {
 } from '../../../src/lib/github-app-installations.js';
 import {
   clearAppNotInstalled,
-  flushRepoNotesForTests,
   readAppMissingRepos,
   resetRepoNotesForTests,
 } from '../../../src/lib/github-quota/repo-notes.js';
@@ -78,11 +76,9 @@ describe('repo installation lookup (PAN-5153)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    // Both write in the background, into the home that goes away here.
-    await Promise.all([flushLedgerWrites(), flushRepoNotesForTests()]);
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(home, { recursive: true, force: true });

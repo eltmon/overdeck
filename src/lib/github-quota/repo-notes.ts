@@ -195,11 +195,6 @@ export function readAppMissingRepos(nowMs: number = Date.now()): AppMissingRepo[
   }
 }
 
-/** Resolve once no write is under way (tests only): before a test removes its home. */
-export async function flushRepoNotesForTests(): Promise<void> {
-  while (writing) await writing;
-}
-
 /** Forget the in-memory notes (tests only). */
 export function resetRepoNotesForTests(): void {
   notes = null;
