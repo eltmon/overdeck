@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7782",
+  "created": "2026-12-28T12:30:54.198Z",
+  "updated": "2026-12-28T12:30:54.198Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "park-chat-apps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:30:54.198Z"
+    }
+  }
+}
