@@ -1,0 +1,381 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T13:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7787: The dashboard shows its version again, with a link to the changelog",
+    "updated": "2026-12-28T13:39:46.832Z"
+  },
+  "plan": {
+    "id": "pan-7787",
+    "title": "The dashboard shows its version again, with a link to the changelog",
+    "status": "proposed",
+    "uid": "36f36e74-7c04-460f-855c-4217ef1af856",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T13:45:00Z",
+    "updated": "2026-12-28T13:39:46.832Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7787",
+        "label": "PAN-7787",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "top-bar",
+      "version",
+      "changelog",
+      "phone"
+    ],
+    "narratives": {
+      "Problem": "Since the redesign #5293 the top bar no longer shows Overdeck's version, nothing links to the changelog, and the published changelog page has stopped at v0.92.2.",
+      "Proposal": "A version leaf beside the name Overdeck links to the changelog or, when a newer version is known, opens the updater; the Help menu and the phone settings carry the same; one escaped tag lets the changelog page publish again.",
+      "NonGoals": "- No new automatic check for updates and no new request to npm or GitHub; the web dashboard learns of a newer version only from a check that somebody started.\n- No new HTTP route and no higher request count of an idle tab.\n- No feature flag, setting or environment variable for the version.\n- No change to the updater dialog's own content, to 'New version' in the health dot or to 'Build behind main'.\n- No change to any other text of changelog.mdx, and no fix of configuration/browser.mdx, features/browser.mdx or features/dashboard-views.mdx, which have the same kind of unescaped tag.\n- No new docs lint rule for unescaped tags.\n- No version or link on pop-out windows, which have no top bar."
+    },
+    "autoDecisions": [
+      {
+        "summary": "No new automatic update check on the web; the bar shows only what a started check found",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The version hides below 1360 px",
+        "rationale": "PRD D-6, measured; below that the name of the page would be cut"
+      },
+      {
+        "summary": "The tooltip names the build commit whenever it is known, also for a release",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A source checkout shows a newer version too",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The Help menu carries version and link for the desktop app and narrow windows, not the Settings page",
+        "rationale": "The issue allows either; the Help menu has the version already and is on every page"
+      },
+      {
+        "summary": "The phone app links to the changelog without an anchor",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The unescaped <repo> in changelog.mdx is fixed here",
+        "rationale": "Without it the link opens a page that ends at v0.92.2, so the issue's result would not be reached"
+      }
+    ],
+    "items": [
+      {
+        "id": "changelog-page",
+        "title": "The changelog page can be published again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T13:45:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7787",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "changelog.mdx"
+          ],
+          "verify_commands": [
+            "grep -c 're-review: &lt;repo> moved' changelog.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints 1",
+            "docs lint passed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7787.md: escape the one bare <repo> that makes Mintlify refuse changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-page.ac1",
+            "title": "Given changelog.mdx, when grep looks for 're-review: <repo> moved', then it returns nothing, and 're-review: &lt;repo> moved' returns one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-page.ac2",
+            "title": "Given the diff of changelog.mdx against main, when a reviewer reads it, then it shows exactly one changed line and preserves every other entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-bar-version",
+        "title": "The top bar shows the version beside the name and links to the changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T13:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7787",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "newer-version",
+            "phone-version"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/overdeckVersion.ts",
+            "src/dashboard/frontend/src/lib/__tests__/overdeckVersion.test.ts",
+            "src/dashboard/frontend/src/App/topbar/VersionLink.tsx",
+            "src/dashboard/frontend/src/App/topbar/VersionLink.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/vite.config.ts",
+            "src/dashboard/frontend/tests/pan-7787-version.spec.ts",
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/paint.ts",
+            "docs/design/pan-7787/*.png",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-7787.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/overdeckVersion.test.ts src/App/topbar/VersionLink.test.tsx src/App/AppChrome.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7787-version.spec.ts tests/pan-6977-responsive.spec.ts tests/pan-7208-token-rate.spec.ts tests/pan-7212-notices-in-place.spec.ts tests/pan-7134-blueprint.spec.ts tests/pan-5585-phone-width.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three Vitest files pass",
+            "the build completes",
+            "the six Playwright specs pass",
+            "docs lint passed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7787.md: a VersionLink leaf after the brand, fed by the health poll's answer, with the guard test, the browser spec, pictures and docs."
+        },
+        "items": [
+          {
+            "id": "top-bar-version.ac1",
+            "title": "Given a release 0.102.0, when any page with the top bar opens, then `v0.102.0` renders directly beside the name Overdeck as a link with the accessible name 'Version 0.102.0, open the changelog' that opens https://docs.overdeck.ai/changelog#v0-102-0 in a new tab; a canary version opens the page without an anchor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-version.ac2",
+            "title": "Given a source checkout, when the version renders, then the same version shows and its tooltip contains 'source checkout' and the first 8 characters of the server's build commit; without a known commit the tooltip leaves that part out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-version.ac3",
+            "title": "Given no answer of /api/version yet, when the page loads, then the version compiled into the bundle renders in the same place; given failed polls or a restart after an answer, then the last known version remains and the version leaf sends no request of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-version.ac4",
+            "title": "Given a window of 1360 px or more (or the limit the checkpoint of WI-2 produces), then the version shows and the crumb is whole; one pixel below the limit the version is hidden and the crumb remains; Tab reaches the link after the brand with a visible focus ring, and its text reaches 4.5 to 1 in all eight themes, light and dark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-version.ac5",
+            "title": "Given VersionLink is removed from AppChrome.tsx, when AppChrome.test.tsx runs, then it exits with a failure, because it asserts the real link inside the top bar and does not mock it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "newer-version",
+        "title": "A newer version takes the same place and opens the updater",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T13:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7787",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "packages/contracts/src/update.ts",
+            "src/lib/update-manager.ts",
+            "tests/unit/lib/update-manager.test.ts",
+            "src/dashboard/server/routes/misc/updates.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/routes/__tests__/version-route.test.ts",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/lib/overdeckVersion.ts",
+            "src/dashboard/frontend/src/App/topbar/VersionLink.tsx",
+            "src/dashboard/frontend/src/App/topbar/VersionLink.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "src/dashboard/frontend/tests/pan-7787-version.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "features/desktop-app.mdx",
+            "changelog.d/pan-7787.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/update-manager.test.ts src/dashboard/server/routes/__tests__/version-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/VersionLink.test.tsx src/App/AppChrome.test.tsx src/App/AppHealthHosts.requests.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "npm run typecheck",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7787-version.spec.ts"
+          ],
+          "expected_outputs": [
+            "both root test files pass",
+            "the four frontend test files pass",
+            "typecheck completes without errors",
+            "pan-7787-version.spec.ts passes"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7787.md: newerVersion on GET /api/version and from the desktop bridge, shown in the version's place and in the Help menu, which also gets the Changelog entry."
+        },
+        "items": [
+          {
+            "id": "newer-version.ac1",
+            "title": "Given the update manager found 0.103.0 while 0.102.0 runs, when GET /api/version is read, then it returns newerVersion '0.103.0', also while a check runs and after a failed check; before any check it returns null and creates no update manager; when the manager throws it still answers 200 with newerVersion null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newer-version.ac2",
+            "title": "Given a newer version is known from the server or from the desktop app's updater, when the top bar renders, then `v0.103.0 available` (1440 px and wider) or `Update` (narrower) takes the place of the version, a click opens the updater, and no second notice about it renders in the bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newer-version.ac3",
+            "title": "Given an idle tab, when a minute passes, then the request counts pinned in AppHealthHosts.requests.test.tsx remain the same; given the operator closes the updater, then /api/version is read once and the bar shows what the updater found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newer-version.ac4",
+            "title": "Given the Help menu, when it opens, then the Version entry opens the updater and shows the newer version when one is known, and a new Changelog entry opens the changelog at the running version in a new tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-version",
+        "title": "The phone shows the version and the link to the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T13:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7787",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileChrome.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileChrome.test.tsx",
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/__tests__/SettingsScreen.test.tsx",
+            "configuration/phone.mdx",
+            "configuration/phone-app.mdx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/MobileChrome.test.tsx",
+            "cd apps/mobile && npx vitest run src/shell/__tests__/SettingsScreen.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "MobileChrome.test.tsx passes",
+            "SettingsScreen.test.tsx passes",
+            "docs lint passed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7787.md: the last line of the /m settings sheet and a Changelog button in the phone app's Settings."
+        },
+        "items": [
+          {
+            "id": "phone-version.ac1",
+            "title": "Given /m on a phone, when the settings sheet opens, then its last line renders the machine's version and a link of at least 44 px height that opens the changelog at that version in a new tab, and /api/version is read once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-version.ac2",
+            "title": "Given the sheet is open, when Tab and Shift+Tab are pressed at its ends, then the focus remains inside and reaches the new link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-version.ac3",
+            "title": "Given the phone app, when Settings opens, then a Changelog button beside the app's own version opens https://docs.overdeck.ai/changelog without an anchor in the system browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "top-bar-version",
+        "to": "newer-version",
+        "type": "blocks"
+      },
+      {
+        "from": "top-bar-version",
+        "to": "phone-version",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 450 changed lines in four small items. More than half of the 34 files are tests, docs and pictures, and most of the others change by one to ten lines, because one version and one link must read the same in the top bar, the Help menu, the /m sheet and the phone app. All four use the same small module (lib/overdeckVersion.ts), and the issue asks for them together.",
+      "canonicalFilename": "2026-12-28-PAN-7787-the-dashboard-shows-its-version-again-with-a-link-to-the-changelog.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
