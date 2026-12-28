@@ -47,8 +47,9 @@ describe('the files that must be in the package (PAN-7828)', () => {
   it('is in the desktop package of npm too, although its .npmignore leaves dist/ out', () => {
     for (const name of ['package.json', '.npmignore']) copyFileSync(join(ROOT, 'apps/desktop', name), join(folder, name));
     for (const name of [...HOOK_BUNDLES, 'dist/Overdeck.AppImage']) write(name);
-    const [{ files }] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
-    const names = files.map((file: { path: string }) => file.path);
+    // npm 12 gives an object with the name of the package as key, npm 11 a list.
+    const [{ files }] = Object.values<{ files: Array<{ path: string }> }>(JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })));
+    const names = files.map((file) => file.path);
     expect(missingFiles(names, HOOK_BUNDLES)).toEqual([]);
     expect(names).not.toContain('dist/Overdeck.AppImage');
   });

@@ -127,7 +127,7 @@ Two hard blockers for running the dashboard server under Bun in containers:
    can resolve to a version that requires `effect/Context` (a subpath export), but
    the installed `effect` package may be an older beta that lacks it. Bun source-mode
    tries to resolve this at runtime; Node running the pre-built bundle never hits it
-   because the bundle inlines all effect code at build time.
+   because the bundle inlines all effect code at build time ([docs/BUILD.md](BUILD.md), "Packages built into dist").
 
 The init service command must include all three steps in order:
 ```sh

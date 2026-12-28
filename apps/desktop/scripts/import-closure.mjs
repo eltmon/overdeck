@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import Module from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { initSync, parse } from "es-module-lexer";
+
+initSync();
+
 const builtins = new Set(Module.builtinModules);
 const VALID_PACKAGE = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 
@@ -24,16 +28,18 @@ export const scanImportClosure = (
     if (seen.has(file) || !existsSync(join(rootDir, file))) continue;
     seen.add(file);
     const source = readFileSync(join(rootDir, file), "utf8");
+    // A real lexer for the imports: the comments of built-in packages are full of
+    // examples like `import { Effect } from "effect"` (PAN-7824).
     const specifiers = [
-      ...source.matchAll(/from\s*["']([^"'\n]+)["']/g),
-      ...source.matchAll(/import\s*["']([^"'\n]+)["']/g),
-      ...source.matchAll(/import\(\s*["']([^"'\n]+)["']\s*\)/g),
-      ...source.matchAll(/require\(\s*["']([^"'\n]+)["']\s*\)/g),
-      // tsdown inlines `createRequire(import.meta.url)` call sites as
-      // `createRequire(import.meta.url)("pkg")`; the Noise channel stack loads
-      // its native-backed packages that way (PAN-4645 D-4645-2).
-      ...source.matchAll(/createRequire\([^)]*\)\(\s*["']([^"'\n]+)["']\s*\)/g),
-    ].map((match) => match[1]);
+      ...parse(source)[0].flatMap(({ n }) => (n ? [n] : [])),
+      ...[
+        ...source.matchAll(/require\(\s*["']([^"'\n]+)["']\s*\)/g),
+        // tsdown inlines `createRequire(import.meta.url)` call sites as
+        // `createRequire(import.meta.url)("pkg")`; the Noise channel stack loads
+        // its native-backed packages that way (PAN-4645 D-4645-2).
+        ...source.matchAll(/createRequire\([^)]*\)\(\s*["']([^"'\n]+)["']\s*\)/g),
+      ].map((match) => match[1]),
+    ];
 
     for (const specifier of specifiers) {
       if (specifier.startsWith("./") || specifier.startsWith("../")) {

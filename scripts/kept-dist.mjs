@@ -3,16 +3,22 @@ import { join } from 'node:path';
 
 /**
  * What other build steps put into `dist` (PAN-7828). `build:cli` empties `dist`, and it also runs alone: `npm test`
- * starts with it. So it moves these aside first and back afterwards. A step that writes its own folder belongs here.
+ * starts with it. So it moves these aside first and back afterwards. What a step writes belongs here.
  */
-export const KEPT = ['dashboard', 'okf-viewer', 'hooks'];
+export const KEPT = ['dashboard', 'okf-viewer', 'hooks', 'THIRD-PARTY-LICENSES.txt'];
 
 function move(from, to) {
   try {
     renameSync(from, to);
   } catch (error) {
     if (error?.code !== 'EXDEV') throw error;
-    cpSync(from, to, { recursive: true });
+    try {
+      cpSync(from, to, { recursive: true });
+    } catch (copyError) {
+      // Half a copy must not be put back over the source, which is still whole.
+      rmSync(to, { recursive: true, force: true });
+      throw copyError;
+    }
     rmSync(from, { recursive: true, force: true });
   }
 }

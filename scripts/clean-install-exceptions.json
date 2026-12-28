@@ -2,25 +2,99 @@
   {
     "id": "GHSA-4qx8-w7c3-pj3p",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-9j65-hcg3-gc64",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-9qmh-m7c6-f92p",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-h895-cgqg-jf52",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
+  },
+  {
+    "id": "GHSA-22jm-h49p-29qw",
+    "package": "@modelcontextprotocol/sdk",
+    "reason": "Was built in before the guard looked there. #7804 raises @modelcontextprotocol/sdk and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-46jr-4wx8-v453",
+    "package": "@modelcontextprotocol/sdk",
+    "reason": "Was built in before the guard looked there. #7804 raises @modelcontextprotocol/sdk and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-6qxp-vccf-f47h",
+    "package": "@modelcontextprotocol/sdk",
+    "reason": "Was built in before the guard looked there. #7804 raises @modelcontextprotocol/sdk and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-wq5f-xc86-pv6w",
+    "package": "sharp",
+    "reason": "Was built in before the guard looked there. #7804 raises sharp and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-xjj6-f33q-929c",
+    "package": "undici",
+    "reason": "Was built in before the guard looked there. #7804 raises undici and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-4w7w-5xrc-9h26",
+    "package": "undici",
+    "reason": "Was built in before the guard looked there. #7804 raises undici and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-2m5v-pch6-74hx",
+    "package": "undici",
+    "reason": "Was built in before the guard looked there. #7804 raises undici and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-qrxm-fqhp-jwvm",
+    "package": "undici",
+    "reason": "Was built in before the guard looked there. #7804 raises undici and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-37g9-w4hg-h9qr",
+    "package": "ws",
+    "reason": "Was built in before the guard looked there. #7804 raises ws and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
+  },
+  {
+    "id": "GHSA-mrhx-c7xc-m3w5",
+    "package": "zod",
+    "reason": "Was built in before the guard looked there. #7804 raises zod and takes this row out.",
+    "date": "2026-12-28",
+    "bundled": true
   }
 ]
