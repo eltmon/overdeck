@@ -79,6 +79,7 @@ import { AgentPageOps } from '../../../lib/browser/agent-page-ops.js';
 import { agentProfileFor } from '../../../lib/browser/agent-profile.js';
 import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { AgentSessions } from '../../../lib/browser/agent-sessions.js';
+import type { SignInWatch } from '../../../lib/browser/sign-in/watch.js';
 import { defaultNavigationPolicyInput } from '../../../lib/browser/navigation-policy.js';
 import { ServerBrowser, type ServerBrowserError } from '../../../lib/browser/server-browser.js';
 import { onControlTaken } from '../../../lib/browser/tab-control.js';
@@ -86,6 +87,7 @@ import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { agentRequestOwnerDir } from '../services/agent-requests.js';
+import { makeSignInWatch } from '../services/sign-ins.js';
 import { publishUiCommand } from '../services/ui-commands.js';
 import { readUploadFiles } from '../../../lib/browser/agent-upload.js';
 import { BRIDGE_UNSUPPORTED_MESSAGE, NO_BRIDGE_SENTENCE, type BridgeRequest } from '../../../lib/browser/bridge/bridge-protocol.js';
@@ -194,6 +196,9 @@ export interface AgentRuntime {
   readonly pages: AgentPageOps;
   /** PAN-6043: what the observe and environment operations share. */
   readonly observe: ObserveRuntime;
+  readonly sessions: AgentSessions;
+  /** PAN-7797: the pending sign-ins on this host's tabs. */
+  readonly signIns: SignInWatch;
 }
 
 /**
@@ -232,6 +237,7 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
       return () => listeners.delete(listener);
     },
   };
+  const signIns = makeSignInWatch(service);
   const sessions = new AgentSessions({
     tabs: async () => {
       const [tabs, viewers] = await Promise.all([host.listTabs(), host.viewerCounts()]);
@@ -242,6 +248,7 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     closeTab: host.closeTab,
     atTabLimit: () => runHost(service.atTabLimit),
     // PAN-6043 D-17: what the claim set up ends with it; a closed tab needs nothing.
+    held: (tabId) => signIns.holds(tabId),
     claimEnded: (tabId) => void runHost(service.withLiveTab(tabId, endAgentObservations)).catch(() => undefined),
   });
   const publishReveal = (request: RevealRequest) => {
@@ -259,6 +266,7 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     // PAN-6047 D-10/D-24: new agent tabs run on the owner's default machine.
     defaultExecutionHost: deps.defaultExecutionHost ?? ((owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps)),
     environmentOf,
+    signInTabs: (tabs) => signIns.blocked(tabs),
   });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
   const observe: ObserveRuntime = { browser, sessions, overdeckHome: getOverdeckHome, secretDir: (caller) => browserSecretDir(caller) };
@@ -268,12 +276,16 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     Stream.runForEach(service.events, (event) =>
       Effect.sync(() => {
         for (const listener of listeners) listener(event);
-        if (event.type === 'closed') sessions.forgetTab(event.tabId);
+        if (event.type === 'opened') signIns.tabOpened(event.snapshot);
+        if (event.type === 'closed') {
+          sessions.forgetTab(event.tabId);
+          signIns.tabClosed(event.tabId);
+        }
       }),
     ),
   );
   sessions.start();
-  const runtime = { browser, pages, observe };
+  const runtime = { browser, pages, observe, sessions, signIns };
   runtimes.set(service, runtime);
   return runtime;
 }

@@ -8,7 +8,9 @@
  * lane; the operator runs on the system lane without claiming), the foreign-profile rule (D-9),
  * named-URL checks (D-8), reveal (D-16), resize with viewport follow (D-18) and the 50 s cap
  * on every wait (D-19). Resize and appearance go through P3's `adjust` (PAN-6039), so the setting
- * is stored, survives navigation and reaches every viewer. `notes` (PAN-6041, D-9) reads the
+ * is stored, survives navigation and reaches every viewer. While a person signs in on a tab for an
+ * agent (PAN-7797), every operation on it and on the tabs opened from it is refused, except status,
+ * close and release; status and tabs then name only the origin of its address. `notes` (PAN-6041, D-9) reads the
  * unsent Design Mode notes of in-scope tabs.
  */
 import {
@@ -101,6 +103,8 @@ export interface AgentBrowserDeps {
   readonly listNotes?: (tabId: string) => Promise<BrowserNote[]>;
   /** PAN-6047 D-10: the machine an owner's new tabs run on; default this machine. */
   readonly defaultExecutionHost?: (owner: BrowserTabOwner, profileId: string) => BrowserExecutionHost;
+  /** PAN-7797: which of these tabs a pending sign-in keeps agents off (`SignInWatch.blocked`). */
+  readonly signInTabs?: (tabs: readonly BrowserTabSnapshot[]) => ReadonlySet<string>;
 }
 
 /** PAN-6047 WI-22: an `environment-port` target as the URL it opens on the owner's machine. */
@@ -118,6 +122,8 @@ export interface TargetTab extends SessionTab {
   readonly foreignProfile: boolean;
   /** PAN-6048 D-11: resolved for an agent caller, so extension pages are refused. */
   readonly forAgent?: boolean;
+  /** PAN-7797: a person signs in here; `snapshot` then holds only the origin of the address, and no title. */
+  readonly signIn: boolean;
 }
 
 const EXTENSION_PAGE = /^chrome-extension:/i;
@@ -172,6 +178,24 @@ export function controlError(cause: unknown): unknown {
   return new BrowserAgentError('browser_interrupted', 'Browser control changed. Take a new snapshot.');
 }
 
+const signInPending = () =>
+  new BrowserAgentError(
+    'browser_sign_in_pending',
+    'A person is signing in on this tab. Overdeck tells you when it is over: call sign_in_wait, or end your turn. For other work, open your own tab with browser_open.',
+  );
+
+/** The snapshot without what a sign-in may put into it: codes in the address, names in the title. */
+function withoutPage(snapshot: BrowserTabSnapshot): BrowserTabSnapshot {
+  if (snapshot.navStatus._tag === 'Idle') return snapshot;
+  let origin = 'about:blank';
+  try {
+    origin = new URL(snapshot.navStatus.url).origin;
+  } catch {
+    // An address that does not parse says nothing safe.
+  }
+  return { ...snapshot, navStatus: { _tag: 'Success', url: origin, title: '' } };
+}
+
 const titleOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.title);
 const urlOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.url);
 
@@ -188,6 +212,7 @@ export class AgentBrowser {
   async tabsInScope(caller: BrowserCaller): Promise<TargetTab[]> {
     const [tabs, viewers] = await Promise.all([this.deps.host.listTabs(), this.deps.host.viewerCounts()]);
     const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner, snapshot));
+    const signIns = this.deps.signInTabs?.(tabs);
     // One resolution per owner, not per tab.
     const profiles = new Map<string, Promise<string>>();
     const profileFor = (owner: BrowserTabOwner) => {
@@ -197,19 +222,24 @@ export class AgentBrowser {
       return profile;
     };
     return Promise.all(
-      reachable.map(async (snapshot) => ({
-        snapshot,
-        viewers: viewers.get(snapshot.tabId) ?? 0,
-        foreignProfile: isForeignProfileTab(snapshot, await profileFor(snapshot.owner)),
-      })),
+      reachable.map(async (snapshot) => {
+        const signIn = signIns?.has(snapshot.tabId) ?? false;
+        return {
+          snapshot: signIn ? withoutPage(snapshot) : snapshot,
+          viewers: viewers.get(snapshot.tabId) ?? 0,
+          foreignProfile: isForeignProfileTab(snapshot, await profileFor(snapshot.owner)),
+          signIn,
+        };
+      }),
     );
   }
 
   /**
    * The tab a call targets: `tabId` (in scope, else 404), or the current tab (D-6). An agent may
-   * use a foreign-profile tab only while a person has it open (D-9).
+   * use a foreign-profile tab only while a person has it open (D-9). Refused during a sign-in
+   * (PAN-7797), except with `duringSignIn`, for what neither reads nor drives the page.
    */
-  async resolveTarget(caller: BrowserCaller, tabId: string | undefined): Promise<TargetTab> {
+  async resolveTarget(caller: BrowserCaller, tabId: string | undefined, options: { readonly duringSignIn?: boolean } = {}): Promise<TargetTab> {
     const tabs = await this.tabsInScope(caller);
     const usable = (tab: TargetTab) => caller.kind === 'operator' || !tab.foreignProfile || tab.viewers > 0;
     let target: TargetTab | undefined;
@@ -221,31 +251,45 @@ export class AgentBrowser {
       const current = this.deps.sessions.currentTab(caller, tabs.filter(usable));
       target = tabs.find((tab) => tab.snapshot.tabId === current)!;
     }
+    if (target.signIn && !options.duringSignIn) throw signInPending();
     this.deps.sessions.touch(caller, target.snapshot.tabId);
     return { ...target, forAgent: caller.kind === 'agent' };
   }
 
+  /**
+   * PAN-7797: work that was already running when a sign-in began (a long wait, an evaluate) must not
+   * bring back, or name in an error, what the person types meanwhile.
+   */
+  private async unlessSignInBegan<A>(target: TargetTab, work: Promise<A>): Promise<A> {
+    const { signInTabs } = this.deps;
+    if (!signInTabs || target.signIn) return work;
+    const [outcome] = await Promise.allSettled([work]);
+    if (signInTabs(await this.deps.host.listTabs()).has(target.snapshot.tabId)) throw signInPending();
+    if (outcome.status === 'rejected') throw outcome.reason;
+    return outcome.value;
+  }
+
   /** A read on the observe lane: works while a person controls the tab. */
   runRead<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
-    return unlessExtensionPage(
+    return this.unlessSignInBegan(target, unlessExtensionPage(
       target,
       (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
       (tab) => tab.control.observe(() => work(tab)),
-    );
+    ));
   }
 
   /** A mutation: an agent claims the tab and runs on the agent lane; the operator on the system lane. */
   async runMutation<A>(caller: BrowserCaller, target: TargetTab, work: (tab: ServerTab) => Promise<A>, budgetMs?: number): Promise<A> {
-    if (caller.kind === 'operator') return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
+    if (caller.kind === 'operator') return this.runTeardown(target, work);
     await this.deps.sessions.claim(caller, target.snapshot);
     // The agent lane takes an absolute `performance.now()` deadline for work still queued.
     const deadline = budgetMs === undefined ? undefined : performance.now() + budgetMs;
     try {
-      return await unlessExtensionPage(
+      return await this.unlessSignInBegan(target, unlessExtensionPage(
         { ...target, forAgent: true },
         (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
         (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline),
-      );
+      ));
     } catch (cause) {
       throw controlError(cause);
     }
@@ -257,7 +301,7 @@ export class AgentBrowser {
    * the tab. The feature module checks the caller started what it ends.
    */
   runTeardown<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
-    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
+    return this.unlessSignInBegan(target, this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work)));
   }
 
   /** The effects host for one live tab (agent-effects.ts). */
@@ -288,7 +332,7 @@ export class AgentBrowser {
     return {
       tabId: snapshot.tabId,
       url: urlOf(snapshot),
-      title: titleOf(snapshot),
+      title: tab.signIn ? null : titleOf(snapshot),
       owner: snapshot.owner,
       profileId: snapshot.profileId,
       hidden: snapshot.hidden,
@@ -313,9 +357,10 @@ export class AgentBrowser {
     const inScope = await this.tabsInScope(caller);
     const chosen = tabId === undefined ? inScope : inScope.filter((tab) => tab.snapshot.tabId === tabId);
     if (tabId !== undefined && chosen.length === 0) throw notFound(tabId);
+    if (tabId !== undefined && chosen[0]!.signIn) throw signInPending();
     const read = this.deps.listNotes ?? ((id: string) => listStoredNotes(id));
     const tabs = await Promise.all(
-      chosen.map(async ({ snapshot }) => {
+      chosen.filter((tab) => !tab.signIn).map(async ({ snapshot }) => {
         const notes = await read(snapshot.tabId);
         return {
           tabId: snapshot.tabId,
@@ -334,7 +379,7 @@ export class AgentBrowser {
     const tabs = await this.tabs(caller);
     let target: TargetTab;
     try {
-      target = await this.resolveTarget(caller, tabId);
+      target = await this.resolveTarget(caller, tabId, { duringSignIn: true });
     } catch (cause) {
       if (tabId === undefined && cause instanceof BrowserAgentError && (cause.code === 'browser_no_tab' || cause.code === 'browser_tab_required')) {
         return { tabId: null, url: null, title: null, loading: false, tabs };
@@ -348,6 +393,10 @@ export class AgentBrowser {
     const { snapshot } = target;
     const owner = tab.control.controller !== null ? 'human' : tab.control.agentId !== null ? 'agent' : 'unclaimed';
     const viewport = tab.page.viewportSize();
+    if (target.signIn) {
+      // Neither a dialog's text, nor a load error's address, nor a download's name leaves a sign-in.
+      return { tabId: snapshot.tabId, url: urlOf(snapshot), title: null, loading: tab.loading, visible: target.viewers > 0, profileId: snapshot.profileId, tabs };
+    }
     return {
       tabId: snapshot.tabId,
       url: tab.page.url(),
@@ -440,7 +489,7 @@ export class AgentBrowser {
 
   /** Closes a tab the agent opened or drives (the operator may close any tab). */
   async close(caller: BrowserCaller, tabId?: string): Promise<void> {
-    const target = await this.resolveTarget(caller, tabId);
+    const target = await this.resolveTarget(caller, tabId, { duringSignIn: true });
     const id = target.snapshot.tabId;
     if (caller.kind === 'agent' && !this.deps.sessions.opened(caller, id) && target.snapshot.agent?.id !== caller.agentId) {
       throw new BrowserAgentError('browser_agent_mismatch', 'You can close only tabs you opened or drive. Call browser_release to give a tab back.');
@@ -452,7 +501,7 @@ export class AgentBrowser {
 
   /** Gives the tab back so a person or another agent can drive it. */
   async release(caller: BrowserCaller, tabId?: string): Promise<void> {
-    const target = await this.resolveTarget(caller, tabId);
+    const target = await this.resolveTarget(caller, tabId, { duringSignIn: true });
     this.deps.sessions.release(caller, target.snapshot.tabId);
   }
 

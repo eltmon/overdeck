@@ -873,6 +873,8 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   browser_tab_limit: 409,
   tab_limit_reached: 409,
   browser_human_control: 409,
+  /** PAN-7797: a person signs in on this tab, or on the tab that opened it, for an agent. */
+  browser_sign_in_pending: 409,
   browser_agent_mismatch: 409,
   browser_dialog_pending: 409,
   browser_interrupted: 409,

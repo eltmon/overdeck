@@ -180,6 +180,7 @@ import { browserOpenTabsRouteLayer } from './routes/browser-open-tabs.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
 import { browserCapturesRouteLayer } from './routes/browser-captures.js'
+import { signInsStartLayer } from './routes/sign-ins-start.js'
 import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
@@ -581,6 +582,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
   browserCapturesRouteLayer, // PAN-6052
+  signInsStartLayer, // PAN-7797
   browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDevToolsRouteLayer, // PAN-6049

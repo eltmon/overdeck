@@ -49,6 +49,8 @@ export interface AgentSessionsHost {
   readonly atTabLimit: () => Promise<boolean>;
   /** PAN-6043 D-17: an agent's claim on a tab ended (release, close, idle sweep). */
   readonly claimEnded?: (tabId: string, agentId: string) => void;
+  /** PAN-7797: a pending sign-in needs the tab, so it is not closed for being idle. */
+  readonly held?: (tabId: string) => boolean;
 }
 
 interface Claim {
@@ -163,7 +165,7 @@ export class AgentSessions {
     for (const record of this.agents.values()) {
       for (const tabId of record.tabsOpened) {
         const usedAt = record.usedAt.get(tabId) ?? 0;
-        if (usedAt <= cutoff && (viewers.get(tabId) ?? 0) === 0 && viewers.has(tabId) && !this.reclaiming.has(tabId)) {
+        if (usedAt <= cutoff && (viewers.get(tabId) ?? 0) === 0 && viewers.has(tabId) && !this.reclaiming.has(tabId) && !this.host.held?.(tabId)) {
           idle.push({ tabId, usedAt });
         }
       }
@@ -315,7 +317,7 @@ export class AgentSessions {
           this.forgetTab(tabId);
           continue;
         }
-        if ((record.usedAt.get(tabId) ?? 0) <= cutoff && viewers.get(tabId) === 0 && !this.reclaiming.has(tabId)) {
+        if ((record.usedAt.get(tabId) ?? 0) <= cutoff && viewers.get(tabId) === 0 && !this.reclaiming.has(tabId) && !this.host.held?.(tabId)) {
           this.releaseClaim(agentId, tabId);
           await this.host.closeTab(tabId).catch(() => undefined);
           this.forgetTab(tabId);
