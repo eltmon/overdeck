@@ -175,6 +175,8 @@ describe('self secret request handlers', () => {
     ['a missing name', { prompt: 'p' }, 'bad-name'],
     ['an empty prompt', { name: 'OPENAI_API_KEY', prompt: '   ' }, 'bad-prompt'],
     ['a long prompt', { name: 'OPENAI_API_KEY', prompt: 'x'.repeat(301) }, 'bad-prompt'],
+    ...['http://localhost:3000', 'http://127.0.0.1/', 'http://0.0.0.0:80', 'http://[::1]:3000/keys'].map((link): [string, object, string] => (
+      [`a prompt with ${link}`, { name: 'OPENAI_API_KEY', prompt: `Copy it from ${link}` }, 'local-link'])),
     ['timeoutMs 5', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 5 }, 'bad-timeout'],
     ['a fractional timeoutMs', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 60_000.5 }, 'bad-timeout'],
     ['a timeoutMs over an hour', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 3_600_001 }, 'bad-timeout'],

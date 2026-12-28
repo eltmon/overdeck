@@ -29,6 +29,7 @@
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { hasLocalLink, localLinkRefusal } from '../../../lib/local-links.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import {
@@ -137,6 +138,7 @@ export function handleSecretRequestCreate(
   if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) return { status: 400, body: BAD_NAME };
   const prompt = typeof rawPrompt === 'string' ? rawPrompt.trim() : '';
   if (prompt.length < 1 || prompt.length > SECRET_PROMPT_MAX_LENGTH) return { status: 400, body: BAD_PROMPT };
+  if (hasLocalLink(prompt)) return { status: 400, body: { error: localLinkRefusal('prompt'), code: 'local-link' } };
   let timeoutMs = SECRET_REQUEST_DEFAULT_TIMEOUT_MS;
   if (rawTimeout !== undefined) {
     if (

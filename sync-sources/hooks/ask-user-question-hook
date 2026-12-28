@@ -20,8 +20,9 @@
 # signal, but a future copy-edit that drops both will silently break pending-input
 # detection and the dashboard AskUserQuestion popup. Update
 # tests/lib/auq-hook-detector-contract.test.ts if the contract changes.
-# The PAN-4514 guard deny below (for non-decision calls) deliberately omits both
-# markers, so the detector treats it as answered rather than pending.
+# The guard denies below (PAN-4514 for non-decision calls, PAN-7838 for a link to
+# localhost) deliberately omit both markers, so the detector treats the call as
+# answered rather than pending.
 #
 # Never breaks Claude Code: on any error the hook exits 0 silently (which
 # lets the original AskUserQuestion call through — preserving the prior
@@ -48,6 +49,10 @@ fi
 GUARD_REASON=$(echo "$INPUT" | jq -r '
   def norm: (. // "") | tostring | gsub("^\\s+|\\s+$"; "");
   def status_only_re: "no action (is )?(needed|required)|status (check|update) only|informational only|(this is|purely|just) (informational|an fyi|fyi)|not a decision( point)?|nothing to decide|no decision (is )?(needed|required)";
+  # PAN-7838: a copy of the pattern in src/lib/local-links.ts; src/lib/__tests__/local-links.test.ts
+  # runs one table through both. jq has no look-behind, and its \w and \d are Unicode.
+  def local_host: "(?:localhost|127(?:\\.[0-9]{1,3}){3}|0\\.0\\.0\\.0|\\[::1\\])";
+  def local_link_re: "(?:^|[^A-Za-z0-9_=&%/.@-])(?:https?://" + local_host + "(?!\\.?[A-Za-z0-9_-])|" + local_host + ":[0-9]{1,5}/|https?://[^\\s/]+/m/browser(?![A-Za-z0-9_-]))";
   def question_reject:
     (.question | norm) as $q
     | (.header | norm) as $h
@@ -59,11 +64,19 @@ GUARD_REASON=$(echo "$INPUT" | jq -r '
       elif ($labels | unique | length) < ($labels | length) then "duplicate option labels"
       elif ($opts | all((.label | norm | length) <= 1 and ((.description | norm) == ""))) then "single-letter options with no descriptions"
       elif (($q + " " + $h) | test(status_only_re; "i")) then "status-only text, not a decision"
+      elif ([$q, $h] + ($opts | map((.label | norm), (.description | norm))) | any(test(local_link_re; "i"))) then "local-link"
       else empty end;
   (.tool_input.questions) as $qs
   | if ($qs | type) != "array" or ($qs | length) == 0 then "no questions"
     else ([$qs[] | question_reject] | first // empty) end
 ' 2>/dev/null)
+
+if [ "$GUARD_REASON" = "local-link" ]; then
+  # The same text as localLinkRefusal() in src/lib/local-links.ts.
+  jq -n --arg reason "AskUserQuestion has a link to localhost. Give the public address of the page as url to request_sign_in or request_secret; it opens in the person's own browser. For a page you test, name the tab in words." \
+    '{ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason } }'
+  exit 0
+fi
 
 if [ -n "$GUARD_REASON" ]; then
   jq -n --arg reason "AskUserQuestion is for decisions only (PAN-4514). Rejected: ${GUARD_REASON}. To wait for a background task or Monitor, end your turn; its notification wakes you. To report status, write it as text." \
