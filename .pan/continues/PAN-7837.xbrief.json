@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7837",
   "created": "2026-12-28T19:27:26.955Z",
-  "updated": "2026-12-28T19:46:46.540Z",
+  "updated": "2026-12-28T19:46:47.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "stitch-pack.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "bundled-stitch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:46:47.096Z"
     }
   }
 }
