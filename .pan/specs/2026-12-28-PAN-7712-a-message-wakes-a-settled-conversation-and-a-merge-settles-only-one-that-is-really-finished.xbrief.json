@@ -4,17 +4,17 @@
     "created": "2026-12-28T00:59:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7712: A message wakes a settled conversation, and a merge settles only one that is really finished",
-    "updated": "2026-12-28T01:05:44.963Z"
+    "updated": "2026-12-28T01:06:12.575Z"
   },
   "plan": {
     "id": "pan-7712",
     "title": "A message wakes a settled conversation, and a merge settles only one that is really finished",
-    "status": "proposed",
+    "status": "running",
     "uid": "d480a0d9-c1de-4dca-976b-aa9b69be61c3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T00:59:57Z",
-    "updated": "2026-12-28T01:05:44.963Z",
+    "updated": "2026-12-28T01:06:12.575Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7712",
@@ -650,5 +650,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
