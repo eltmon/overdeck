@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6602",
   "created": "2026-12-27T23:46:18.289Z",
-  "updated": "2026-12-28T00:10:14.736Z",
+  "updated": "2026-12-28T00:10:15.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "ask-relay.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T00:10:14.735Z"
+    },
+    "ask-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6602",
+      "claimedAt": "2026-12-28T00:10:15.696Z"
     }
   }
 }
