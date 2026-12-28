@@ -101,7 +101,7 @@ async function openTabs(): Promise<() => void> {
   // The project tree shows who acts on each repository.
   void (await import('../../src/lib/github-repo-identity.js')).collectGitHubIdentities();
   // The page of an order book asks for the tickets that the list does not hold.
-  void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
+  void getSharedIssueService().backfillIssues([...OLD_TICKETS, MERGES_LATER].map((number) => `STA-${number}`));
   const timers = [setInterval(withoutPr, 5_000), setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
   timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
