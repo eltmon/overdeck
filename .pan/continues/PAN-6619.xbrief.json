@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6619",
   "created": "2026-12-27T23:12:55.747Z",
-  "updated": "2026-12-28T13:32:09.750Z",
+  "updated": "2026-12-28T13:32:10.465Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,7 +38,7 @@
       }
     },
     "public-verify": {
-      "status": "blocked"
+      "status": "pending"
     },
     "operator-go.ac1": {
       "status": "completed",
