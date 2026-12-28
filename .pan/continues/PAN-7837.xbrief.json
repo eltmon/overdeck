@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7837",
   "created": "2026-12-28T19:27:26.955Z",
-  "updated": "2026-12-28T20:33:43.807Z",
+  "updated": "2026-12-28T20:33:44.458Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
         "kind": "result",
         "text": "Questions q-8259877e (Tailwind), q-12b22051 (Radix), q-dd55e530 (Query, Form, Virtual), q-65d866bb (packages brought along); follow-up issue #7847 (PAN-7847). Closed without waiting for the answers."
       }
+    },
+    "docs-and-tokens": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T20:33:44.457Z"
     }
   }
 }
