@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7746",
   "created": "2026-12-28T05:20:15.244Z",
-  "updated": "2026-12-28T05:24:05.385Z",
+  "updated": "2026-12-28T05:24:06.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "names-in-line.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T05:24:05.385Z"
+    },
+    "reason-on-home": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7746",
+      "claimedAt": "2026-12-28T05:24:06.010Z"
     }
   }
 }
