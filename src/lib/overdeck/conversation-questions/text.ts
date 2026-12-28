@@ -6,7 +6,7 @@
 /** Words that say nothing about the topic. */
 const STOP_WORDS = new Set((
   'about after again also because before could does done from have into just know like make more need only over really '
-  + 'should some still sure than that their them then there these they thing things think this those what when where which '
+  + 'shall should some still sure than that their them then there these they thing things think this those what when where which '
   + 'while will with would your you want doing going'
 ).split(' '));
 
@@ -19,6 +19,9 @@ const ANSWER_WORDS = 200;
 const HEAD_CHARS = 300;
 /** A question back stands at the end of a text. */
 const ASKING_BLOCKS = 3;
+/** "Should I start them?" only points at something: with fewer words of its own, a question needs the text above it (PAN-7734). */
+const OWN_WORDS = 3;
+const ABOUT_WORDS = 80;
 
 /** One heading of an answer and what stands below it. */
 export interface AnswerSection {
@@ -36,8 +39,11 @@ export interface AnswerText {
   /** Content words of the first 300 characters: what the text opens with. */
   head: string[];
   promise?: string;
-  /** The question the agent asks back, and the index of the section it stands in. */
-  ask?: { question: string; section?: number };
+  /**
+   * The question the agent asks back, and the index of the section it stands in. `about` has the content words of the
+   * last blocks up to the question, only when it has too few of its own.
+   */
+  ask?: { question: string; section?: number; about?: string[] };
   /** Only with two or more headings: fewer never split a message. */
   sections?: AnswerSection[];
 }
@@ -110,16 +116,17 @@ const proseSentences = (prose: string): string[] => blocksOf(prose).flatMap((blo
 /** The sentences of a message, for the match with the headings of its answer. */
 export const messageSentences = (text: string): string[] => proseSentences(proseOf(text));
 
-/** The words that carry the topic, in a form that makes `build`, `builds` and `building` equal. */
+/** The words that carry the topic, in a form that makes `delete`, `deleting` and `deletion` equal. */
 export function contentWords(text: string): Set<string> {
   const words = new Set<string>();
   for (const [word] of plainText(text).toLowerCase().matchAll(/[\p{L}\p{N}]{4,}/gu)) {
-    if (!STOP_WORDS.has(word)) words.add(word.replace(/(?:ing|ed|es|s)$/, ''));
+    if (!STOP_WORDS.has(word)) words.add(word.replace(/(?:ions?|ing|ed|es|s|e)$/, ''));
   }
   return words;
 }
 
 export function sharedWords(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  if (a.size > b.size) return sharedWords(b, a);
   let shared = 0;
   for (const word of a) if (b.has(word)) shared += 1;
   return shared;
@@ -162,11 +169,18 @@ function isRhetorical(question: string): boolean {
     && !/\b(?:you|your|should|shall|may)\b/i.test(questionCore(question));
 }
 
-/** The last question of the last three blocks. */
-function questionBack(prose: string): string | undefined {
-  const tail = blocksOf(prose).filter((block) => headingOf(block) === null).slice(-ASKING_BLOCKS);
-  return tail.flatMap((block) => sentencesOf(plainText(block)))
-    .findLast((sentence) => /\?["”’)\]]*$/.test(sentence) && !isRhetorical(sentence));
+/** The last question of the last three blocks, and what it is about when it only points at something. */
+function questionBack(prose: string): { question: string; about?: string[] } | undefined {
+  const blocks = blocksOf(prose).filter((block) => headingOf(block) === null).map((block) => sentencesOf(plainText(block)));
+  for (let index = blocks.length - 1; index >= Math.max(0, blocks.length - ASKING_BLOCKS); index -= 1) {
+    const at = blocks[index]!.findLastIndex((sentence) => /\?["”’)\]]*$/.test(sentence) && !isRhetorical(sentence));
+    if (at === -1) continue;
+    const question = blocks[index]![at]!;
+    if (contentWords(question).size >= OWN_WORDS) return { question };
+    const above = [...blocks.slice(Math.max(0, index + 1 - ASKING_BLOCKS), index).flat(), ...blocks[index]!.slice(0, at + 1)];
+    return { question, about: [...contentWords(above.join(' '))].slice(-ABOUT_WORDS) };
+  }
+  return undefined;
 }
 
 function sectionsOf(prose: string): Array<AnswerSection & { prose: string }> {
@@ -195,17 +209,17 @@ export function readAnswer(text: string): AnswerText | null {
   if (!withoutStatus) return null;
   const prose = proseOf(text);
   const promise = promiseOf(prose);
-  const question = questionBack(prose);
+  const back = questionBack(prose);
   const sections = sectionsOf(prose);
-  const askedIn = question === undefined || sections.length < 2
+  const askedIn = back === undefined || sections.length < 2
     ? -1
-    : sections.findLastIndex((section) => proseSentences(section.prose).includes(question));
+    : sections.findLastIndex((section) => proseSentences(section.prose).includes(back.question));
   return {
     sentence: firstSentence(prose) || cut(plainText(withoutStatus), SENTENCE_CHARS),
     words: [...contentWords(prose)].slice(0, ANSWER_WORDS),
     head: [...contentWords(plainText(prose).slice(0, HEAD_CHARS))],
     ...(promise ? { promise } : {}),
-    ...(question ? { ask: { question: cut(question, SENTENCE_CHARS), ...(askedIn === -1 ? {} : { section: askedIn }) } } : {}),
+    ...(back ? { ask: { ...back, question: cut(back.question, SENTENCE_CHARS), ...(askedIn === -1 ? {} : { section: askedIn }) } } : {}),
     ...(sections.length < 2 ? {} : { sections: sections.map(({ prose: _prose, ...section }) => section) }),
   };
 }
@@ -228,6 +242,11 @@ export function asksSomething(plain: string): boolean {
   return /\?|(?:^|[,.;:!]\s*|\b(?:and|also|but|so)\s+)(?:why|what|whats|how|when|where|who|which|can you|could you|is there|are you|did you|do you|does)\b/i.test(plain);
 }
 
+const ANSWER_NOTICE = /^Operator answered your question(?: \([^)]*\))?:?\s*/;
+
+/** What a notice says, without the words that every answer by button starts with. */
+export const noticeText = (plain: string): string => plain.replace(ANSWER_NOTICE, '');
+
 /** Overdeck's own texts that count as typed, and slash commands. A path such as `/home/me` is no command. */
 export const isNoticeOrCommand = (plain: string): boolean =>
   /^(?:Operator answered your question|Resumed from dashboard|<command-(?:name|message)>|\/[\w:.-]+(?=\s|$))/.test(plain);
@@ -239,13 +258,16 @@ export const readsLikeReport = (text: string): boolean => /\d{4}|#\d/.test(text)
 export interface ReadQuestion {
   question: string;
   words: Set<string>;
+  /** What it points at, from the text above it. Empty when its own words say enough. */
+  about: ReadonlySet<string>;
   /** The bare text after the lead-in. */
   core: string;
 }
 
-export const readQuestion = (question: string): ReadQuestion => ({
+export const readQuestion = (question: string, about: readonly string[] = []): ReadQuestion => ({
   question,
   words: contentWords(question),
+  about: new Set(about),
   core: questionCore(question).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(),
 });
 
@@ -254,4 +276,15 @@ export function sameQuestion(a: ReadQuestion, b: ReadQuestion): boolean {
   if (a.core !== '' && a.core === b.core) return true;
   const shared = sharedWords(a.words, b.words);
   return shared >= 3 && shared >= 0.6 * Math.min(a.words.size, b.words.size);
+}
+
+/**
+ * Looser than `sameQuestion`: an open question in other words (PAN-7734). Only for questions that still wait. With
+ * closed ones, a new question that resembles one of last week would never be listed.
+ */
+export function repeatsQuestion(a: ReadQuestion, b: ReadQuestion): boolean {
+  if (sameQuestion(a, b)) return true;
+  const shared = sharedWords(a.words, b.words);
+  return (shared >= 2 && shared >= 0.6 * Math.min(a.words.size, b.words.size))
+    || sharedWords(a.about, b.words) >= 3 || sharedWords(b.about, a.words) >= 3;
 }

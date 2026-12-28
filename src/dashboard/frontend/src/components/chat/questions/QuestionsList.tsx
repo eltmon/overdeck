@@ -53,7 +53,7 @@ export function QuestionsList({ questions }: { questions: ConversationQuestionsV
     return jump.answerTo === null ? 'This message is no longer in the conversation' : 'This answer is no longer in the conversation';
   };
   const rowOf = (row: QuestionRow, isBelowMessage: boolean) => (
-    <Row key={row.id} row={row} isBelowMessage={isBelowMessage} target={filter === 'waits' ? 'waits' : 'answer'} noteOf={noteOf} jumpTo={jumpTo} />
+    <Row key={row.id} row={row} isBelowMessage={isBelowMessage} target={filter === 'waits' || row.asks ? 'waits' : 'answer'} noteOf={noteOf} jumpTo={jumpTo} />
   );
 
   return (
@@ -124,14 +124,14 @@ function Row({ row, isBelowMessage, target, noteOf, jumpTo }: {
   noteOf: (row: QuestionRow, target: QuestionTarget) => string | null;
   jumpTo: ConversationQuestionsValue['jumpTo'];
 }) {
-  const { part, label, at, answer, promise, later, waits, doubt } = row;
+  const { part, label, at, answer, promise, later, waits, doubt, asks } = row;
   const isNew = isNewQuestion(row);
   const note = noteOf(row, target) ?? noteOf(row, 'later') ?? noteOf(row, 'waits');
   return (
     <div className={styles.row} data-new={isNew ? 'true' : undefined} data-part={isBelowMessage ? 'true' : undefined} data-testid="question-row">
       <button type="button" className={styles.main} onClick={() => jumpTo(row, target)}>
         <Heading isNew={isNew} text={part?.heading ?? label} at={isBelowMessage ? null : at} />
-        <span className={styles.answer}>{answer ? answer.sentence : 'No answer yet'}</span>
+        {!asks && <span className={styles.answer}>{answer ? answer.sentence : 'No answer yet'}</span>}
         {promise && promise !== answer?.sentence && <span className={styles.answer}>{promise}</span>}
         {doubt && <span className={styles.note}>{DOUBTS[doubt]}</span>}
       </button>

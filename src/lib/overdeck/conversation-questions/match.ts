@@ -9,8 +9,8 @@
 import type { QuestionAnswer, QuestionRow } from '@overdeck/contracts';
 
 import {
-  asksSomething, contentWords, isBareReply, isNoticeOrCommand, isShortReply, labelOf, messageSentences, plainText, readQuestion,
-  readsLikeReport, sameQuestion, sentencesOf, sharedWords, startsLikeReply, type AnswerSection, type AnswerText,
+  asksSomething, contentWords, isBareReply, isNoticeOrCommand, isShortReply, labelOf, messageSentences, noticeText, plainText,
+  readQuestion, readsLikeReport, repeatsQuestion, sameQuestion, sentencesOf, sharedWords, startsLikeReply, type AnswerSection, type AnswerText,
   type ReadQuestion,
 } from './text.js';
 
@@ -19,6 +19,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const IGNORED_AFTER = 5;
 /** So many questions back are compared with a new one. */
 const REMEMBERED = 200;
+const DIALOG_LABEL = 'The agent asked in a dialog';
 
 interface Place {
   messageId: string;
@@ -65,6 +66,8 @@ interface Question {
   parts: Part[];
   /** What was asked back about it, oldest first. The newest one that is open waits. */
   backs: QuestionBack[];
+  /** No message of the operator: the agent asked this in a text that answers none (PAN-7734). */
+  asks?: true;
 }
 
 interface QuestionBack extends ReadQuestion {
@@ -72,11 +75,14 @@ interface QuestionBack extends ReadQuestion {
   topic: Set<string>;
   place: Place;
   section?: number;
+  /** The dialog that asks it. Its result ends the waiting. */
   toolId?: string;
   /** Later messages about something else. */
   ignored: number;
   closedAt?: string;
 }
+
+type Asked = ReadQuestion & Pick<QuestionBack, 'place' | 'section' | 'toolId'>;
 
 const msBetween = (from: string, to: string): number => Date.parse(to) - Date.parse(from);
 const placeOf = ({ messageId, position, at }: Place): Place => ({ messageId, position, at });
@@ -115,17 +121,22 @@ const openingWords = (plain: string): Set<string> => contentWords(sentencesOf(pl
 
 /** Whether a typed message replies to this question back. */
 function repliesTo(back: QuestionBack, plain: string): boolean {
-  if (isNoticeOrCommand(plain)) return sharedWords(contentWords(plain), back.words) >= 2;
+  if (isNoticeOrCommand(plain)) {
+    const words = contentWords(noticeText(plain));
+    return sharedWords(words, back.words) >= 2 || sharedWords(words, back.about) >= 3;
+  }
   if (isShortReply(plain)) return true;
   const opening = openingWords(plain);
-  return (startsLikeReply(plain) && sharedWords(opening, back.topic) >= 1) || sharedWords(opening, back.words) >= 2;
+  return sharedWords(opening, back.words) >= 2
+    // What the question points at says too little for a message that may be about something else.
+    || (startsLikeReply(plain) && (sharedWords(opening, back.topic) >= 1 || sharedWords(opening, back.about) >= 2));
 }
 
 /** Whether it says nothing else. A longer message that shares only the topic may be a request of its own. */
 const isOnlyReply = (back: QuestionBack, plain: string): boolean => isShortReply(plain) || sharedWords(openingWords(plain), back.words) >= 1;
 
 class Matcher {
-  /** Every message that is listed, oldest first. */
+  /** Every message that is listed, and every report that asks something, oldest first. */
   readonly questions: Question[] = [];
   /** Listed messages without an answer. */
   private unanswered: Question[] = [];
@@ -138,9 +149,13 @@ class Matcher {
 
   typed(place: Place, text: string): void {
     const plain = plainText(text);
+    if (isNoticeOrCommand(plain)) {
+      // It names what it answers, so it ends every wait it fits.
+      for (const back of this.open.filter((candidate) => repliesTo(candidate, plain))) this.close(back, place.at);
+      return;
+    }
     const reply = this.open.findLast((back) => repliesTo(back, plain));
     if (reply) this.close(reply, place.at);
-    if (isNoticeOrCommand(plain)) return;
     for (const back of [...this.open]) {
       back.ignored += 1;
       if (back.ignored >= IGNORED_AFTER) this.close(back, place.at);
@@ -152,13 +167,13 @@ class Matcher {
   }
 
   answered(place: Place, answer: AnswerText): void {
-    const asked = answer.ask && { ...readQuestion(answer.ask.question), section: answer.ask.section, place };
-    if (asked) this.repeated(asked, place.at);
+    const asked = answer.ask && { ...readQuestion(answer.ask.question, answer.ask.about), section: answer.ask.section, place };
+    if (asked) this.reopen(asked, place.at);
+    const isNew = asked !== undefined && !this.joinsOpen(asked);
     this.keepPromises(place, answer);
     if (this.unanswered.length === 0) {
-      // A report on other work. What it asks belongs to the last question.
-      const last = this.questions.findLast((question) => question.answer !== undefined);
-      if (asked && last && !this.backs.some((back) => sameQuestion(back, asked))) this.askBack(last, asked);
+      // A report on other work. What it asks stands at the report.
+      if (isNew && !this.backs.some((back) => sameQuestion(back, asked))) this.askAlone(answer.sentence, asked);
       return;
     }
     const words = new Set([...answer.words, ...(answer.sections ?? []).flatMap((section) => section.words)]);
@@ -176,20 +191,21 @@ class Matcher {
       for (const part of question.parts) if (part.promise) this.promised.push({ part, since: place.at });
     }
     const last = this.unanswered.at(-1)!;
-    if (asked && !this.open.some((back) => sameQuestion(back, asked))) this.askBack(last, asked);
+    if (isNew) this.askBack(last, asked);
     this.unanswered = [];
   }
 
   /** AskUserQuestion runs inside a turn, so its message may have no answer yet. */
   asked(place: Place, question: string, toolId: string): void {
-    const about = this.unanswered.at(-1) ?? this.questions.at(-1);
     const asked = { ...readQuestion(question), place, toolId };
-    if (about && !this.open.some((back) => sameQuestion(back, asked))) this.askBack(about, asked);
+    if (this.joinsOpen(asked)) return;
+    const message = this.unanswered.at(-1);
+    if (message) this.askBack(message, asked);
+    else this.askAlone(DIALOG_LABEL, asked);
   }
 
   settled(toolId: string, at: string): void {
-    const back = this.open.find((candidate) => candidate.toolId === toolId);
-    if (back) this.close(back, at);
+    for (const back of this.open.filter((candidate) => candidate.toolId === toolId)) this.close(back, at);
   }
 
   /** Nothing will answer the messages before an interrupt. */
@@ -197,7 +213,15 @@ class Matcher {
     this.unanswered = [];
   }
 
-  private askBack(question: Question, asked: ReadQuestion & Pick<QuestionBack, 'place' | 'section' | 'toolId'>): void {
+  /** A question in a text that answers no message is an entry of its own, once the operator has asked something. */
+  private askAlone(label: string, asked: Asked): void {
+    if (this.questions.length === 0) return;
+    const entry: Question = { place: asked.place, text: label, label, parts: [], backs: [], asks: true };
+    this.questions.push(entry);
+    this.askBack(entry, asked);
+  }
+
+  private askBack(question: Question, asked: Asked): void {
     const back: QuestionBack = { ...asked, topic: new Set([...asked.words, ...contentWords(question.label)]), ignored: 0 };
     question.backs.push(back);
     this.backs = [...this.backs.slice(1 - REMEMBERED), back];
@@ -211,10 +235,20 @@ class Matcher {
     this.closed = [...this.closed.slice(1 - REMEMBERED), back];
   }
 
-  /** The agent asks again: what waits keeps waiting, and what was closed today is open again. */
-  private repeated(asked: ReadQuestion, at: string): void {
+  /** Whether this asks what still waits. It keeps waiting where it was asked first, and an answer to either wording fits. */
+  private joinsOpen(asked: Asked): boolean {
+    const repeated = this.open.filter((back) => repeatsQuestion(back, asked));
+    for (const back of repeated) {
+      back.ignored = 0;
+      back.about = new Set([...back.about, ...asked.words]);
+      if (asked.toolId !== undefined) back.toolId = asked.toolId;
+    }
+    return repeated.length > 0;
+  }
+
+  /** The agent asks again what was closed today: it is open again. */
+  private reopen(asked: ReadQuestion, at: string): void {
     this.closed = this.closed.filter((back) => msBetween(back.closedAt!, at) < DAY_MS);
-    for (const back of this.open) if (sameQuestion(back, asked)) back.ignored = 0;
     for (const back of this.closed.filter((candidate) => sameQuestion(candidate, asked))) {
       this.closed = this.closed.filter((candidate) => candidate !== back);
       back.closedAt = undefined;
@@ -235,9 +269,11 @@ class Matcher {
 }
 
 function rowsOf(question: Question, isNew: (answer: Place) => boolean): QuestionRow[] {
-  const { place, label, answer, backs } = question;
+  const { place, label, answer, backs, asks } = question;
   const back = backs.findLast((candidate) => candidate.closedAt === undefined);
   const waits = back && { question: back.question, ...back.place };
+  // The list is about what the operator asked: a report is in it only while it waits.
+  if (asks) return waits ? [{ id: place.messageId, ...place, label, answer: null, isNew: false, waits, asks }] : [];
   if (!answer) return [{ id: place.messageId, ...place, label, answer: null, isNew: false, ...(waits ? { waits } : {}) }];
   // A section names a part only in the text that split the message.
   const waitingPart = back?.place.messageId === answer.messageId ? back.section ?? question.parts.length - 1 : question.parts.length - 1;

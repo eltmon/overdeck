@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  asksSomething, contentWords, headingOf, isNoticeOrCommand, isShortReply, labelOf, plainText, readAnswer, readQuestion, readsLikeReport, sameQuestion,
-  sentencesOf, startsLikeReply,
+  asksSomething, contentWords, headingOf, isNoticeOrCommand, isShortReply, labelOf, plainText, readAnswer, readQuestion, readsLikeReport, repeatsQuestion,
+  sameQuestion, sentencesOf, startsLikeReply,
 } from '../text.js';
 
 describe('sentencesOf', () => {
@@ -49,6 +49,10 @@ describe('headingOf', () => {
 describe('contentWords', () => {
   it('keeps long words without stop words and endings', () => {
     expect([...contentWords('What about the **builds** of PAN-7436, still building a plan?')]).toEqual(['build', '7436', 'plan']);
+  });
+
+  it.each([['phone', 'phones'], ['fixed', 'fixes'], ['delete', 'deleting'], ['delete', 'deletion'], ['connection', 'connected']])('makes %j and %j equal', (a, b) => {
+    expect([...contentWords(`${a} xxxx`)]).toEqual([...contentWords(`${b} xxxx`)]);
   });
 });
 
@@ -117,7 +121,15 @@ describe('readAnswer', () => {
     expect(answer?.sections?.map(({ heading, sentence }) => [heading, sentence])).toEqual([
       ['Costs', 'It is free. Do you want it?'], ['Time', 'It takes two days.'],
     ]);
-    expect(answer?.ask).toEqual({ question: 'Do you want it?', section: 0 });
+    expect(answer?.ask).toEqual({ question: 'Do you want it?', section: 0, about: ['intro', 'fre'] });
+  });
+
+  it('says what a question points at, from the blocks up to it', () => {
+    const list = 'Two mistakes in the garden.\n\n1. The gate is open.\n2. The pump leaks.';
+    expect(readAnswer(`${list}\n\nShould I start them? The weather stays dry.`)?.ask).toEqual({ question: 'Should I start them?', about: ['gat', 'open', 'pump', 'leak', 'start'] });
+    expect(readAnswer(`${list}\n\nShould I repair the gate and the pump?`)?.ask).toEqual({ question: 'Should I repair the gate and the pump?' });
+    const long = Array.from({ length: 200 }, (_, index) => `word${index}x`).join(' ');
+    expect(readAnswer(`${long}\n\nShould I?`)?.ask?.about).toHaveLength(80);
   });
 
   it('keeps at most 80 words of a section', () => {
@@ -163,5 +175,19 @@ describe('sameQuestion', () => {
     ['Should the list open at the bars?', 'Should the report open in a tab?', false],
   ])('%j and %j: %s', (a, b, expected) => {
     expect(sameQuestion(readQuestion(a), readQuestion(b))).toBe(expected);
+  });
+});
+
+describe('repeatsQuestion', () => {
+  const pointing = ['delet', 'account', 'lost', 'phon', 'start'];
+  it.each([
+    ['Shall I publish the page?', [], 'May I publish that page tomorrow?', [], true],
+    ['Should I start them?', pointing, 'Should I start the fixes for deleting accounts and lost phones?', [], true],
+    ['Should I start the fixes for deleting accounts and lost phones?', [], 'Should I start them?', pointing, true],
+    ['Should I start them?', pointing, 'Should I start the account of the museum?', [], false],
+    ['Shall I publish it?', [], 'Shall I merge it?', [], false],
+    ['Shall I order the lamp?', [], 'Shall I order the camera?', [], false],
+  ])('%j %j and %j %j: %s', (a, aboutA, b, aboutB, expected) => {
+    expect(repeatsQuestion(readQuestion(a, aboutA), readQuestion(b, aboutB))).toBe(expected);
   });
 });
