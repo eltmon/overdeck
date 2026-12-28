@@ -1,12 +1,19 @@
 /** PAN-7686: the page of one organization on GitHub. The server is a fake that counts what it is asked. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowseOrganizationPage } from '../BrowseOrganizationPage';
+import { TestDeckNavigationProvider, type DeckNavigationCall } from '../../components/frame/deck/deckNavigation';
+import { AddProjectDialogHost } from '../../components/project/new/AddProjectDialog';
 import { useAddProjectDialog } from '../../components/project/new/addProjectDialogStore';
 import type { CatalogProblem, CatalogRepository, RepositoriesPage } from '../../lib/organizationCatalog';
 
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../lib/wsTransport')>(),
+  dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }),
+}));
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
@@ -23,14 +30,22 @@ function repository(index: number, extra: Partial<CatalogRepository> = {}): Cata
 let github: { account: string; repositories: CatalogRepository[]; readAt: string; problem: CatalogProblem | null; withheld: boolean };
 /** What is here: stars of repositories by id, projects and their stars. */
 let here: { stars: string[]; projects: Array<{ key: string; name: string; path: string; githubRepo: string | null }>; projectStars: string[]; refuseStars: boolean };
+/** What the server says about the address of repo-1 in the clone form. */
+const CLONE = {
+  mode: 'clone', key: 'repo-1', name: 'repo-1', path: '/home/op/Projects/repo-1', parentDir: '/home/op/Projects', homeDir: '/home/op',
+  provider: 'github', repoSlug: 'acme/repo-1', defaultBranch: 'main', remoteChecked: true, isGitRepository: true, gitRoot: null,
+  proposedIssuePrefix: 'REPO', wouldClone: true, wouldGitInit: false, willCreateMainWorkspace: true, registeredKeyAtPath: null, findings: [],
+};
 /** Every request about GitHub. */
 let asked: string[];
 let posted: Array<[string, unknown]>;
 
 async function local(path: string, init?: RequestInit): Promise<Response> {
   if (init?.method !== 'POST') return Response.json(path === '/api/registered-projects' ? here.projects : { stars: here.projectStars, lastUsed: {}, open: [] });
-  const body = JSON.parse(String(init.body)) as { id?: string; key?: string; starred: boolean };
+  const body = JSON.parse(String(init.body)) as { id?: string; key?: string; starred: boolean; url?: string };
+  if (path === '/api/projects/resolve') return Response.json({ ...CLONE, cloneUrl: body.url });
   posted.push([path, body]);
+  if (path === '/api/projects') return Response.json({ key: 'repo-1', name: 'repo-1', path: CLONE.path });
   if (here.refuseStars) return Response.json({ error: 'no' }, { status: 500 });
   const toggled = (all: string[], one: string) => (body.starred ? [...all, one] : all.filter((entry) => entry !== one));
   if (path === '/api/registered-projects/personal/star') {
@@ -59,9 +74,24 @@ function answer(url: URL): unknown {
 }
 
 let client: QueryClient;
+let navigated: DeckNavigationCall[];
+let leavePage: () => void;
+/** As in the app: the dialog lies over the page, and a new project takes its place. */
+function App() {
+  const [left, setLeft] = useState(false);
+  leavePage = () => setLeft(true);
+  return (
+    <QueryClientProvider client={client}>
+      <TestDeckNavigationProvider calls={navigated}>
+        {!left && <BrowseOrganizationPage />}
+        <AddProjectDialogHost onCreated={() => leavePage()} />
+      </TestDeckNavigationProvider>
+    </QueryClientProvider>
+  );
+}
 const open = (address: string) => {
   window.history.replaceState(null, '', address);
-  return render(<QueryClientProvider client={client}><BrowseOrganizationPage /></QueryClientProvider>);
+  return render(<App />);
 };
 const names = () => [...document.querySelectorAll('[data-testid^="browse-repository-"]')].map((row) => row.getAttribute('data-testid')!.replace('browse-repository-', ''));
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -70,6 +100,7 @@ const REPOSITORIES = '/api/github/organizations/repositories?org=acme';
 beforeEach(() => {
   asked = [];
   posted = [];
+  navigated = [];
   here = { stars: [], projects: [], projectStars: [], refuseStars: false };
   toast.error.mockReset();
   github = { account: 'me', repositories: Array.from({ length: 200 }, (_, i) => repository(i)), readAt: READ_AT, problem: null, withheld: false };
@@ -259,6 +290,50 @@ describe('stars', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unstar repo-1' }));
     await waitFor(() => expect(pressed('repo-1')).toBe(false));
     await waitFor(() => expect(posted).toEqual([['/api/registered-projects/personal/star', { key: 'one', starred: false }]]));
+  });
+});
+
+describe('Work on it here', () => {
+  it('opens the clone form with the address, and a cancelled form leaves the page as it was', async () => {
+    github.repositories = [repository(0), repository(1), repository(2, { isArchived: true })];
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    fireEvent.click(screen.getByLabelText('Archived'));
+    await screen.findByTestId('browse-repository-repo-2');
+    const [before, requests] = [names(), [...asked]];
+    click('Work on it here repo-1');
+    expect(await screen.findByLabelText('Repository URL')).toHaveValue('git@github.com:acme/repo-1.git');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Clone repository' })).toBeEnabled());
+    expect(posted).toEqual([]);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(names()).toEqual(before);
+    expect(screen.getByLabelText('Archived')).toBeChecked();
+    expect(asked).toEqual(requests);
+    expect(posted).toEqual([]);
+  });
+
+  it.each([[['R_1'], ['repo-1']], [[], []]])('stars %j of the repository become the stars %j of the project', async (stars, projectStars) => {
+    here.stars = stars;
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-1');
+    click('Work on it here repo-1');
+    const clone = await screen.findByRole('button', { name: 'Clone repository' });
+    await waitFor(() => expect(clone).toBeEnabled());
+    fireEvent.click(clone);
+    await waitFor(() => expect(screen.queryByTestId('browse-organization')).not.toBeInTheDocument());
+    await waitFor(() => expect(here).toMatchObject({ stars: [], projectStars }));
+    expect(posted.filter(([path]) => path === '/api/projects')).toHaveLength(1);
+    expect(posted.filter(([path]) => path !== '/api/projects')).toHaveLength(2 * stars.length);
+  });
+
+  it('is "Open" for a repository that is a project here, in any case', async () => {
+    here.projects = [{ key: 'one', name: 'One', path: '/p/one', githubRepo: 'Acme/REPO-1' }, { key: 'two', name: 'Two', path: '/p/two', githubRepo: 'acme/repo-1' }];
+    open('/projects/browse?org=acme');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open repo-1' }));
+    expect(navigated).toEqual([{ method: 'selectProject', projectName: 'One', opts: undefined }]);
+    expect(screen.queryByRole('button', { name: 'Work on it here repo-1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Work on it here repo-0' })).toBeInTheDocument();
   });
 });
 

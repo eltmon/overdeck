@@ -1,6 +1,7 @@
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { nameOf, type CatalogRepository } from '../../../lib/organizationCatalog';
 import { ProjectStarButton } from '../../frame/ProjectStarButton';
+import { RowButton } from '../../home/sheet/RowButton';
 
 export interface RepositoryRowProps {
   repository: CatalogRepository;
@@ -8,10 +9,14 @@ export interface RepositoryRowProps {
   readAt: string;
   /** Left out when no star can be saved here. */
   star?: { starred: boolean; onToggle: () => void };
+  /** Opens the project of this repository, when it is one here. */
+  onOpen?: () => void;
+  /** Opens the clone form for this repository. */
+  onWorkHere: () => void;
 }
 
 /** PAN-7686: one repository of an organization that is only a name here: nothing of it is on this computer. */
-export function RepositoryRow({ repository, readAt, star }: RepositoryRowProps) {
+export function RepositoryRow({ repository, readAt, star, onOpen, onWorkHere }: RepositoryRowProps) {
   const { nameWithOwner, description, language, isArchived, isFork, pushedAt } = repository;
   const name = nameOf(repository);
   const facts = [
@@ -37,6 +42,9 @@ export function RepositoryRow({ repository, readAt, star }: RepositoryRowProps) 
         >
           Look on GitHub <span className="sr-only">{name}</span>
         </a>
+        <RowButton onClick={onOpen ?? onWorkHere}>
+          {onOpen ? 'Open' : 'Work on it here'} <span className="sr-only">{name}</span>
+        </RowButton>
       </div>
     </li>
   );

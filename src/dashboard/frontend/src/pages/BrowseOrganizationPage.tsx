@@ -7,7 +7,9 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { projectDeckKey } from '@overdeck/contracts';
 
+import { useDeckNavigation } from '../components/frame/deck/deckNavigation';
 import { RowButton } from '../components/home/sheet/RowButton';
 import { RepositoryRow } from '../components/project/browse/RepositoryRow';
 import { useAddProjectDialog } from '../components/project/new/addProjectDialogStore';
@@ -157,6 +159,7 @@ function Repositories({ org }: { org: string }) {
   const projectStars = useProjectPersonal(projects.size > 0);
   const setProjectStar = useToggleProjectStar();
   const { isStarred, setStar } = useRepositoryStars(first?.starredIds ?? []);
+  const { selectProject } = useDeckNavigation();
 
   // As the first page brought them: a click fills or empties a star, and moves no row. A project's star is not here.
   const starred = (first?.starred ?? []).filter((repository) => !projectOf(repository));
@@ -183,9 +186,33 @@ function Repositories({ org }: { org: string }) {
     const on = projectStars.stars.has(project.key);
     return { starred: on, onToggle: () => setProjectStar(project.key, !on) };
   };
+  const workHere = (repository: CatalogRepository) => {
+    useAddProjectDialog.getState().show('clone', undefined, {
+      initialUrl: repository.cloneUrl,
+      // The app leaves this page for the new project before this runs.
+      onCreated: (project) => {
+        if (!isStarred(repository.id)) return;
+        setProjectStar(project.key, true);
+        setStar(repository, false);
+      },
+    });
+  };
+  const openerOf = (repository: CatalogRepository) => {
+    const project = projectOf(repository);
+    return project && (() => selectProject(projectDeckKey(project)));
+  };
   const list = (label: string, entries: CatalogRepository[], readAt: string) => (
     <ul aria-label={label} className="mt-2 rounded-md border border-border bg-card">
-      {entries.map((repository) => <RepositoryRow key={repository.id} repository={repository} readAt={readAt} star={starOf(repository)} />)}
+      {entries.map((repository) => (
+        <RepositoryRow
+          key={repository.id}
+          repository={repository}
+          readAt={readAt}
+          star={starOf(repository)}
+          onOpen={openerOf(repository)}
+          onWorkHere={() => workHere(repository)}
+        />
+      ))}
     </ul>
   );
 
