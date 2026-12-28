@@ -186,7 +186,7 @@ describe('the page Projects (PAN-7684)', () => {
     expect(row('busy').getByText('asleep, still checked: an agent works in it')).toBeInTheDocument();
     expect(row('busy').getByText('1 working')).toBeInTheDocument();
     expect(row('quiet').getByText('not while asleep, last checked 3 days ago')).toBeInTheDocument();
-    expect(row('awake').getByText('checked 3 days ago').title).toContain('Planned pace: every 6 hours, because nothing is under way in it. Overdeck does not use this pace yet.');
+    expect(row('awake').getByText('checked 3 days ago').title).toContain('Details are read every 6 hours, because nothing is under way in it. Opening the project reads them at once.');
     expect(screen.queryByText(/Automatic merges/)).toBeNull();
     press(/^Asleep/);
     expect(rows()).toEqual(['busy', 'quiet']);

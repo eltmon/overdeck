@@ -10,7 +10,6 @@ import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/Project
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
-import type { ProjectScanGap } from '../CommandDeck/projectScan'
 import { useIssueBuilders } from '../../lib/issueBuilders'
 import { useDashboardStore } from '../../lib/store'
 import { openActivityFeed } from '../../lib/activityFeedRoute'
