@@ -70,9 +70,14 @@ describe('GoogleTokenCache (PAN-7717 WI-1)', () => {
 
   it('gives up after 2 seconds, also when only the body does not arrive', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const stalled = vi.fn(async () => new Response(new ReadableStream({ start() { /* never sends */ } })));
+    let arrived = (): void => undefined;
+    const asked = new Promise<void>((resolve) => { arrived = resolve; });
+    const stalled = async () => {
+      arrived();
+      return new Response(new ReadableStream({ start() { /* never sends */ } }));
+    };
     const result = new GoogleTokenCache(SCOPE, 'chat').get(account, stalled as unknown as typeof fetch, NOW);
-    await vi.waitFor(() => expect(stalled).toHaveBeenCalled());
+    await asked;
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await result).toEqual({ ok: false, detail: 'chat_oauth_network' });
   });
