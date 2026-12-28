@@ -1,0 +1,396 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:52:22.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7698: Account deletion promises \"all of your hosted data within 24 hours\", but has no upper limit and some rows stay",
+    "updated": "2026-12-28T00:56:54.711Z"
+  },
+  "plan": {
+    "id": "pan-7698",
+    "title": "Account deletion promises \"all of your hosted data within 24 hours\", but has no upper limit and some rows stay",
+    "status": "proposed",
+    "uid": "cff0f22f-5fbf-4a5e-8dee-8876ea76c243",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T00:52:22.000Z",
+    "updated": "2026-12-28T00:56:54.711Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7698",
+        "label": "PAN-7698",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "account-service",
+      "privacy",
+      "deletion"
+    ],
+    "metadata": {
+      "sizeJustification": "Four items and about 600 lines. The subsystem count comes from the copies of one public sentence, which must change together, and from one watch script with its workflow.",
+      "canonicalFilename": "2026-12-28-PAN-7698-account-deletion-promises-all-of-your-hosted-data-within-24-hours-but-has-no-upper-limit-and-some-rows-stay.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Account deletion promises that all hosted data is gone within 24 hours, but a failing step is retried without an end or an alert, and team, invitation and host name rows keep the account id for good.",
+      "Proposal": "Remove the ids with one set-based clean-up that also covers earlier deletions, open a GitHub issue when a deletion is older than 24 hours, and show one true statement in every copy.",
+      "NonGoals": "- No deployment, no remote D1 command and no store build by the work agent; the operator gives one yes for #7698 and #7699 together.\n- No hard time limit for a deletion, and no deletion of devices or users before every holder answered.\n- No change to how a failed removal of a Linear, Slack or Jira connection is handled (#7695).\n- No change to phone or bot rows in the connect Worker (#7699).\n- No D1 migration and no rebuild of a table.\n- No deletion or change of blocked_accounts rows, and no shorter time for deletion_jobs, log lines or the restore history.\n- No new secret, mail service or webhook for the alert, and no account id, login or count in a public issue or in /healthz/deletions.\n- No creation of docs/legal/ files, which belong to #7694, and no merge in eltmon/overdeck-landing.\n- No change to the dashboard's team views."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Each kind of row is replaced, deleted or kept as the table in PRD D-1 says.",
+        "rationale": "PRD D-1 to D-3"
+      },
+      {
+        "summary": "A team without members is deleted with its history.",
+        "rationale": "PRD D-1: nobody can open it, and its project and repository names are the deleted person's data"
+      },
+      {
+        "summary": "The alert is a GitHub issue opened by a scheduled workflow.",
+        "rationale": "PRD D-6: no secret, no setup, and independent of the Worker's cron"
+      },
+      {
+        "summary": "The statement names no time limit and does not link to overdeck.ai/privacy, which is not online yet.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "privacy-app.html describes today's phone behavior; #7699 changes that paragraph when it lands.",
+        "rationale": "PRD WI-3"
+      },
+      {
+        "summary": "One operator question covers #7698 and #7699; the Flywheel deploys after the yes.",
+        "rationale": "PRD D-10 and WI-4"
+      }
+    ],
+    "items": [
+      {
+        "id": "forget-account-rows",
+        "title": "Remove the ids of a deleted account from every row that stays",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:52:22.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-7698",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "backend",
+          "foundationFor": [
+            "overdue-deletion-alert",
+            "true-deletion-statement"
+          ],
+          "files_scope": [
+            "services/account/src/forget-accounts.ts",
+            "services/account/src/deletion.ts",
+            "services/account/src/maintenance.ts",
+            "services/account/src/mcp-hostnames.ts",
+            "services/account/src/factory-teams.ts",
+            "tests/unit/services/account/forget-accounts.test.ts",
+            "tests/unit/services/account/deletion.test.ts",
+            "tests/unit/services/account/maintenance.test.ts",
+            "tests/unit/services/account/mcp-hostname-release.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/forget-accounts.test.ts tests/unit/services/account/deletion.test.ts tests/unit/services/account/maintenance.test.ts tests/unit/services/account/mcp-hostname-release.test.ts tests/unit/services/account/factory-teams-deletion.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "forget-accounts.test.ts, deletion.test.ts, maintenance.test.ts, mcp-hostname-release.test.ts and the unchanged factory-teams-deletion.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7698.md: add the set-based sweep forgetDeletedAccounts, run it before the holders in runDeletionJob and once per hour in runMaintenance, and describe the result in docs/ACCOUNT-SERVICE.md."
+        },
+        "items": [
+          {
+            "id": "forget-account-rows.ac1",
+            "title": "Given an account with two devices, relay host names, a team with a second member and invitations in both directions, when its deletion job has run, then a dump of all tables contains its account id only in deletion_jobs and contains neither its device ids nor its GitHub id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-account-rows.ac2",
+            "title": "Given the same team, when the account is deleted, then the promoted owner's history still returns every event with actor or subject id 'deleted-account' and a null login, a pending invitation the deleted account created can still be accepted, and a team left without members has no rows in any org table.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-account-rows.ac3",
+            "title": "Given a released host name of the deleted account, when another device claims and that label is offered first, then claimHostname returns a different label; and a blocked_accounts row of the account survives the deletion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-account-rows.ac4",
+            "title": "Given team, invitation and host name rows of an account whose users row is already gone, when runMaintenance runs once, then those rows hold no id of that account and the rows of live accounts are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-account-rows.ac5",
+            "title": "Given a holder that keeps failing, when the job runs, then the ids are already removed from the team and host name rows while users and devices remain; and given a clean-up that throws, the job stays open with last_error starting 'forget rows:', and a job that throws in runMaintenance does not stop the next job or the purges.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overdue-deletion-alert",
+        "title": "Open a GitHub issue for the operator when a deletion is older than 24 hours",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:52:22.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-7698",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "infra",
+          "files_scope": [
+            "services/account/src/deletion.ts",
+            "services/account/src/admin/pending.ts",
+            "services/account/src/routes.ts",
+            "scripts/ci/account-deletion-watch.mjs",
+            ".github/workflows/account-deletion-watch.yml",
+            "tests/unit/services/account/routes.test.ts",
+            "tests/unit/scripts/account-deletion-watch.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/routes.test.ts tests/unit/services/account/admin-pending.test.ts tests/unit/scripts/account-deletion-watch.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "routes.test.ts, admin-pending.test.ts, account-deletion-watch.test.ts and ci-workflow.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7698.md: add GET /healthz/deletions and a scheduled GitHub Actions check that opens one issue, and write the deployment paragraph in docs/ACCOUNT-SERVICE.md."
+        },
+        "items": [
+          {
+            "id": "overdue-deletion-alert.ac1",
+            "title": "Given an open deletion job, when GET /healthz/deletions is called without sign-in, then it returns {\"ok\":true,\"overdue\":true} from exactly 24 hours after requested_at and overdue false one millisecond earlier or when the job is completed; the answer holds no other field, and GET /healthz returns the same body as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdue-deletion-alert.ac2",
+            "title": "Given an answer with overdue true and no open issue with that title, when the check runs, then it creates one issue titled 'overdeck.ai: an account deletion is older than 24 hours' assigned to the repository owner; given such an open issue, it creates nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdue-deletion-alert.ac3",
+            "title": "Given three failed reads (network error, timeout, a status other than 200 and 404, or a body without a boolean overdue), then the check creates the issue 'overdeck.ai: account deletions cannot be checked'; given HTTP 404, it prints a notice and creates nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdue-deletion-alert.ac4",
+            "title": "The workflow account-deletion-watch.yml starts the check every 6 hours and on workflow_dispatch, applies only the permissions contents: read and issues: write, and uses no secret besides github.token; an issue it creates contains no text taken from the answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdue-deletion-alert.ac5",
+            "title": "docs/ACCOUNT-SERVICE.md lists GET /healthz/deletions in the API table and states in its Deploy section: no migration, the check after the deployment, the read-only count query that returns 0 after one hour, and that a rollback does not bring ids back.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "true-deletion-statement",
+        "title": "Show one true deletion statement on the account page, in the phone app and in the docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:52:22.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-7698",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "services/account/src/account-page/page.ts",
+            "apps/mobile/src/shell/accountDeletionCopy.ts",
+            "apps/mobile/store/privacy-app.html",
+            "apps/mobile/acceptance/PAN-7698.md",
+            "configuration/phone.mdx",
+            "tests/unit/services/account/phone-delete-copy.test.ts",
+            "tests/unit/services/account/account-page.test.ts",
+            "changelog.d/pan-7698.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/phone-delete-copy.test.ts tests/unit/services/account/account-page.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "phone-delete-copy.test.ts and account-page.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7698.md: put the statement of D-8 in every copy, correct the app privacy page, and handle docs/legal/privacy.md by the checkpoint rule there."
+        },
+        "items": [
+          {
+            "id": "true-deletion-statement.ac1",
+            "title": "Given a signed-in user, when the account page or its delete confirmation renders, then it shows the exact statement of PRD D-8, and no text about account deletion in services/account, apps/mobile/src, apps/mobile/store or configuration/phone.mdx names 24 hours.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-deletion-statement.ac2",
+            "title": "phone-delete-copy.test.ts fails when DELETE_STATEMENT in the phone app, configuration/phone.mdx or apps/mobile/store/privacy-app.html differs from the account page's statement, and passes on the branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-deletion-statement.ac3",
+            "title": "apps/mobile/store/privacy-app.html states that a phone's records stay until sign-out while the phone is online or account deletion (or the text #7699 already put on main), and that Overdeck, Cloudflare and Apple can read the two numbers of an iPhone Live Activity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-deletion-statement.ac4",
+            "title": "Given docs/legal/privacy.md exists on main after the sync, then its blocks P80, P123, P127 and P128 hold the texts of PRD WI-3 and docs/legal/EVIDENCE.md names the new code for them; given it does not exist, the branch adds no file under docs/legal/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "landing-and-deployment-handoff",
+        "title": "Hand over the landing page change and the deployment to the operator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:52:22.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7698",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "gh pr diff 7 -R eltmon/overdeck-landing",
+            "gh issue view 7698 --comments"
+          ],
+          "expected_outputs": [
+            "the diff shows the new statement and no '24 hours'",
+            "the comment 'Deployment (needs the operator's yes)' exists"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7698.md: push the text changes to landing pull request 7 and post the deployment comment; close this item with --evidence and the comment's URL."
+        },
+        "items": [
+          {
+            "id": "landing-and-deployment-handoff.ac1",
+            "title": "Branch pan-4841-privacy-app of eltmon/overdeck-landing (pull request 7, still unmerged) contains the same statement and the same Live Activity and phone-record corrections in site/privacy/app/index.html, or the comment on #7698 contains that diff and names the refused push.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-and-deployment-handoff.ac2",
+            "title": "Issue #7698 shows a comment headed 'Deployment (needs the operator's yes)' that states the account Worker as the only deployment, the checks after it, the phone build, landing pull request 7 and the texts of P80, P123, P127 and P128; a comment on #7699 links to it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-and-deployment-handoff.ac3",
+            "title": "Given #7699 is closed at that moment, one pan ask covers both deployments; given it is open, no question is sent and the comment on #7699 states that its agent asks for both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "forget-account-rows",
+        "to": "overdue-deletion-alert",
+        "type": "blocks"
+      },
+      {
+        "from": "forget-account-rows",
+        "to": "true-deletion-statement",
+        "type": "informs"
+      },
+      {
+        "from": "overdue-deletion-alert",
+        "to": "landing-and-deployment-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "true-deletion-statement",
+        "to": "landing-and-deployment-handoff",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
