@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-7779",
   "created": "2026-12-28T13:43:23.786Z",
-  "updated": "2026-12-28T20:00:33.669Z",
+  "updated": "2026-12-28T20:05:43.308Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Docs and evidence only; no product code changed, so there is no behavior for a new test. 'Test' in the issue body means trying the real services by hand. The existing tests that read the changed docs pass (35/35): tests/unit/docs/github-app-docs.test.ts (75d204e8a7e) and factory-rally.test.ts (fe1c2623b86).",
+      "recordedAt": "2026-12-28T20:05:43.308Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
