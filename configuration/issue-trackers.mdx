@@ -172,6 +172,7 @@ If Overdeck first sees the result after merge, it posts the merged link instead.
 #### Limits and recovery
 
 - Overdeck ignores edits, pull request comments, bot echoes and mentions inside quotes or code. If an agent comments with your own `gh` login, GitHub identifies you as the sender.
+- When GitHub does not answer whether the sender has write access, Overdeck keeps the request and asks again for 5 minutes. Then the status comment says that it could not check the access, and nothing runs. A restart of the dashboard in that time ends the request with the same line.
 - GitHub does not resend failed deliveries automatically. If the dashboard was offline or access could not be checked, mention Overdeck again in a new comment. You can also use **Redeliver** in the App's webhook history within 24 hours. Overdeck ignores events it already handled.
 - An absent or empty `repositories` list turns GitHub delegation off. Removing a repository stops updates to its issues. Existing runs continue in Overdeck.
 
