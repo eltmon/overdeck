@@ -18,7 +18,8 @@ import { fetchWithTimeout } from '../../../lib/apiFetch.js';
 import { buttonClass, ProjectWorkspaceGuide } from './ProjectCreateForm.js';
 import { resolveThenCreateProject } from './resolveThenCreate.js';
 import { PROJECT_SUGGESTIONS_QUERY_KEY, tildePath, useProjectSuggestions } from './useProjectSuggestions.js';
-import type { AddProjectMode } from './addProjectDialogStore.js';
+import { openOrganizationPage } from '../../../lib/organizationCatalog.js';
+import { useAddProjectDialog, type AddProjectMode } from './addProjectDialogStore.js';
 import type { CreatedProject } from './projectCreateTypes.js';
 
 interface AddProjectStartStepProps {
@@ -39,10 +40,17 @@ const PRIMARY = {
   description: 'A project folder, a Git repository, or a folder with many repositories',
 };
 
-const OTHER_ACTIONS: ReadonlyArray<{ mode: AddProjectMode; label: string; description: string }> = [
+/** PAN-7686: `browse` leaves the dialog for the page of an organization. */
+const OTHER_ACTIONS: ReadonlyArray<{ mode: AddProjectMode | 'browse'; label: string; description: string }> = [
   { mode: 'clone', label: 'Clone from URL', description: 'Download a Git repository' },
+  { mode: 'browse', label: 'Browse an organization', description: 'Look through its repositories on GitHub and choose one' },
   { mode: 'new', label: 'Create new project', description: 'Start an empty Git repository' },
 ];
+
+function browseOrganization(): void {
+  useAddProjectDialog.getState().hide();
+  openOrganizationPage();
+}
 
 const rowClass =
   'block w-full rounded border border-border px-4 py-3 text-left hover:bg-surface-hover ' +
@@ -126,7 +134,7 @@ export function AddProjectStartStep({ titleId, showGuide, onChoose, onCreated, o
               key={action.mode}
               type="button"
               data-add-project-row
-              onClick={() => onChoose(action.mode)}
+              onClick={() => (action.mode === 'browse' ? browseOrganization() : onChoose(action.mode))}
               className={rowClass}
             >
               <span className="block text-sm font-medium text-foreground">{action.label}</span>

@@ -777,6 +777,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "awaiting-merge",
     "workspace-new",
     "project-new",
+    "project-browse",
     "workspace",
     "workspaces",
     "epic",

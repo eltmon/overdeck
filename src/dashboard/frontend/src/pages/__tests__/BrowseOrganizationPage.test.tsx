@@ -1,0 +1,247 @@
+/** PAN-7686: the page of one organization on GitHub. The server is a fake that counts what it is asked. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BrowseOrganizationPage } from '../BrowseOrganizationPage';
+import { useAddProjectDialog } from '../../components/project/new/addProjectDialogStore';
+import type { CatalogProblem, CatalogRepository, RepositoriesPage } from '../../lib/organizationCatalog';
+
+const READ_AT = '2026-12-27T12:00:00.000Z';
+
+function repository(index: number, extra: Partial<CatalogRepository> = {}): CatalogRepository {
+  return {
+    id: `R_${index}`, nameWithOwner: `acme/repo-${index}`, description: null, language: 'Go', isArchived: false, isFork: false,
+    pushedAt: '2026-12-27T09:00:00.000Z', cloneUrl: `git@github.com:acme/repo-${index}.git`, ...extra,
+  };
+}
+
+/** What GitHub has, and what the server was asked. A test changes it as it goes. */
+let github: { account: string; repositories: CatalogRepository[]; readAt: string; problem: CatalogProblem | null; withheld: boolean };
+let asked: string[];
+
+function answer(url: URL): unknown {
+  if (github.problem) return url.pathname.endsWith('/repositories') ? { problem: github.problem } : { account: null, organizations: [], problem: github.problem };
+  if (url.pathname === '/api/github/organizations') {
+    return { account: github.account, organizations: [{ login: 'acme', name: 'Acme Inc' }, { login: 'other', name: null }] };
+  }
+  const listed = github.repositories.filter((entry) => (
+    (!entry.isArchived || url.searchParams.has('archived')) && (!entry.isFork || url.searchParams.has('forks'))
+  ));
+  const start = Number(url.searchParams.get('after') ?? 0);
+  const next = start + 100;
+  return {
+    account: github.account, organization: { login: 'acme', name: 'Acme Inc' }, total: listed.length, all: github.repositories.length,
+    repositories: listed.slice(start, next), next: next < listed.length ? String(next) : null, withheld: github.withheld, readAt: github.readAt,
+  } satisfies RepositoriesPage;
+}
+
+let client: QueryClient;
+const open = (address: string) => {
+  window.history.replaceState(null, '', address);
+  return render(<QueryClientProvider client={client}><BrowseOrganizationPage /></QueryClientProvider>);
+};
+const names = () => [...document.querySelectorAll('[data-testid^="browse-repository-"]')].map((row) => row.getAttribute('data-testid')!.replace('browse-repository-', ''));
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const REPOSITORIES = '/api/github/organizations/repositories?org=acme';
+
+beforeEach(() => {
+  asked = [];
+  github = { account: 'me', repositories: Array.from({ length: 200 }, (_, i) => repository(i)), readAt: READ_AT, problem: null, withheld: false };
+  client = new QueryClient();
+  useAddProjectDialog.getState().hide();
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    asked.push(input);
+    return Response.json(answer(new URL(input, 'http://localhost')));
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('the choice of an organization', () => {
+  it('names the organizations of the account, and one click opens one', async () => {
+    open('/projects/browse');
+    expect(screen.getByRole('heading', { name: 'Browse an organization' })).toBeInTheDocument();
+    expect(await screen.findByText('Organizations of me')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'other' })).toBeInTheDocument();
+    click('Acme Inc');
+    expect(await screen.findByRole('heading', { name: 'Acme Inc on GitHub' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?org=acme');
+    expect(asked).toEqual(['/api/github/organizations', REPOSITORIES]);
+  });
+
+  it('opens a typed name or a link, also when GitHub names no organization', async () => {
+    github.problem = { reason: 'no-access', message: 'Missing scope read:org', account: 'me' };
+    open('/projects/browse');
+    expect(await screen.findByRole('alert')).toHaveTextContent('GitHub does not show the organizations to me.Missing scope read:org');
+    github.problem = null;
+    const field = screen.getByLabelText('Name or link of an organization');
+    fireEvent.change(field, { target: { value: 'not a name' } });
+    click('Open');
+    expect(screen.getByText('This is not the name of an organization on GitHub.')).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'https://github.com/acme/repo-1' } });
+    click('Open');
+    expect(await screen.findByRole('heading', { name: 'Acme Inc on GitHub' })).toBeInTheDocument();
+    click('Another organization');
+    expect(await screen.findByText('Organizations of me')).toBeInTheDocument();
+  });
+});
+
+describe('the repositories', () => {
+  it('shows 100, and reads the next page only when all of them are shown', async () => {
+    github.repositories = [
+      repository(0), repository(1, { language: null, pushedAt: null, description: 'Pays people' }),
+      ...Array.from({ length: 248 }, (_, i) => repository(i + 2)), repository(900, { isArchived: true }), repository(901, { isFork: true }),
+    ];
+    open('/projects/browse?org=acme');
+    const first = await screen.findByTestId('browse-repository-repo-0');
+    expect(names()).toHaveLength(100);
+    expect(first).toHaveTextContent('repo-0Go, last change 3h ago');
+    expect(screen.getByTestId('browse-repository-repo-1')).toHaveTextContent('repo-1no commits yetPays people');
+    expect(screen.getByText(/^250 repositories\. Nothing is downloaded and nothing is checked until you choose one\. 2 archived or forks are hidden\.$/)).toBeInTheDocument();
+    const link = within(first).getByRole('link', { name: 'Look on GitHub repo-0' });
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://github.com/acme/repo-0', '_blank', 'noopener noreferrer']);
+
+    click('Show more');
+    await waitFor(() => expect(names()).toHaveLength(200));
+    click('Show more');
+    await waitFor(() => expect(names()).toHaveLength(250));
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    expect(asked).toEqual([REPOSITORIES, `${REPOSITORIES}&after=100`, `${REPOSITORIES}&after=200`]);
+  });
+
+  it('reads a new first page for each filter, and names what such a row is', async () => {
+    github.repositories = [repository(0), repository(1, { isArchived: true }), repository(2, { isFork: true })];
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    expect(names()).toEqual(['repo-0']);
+    expect(screen.getByLabelText('Archived')).not.toBeChecked();
+    expect(screen.getByLabelText('Forks')).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText('Archived'));
+    expect(await screen.findByTestId('browse-repository-repo-1')).toHaveTextContent(/, archived$|, archivedLook/);
+    expect(screen.getByText(/1 archived or fork is hidden\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Forks'));
+    expect(await screen.findByTestId('browse-repository-repo-2')).toHaveTextContent('last change 3h ago, fork');
+    expect(asked).toEqual([REPOSITORIES, `${REPOSITORIES}&archived=1`, `${REPOSITORIES}&archived=1&forks=1`]);
+  });
+
+  it('asks nothing by itself; Refresh and opening the page again do', async () => {
+    const view = open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    click('Show more');
+    await waitFor(() => expect(names()).toHaveLength(200));
+    asked.length = 0;
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    focusManager.setFocused(undefined);
+    expect(asked).toEqual([]);
+
+    const time = () => screen.getByText(/^Read at/).textContent;
+    const before = time();
+    github.readAt = '2026-12-27T15:30:00.000Z';
+    click('Refresh');
+    await waitFor(() => expect(time()).not.toBe(before));
+    expect(asked).toEqual([REPOSITORIES]); // one page, not the two that were read
+    expect(names()).toHaveLength(100);
+
+    view.unmount();
+    await waitFor(() => expect(client.getQueryCache().getAll()).toEqual([])); // nothing outlives the page
+    github.repositories = [repository(7)];
+    open('/projects/browse?org=acme');
+    expect(names()).toEqual([]);
+    await waitFor(() => expect(names()).toEqual(['repo-7']));
+    expect(asked).toEqual([REPOSITORIES, REPOSITORIES]);
+  });
+
+  it('says that GitHub keeps some back, and offers the other ways when there is nothing', async () => {
+    Object.assign(github, { withheld: true, repositories: [] });
+    open('/projects/browse?org=acme');
+    expect(await screen.findByText('GitHub keeps some repositories of this organization back from this account.')).toBeInTheDocument();
+    expect(screen.getByText('There is no repository to show.')).toBeInTheDocument();
+    click('Open a folder');
+    expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'existing' });
+  });
+});
+
+describe('a read without an answer', () => {
+  const UNTIL = '2026-12-27T13:05:00.000Z';
+  const pause = new Date(UNTIL).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const cached = () => JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data ?? null));
+
+  it.each<[CatalogProblem, string]>([
+    [{ reason: 'signed-out' }, 'GitHub is not signed in on this computer. Run gh auth login, then try again.'],
+    [{ reason: 'not-found' }, 'There is no organization acme on GitHub, or this account cannot see it.'],
+    [{ reason: 'no-access', message: 'SAML', account: 'me' }, 'GitHub does not show acme to me.SAML'],
+  ])('%o takes every name away, once', async (problem, words) => {
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    github.problem = problem;
+    click('Refresh');
+    expect(await screen.findByTestId('browse-problem')).toHaveTextContent(words);
+    expect(names()).toEqual([]);
+    expect(cached()).not.toContain('repo-');
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); // wall-clock-ok: time for a read that must not come
+    expect(asked).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Open a folder' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name or link of an organization')).toBeInTheDocument();
+    click('Paste a link');
+    expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'clone' });
+
+    github.problem = null;
+    click('Try again');
+    expect(await screen.findByTestId('browse-repository-repo-0')).toBeInTheDocument();
+    expect(asked).toHaveLength(3);
+  });
+
+  it.each<[CatalogProblem, string]>([
+    [{ reason: 'limit', until: UNTIL }, `GitHub asked for a pause until ${pause}.`],
+    [{ reason: 'offline' }, 'GitHub could not be reached.'],
+    [{ reason: 'offline', message: 'api.github.com not asked: too many requests are waiting' }, 'api.github.com not asked: too many requests are waiting'],
+    [{ reason: 'failed', message: 'HTTP 502' }, 'GitHub did not answer as expected.HTTP 502'],
+  ])('%o keeps the rows, and Try again repeats the read', async (problem, words) => {
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    github.problem = problem;
+    click('Refresh');
+    expect(await screen.findByTestId('browse-problem')).toHaveTextContent(words);
+    expect(names()).toHaveLength(100);
+    expect(screen.getByRole('button', { name: 'Paste a link' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open a folder' })).toBeInTheDocument();
+    github.problem = null;
+    click('Try again');
+    await waitFor(() => expect(screen.queryByTestId('browse-problem')).not.toBeInTheDocument());
+    expect(asked).toEqual([REPOSITORIES, REPOSITORIES, REPOSITORIES]);
+
+    github.problem = problem;
+    click('Show more');
+    await screen.findByTestId('browse-problem');
+    github.problem = null;
+    click('Try again');
+    await waitFor(() => expect(names()).toHaveLength(200));
+    expect(asked.slice(3)).toEqual([`${REPOSITORIES}&after=100`, `${REPOSITORIES}&after=100`]);
+  });
+
+  it('starts over when the next page comes from another account', async () => {
+    open('/projects/browse?org=acme');
+    await screen.findByTestId('browse-repository-repo-0');
+    Object.assign(github, { account: 'somebody-else', repositories: Array.from({ length: 150 }, (_, i) => repository(i + 500)) });
+    click('Show more');
+    await screen.findByTestId('browse-repository-repo-500');
+    expect(names().some((name) => /^repo-\d{1,2}$/.test(name))).toBe(false);
+    expect(cached()).not.toContain('acme/repo-0"');
+    expect(asked).toEqual([REPOSITORIES, `${REPOSITORIES}&after=100`, REPOSITORIES]);
+  });
+
+  it('does not blame GitHub when Overdeck itself does not answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Only a person can do this' }, { status: 403 })));
+    open('/projects/browse?org=acme');
+    expect(await screen.findByTestId('browse-problem')).toHaveTextContent('Overdeck could not read the list.Only a person can do this');
+  });
+});

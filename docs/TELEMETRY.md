@@ -870,6 +870,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `metrics`
 - `orders`
 - `pipeline`
+- `project-browse`
 - `project-new`
 - `resources`
 - `sessions`
