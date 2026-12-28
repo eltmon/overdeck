@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7720",
   "created": "2026-12-28T14:51:47.901Z",
-  "updated": "2026-12-28T14:51:47.901Z",
+  "updated": "2026-12-28T14:53:54.446Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7720",
       "claimedAt": "2026-12-28T14:51:47.901Z"
+    },
+    "connect-settings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7720",
+      "claimedAt": "2026-12-28T14:53:54.446Z"
     }
   }
 }
