@@ -17,6 +17,7 @@
  * never with `gh`; the caches and `gh` reads here serve every other process.
  */
 
+import { rememberCallers } from '../call-site.js';
 import { createSettledTtlPromiseCache, SharedLoadLimitError } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
@@ -283,7 +284,7 @@ export function readMergedPullRequestForBranch(projectPath: string, branch: stri
       return row;
     };
     const limitError = () => new SharedLoadLimitError('merged PR read', key.replace('\0', ' '), PR_LISTING_LIMIT_MS);
-    pending = settleWithin(read(), PR_LISTING_LIMIT_MS, limitError).catch((error) => {
+    pending = settleWithin(rememberCallers(read), PR_LISTING_LIMIT_MS, limitError).catch((error) => {
       mergedPrByBranch.delete(key);
       logPrListingFailure(projectPath, 'closed', error);
       return null;

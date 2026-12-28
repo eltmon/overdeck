@@ -4,6 +4,7 @@
  * Implements IssueTracker interface for GitHub Issues.
  */
 
+import { withCallersOf } from '../call-site.js';
 import { Effect } from 'effect';
 import type { Octokit } from '@octokit/rest';
 import type {
@@ -40,8 +41,9 @@ function octokitToProgram<A>(
   resourceId: string,
   thunk: () => Promise<A>,
 ): Effect.Effect<A, IssueNotFoundError | GitHubApiError> {
+  // Whoever runs the program is no longer in the stack.
   return Effect.tryPromise({
-    try: thunk,
+    try: withCallersOf(thunk),
     catch: (cause) => {
       const status = (cause as { status?: number } | undefined)?.status ?? 0;
       if (status === 404) {

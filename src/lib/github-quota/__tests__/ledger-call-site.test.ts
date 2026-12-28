@@ -18,7 +18,9 @@ vi.mock('../../github-pr-lookup.js', async (original) => ({
 
 vi.mock('../../github-app-installations.js', async (original) => ({ ...(await original<object>()), installationTokenForApiPath: async () => 'token' }));
 
+import { Effect } from 'effect';
 import { namesInStack } from '../../call-site.js';
+import { GitHubTracker } from '../../tracker/github.js';
 import { getPrFacts, resetPrFactsCache } from '../../cloister/pr-facts.js';
 import { githubApi, listPullRequestsForHead } from '../../github-app.js';
 import { withGitHubCaller } from '../caller-context.js';
@@ -102,6 +104,16 @@ describe('the call site of a ledger line (PAN-7476)', () => {
       '    at async outer (/home/me/overdeck/src/lib/x.ts:3:4)',
       '    at async other (/home/me/overdeck/node_modules/vitest/dist/run.js:3:4)',
     ].join('\n'))).toEqual(['readIt', 'tick', 'outer']);
+  });
+
+  it('names who read a ticket through the tracker client, and which ticket (PAN-7747)', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ number: 42, title: 't', state: 'open', labels: [], html_url: 'u' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const tracker = new GitHubTracker('token', 'o', 'r');
+    async function patrolOfTickets() { return Effect.runPromise(tracker.getIssue('#42')); }
+    await patrolOfTickets();
+    const [line] = await lines();
+    expect(line).toMatchObject({ caller: 'tracker-client', about: 'issues: #42' });
+    expect(line!.at!.split('<')).toContain('patrolOfTickets');
   });
 
   it('is left out when the stack has no name, and in a sample', async () => {
