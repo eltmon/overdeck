@@ -361,6 +361,45 @@ describe('usage ledger over a restart (PAN-7176)', () => {
       expect((JSON.parse(readFileSync(keptFile(), 'utf8')) as { offset: number }).offset).toBe(statSync(file).size);
     });
 
+    it('takes the rows of the worker when a correction ends meanwhile, and asks it again at the next read', async () => {
+      const copy = join(dir, 'double-counted.jsonl');
+      const count = (ledger: ReturnType<typeof createUsageLedger>) => ledger.rows(0).reduce((sum, row) => sum + row.count, 0);
+      rmSync(keptFile());
+      writeFileSync(file, event(HOUR).repeat(3));
+      grow();
+      appendFileSync(file, event(HOUR).repeat(40)); // the blanked line is not one of the last 4 KB
+      writeFileSync(copy, 'copy\n');
+      const spy = spyingDeps();
+      const read = rebuild();
+      const worker = vi.fn(async () => {
+        await read();
+        if (worker.mock.calls.length > 1) return;
+        const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+        writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
+        appendFileSync(copy, 'copy\n');
+      });
+      const ledger = createUsageLedger({ ...spy.deps, keptFile: keptFile(), rebuild: worker });
+      await ledger.catchUp();
+      expect(count(ledger)).toBe(44);
+      await ledger.catchUp();
+      expect(count(ledger)).toBe(43);
+      await ledger.catchUp();
+      expect(worker).toHaveBeenCalledTimes(2);
+      expect(spy.positions).not.toContain(0);
+    });
+
+    it('does not take rows from before a correction when the worker fails', async () => {
+      grow();
+      await createUsageLedger({ file, now: () => NOW, keptFile: keptFile() }).catchUp();
+      const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+      writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
+      writeFileSync(join(dir, 'double-counted.jsonl'), 'copy\n');
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { readFromStart, result } = await start({ rebuild: () => Promise.reject(new Error('worker died')) });
+      expect(readFromStart).toBe(true);
+      expect(result).toEqual(await truth());
+    });
+
     it('reads it here when the worker fails', async () => {
       rmSync(keptFile());
       grow();

@@ -10,7 +10,8 @@
  *    them goes too: the spaces are then the end of the line before, which is still the same JSON, and no blank line is left
  *    that a reader or a script of the user would have to know about;
  * 4. a line says that this session is finished.
- * After a stop the next run does an unfinished session again from its copy; a step that was done changes nothing then.
+ * After a stop or an error the next run does an unfinished session again from its copy; a step that was done changes nothing
+ * then. So a run ends at the first error after step 1 began: the unfinished session has to stay the last one in the copy.
  * When the archive was replaced before step 2, nothing is changed, step 4 says so, and the next run reads it again.
  *
  * The archive is not replaced by a new file: recorders append to it without a lock, and a line that came between the copy
@@ -52,8 +53,9 @@ interface CorrectionState extends Totals {
 }
 
 export interface DoubleCountResult {
+  /** False when the run ended before its last session: call it again. */
   done: boolean;
-  /** Sessions left because `maxMs` was over. */
+  /** Sessions left because `maxMs` was over or an error ended the run. */
   remaining: number;
   sessions: number;
   entries: number;
@@ -322,24 +324,31 @@ export async function correctDoubleCounts(opts: {
 }): Promise<DoubleCountResult> {
   const now = opts.now ?? Date.now;
   const state = readState();
-  const result: DoubleCountResult = { done: state.done, remaining: 0, sessions: 0, entries: 0, removedUsd: 0, errors: [] };
+  const result: DoubleCountResult = { done: false, remaining: 0, sessions: 0, entries: 0, removedUsd: 0, errors: [] };
   if (opts.proof && !state.done) throw new Error('The correction from the transcripts has not ended yet');
-  if (state.restored || (state.done && !opts.proof)) return result;
+  if (state.restored || (state.done && !opts.proof)) return { ...result, done: state.done };
 
-  /** False when the archive was replaced: the next run reads it again. */
   const pacer = opts.pacer ?? createCostWritePacer();
-  const finish = async (batch: Batch): Promise<boolean> => {
-    if (!await takeOut(batch, pacer)) return false;
+  const messageOf = (err: unknown) => err instanceof Error ? err.message : String(err);
+  const stopped = (path: string, reason: string, remaining: number): DoubleCountResult => {
+    result.errors.push({ path, error: `${reason}; the next run goes on` });
+    return { ...result, remaining };
+  };
+  const replaced = (remaining: number) => stopped(costArchivePath(), 'was replaced while it was corrected', remaining);
+  /** Steps 2 to 4, after `copy` for step 1. Null, or the result with which the run ends here. */
+  const finish = async (batch: Batch, remaining: number, copy?: () => void): Promise<DoubleCountResult | null> => {
+    try {
+      copy?.();
+      if (!await takeOut(batch, pacer)) return replaced(remaining);
+      addTo(state, batch);
+      saveState(state);
+    } catch (err) {
+      return stopped(batch.session, messageOf(err), remaining);
+    }
     result.sessions += 1;
     result.entries += batch.lines.length;
     result.removedUsd += batch.usd;
-    addTo(state, batch);
-    saveState(state);
-    return true;
-  };
-  const replaced = (remaining: number): DoubleCountResult => {
-    result.errors.push({ path: costArchivePath(), error: 'was replaced while it was corrected; the next run goes on' });
-    return { ...result, remaining };
+    return null;
   };
 
   let unfinished: Batch | undefined;
@@ -348,7 +357,8 @@ export async function correctDoubleCounts(opts: {
     unfinished = finished ? undefined : batch;
     if (finished?.lines) addTo(state, batch);
   });
-  if (unfinished && !await finish(unfinished)) return replaced(1);
+  const end = unfinished && await finish(unfinished, 1);
+  if (end) return end;
 
   const transcripts = opts.proof ? null : transcriptsBySession(result.errors);
   const sessions = await groupsInArchive(opts.proof ?? transcripts!);
@@ -356,17 +366,19 @@ export async function correctDoubleCounts(opts: {
   const start = now(); // the archive was read by now, which takes as long for one session as for all
   for (const [i, session] of chosen.entries()) {
     if (i > 0 && now() - start >= opts.maxMs) return { ...result, remaining: chosen.length - i };
+    let batch: Batch | null = null;
     try {
       const proof = opts.proof ? { replies: opts.proof.get(session)!, whole: false } : await proofOfSession(transcripts!.get(session)!);
-      const batch = makeBatch(session, sessions.get(session)!, proof);
-      if (batch !== null) {
-        appendCopy(batch);
-        if (!await finish(batch)) return replaced(chosen.length - i);
-      }
+      batch = makeBatch(session, sessions.get(session)!, proof);
     } catch (err) {
       if (err instanceof ArchiveReplaced) return replaced(chosen.length - i);
       // Left as it is, and not tried again in each run: a transcript that cannot be read proves nothing.
-      result.errors.push({ path: session, error: err instanceof Error ? err.message : String(err) });
+      result.errors.push({ path: session, error: messageOf(err) });
+    }
+    if (batch !== null) {
+      const found = batch;
+      const ended = await finish(found, chosen.length - i, () => appendCopy(found));
+      if (ended) return ended;
     }
     if (!opts.proof) {
       state.after = session;

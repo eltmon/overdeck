@@ -318,12 +318,30 @@ describe('taking out what was counted twice', () => {
     expect(counted()).toEqual(everywhere(1));
   });
 
+  it.each([['the last session', 1], ['a session with another one after it', 2]])('goes on in the next run when an error ends %s halfway', async (_name, sessions) => {
+    const { db, run, recorded, counted, corrected } = await load();
+    const { createCostWritePacer } = await import('../../overdeck/cost-batch.js');
+    for (let n = 1; n <= sessions; n++) { transcript(n, ['a', 'a', 'a', 'a', 'a', 'a']); recorded(n, 6); }
+    const locked = () => db.exec("CREATE TEMP TRIGGER IF NOT EXISTS locked BEFORE DELETE ON cost_events BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+    const pacer = createCostWritePacer({ maxRowsPerTx: 1, maxLockHoldMs: 1, now: clock(() => {}), sleep: async () => locked() });
+    expect(await run({ pacer })).toMatchObject({ done: false, sessions: 0, remaining: sessions, errors: [{ path: id(1), error: expect.stringContaining('database is locked') }] });
+    expect(counted()).toMatchObject({ archive: 6 * sessions, rows: 6 * sessions - 1 }); // the first transaction went through
+    expect(await run()).toMatchObject({ done: false, sessions: 0, remaining: 1, errors: [{ path: id(1) }] }); // still locked
+    db.exec('DROP TRIGGER locked');
+    expect(await run()).toMatchObject({ done: true, sessions, remaining: 0, errors: [] });
+    expect(counted()).toEqual(everywhere(sessions));
+    expect(corrected()?.usd).toBe(5 * sessions);
+  });
+
   it('takes a proof in place of transcripts, after the normal run', async () => {
-    const { run, recorded, counted, corrected } = await load();
+    const { db, run, recorded, counted, corrected } = await load();
     for (const n of [1, 2]) recorded(n, 2);
     const proof = new Map<string, TranscriptReplies>([[id(2), new Map([[replyKey('gpt-5.6-sol', [2, 20, 0, 0]), { messages: 1, lines: 2 }]])]]);
     await expect(run({ proof })).rejects.toThrow('has not ended yet');
     expect(await run()).toMatchObject({ done: true, sessions: 0 });
+    db.exec("CREATE TEMP TRIGGER locked BEFORE DELETE ON cost_events BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+    expect(await run({ proof })).toMatchObject({ done: false, sessions: 0, remaining: 1 });
+    db.exec('DROP TRIGGER locked');
     expect(await run({ proof })).toMatchObject({ done: true, sessions: 1, entries: 1 });
     expect(await run({ proof })).toMatchObject({ sessions: 0 });
     expect(counted()).toEqual(everywhere(3));

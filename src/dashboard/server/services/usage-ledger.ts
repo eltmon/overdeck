@@ -38,7 +38,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open as openFile, readFile, rename, rm, stat as statFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { doubleCountedMark } from '../../../lib/costs/double-counted-file.js';
+import { doubleCountedMark, markedSize } from '../../../lib/costs/double-counted-file.js';
 import { getEventsFilePath } from '../../../lib/costs/events.js';
 import { localDayStartIso } from '../../../lib/costs/request-digest.js';
 
@@ -280,19 +280,26 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       await handle.close();
     }
   };
+  const markOf = (kept: KeptLedger) => kept.doubleCounted ?? '';
   const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  /** Take the kept rows over when they fit this archive. A missing or broken file only means a full read. */
-  const loadKept = async (path: string, info: { ino: number; size: number }): Promise<void> => {
+  /**
+   * Take the kept rows over when they fit this archive. A missing or broken file only means a full read.
+   *
+   * `since` is for rows that the worker has just read: a correction may have gone on meanwhile, so a mark from then on is
+   * good enough. It stays with the rows, and the next catchUp begins again, in the worker and not here (PAN-7841).
+   */
+  const loadKept = async (path: string, info: { ino: number; size: number }, since?: string): Promise<void> => {
     if (!deps.keptFile) return;
     try {
       const kept = JSON.parse(await readFile(deps.keptFile, 'utf8')) as KeptLedger;
       if (kept.version !== 2 || kept.inode !== info.ino || !(kept.offset > 0) || kept.offset > info.size
-        || (kept.doubleCounted ?? '') !== doubleCounted || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
+        || !(markOf(kept) === doubleCounted || (since !== undefined && markedSize(markOf(kept)) >= markedSize(since))) || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
         || kept.before !== await hashBefore(path, kept.offset)) return;
       for (const [key, row] of kept.rows) rowMap.set(key, row);
       offset = kept.offset;
       oldest = kept.oldest;
+      doubleCounted = markOf(kept);
       keptAt = now();
     } catch {
       reset();
@@ -332,11 +339,14 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       await loadKept(path, info);
       if (deps.rebuild && info.size - offset > REBUILD_BYTES) {
         // When the worker fails, the lines are read here, as before.
-        await deps.rebuild().catch((error: unknown) => console.warn('[usage-ledger] rebuild failed:', error instanceof Error ? error.message : String(error)));
+        const rebuilt = await deps.rebuild().then(() => true, (error: unknown) => {
+          console.warn('[usage-ledger] rebuild failed:', error instanceof Error ? error.message : String(error));
+          return false;
+        });
         reset();
         info = await stat(path);
         doubleCounted = await doubleCountedMark(path);
-        await loadKept(path, info);
+        await loadKept(path, info, rebuilt ? mark : undefined);
       }
     }
     inode = info.ino;

@@ -17,6 +17,9 @@ describe('DoubleCountedNotice', () => {
     render(<DoubleCountedNotice corrected={null} />);
     expect(notice()).toBeNull();
     cleanup();
+    render(<DoubleCountedNotice corrected={{ ...CORRECTED, usd: 0 }} />);
+    expect(notice()).toBeNull(); // entries without a price
+    cleanup();
     render(<DoubleCountedNotice corrected={CORRECTED} />);
     expect(notice()!.textContent).toContain(`Costs from ${day(CORRECTED.from)} to ${day(CORRECTED.to)} are lower by $12.50: replies had been counted twice.`);
     cleanup();

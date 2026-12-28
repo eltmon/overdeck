@@ -17,3 +17,6 @@ export async function doubleCountedMark(archivePath: string): Promise<string> {
   const info = await stat(doubleCountedPath(archivePath)).catch(() => null);
   return info === null ? '' : `${info.size}:${info.mtimeMs}`;
 }
+
+/** The size in a mark. The file only grows until a person puts everything back, so a greater one is a later one. */
+export const markedSize = (mark: string): number => Number(mark.split(':')[0]);

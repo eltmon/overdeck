@@ -4857,7 +4857,7 @@ root renders so App's first tab is already `usage`.
   transcripts are whole: not changed for an hour, not cut off, every line readable, and with the counts of every entry of the
   session. The time does not matter there: the recorder stored that of its hook, up to a minute later. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
   paced transactions; overwrite the archive lines and the line break before them
-  **in place with spaces**; add a finished line. After a stop the next run
+  **in place with spaces**; add a finished line. After a stop or an error, which ends the run, the next one
   repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.
 - **Archive lines can end with many spaces** (PAN-7841). A new file with a rename would lose lines that a recorder appends
   meanwhile, because recorders take no lock. In place the inode, the size and all offsets stay, and no blank line appears.

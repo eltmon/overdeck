@@ -51,6 +51,21 @@
       "id": "D7",
       "summary": "For the measured machine most transcripts are deleted. The proof is a list of groups that was made from old backup copies. It is at ~/.overdeck/pan-7841-double-costs-proof.json (mode 600), outside of every repository, and is deleted when the correction has run. It is given once to correctDoubleCounts as `proof` by hand; the product gets no command for it.",
       "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D8",
+      "summary": "An error after the copy of a session was begun ends the run, with done false. The unfinished session then stays the last one in the copy, and the next run repeats it. Before, the session was passed over and never repaired. Only a transcript that cannot be read is still passed over.",
+      "recordedAt": "2026-12-28T21:59:52Z"
+    },
+    {
+      "id": "D9",
+      "summary": "The same holds for a run with a proof in place of transcripts. The normal run does not repeat its unfinished session, because it has ended by then; the run with the proof is called again until it says done.",
+      "recordedAt": "2026-12-28T21:59:52Z"
+    },
+    {
+      "id": "D10",
+      "summary": "After a read in the worker the usage ledger takes its rows also when the correction went on meanwhile. They keep the older mark, so the next read begins again in the worker, never on the main thread.",
+      "recordedAt": "2026-12-28T21:59:52Z"
     }
   ],
   "hazards": [

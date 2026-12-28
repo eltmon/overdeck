@@ -6,7 +6,7 @@ export interface DoubleCounted { usd: number; from: string; to: string }
 
 /** PAN-7841: the server took out replies that had been counted twice, so the figures of those days have shrunk. */
 export function DoubleCountedNotice({ corrected }: { corrected: DoubleCounted | null | undefined }) {
-  if (!corrected) return null;
+  if (!corrected || corrected.usd === 0) return null; // 0: only entries without a price were taken out
   const { usd, from, to } = corrected;
   const [first, last] = [longDay(from), longDay(to)];
   return (
