@@ -817,11 +817,18 @@ failed spec, as the artifact `playwright-failures-<shard>-<attempt>`, for 7 days
 (PAN-7589). Fetch it with `gh run download <run-id> -n <name>`. Nothing else
 from `test-results` is uploaded.
 
+**The tmux server of a test dashboard (PAN-7768).** A dashboard starts a tmux server on a socket of its own home, and that
+server is no child of it. `startIsolatedDashboard()` ends it in `stop()`, after a start that failed, and when the test
+process exits without `stop()`. A run that is killed (`SIGKILL`) cannot do that, so each run, on CI too, looks before and
+after itself for tmux servers whose test process is dead (`test-owner.pid` in the home), ends them, removes their home
+and names them: `[test-tmux] before the run: ended 2 tmux server(s) …`. A spec that starts `dist/dashboard/server.js`
+itself calls `ownTestHome()` and `removeTestHome()` (`tests/helpers/test-tmux-servers.ts`).
+
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this
 project's config, so it does not join the queue. Outside CI,
 `playwright.config.ts` caps local runs at 4 workers (pass `--workers <n>` to
-override) and loads `tests/playwright-gate-admission.ts` as `globalSetup`, so
+override) and its `globalSetup` calls `tests/playwright-gate-admission.ts`, so
 a local run waits for a free slot exactly as a direct Vitest run or a `tsc`
 lane does, and is told to stop after holding its slot for 10 minutes. Split a
 long `--repeat-each` run into a few shorter commands instead of one big one:
