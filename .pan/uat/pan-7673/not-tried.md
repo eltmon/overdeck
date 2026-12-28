@@ -8,3 +8,13 @@ The operator was asked once, in four parts, which of these may be tried. The que
 - No run started, so there is no event to send again. **Redeliver** was not available: it needs the App's settings page.
 - The main dashboard's `config.yaml` and `projects.yaml` have 0 entries for `overdeck-github-check`. None was ever added.
 - Kept for a later try: the private repository `eltmon/overdeck-github-check`, which holds only a README.
+
+## Jira Cloud
+
+- Not tried. No site, project or API token was created, so there was no token to delete.
+- The main dashboard has 0 triggers and 0 projects of a test site. Its Tracker Keys were not changed for this check.
+
+## Rally
+
+- Not tried. No Rally outside an employer or customer is known, and no key was asked for or used.
+- Starts from Rally are no longer refused since PAN-6605. That is tested only with made-up answers.

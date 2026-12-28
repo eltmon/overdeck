@@ -9,9 +9,9 @@ A part is either tried, with a day and a result, or not tried with the real serv
 | Part | Tried | Day (UTC) | Result | Evidence or issue |
 | --- | --- | --- | --- | --- |
 | [GitHub Issues](#github-issues) | no | | Not tried with the real service: the operator had not answered whether the GitHub App may write to issues | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Jira Cloud](#jira-cloud) | no | | Not tried with the real service | |
+| [Jira Cloud](#jira-cloud) | no | | Not tried with the real service: it needs an Atlassian sign-in, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
-| [Rally](#rally) | no | | Not tried with the real service | |
+| [Rally](#rally) | no | | Not tried with the real service: Rally has no free test access, and no Rally outside an employer or customer is known. Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605) | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service | |
 | [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service | |
 | Linear | yes | 2026-12-14 and 2026-12-15 | All 15 checks passed | [Runbook](LINEAR-AGENT-LIVE-CHECK.md), [PAN-6150](https://github.com/eltmon/overdeck/issues/6150), [evidence](../.pan/uat/pan-6150/README.md) |
@@ -88,15 +88,26 @@ Runs on the main dashboard, because the App's events arrive only there. The priv
 
 ## Jira Cloud
 
-Needs an Atlassian sign-in with a private account and a free, empty site. It runs on the main dashboard with an inbox trigger.
+Runs on the main dashboard with an inbox trigger, because Jira Cloud's events come in through the overdeck.ai inbox.
 
-**Status: not tried with the real service.**
+1. Somebody signs in to Atlassian with a private account. Create a free site `overdeck-factory-check` with project `ODC` and an API token.
+2. Register project `odc`. Put the token, the email and the site in Settings → Tracker Keys. Move the token through a protected field, never through the chat.
+3. Run `pan triggers add odc --jira-project odc --allow me --inbox` and build the two printed rules in Jira. If the inbox is refused, send the printed body with `curl` after the real label or comment, and record "automation rule not tried".
+4. Run step 7 of [Jira Data Center](#jira-data-center) without the second user. The test repository needs a CI job here too.
+
+**Cleanup.** Remove the trigger, the keys and the project, and delete the API token. Keep the site.
+
+**Status (2026-12-28): not tried with the real service.** The operator was asked for the sign-in and had not answered.
 
 ## Rally
 
 Needs a Rally that belongs to no employer or customer. Rally has no free access, and its sandbox has no API keys.
 
-**Status: not tried with the real service.** Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605).
+1. Get the API key through a protected field and use it only in machine F's wrapper, never in `~/.overdeck.env`.
+2. Do the four read checks in "Implementation checkpoint" of the draft plan `.pan/drafts/pan-6509.md`.
+3. In a throwaway project, write `@overdeck start` in the discussion of the test work item and follow one run to its end.
+
+**Status (2026-12-28): not tried with the real service.** Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605).
 
 ## Shared queue and notes
 
