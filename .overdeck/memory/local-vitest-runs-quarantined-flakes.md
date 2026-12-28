@@ -10,4 +10,4 @@ vitest.config.ts excludes the files listed in scripts/flaky-quarantine.txt only 
 
 **Why:** a quarantined test failing in a local full run once looked like a release blocker, and another looked like a merge regression; both passed alone.
 
-**How to apply:** when a local run is red, check the failing file against scripts/flaky-quarantine.txt and re-run it alone. If it is quarantined, judge the change by the CI run for that commit. pan release stable --skip-tests skips only the local preflight tests.
+**How to apply:** when a local run is red, check the failing file against scripts/flaky-quarantine.txt and re-run it alone. If it is quarantined, judge the change by the CI run for that commit. pan release takes that CI run as the proof and runs no tests itself (PAN-7810).

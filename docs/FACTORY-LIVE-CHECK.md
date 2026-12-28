@@ -1,6 +1,6 @@
 # Software factory live check
 
-How to try each part of the software factory once with the real service, and what each try found ([PAN-7673](https://github.com/eltmon/overdeck/issues/7673)). The automated tests of these parts use made-up answers; the [factory pilot](PIPELINE-GATES.md) does too. The evidence files are in `.pan/uat/pan-7673/`.
+How to try each part of the software factory once with the real service, and what each try found ([PAN-7673](https://github.com/eltmon/overdeck/issues/7673)). The automated tests of these parts use made-up answers; the [factory pilot](PIPELINE-GATES.md) does too. The evidence files are in `.pan/uat/pan-7673/` (first try) and `.pan/uat/pan-7779/` (second try).
 
 ## Results
 
@@ -8,12 +8,12 @@ A part is either tried, with a day and a result, or not tried with the real serv
 
 | Part | Tried | Day (UTC) | Result | Evidence or issue |
 | --- | --- | --- | --- | --- |
-| [GitHub Issues](#github-issues) | no | | Not tried with the real service: the operator had not answered whether the GitHub App may write to issues | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Jira Cloud](#jira-cloud) | no | | Not tried with the real service: it needs an Atlassian sign-in, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
+| [GitHub Issues](#github-issues) | yes | 2026-12-28 | Works from the mention to "ready to merge": one start, one status comment edited in place, the question and its answer, stop, and no second run for a delivery sent again. Defect found: a project added while the dashboard ran had its events refused until a restart ([#7792](https://github.com/eltmon/overdeck/issues/7792)); fixed in 0.102.1, not tried again with the real service | [Run](../.pan/uat/pan-7779/github-issues.md) |
+| [Jira Cloud](#jira-cloud) | yes | 2026-12-28 | Works from the label to the merge, with Jira Cloud's own automation rules and the overdeck.ai inbox: one status comment edited in place, the question and its answer, "ready to merge", and stop. No defect found | [Run](../.pan/uat/pan-7779/jira-cloud.md) |
+| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed and tried again with a real Jira the same day; each repair holds: a project without a `workspace:` block refused the first start and committed Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira said "working" when no agent ran ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links used port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [First try](../.pan/uat/pan-7673/jira-data-center.md), [repairs](../.pan/uat/pan-7779/jira-repairs.md) |
 | [Rally](#rally) | no | | Not tried with the real service: Rally has no free test access, and no Rally outside an employer or customer is known. Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605) | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
+| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: the operator chose on 2026-12-28 to leave it untested. It needs a second account | [PAN-7779](https://github.com/eltmon/overdeck/issues/7779) |
+| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service: the operator chose on 2026-12-28 to leave it untested. It needs a second account | [PAN-7779](https://github.com/eltmon/overdeck/issues/7779) |
 | Linear | yes | 2026-12-14 and 2026-12-15 | All 15 checks passed | [Runbook](LINEAR-AGENT-LIVE-CHECK.md), [PAN-6150](https://github.com/eltmon/overdeck/issues/6150), [evidence](../.pan/uat/pan-6150/README.md) |
 
 ## Rules
@@ -26,6 +26,8 @@ A part is either tried, with a day and a result, or not tried with the real serv
   node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673
   node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673
   ```
+
+  Scan the folder of the run you write, for example `.pan/uat/pan-7779`.
 
 - Never print `~/.overdeck/config.yaml` and never search it for a key name. Compare SHA-256 digests to prove that it did not change.
 - Every run uses the same test issue: "Add one line to NOTES.md with a word. First ask the operator with the AskUserQuestion tool: which word, alpha or beta?" It names AskUserQuestion because Overdeck never posts `pan ask` decisions to GitHub or Jira.
@@ -51,6 +53,13 @@ Two extra dashboards run on the same computer, each with its own home. They are 
 
 This part needs nobody else. Prepare machine F first, because the test license runs for 3 hours.
 
+**Before a second run on the same machine F:**
+
+- Point F's `server.js` link and the path in its `bin/pan` at the build under test, while F is stopped. Remove F's old trigger.
+- Rename `delegation-ledger.json` and `jira-delegations.json` in F's `integrations/`. A new Jira repeats the old event numbers, and F would drop them as already handled.
+- Read `.git/info/exclude` of the test clone. It must not hide `.claude/`: an agent of an earlier run may have added that line, and then a run cannot show [#7728](https://github.com/eltmon/overdeck/issues/7728).
+- After step 3, create as many filler issues as F has old test issues. A new Jira counts from ODF-1 again, and F still holds branches and records of those keys.
+
 1. Start Jira and a database. The image offers no built-in database, so it needs PostgreSQL:
 
    ```bash
@@ -65,12 +74,12 @@ This part needs nobody else. Prepare machine F first, because the test license r
 3. Paste Atlassian's [10 user Jira Software Data Center license, expires in 3 hours](https://developer.atlassian.com/platform/marketplace/timebomb-licenses-for-testing-server-apps/). Never commit it. Create project `ODF` and two users; the second stays off the list.
 4. Create a personal access token. Put it and `http://127.0.0.1:8095` in F's `config.yaml` as `tracker_keys.jira` and `tracker_keys.jira_base_url`, not in `~/.overdeck.env`, which every dashboard reads. Restart F.
 5. Give the test repository a CI job. Without a green pipeline Overdeck never posts "ready to merge".
-6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist.
-7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge`; the "done" comment arrives. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
+6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist. An agent can make both rules and the allowlist entry through Jira's REST interfaces (`/rest/cb-automation/latest/project/<id>/rule`, `/rest/whitelist/latest/`).
+7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge` after the "ready to merge" comment; the status comment says "merged". Overdeck posts one result comment per run, so a "done" comment arrives only when no "ready to merge" comment came first. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
 
 **Cleanup.** Stop F by the pid that listens on 3413. Remove both containers and the network `odf-net`. Keep F's home, `~/Projects/overdeck-factory-check` and the GitLab repository for the next run.
 
-**Status (2026-12-28): tried, works.** The table above links the three defects it showed. They are fixed on `main`; the fixes were not tried again with a real Jira. [Evidence](../.pan/uat/pan-7673/jira-data-center.md).
+**Status (2026-12-28): tried, works.** The table above links the three defects the first try showed. A second try with a real Jira confirmed each repair. Evidence: [first try](../.pan/uat/pan-7673/jira-data-center.md), [repairs](../.pan/uat/pan-7779/jira-repairs.md).
 
 ## GitHub Issues
 
@@ -78,26 +87,26 @@ Runs on the main dashboard, because the App's events arrive only there. The priv
 
 1. The operator gives the App `overdeck-agent` "Issues: read and write" and the "Issue comment" event, accepts both on the installation and adds the test repository there. The permission applies to every repository the App covers. `pan github status` then lists neither as missing.
 2. Save the SHA-256 digests of `~/.overdeck/config.yaml` and `~/.overdeck/projects.yaml`. Register the test project with prefix `OGC` and quality gates that run `true`. Turn delegation on for this repository only, as [the user docs](../configuration/issue-trackers.mdx) say. The delegation row of `pan doctor` is ok.
-3. Give the repository a CI job. Without green checks Overdeck never posts "ready to merge".
+3. Give the repository a CI job. Without green checks Overdeck never posts "ready to merge". A commit status can stand in: after each push to the pull request, set `state=success` and `context=live-check` on the head commit.
 4. Open the test issue and comment `@overdeck-agent please do this`. Expect one start, one status comment that is edited in place, and the question as a comment. Answer with `@overdeck-agent 2` and expect one "is ready" comment. On a second issue: start, then `@overdeck-agent stop`.
-5. Press **Redeliver** on one delivery in the App's webhook history. No second run starts.
+5. Press **Redeliver** on one delivery in the App's webhook history, or ask GitHub for it with `POST /app/hook/deliveries/<id>/attempts` as the App. No second run starts.
 
 **Cleanup.** Remove the project and the delegation entry, keep other edits made meanwhile, and compare the digests. Keep the repository.
 
-**Status (2026-12-28): not tried with the real service.** The operator was asked for the permission and had not answered.
+**Status (2026-12-28): tried, works.** The one defect, [#7792](https://github.com/eltmon/overdeck/issues/7792), is fixed in 0.102.1 and was not tried again with the real service. The App keeps the permission to write issues. Evidence: [the run](../.pan/uat/pan-7779/github-issues.md).
 
 ## Jira Cloud
 
 Runs on the main dashboard with an inbox trigger, because Jira Cloud's events come in through the overdeck.ai inbox.
 
-1. Somebody signs in to Atlassian with a private account. Create a free site `overdeck-factory-check` with project `ODC` and an API token.
+1. Somebody signs in to Atlassian with a private account. Create a free site `overdeck-factory-check` with project `ODC` and an API token. Atlassian emails a code before it shows the token page, so that person must be there to create the token and to revoke it.
 2. Register project `odc`. Put the token, the email and the site in Settings → Tracker Keys. Move the token through a protected field, never through the chat.
-3. Run `pan triggers add odc --jira-project odc --allow me --inbox` and build the two printed rules in Jira. If the inbox is refused, send the printed body with `curl` after the real label or comment, and record "automation rule not tried".
-4. Run step 7 of [Jira Data Center](#jira-data-center) without the second user. The test repository needs a CI job here too.
+3. Run `pan triggers add odc --jira-project odc --allow me --inbox` and build the two printed rules in Jira, under **Space settings → Automation**, where Jira calls them flows. An agent can also make them through Jira's [automation REST interface](https://developer.atlassian.com/cloud/automation/rest/api-group-rule-management/). If the inbox is refused, send the printed body with `curl` after the real label or comment, and record "automation rule not tried".
+4. Run step 7 of [Jira Data Center](#jira-data-center) without the second user. The test repository needs a CI job here too. Jira Cloud has no allowlist to fill.
 
-**Cleanup.** Remove the trigger, the keys and the project, and delete the API token. Keep the site.
+**Cleanup.** Remove the trigger in **Settings → Anywhere → Triggers**, which also deletes its inbox. Do not use `pan triggers remove` here: it leaves the inbox behind. Stop the `ODC` agents, delete the two rules, remove the keys and the project, and revoke the API token. Keep the site.
 
-**Status (2026-12-28): not tried with the real service.** The operator was asked for the sign-in and had not answered.
+**Status (2026-12-28): tried, works.** No defect found. Evidence: [the run](../.pan/uat/pan-7779/jira-cloud.md).
 
 ## Rally
 
@@ -121,4 +130,4 @@ Runs on machines F and S: two accounts, two dashboards on one computer. Never wr
 
 **Cleanup.** Remove the member, end the grant, and stop F and S by the pids that listen on 3413 and 3414.
 
-**Status (2026-12-28): not tried with the real service.** The operator was asked for a second account and had not answered.
+**Status (2026-12-28): not tried with the real service.** The operator chose on 2026-12-28 to leave it untested.

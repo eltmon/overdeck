@@ -101,7 +101,9 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 
 ### Delegate from GitHub Issues
 
-**Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
+**Tried with the real service on 2026-12-28.** A mention started the agent, the question and its answer went through the issue, and Overdeck posted "is ready". `stop` stopped a second run, and a delivery that GitHub sent again started nothing.
+
+The try showed one defect: a project added while the dashboard ran had its events refused until a restart ([#7792](https://github.com/eltmon/overdeck/issues/7792)). It is fixed since Overdeck 0.102.1; only on an older version do you need to run `pan restart` after you add a project. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
 
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
@@ -643,8 +645,8 @@ The same Jira email and API token that authenticate the tracker also sign agents
 
 ### Delegate work from Jira with status and comment replies
 
-- **Jira Cloud:** **Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
-- **Jira Data Center:** Tried with the real service on 2026-12-28 (version 10.3). It works from the label to the merge. The try showed three defects, which are fixed since ([#7728](https://github.com/eltmon/overdeck/issues/7728), [#7729](https://github.com/eltmon/overdeck/issues/7729), [#7730](https://github.com/eltmon/overdeck/issues/7730)); the fixes were not tried again with a real Jira.
+- **Jira Cloud:** Tried with the real service on 2026-12-28. It works from the label to the merge, with Jira's own automation rules and the overdeck.ai inbox. The try showed no defect.
+- **Jira Data Center:** Tried with the real service on 2026-12-28 (version 10.3). It works from the label to the merge. The try showed three defects ([#7728](https://github.com/eltmon/overdeck/issues/7728), [#7729](https://github.com/eltmon/overdeck/issues/7729), [#7730](https://github.com/eltmon/overdeck/issues/7730)). They are fixed, and a second try with a real Jira on the same day confirmed each fix.
 
 A Jira trigger lets people hand Jira issues to Overdeck from Jira. Adding a label to an issue starts it, a comment that starts with `/overdeck` stops it or writes to the agent, and Overdeck reports progress, questions and the result as Jira comments. Each project opts in with its own trigger. Without one, Overdeck never reads Jira for delegation, and polling, status writes and pull request links work as before.
 
@@ -657,16 +659,16 @@ Only the Jira users you name can act. Overdeck never trusts the request itself: 
    ```
 
    It prints the trigger URL once and the two rules below with that URL filled in. Publish `/hooks` with [Tailscale Funnel](/configuration/triggers#publish-with-tailscale-funnel), or add `--inbox` to hold deliveries while this machine is off.
-2. In the Jira project, open **Project settings → Automation** and create two rules. Each uses the action **Send web request** with the printed URL, method `POST`, header `Content-Type: application/json` and web request body **Custom data**. Mark the URL as hidden where Jira offers it.
+2. In the Jira project, open **Space settings → Automation** (Jira Data Center: **Project settings → Automation**) and create two rules, which Jira Cloud calls flows. Each uses the action **Send web request** with the printed URL, method `POST`, header `Content-Type: application/json` and web request body **Custom data**. Mark the URL as hidden where Jira offers it.
 
 | Rule | Jira trigger | Condition | Web request body |
 | --- | --- | --- | --- |
-| Overdeck: start | Field value changed (field: Labels) | Labels contains `overdeck` | `{"v":1,"event":"label","issue":"{{issue.key}}"}` |
+| Overdeck: start | Field value changed (field: Labels) | `{{issue.labels}}` contains `overdeck` | `{"v":1,"event":"label","issue":"{{issue.key}}"}` |
 | Overdeck: comments | Work item commented | `{{comment.body}}` starts with `/overdeck` | `{"v":1,"event":"comment","issue":"{{issue.key}}","comment":"{{comment.id}}"}` |
 
 Use your own start label in the first condition when you passed `--start-label`.
 
-The table uses the names of Jira Cloud. Jira Data Center 10.3 differs in these places:
+The table uses the names of Jira Cloud, which shows both conditions as **Compare two values**. For the start rule, `pan triggers add` prints `Labels contains overdeck` instead. The Jira Cloud try used the form in the table. Jira Data Center 10.3 differs in these places:
 
 - The comment trigger is called **Issue commented**, and the request body field is called **Webhook body**. Jira offers no option to hide the URL.
 - For the label condition, choose **Issue fields condition**, then `Labels` and **contains any of**. Jira offers only labels that an issue already has, so add the start label to any issue before you build the rule.
@@ -675,7 +677,7 @@ The table uses the names of Jira Cloud. Jira Data Center 10.3 differs in these p
 
 #### Worked example
 
-Dana adds the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that Dana made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. Dana comments `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge, and after the merge that it is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
+Dana adds the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that Dana made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. Dana comments `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge. It posts one result comment per run, so after the merge only the status comment changes, to "merged". If the merge comes before "ready to merge", as in a repository without checks, the result comment says that ACME-12 is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
 
 Overdeck keeps one status comment per run and edits it in place without notifying anyone:
 

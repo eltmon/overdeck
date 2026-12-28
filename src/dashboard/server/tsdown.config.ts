@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { defineConfig } from 'tsdown';
 import { BUILT_IN, SERVER_ENTRIES } from '../../../scripts/bundled-packages.mjs';
+import { removeOldOutput } from '../../../scripts/old-server-output.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -110,6 +111,16 @@ function parcelWatcherIsolationAssertion() {
   };
 }
 
+function oldOutputRemoval(folder: string) {
+  return {
+    name: 'old-output-removal',
+    writeBundle(_outputOptions: unknown, bundle: Record<string, { type: string; fileName: string; isEntry?: boolean }>) {
+      const files = Object.values(bundle);
+      removeOldOutput(folder, new Set(files.map((file) => file.fileName)), files.filter((file) => file.isEntry).map((file) => file.fileName));
+    },
+  };
+}
+
 export default defineConfig(async () => {
   const repoRoot = resolve(import.meta.dirname, '../../..');
   const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
@@ -164,6 +175,7 @@ export default defineConfig(async () => {
       configYamlSingleChunkAssertion(),
       deaconEntryChunkAssertion(),
       parcelWatcherIsolationAssertion(),
+      oldOutputRemoval(resolve(repoRoot, 'dist/dashboard')),
     ],
     deps: {
       alwaysBundle: [/^@overdeck\//, 'es-module-lexer', BUILT_IN],

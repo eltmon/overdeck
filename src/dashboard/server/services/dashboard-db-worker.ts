@@ -45,6 +45,7 @@ import { embedSessions } from '../../../lib/conversations/embeddings/index.js';
 import type { EmbedSessionsOptions } from '../../../lib/conversations/embeddings/index.js';
 import { collectCodexCostEvents } from '../../../lib/overdeck/cost.js';
 import { correctClaudeCosts } from '../../../lib/costs/claude-cost-correction.js';
+import { makeUpClaudeCosts } from '../../../lib/costs/claude-cost-makeup.js';
 import { collectPiCostEvents } from '../../../lib/costs/reconciler.js';
 import { parseAcpConversationMessages } from './acp-conversation-parser.js';
 import { parseCodexConversationMessages } from './codex-conversation-parser.js';
@@ -183,6 +184,7 @@ async function runJob(
     case 'costReconcileSweep': {
       const sweep = payload as CostReconcileSweep;
       if (sweep.source === 'claude-correction') return correctClaudeCosts({ maxMs: sweep.maxMs });
+      if (sweep.source === 'claude-makeup') return makeUpClaudeCosts({ maxMs: sweep.maxMs });
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: emitProgress })
