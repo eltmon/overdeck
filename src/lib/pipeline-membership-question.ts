@@ -165,6 +165,8 @@ interface Reading {
   readAt: number;
   first: RawRepository | null;
   lists: IssuePages[] | null;
+  /** Some of its pages are from an earlier try. */
+  wasCutOff?: boolean;
 }
 
 /**
@@ -179,23 +181,22 @@ export function resetCutOffReadsForTests(): void {
   cutOff.clear();
 }
 
-function cutOffRead({ repository, since, labelled }: RepositoryQuestion): Reading | null {
-  const reading = cutOff.get(repository.toLowerCase());
-  return reading && reading.question.since === since && reading.question.labelled === labelled ? reading : null;
+/** Takes it out: a second question that leaves meanwhile reads for itself, or both would turn the same pages. */
+function takeCutOff({ repository, since, labelled }: RepositoryQuestion): Reading | null {
+  const key = repository.toLowerCase();
+  const reading = cutOff.get(key);
+  if (!reading || reading.question.since !== since || reading.question.labelled !== labelled) return null;
+  cutOff.delete(key);
+  return { ...reading, wasCutOff: reading.lists !== null };
 }
 
 /** The answer of one repository, after the pages behind the first. */
 async function complete(question: RepositoryQuestion, reading: Reading, graphql: MembershipGraphql): Promise<RepositoryAnswer> {
-  const key = question.repository.toLowerCase();
-  const wasCutOff = cutOff.get(key) === reading && reading.lists !== null;
   try {
     await readPages(question, reading, graphql);
-    const whole = wasCutOff ? await withChangesSince(answerOf(reading), question.repository, graphql) : answerOf(reading);
-    cutOff.delete(key);
-    return whole;
+    return reading.wasCutOff ? await withChangesSince(answerOf(reading), question.repository, graphql) : answerOf(reading);
   } catch (error) {
-    if (limitRefusedUntil(error) === null) cutOff.delete(key);
-    else cutOff.set(key, Object.assign(reading, { question }));
+    if (limitRefusedUntil(error) !== null) cutOff.set(question.repository.toLowerCase(), { ...reading, question });
     throw error;
   }
 }
@@ -280,11 +281,12 @@ function requestsOf(questions: readonly RepositoryQuestion[]): RepositoryQuestio
 export async function askMembership(questions: readonly RepositoryQuestion[], graphql: MembershipGraphql): Promise<Map<string, RepositoryAnswer | Error>> {
   const readAt = Date.now();
   const firsts: Array<{ question: RepositoryQuestion; raw: RawRepository | Reading | Error }> = [];
-  for (const question of questions) {
-    const reading = cutOffRead(question);
+  const others = questions.filter((question) => {
+    const reading = takeCutOff(question);
     if (reading) firsts.push({ question, raw: reading });
-  }
-  for (const request of requestsOf(questions.filter((question) => cutOffRead(question) === null))) {
+    return reading === null;
+  });
+  for (const request of requestsOf(others)) {
     const answers = await send(request.map((question) => ({ repository: question.repository, body: firstPages(question) })), graphql);
     firsts.push(...request.map((question, index) => ({ question, raw: answers[index]! })));
   }

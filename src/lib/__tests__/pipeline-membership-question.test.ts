@@ -254,6 +254,14 @@ describe('askMembership', () => {
       expect(numbers(answer)).toEqual(Array.from({ length: 120 }, (_, i) => 500 + i));
     });
 
+    it('two questions at once do not turn the same pages: each has the whole list', async () => {
+      github['o/r'] = { issues: issues(1, 450), merges: [] };
+      expect(await tryWith(2)).toBeInstanceOf(Error);
+      places = 99;
+      const both = await Promise.all([askMembership([all], limited), askMembership([all], limited)]);
+      expect(both.map((answers) => numbers(answers.get('o/r')!).length)).toEqual([450, 450]);
+    });
+
     it('starts over after another error and for another question, and asks nothing twice without a refusal', async () => {
       github['o/r'] = { issues: issues(1, 250), merges: [] };
       expect(await tryWith(2)).toBeInstanceOf(Error);

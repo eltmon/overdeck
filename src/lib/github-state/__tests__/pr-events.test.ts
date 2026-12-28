@@ -151,6 +151,21 @@ describe('an approval that a merge may wait for, where GitHub calls nothing appr
     expect([saidApproved('o/R', 8, SHA), saidApproved('o/R', 7, null)]).toEqual([false, false]);
   });
 
+  it.each([
+    ['a dismissed review', ['pull_request_review', 'dismissed', { review: { state: 'dismissed', body: '', commit_id: SHA, ...app } }] as const, false],
+    ['changes requested by the owner', review({ ...owner, state: 'changes_requested' }), false],
+    ["the verdict of Overdeck's own App against it", comment({ ...app, body: APPROVED.replace('APPROVED', 'CHANGES_REQUESTED') }), false],
+    ['changes requested by a stranger', review({ ...stranger, state: 'changes_requested' }), true],
+    ['a remark of the owner', review({ ...owner, state: 'commented' }), true],
+  ])('%s after it', (_what, [name, action, over], still) => {
+    event(...review(owner).slice(0, 2) as [string, string], 10, review(owner)[2] as never);
+    expect(saidApproved('o/R', 7, SHA)).toBe(true);
+    event(name, action, 11, over as never);
+    expect(saidApproved('o/R', 7, SHA)).toBe(still);
+    event(...review(owner).slice(0, 2) as [string, string], 12, review(owner)[2] as never);
+    expect(saidApproved('o/R', 7, SHA)).toBe(true);
+  });
+
   it('a new commit is not approved by it', () => {
     event(...(['pull_request_review', 'submitted', 10, { review: { state: 'approved', body: '', commit_id: SHA, ...owner } }] as unknown as Parameters<typeof event>));
     expect(saidApproved('o/R', 7, OTHER)).toBe(false);

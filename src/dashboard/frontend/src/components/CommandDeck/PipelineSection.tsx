@@ -37,8 +37,8 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
-import { keptWords, SCAN_WORDS, type ProjectScanGap } from './projectScan';
-import { asLine, useNextTry } from './useNextTry';
+import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
+import { NextTry } from './NextTry';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -97,7 +97,6 @@ export function PipelineSection({
   onStartIssue,
   selectedIssueId = null,
 }: PipelineSectionProps) {
-  const nextTry = useNextTry(nextTryAt);
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
   const issuesRaw = useDashboardStore((state) => state.issuesRaw);
@@ -159,7 +158,9 @@ export function PipelineSection({
         {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
         ) : scan ? (
-          keptAt ? `No issue in flight ${keptWords(scan, keptAt, nextTry)}.` : nextTry ? asLine(nextTry) : SCAN_WORDS[scan].line
+          nextTryAt ? (
+            keptAt ? <>No issue in flight as of {scanTime(keptAt)}, <NextTry at={nextTryAt} />.</> : <NextTry at={nextTryAt} sentence />
+          ) : keptAt ? `No issue in flight ${keptWords(scan, keptAt)}.` : SCAN_WORDS[scan].line
         ) : (
           <>
             {NO_ISSUES_IN_FLIGHT}{' '}

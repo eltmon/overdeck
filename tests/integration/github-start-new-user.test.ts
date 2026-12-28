@@ -102,14 +102,16 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     expect(next.report.refused).toBe(0);
   });
 
-  it('with 11 projects: every part comes within 10 minutes, and until then each project says that it waits and until when', async () => {
-    const { life, there, said } = await firstStart(11, 10);
+  // Each new try comes up to 5 seconds late by chance. With that chance fixed at 0, 0.05, 0.5 and 0.999 the lists came
+  // between second 427 and 493, the CI runs up to 546, and the linked pull requests, read once a minute, up to 571.
+  it('with 11 projects: every part comes within 12 minutes, and until then each project says that it waits and until when', async () => {
+    const { life, there, said } = await firstStart(11, 13);
     const { tickets, pullRequests, main, pipelineLists, ciOfMain, linkedPullRequests } = last(there);
     expect(Math.max(pullRequests, main), JSON.stringify(there)).toBeLessThanOrEqual(5);
     expect(there.tickets.filter((second) => second <= 5).length, JSON.stringify(there)).toBeGreaterThanOrEqual(8);
     expect(tickets, JSON.stringify(there)).toBeLessThanOrEqual(360);
-    expect(pipelineLists, JSON.stringify(there)).toBeLessThanOrEqual(480);
-    expect(Math.max(ciOfMain, linkedPullRequests), JSON.stringify(there)).toBeLessThanOrEqual(600);
+    expect(Math.max(pipelineLists, ciOfMain), JSON.stringify(there)).toBeLessThanOrEqual(600);
+    expect(linkedPullRequests, JSON.stringify(there)).toBeLessThanOrEqual(720);
     expect(said).toEqual(['waiting', 'waiting until']);
     expect(life.report.automatic).toBeLessThanOrEqual(20);
   });

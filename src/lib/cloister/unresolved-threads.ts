@@ -121,7 +121,8 @@ function askTogether(repoSlug: string): Promise<Answer> {
 /** While the limit for looks holds the question back: when the shown counts were read (null: never), and when it asks again. */
 export function heldBackThreadCounts(repoSlug: string): { countedAt: number | null; againAt: number } | null {
   const last = known.get(repoSlug.toLowerCase());
-  return last?.isRefused && last.againAt ? { countedAt: last.countedAt ?? null, againAt: last.againAt } : null;
+  // After a second refusal the next read of the board asks, once the time is over.
+  return last?.isRefused ? { countedAt: last.countedAt ?? null, againAt: last.againAt ?? last.at + UNRESOLVED_THREADS_TTL_MS } : null;
 }
 
 /** `answer`, or what was known when it takes long. */
@@ -170,7 +171,7 @@ export async function listUnresolvedThreadCounts(repoSlug: string): Promise<Coun
       const againAt = isRefused ? askOnceMore('the review threads', answer, askRefusedAgain) : null;
       if (againAt !== null) refused.add(repoSlug);
       // Without an answer the last counts stay, and the next try comes after 2 minutes, not at every read of the board.
-      const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null, isRefused, againAt, ...(counts ? {} : { countedAt: before?.countedAt ?? before?.at }) };
+      const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null, isRefused, againAt, ...(counts ? {} : { countedAt: before?.isLost ? before.countedAt : before?.at }) };
       known.set(key, now);
       if (counts && open) save(key, (threadEvents.get(key) ?? 0) === events ? prs : '', now);
       return now.counts;
