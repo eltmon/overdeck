@@ -1,0 +1,29 @@
+{
+  "version": "1",
+  "issueId": "PAN-7825",
+  "created": "2026-12-28T19:13:09Z",
+  "updated": "2026-12-28T19:13:09Z",
+  "gitState": {
+    "branch": "feature/pan-7825",
+    "sha": "d2acac8",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The test passes the switch, and the script stays: only a test starts it with Node, the build uses Electron with Node 24.",
+      "recordedAt": "2026-12-28T19:13:09Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "PAN-7810 changes the same list in docs/RELEASING.md.",
+      "mitigation": "This one is merged after it; the two lines are different."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}

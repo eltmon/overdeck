@@ -1,0 +1,180 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:13:09Z",
+    "author": "overdeck/0.102.1",
+    "description": "Plan for PAN-7825: three small repairs after PAN-7803"
+  },
+  "plan": {
+    "id": "pan-7825",
+    "title": "Three small repairs after the clean install guard: lint, a test on Node 22.16, a sentence",
+    "status": "running",
+    "uid": "b977bed0-921b-4f61-8f50-593f09433872",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T19:13:09Z",
+    "updated": "2026-12-28T19:13:09Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7825",
+        "label": "PAN-7825",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7809",
+        "label": "The pull request with the three threads",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "lint",
+      "tests",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Three review findings on the clean install guard were right and did not hold it up: the lint refuses set and setAll from modules that have nothing to do with cookies, a test needs Node 22.18, and a sentence in the release document promises more than the guard does.",
+      "Proposal": "One small change for each, as the threads say.",
+      "NonGoals": "- No change of the guard itself.\n- No change of the desktop build."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "lint",
+        "title": "The lint refuses general names only from Cookies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:13:09Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-7825",
+          "files_scope": [
+            ".eslintrc.cjs",
+            "tests/unit/eslint/effect-flaw-selectors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/eslint/effect-flaw-selectors.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "EFFECT_FLAW_SELECTORS in .eslintrc.cjs: the selector for named imports becomes two. Names that say cookie (securitySetCookie, makeCookie, setCookie and the like) are refused from all of effect/unstable/http. set, setAll and their Unsafe forms are refused only from effect/unstable/http/Cookies."
+        },
+        "items": [
+          {
+            "id": "lint.ac1",
+            "title": "Given set or setAll imported from Headers or UrlParams, when it is linted, then nothing is said",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint.ac2",
+            "title": "Given set, setAll, setUnsafe or setAllUnsafe imported from Cookies, or a cookie function from any module of effect/unstable/http, when it is linted, then it is refused once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "node",
+        "title": "The keyring test runs on the lowest Node that we promise",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:13:09Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7825",
+          "files_scope": [
+            "apps/desktop/tests/package-structure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run tests/package-structure.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The test starts check-secret-session.mjs, which imports a .ts file. Node 22.16 and 22.17 do that only with --experimental-strip-types; later ones accept the switch too. The test passes it. The desktop build does not change: it runs the check in Electron."
+        },
+        "items": [
+          {
+            "id": "node.ac1",
+            "title": "Given Node 22.16.0, when the check runs as in the test, then it ends with 0 and prints nothing to stdout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "node.ac2",
+            "title": "Given Node 22.22, when the test runs, then it passes as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The sentence on the clean install says what is checked",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:13:09Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7825",
+          "files_scope": [
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/RELEASING.md, list of `pan release check`: no unlisted deprecated package and no unlisted critical or high finding, with a link to the part on the list. No release note: users see nothing of it."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the list, when a person reads it, then it says that findings on the exception list do not stop the release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the link, when it is followed, then it leads to the section on the exception list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}
