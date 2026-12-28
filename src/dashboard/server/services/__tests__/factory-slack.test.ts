@@ -270,6 +270,7 @@ describe('a mention that names an issue', () => {
     expect(launches).toEqual([]);
     expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]);
     expect(messages).toHaveLength(2);
+    expect((await record()).issue!.startedBy).toBeNull();
   });
 
   it('resumes the same run after its agent stopped, and keeps what was posted for it', async () => {
@@ -277,9 +278,10 @@ describe('a mention that names an issue', () => {
     const first = await record();
     await store.update(KEY, (current) => ({ ...current!, issue: { ...current!.issue!, postedKeys: ['pr:7'], lastState: 'in-review' } }), NOW);
     action = 'resume';
-    await say(inThread({ text: 'PAN-123 needs another change' }));
+    expect(first.issue!.startedBy).toEqual({ user: ALICE, at: NOW });
+    await say(inThread({ text: 'PAN-123 needs another change', user: BOB }));
     expect(launches.map((launch) => launch.args)).toEqual([['start', 'PAN-123', '--plan', 'auto'], ['resume', 'PAN-123']]);
-    expect((await record()).issue).toEqual({ issueId: 'PAN-123', runId: first.issue!.runId, postedKeys: ['pr:7'], lastState: 'in-review' });
+    expect((await record()).issue).toEqual({ issueId: 'PAN-123', runId: first.issue!.runId, startedBy: { user: BOB, at: NOW }, postedKeys: ['pr:7'], lastState: 'in-review' });
   });
 
   it('launches an issue once when two threads ask for it together', async () => {
@@ -367,11 +369,11 @@ describe('a question', () => {
   it('sends the next mention to the same conversation, and "thanks" nowhere', async () => {
     await say({ text: 'why is CI red?' });
     clock += 5_000;
-    await say(inThread({ text: 'and since when?' }));
+    await say(inThread({ text: 'and since when?', user: BOB }));
     await say(inThread({ text: 'thanks' }));
     expect(created).toHaveLength(1);
     expect(sentToConversation.map((sent) => sent.name)).toEqual(['otter-1']);
-    expect((await record()).conversation).toEqual({ name: 'otter-1', turn: { sentAt: clock, baselineMessageId: 'm1', attempts: 0 } });
+    expect((await record()).conversation).toEqual({ name: 'otter-1', startedBy: ALICE, turn: { sentAt: clock, baselineMessageId: 'm1', attempts: 0 } });
     expect(slack.posts).toEqual([]);
   });
 
@@ -528,7 +530,7 @@ describe('the direct message of an ask (PAN-6602)', () => {
     // Work in the same thread would get the reply without the check.
     await store.update(slackRecordKey(TEAM, 'D1', ASK_TS)!, () => ({
       key: slackRecordKey(TEAM, 'D1', ASK_TS)!, installationId: TEAM, channel: 'D1', threadTs: ASK_TS, requestedBy: ALICE, projectKey: null, starting: null, choice: null,
-      issue: null, conversation: { name: 'otter-1', turn: null }, createdAt: NOW, updatedAt: NOW,
+      issue: null, conversation: { name: 'otter-1', startedBy: null, turn: null }, createdAt: NOW, updatedAt: NOW,
     }), NOW);
     await say({ text: 'fix PAN-123 with green', channel: 'D1', ts: '1700000510.000100', thread: ASK_TS, as });
     expect(askAnswers).toEqual([{ answers: ['fix PAN-123 with green'] }]);

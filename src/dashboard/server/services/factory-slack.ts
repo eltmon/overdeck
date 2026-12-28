@@ -56,6 +56,7 @@ import { conversationLastMessageId } from './linear-conversation-activity.js';
 import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
 import { createSlackAskSources } from './slack-ask-sources.js';
 import { SlackAskStore } from './slack-ask-store.js';
+import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import {
   agentMessage,
@@ -392,6 +393,7 @@ class SlackDelegation {
     const project = deps.resolveProject(issueId);
     if (project === null) throw new Error('the project is gone');
 
+    const startedBy = action === 'running' ? null : { user: ask.requester, at: deps.now() };
     let runId = deps.newId();
     let hadRun = false;
     await this.change(ask, (current) => {
@@ -400,7 +402,8 @@ class SlackDelegation {
       hadRun = issue !== null;
       runId = issue?.runId ?? runId;
       return {
-        issue: issue ?? { issueId, runId, lastState: null, postedKeys: [] },
+        // D-3 of PAN-6602: a thread that only joins an agent did not start it.
+        issue: issue === null ? { issueId, runId, startedBy, lastState: null, postedKeys: [] } : { ...issue, startedBy: startedBy ?? issue.startedBy },
         projectKey: project.projectKey,
         starting: current.starting?.id === startId ? null : current.starting,
       };
@@ -438,7 +441,7 @@ class SlackDelegation {
       this.log(ask, 'conversation_failed');
       return this.post(ask, SLACK_TEXT.conversationFailed);
     }
-    const conversation = { name, turn: { sentAt, baselineMessageId: null, attempts: 0 } };
+    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0 } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
   }
@@ -486,8 +489,8 @@ class SlackDelegation {
     }
     if (status >= 200 && status < 300) {
       this.log(ask, 'conversation_message_sent');
-      const conversation = { name, turn: { sentAt, baselineMessageId, attempts: 0 } };
-      return this.change(ask, (current) => (current.conversation?.name === name ? { conversation } : null));
+      const turn = { sentAt, baselineMessageId, attempts: 0 };
+      return this.change(ask, ({ conversation }) => (conversation?.name === name ? { conversation: { ...conversation, turn } } : null));
     }
     if (status === 404 || status === 422) {
       this.log(ask, 'conversation_ended');
@@ -636,10 +639,11 @@ export function startSlackDelegation({ tokens, handlers, installs }: {
 }): () => void {
   const store = new SlackThreadStore();
   const api = createSlackWebApi({ tokens });
-  const asks = new SlackAsks({ store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line) => console.info(line) });
+  const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
+  const asks = new SlackAsks(shared);
   const handler = createSlackHandler({ store, api, asks });
   const unregister = handlers.register(handler);
-  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting });
+  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   return () => {
     unregister();
     relay.stop();

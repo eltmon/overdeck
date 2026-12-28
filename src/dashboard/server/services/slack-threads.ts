@@ -41,6 +41,8 @@ export interface SlackIssueRun {
   readonly issueId: string;
   /** Replaced when the thread turns to another issue, or to the same one after its run ended. */
   readonly runId: string;
+  /** Who started or last resumed the agent from this thread; null when the thread only joined it (PAN-6602 D-3). */
+  readonly startedBy: { readonly user: string; readonly at: number } | null;
   /** The last derived state seen in this run. */
   readonly lastState: string | null;
   /** `pr:<number>`, `failed` and `noAgent`: what was posted for this run. Newest 50 kept. */
@@ -64,8 +66,11 @@ export interface SlackThreadRecord {
   /** The open project question; its id is in the value of each button. */
   readonly choice: { readonly id: string; readonly at: number } | null;
   readonly issue: SlackIssueRun | null;
-  /** `turn` is set while a message in the conversation waits for its answer. */
-  readonly conversation: { readonly name: string; readonly turn: ConversationTurn | null } | null;
+  /**
+   * `turn` is set while a message in the conversation waits for its answer. `startedBy` is the Slack user
+   * whose message opened the conversation; null in a record from before PAN-6602.
+   */
+  readonly conversation: { readonly name: string; readonly startedBy: string | null; readonly turn: ConversationTurn | null } | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -107,25 +112,35 @@ function isMarkOrNull(value: unknown): value is { id: string; at: number } | nul
   return value === null || (isObject(value) && isText(value['id']) && isNumber(value['at']));
 }
 
-function isIssueOrNull(value: unknown): value is SlackIssueRun | null {
-  if (value === null) return true;
-  if (!isObject(value) || !isText(value['issueId']) || !isText(value['runId']) || !isTextOrNull(value['lastState'])) return false;
-  return Array.isArray(value['postedKeys']) && value['postedKeys'].every(isText);
+function startedByOf(value: unknown): SlackIssueRun['startedBy'] {
+  return isObject(value) && isText(value['user']) && isNumber(value['at']) ? { user: value['user'], at: value['at'] } : null;
+}
+
+/** Undefined when the value has the wrong shape. A run without `startedBy` is kept: nobody is known to have started it. */
+function issueOf(value: unknown): SlackIssueRun | null | undefined {
+  if (value === null) return null;
+  if (!isObject(value)) return undefined;
+  const { issueId, runId, startedBy, lastState, postedKeys } = value;
+  if (!isText(issueId) || !isText(runId) || !isTextOrNull(lastState) || !Array.isArray(postedKeys) || !postedKeys.every(isText)) return undefined;
+  return { issueId, runId, startedBy: startedByOf(startedBy), lastState, postedKeys };
 }
 
 function isTurnOrNull(value: unknown): value is ConversationTurn | null {
   return value === null || (isObject(value) && isNumber(value['sentAt']) && isTextOrNull(value['baselineMessageId']) && isNumber(value['attempts']));
 }
 
-function isConversationOrNull(value: unknown): value is SlackThreadRecord['conversation'] {
-  return value === null || (isObject(value) && isText(value['name']) && isTurnOrNull(value['turn']));
+function conversationOf(value: unknown): SlackThreadRecord['conversation'] | undefined {
+  if (value === null) return null;
+  if (!isObject(value) || !isText(value['name']) || !isTurnOrNull(value['turn'])) return undefined;
+  return { name: value['name'], startedBy: isText(value['startedBy']) ? value['startedBy'] : null, turn: value['turn'] };
 }
 
 function recordOf(value: unknown): SlackThreadRecord | null {
   if (!isObject(value)) return null;
-  const { installationId, channel, threadTs, requestedBy, projectKey, starting, choice, issue, conversation, createdAt, updatedAt } = value;
+  const { installationId, channel, threadTs, requestedBy, projectKey, starting, choice, createdAt, updatedAt } = value;
+  const [issue, conversation] = [issueOf(value['issue']), conversationOf(value['conversation'])];
   if (!isText(installationId) || !isText(channel) || !isText(threadTs) || !isText(requestedBy) || !isTextOrNull(projectKey)) return null;
-  if (!isMarkOrNull(starting) || !isMarkOrNull(choice) || !isIssueOrNull(issue) || !isConversationOrNull(conversation)) return null;
+  if (!isMarkOrNull(starting) || !isMarkOrNull(choice) || issue === undefined || conversation === undefined) return null;
   if (!isNumber(createdAt) || !isNumber(updatedAt)) return null;
   const key = slackRecordKey(installationId, channel, threadTs);
   if (key === null) return null;

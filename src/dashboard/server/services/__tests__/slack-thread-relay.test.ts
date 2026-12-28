@@ -13,8 +13,9 @@ import { noteUnreachable, resetBreakersForTests } from '../../../../lib/network/
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { NO_ANSWER_RESPONSE, STILL_WORKING_RESPONSE, type RelayMessage } from '../delegation-conversations.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
+import { SlackNotReached, type SlackAskWait } from '../slack-ask-watch.js';
 import { SLACK_TEXT } from '../slack-request.js';
-import { SLACK_RELAY_MAX_ATTEMPTS, SLACK_RELAY_TICK_MS, startSlackThreadRelay, type SlackThreadRelay } from '../slack-thread-relay.js';
+import { SLACK_ASK_SETTLE_MS, SLACK_RELAY_MAX_ATTEMPTS, SLACK_RELAY_TICK_MS, startSlackThreadRelay, type SlackThreadRelay } from '../slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
 import { SLACK_HOST, SlackApiError, type SlackPost } from '../slack-web-api.js';
 
@@ -24,7 +25,7 @@ const KEY = slackRecordKey('T1', 'C1', ROOT)!;
 const ENDED: ConversationActivity = { kind: 'read', isWorking: false, turnEnded: true, lastMessageId: 'm2' };
 const TURN = { sentAt: SENT_AT, baselineMessageId: 'm1', attempts: 0 };
 const PR = { url: 'https://github.com/eltmon/overdeck/pull/9', number: 9 } as NonNullable<DerivedIssueState['pr']>;
-const RUN = { issueId: 'PAN-123', runId: 'run-1', lastState: null, postedKeys: [] };
+const RUN = { issueId: 'PAN-123', runId: 'run-1', startedBy: null, lastState: null, postedKeys: [] };
 const ANSWER = 'The build fails since the last merge.';
 
 let dir: string;
@@ -41,6 +42,10 @@ let activity: ConversationActivity;
 let messages: RelayMessage[];
 let derived: DerivedIssueState | null;
 let clock: number;
+let waits: SlackAskWait | (() => SlackAskWait);
+let askClosedAt: number | null;
+let watched: number;
+let watchFailure: Error | null;
 
 const put = (overrides: Partial<SlackThreadRecord>, threadTs = ROOT): Promise<SlackThreadRecord | null> => {
   const key = slackRecordKey('T1', 'C1', threadTs)!;
@@ -71,6 +76,10 @@ beforeEach(async () => {
   messages = [{ role: 'assistant', text: ANSWER, createdAt: new Date(SENT_AT + 30_000).toISOString() }];
   derived = null;
   clock = SENT_AT + 60_000;
+  waits = 'clear';
+  askClosedAt = null;
+  watched = 0;
+  watchFailure = null;
   relay = startSlackThreadRelay({
     store,
     api: {
@@ -82,6 +91,14 @@ beforeEach(async () => {
       },
     },
     isStarting: (key) => live.has(key),
+    asks: {
+      pass: async () => {
+        watched += 1;
+        if (watchFailure) throw watchFailure;
+      },
+      waitOf: async () => (typeof waits === 'function' ? waits() : waits),
+      lastClosedAt: async () => askClosedAt,
+    },
     enabled: async () => enabled,
     derivedState: () => derived,
     activity: async () => activity,
@@ -94,18 +111,18 @@ afterEach(async () => {
   relay.stop();
   vi.useRealTimers();
   resetBreakersForTests();
-  for (const line of logs) expect(line).toMatch(/^\[slack-relay\] C1-\d+_\d+ [a-z_]+$/);
+  for (const line of logs) expect(line).toMatch(/^\[slack-relay\] (?:C1-\d+_\d+|-) [a-z_]+$/);
   await rm(dir, { recursive: true, force: true });
 });
 
 describe('the answer of a conversation', () => {
-  const waiting = (turn = TURN) => put({ conversation: { name: 'otter', turn } });
+  const waiting = (turn = TURN) => put({ conversation: { name: 'otter', startedBy: 'U1', turn } });
 
   it('is posted once when the turn ends', async () => {
     await waiting();
     await passes(3);
     expect(posts).toEqual([{ channel: 'C1', threadTs: ROOT, markdown: ANSWER }]);
-    expect((await record()).conversation).toEqual({ name: 'otter', turn: null });
+    expect((await record()).conversation).toEqual({ name: 'otter', startedBy: 'U1', turn: null });
     expect(logs).toEqual(['[slack-relay] C1-1700000000_000100 answered']);
   });
 
@@ -166,7 +183,7 @@ describe('the answer of a conversation', () => {
 
   it('is never given up because Slack could not be reached, which also ends the pass', async () => {
     await waiting();
-    await put({ conversation: { name: 'second', turn: TURN } }, '1700000001.000100');
+    await put({ conversation: { name: 'second', startedBy: null, turn: TURN } }, '1700000001.000100');
     failWith = new SlackApiError('unavailable', 'Slack could not be reached', { cause: new NetworkPausedError(SLACK_HOST, 'offline', 0) });
     await passes(30);
     expect(tries).toBe(30);
@@ -185,6 +202,107 @@ describe('the answer of a conversation', () => {
     };
     await passes(1);
     expect((await record()).conversation?.turn).toEqual(newer);
+  });
+});
+
+describe('a conversation that waits for a person (PAN-6602)', () => {
+  const QUESTION = 'Which database should I use?';
+  const waiting = () => put({ conversation: { name: 'otter', startedBy: 'U1', turn: TURN } });
+  const message = (text: string, at: number): RelayMessage => ({ role: 'assistant', text, createdAt: new Date(at).toISOString() });
+
+  it('a question is not posted as the answer, and the real reply is', async () => {
+    messages = [message(QUESTION, clock - 1_000)];
+    waits = 'pending';
+    await waiting();
+    await passes(3);
+    waits = 'open';
+    await passes(1);
+    expect(posts).toEqual([]);
+
+    // Answered. The transcript does not show the answer yet, then the agent works, then it replies.
+    waits = 'clear';
+    clock += 60_000;
+    askClosedAt = clock;
+    await passes(1);
+    activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm3' };
+    clock += 30_000;
+    await passes(1);
+    expect(posts).toEqual([]);
+    activity = { ...ENDED, lastMessageId: 'm4' };
+    messages = [...messages, message(ANSWER, clock)];
+    await passes(2);
+    expect(texts()).toEqual([ANSWER]);
+  });
+
+  it.each(['pending', 'open'] as const)('posts nothing while its ask is %s, also after 30 minutes', async (wait) => {
+    messages = [message(QUESTION, clock)];
+    waits = wait;
+    await waiting();
+    await passes(2);
+    clock = SENT_AT + 45 * 60_000;
+    await passes(2);
+    expect(posts).toEqual([]);
+    expect((await record()).conversation?.turn).not.toBeNull();
+  });
+
+  it('a question is not posted when the turn then ends without a written answer', async () => {
+    messages = [message(QUESTION, clock - 1_000)];
+    waits = 'pending';
+    await waiting();
+    await passes(1);
+    waits = 'clear';
+    clock += 60_000;
+    activity = { ...ENDED, lastMessageId: 'm3' };
+    await passes(1);
+    expect(texts()).toEqual([NO_ANSWER_RESPONSE]);
+  });
+
+  it('right after an ask closed, the last message is not taken for the answer', async () => {
+    messages = [message(QUESTION, clock)];
+    askClosedAt = clock;
+    clock += SLACK_ASK_SETTLE_MS - 1;
+    await waiting();
+    await passes(1);
+    expect(posts).toEqual([]);
+    clock += 1;
+    await passes(1);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('the wait does not count toward 30 minutes', async () => {
+    activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm2' };
+    waits = 'open';
+    clock = SENT_AT + 45 * 60_000;
+    await waiting();
+    await passes(1);
+    waits = 'clear';
+    askClosedAt = clock;
+    clock += 29 * 60_000;
+    await passes(1);
+    expect(posts).toEqual([]);
+    clock += 2 * 60_000;
+    await passes(1);
+    expect(texts()).toEqual([STILL_WORKING_RESPONSE]);
+  });
+
+  it('posts only the 30-minute text when it cannot tell whether the conversation waits', async () => {
+    waits = 'unread';
+    await waiting();
+    await passes(2);
+    expect(posts).toEqual([]);
+    clock = SENT_AT + 31 * 60_000;
+    await passes(1);
+    expect(texts()).toEqual([STILL_WORKING_RESPONSE]);
+  });
+
+  it('looks at the asks before the threads, and an unreachable Slack ends the pass there', async () => {
+    await waiting();
+    watchFailure = new SlackNotReached();
+    await passes(1);
+    expect([watched, tries]).toEqual([1, 0]);
+    watchFailure = new Error('disk full');
+    await passes(1);
+    expect(texts()).toEqual([ANSWER]);
   });
 });
 
@@ -276,7 +394,7 @@ describe('work that a restart cut off', () => {
 
 describe('a pass', () => {
   it('asks Slack nothing with the opt-in off or while slack.com is resting', async () => {
-    await put({ conversation: { name: 'otter', turn: TURN } });
+    await put({ conversation: { name: 'otter', startedBy: null, turn: TURN } });
     enabled = false;
     await passes(1);
     enabled = true;
@@ -294,7 +412,7 @@ describe('a pass', () => {
     vi.useFakeTimers();
     let release = (): void => undefined;
     const pending = vi.fn(async (): Promise<SlackThreadRecord[]> => []);
-    relay = startSlackThreadRelay({ store: { pending, get: async () => null, update: async () => null }, api: { post: async () => undefined }, isStarting: () => false, enabled: async () => true });
+    relay = startSlackThreadRelay({ store: { pending, get: async () => null, update: async () => null }, api: { post: async () => undefined }, isStarting: () => false, asks: { pass: async () => undefined, waitOf: async () => 'clear', lastClosedAt: async () => null }, enabled: async () => true });
     await vi.advanceTimersByTimeAsync(SLACK_RELAY_TICK_MS - 1);
     expect(pending).not.toHaveBeenCalled();
     pending.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([]); }));

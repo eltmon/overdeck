@@ -18,7 +18,7 @@ import {
 } from '../slack-threads.js';
 
 const NOW = 1_766_800_000_000;
-const RUN = { issueId: 'PAN-123', runId: 'run-1', lastState: null, postedKeys: [] };
+const RUN = { issueId: 'PAN-123', runId: 'run-1', startedBy: { user: 'U1', at: NOW }, lastState: null, postedKeys: [] };
 const TURN = { sentAt: NOW, baselineMessageId: 'm1', attempts: 2 };
 
 function record(number: number, overrides: Partial<SlackThreadRecord> = {}): SlackThreadRecord {
@@ -67,7 +67,7 @@ describe('SlackThreadStore', () => {
       starting: { id: 's1', at: NOW },
       choice: { id: 'c1', at: NOW },
       issue: { ...RUN, lastState: 'working', postedKeys: ['pr:7'] },
-      conversation: { name: 'brave-otter', turn: TURN },
+      conversation: { name: 'brave-otter', startedBy: 'U1', turn: TURN },
     });
     await put(written);
     await expect(open().get(written.key)).resolves.toEqual(written);
@@ -77,8 +77,8 @@ describe('SlackThreadStore', () => {
   it('lists the records with starting, an issue or a waiting turn, and no others', async () => {
     await put(record(1, { starting: { id: 's1', at: NOW } }));
     await put(record(2, { issue: RUN }));
-    await put(record(3, { conversation: { name: 'a', turn: TURN } }));
-    await put(record(4, { conversation: { name: 'b', turn: null } }));
+    await put(record(3, { conversation: { name: 'a', startedBy: null, turn: TURN } }));
+    await put(record(4, { conversation: { name: 'b', startedBy: null, turn: null } }));
     await put(record(5, { choice: { id: 'c1', at: NOW } }));
     await put(record(6));
     expect((await store.pending()).map((entry) => entry.threadTs.slice(-1)).sort()).toEqual(['1', '2', '3']);
@@ -87,7 +87,7 @@ describe('SlackThreadStore', () => {
   it('drops records that are not live 30 days after their last change, and keeps live ones', async () => {
     const old = NOW - SLACK_THREADS_RETAIN_MS - 1;
     await put(record(1, { issue: RUN, updatedAt: old }));
-    await put(record(2, { conversation: { name: 'b', turn: null }, updatedAt: old }));
+    await put(record(2, { conversation: { name: 'b', startedBy: null, turn: null }, updatedAt: old }));
     await put(record(3, { updatedAt: old + 1 }));
     await put(record(4));
     await expect(store.get(record(1).key)).resolves.not.toBeNull();
@@ -138,6 +138,14 @@ describe('SlackThreadStore', () => {
     await expect(put(record(1))).rejects.toThrow(/EISDIR/);
     expect(await readdir(join(directory, 'integrations'))).toEqual(['slack-threads.json']);
     expect(await readdir(path)).toEqual(['inside']);
+  });
+
+  it('a record without `startedBy` is kept, and nobody started it', async () => {
+    const { startedBy: _run, ...oldRun } = RUN;
+    const old = { ...record(1), issue: oldRun, conversation: { name: 'a', turn: TURN } };
+    await mkdir(join(directory, 'integrations'), { recursive: true });
+    await writeFile(path, JSON.stringify({ v: 1, records: { [old.key]: old } }));
+    await expect(store.pending()).resolves.toEqual([{ ...old, issue: { ...oldRun, startedBy: null }, conversation: { name: 'a', startedBy: null, turn: TURN } }]);
   });
 
   it('drops a record with a field of the wrong shape and keeps the others', async () => {

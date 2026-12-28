@@ -1,13 +1,15 @@
 /**
  * The Slack thread relay (PAN-6601 WI-7, FR-2, FR-5, NFR-3).
  *
- * Every 10 seconds it reads the live thread records (`slack-threads.ts`) and posts what a thread
+ * Every 10 seconds it first runs `asks.pass`, which sends the questions and permission requests of the
+ * threads' work to the people who started it (`slack-ask-watch.ts`, PAN-6602). Then it reads the live thread records (`slack-threads.ts`) and posts what a thread
  * waits for, one record at a time:
  *
  * 1. `starting` that this process does not work on was cut off by a restart. The thread is told, and
  *    nothing is started again.
  * 2. A `conversation.turn` that has ended gets the conversation's answer, or a fixed text when there
- *    is none (`readTurn`).
+ *    is none (`readTurn`). While the conversation waits for a person, its last message is its question,
+ *    so nothing is posted and the time does not count toward the 30 minutes (PAN-6602 FR-7).
  * 3. An `issue` run gets one post when its pull request opens, one when no agent came up after
  *    planning, and one when the issue is merged or closed, which ends the run. The facts are the
  *    dashboard's own derived state; nothing here asks GitHub (D-14). A merged or closed state that is
@@ -28,22 +30,27 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { isHostResting } from '../../../lib/network/outbound.js';
-import { defaultRecentMessages, NO_ANSWER_RESPONSE, readTurn, STILL_WORKING_RESPONSE, type RelayMessage } from './delegation-conversations.js';
+import { ANSWER_CLOCK_SLACK_MS, defaultRecentMessages, NO_ANSWER_RESPONSE, readTurn, STILL_WORKING_RESPONSE, type RelayMessage } from './delegation-conversations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { gaveNoAnswer } from './linear-command-run.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
+import { SlackNotReached, type SlackAskWatch } from './slack-ask-watch.js';
 import { safeAnswer, SLACK_TEXT } from './slack-request.js';
 import type { SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
 import { isSlackTransient, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
 
 export const SLACK_RELAY_TICK_MS = 10_000;
 export const SLACK_RELAY_MAX_ATTEMPTS = 20;
+/** After an ask closed, the transcript may need this long to show the answer and the work that follows. */
+export const SLACK_ASK_SETTLE_MS = 15_000;
 
 export interface SlackThreadRelayDeps {
   readonly store: Pick<SlackThreadStore, 'pending' | 'get' | 'update'>;
   readonly api: Pick<SlackWebApi, 'post'>;
   /** The handler of this process works on a start in the thread (`factory-slack.ts`). */
   readonly isStarting: (key: string) => boolean;
+  /** The questions and permission requests of the threads' work (PAN-6602). */
+  readonly asks: Pick<SlackAskWatch, 'pass' | 'waitOf' | 'lastClosedAt'>;
   readonly enabled?: () => Promise<boolean>;
   readonly derivedState?: (issueId: string) => DerivedIssueState | null;
   /** The conversation's turn state (default: its transcript). */
@@ -62,8 +69,6 @@ export interface SlackThreadRelay {
 
 type Sent = 'posted' | 'transient' | 'refused';
 
-/** Slack was not reached: the rest of the pass waits for the next tick. */
-class SlackNotReached extends Error {}
 /** Somebody changed the record since it was read: the next pass sees the new one. */
 class RecordChanged extends Error {}
 
@@ -72,6 +77,7 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
     store,
     api,
     isStarting,
+    asks,
     enabled = async () => (await loadConfigNoMigration()).config.integrations.slack.delegation,
     derivedState = (issueId) => getSharedIssueService().getDerivedState(issueId),
     activity = readConversationActivity,
@@ -140,9 +146,30 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
       const { conversation } = this.record;
       const turn = conversation?.turn ?? null;
       if (conversation === null || turn === null) return;
-      const reading = await readTurn(conversation.name, turn, now(), { activity, recentMessages });
+      const closedAt = await asks.lastClosedAt(conversation.name);
+      let lastMessageId: string | null = null;
+      const reading = await readTurn(conversation.name, { ...turn, timeoutFrom: closedAt }, now(), {
+        activity: async (name) => {
+          const state = await activity(name);
+          if (state.kind === 'read') lastMessageId = state.lastMessageId;
+          return state;
+        },
+        recentMessages,
+      });
       if (reading.kind === 'waiting') return;
       if (reading.kind === 'unreadable') return this.note(`${reading.step}_unreadable`);
+      if (reading.kind !== 'ended') {
+        // Asked after the read above, so a question that this reading took for the answer is seen here.
+        const wait = await asks.waitOf(conversation.name);
+        if (wait === 'pending' && lastMessageId !== null) {
+          // The answer is a message after this one. `readTurn` allows for clock slack, which must not reach back to it.
+          const held = { ...turn, sentAt: now() + ANSWER_CLOCK_SLACK_MS, baselineMessageId: lastMessageId };
+          return this.save({ conversation: { ...conversation, turn: held } });
+        }
+        if (wait === 'pending' || wait === 'open') return;
+        if (wait === 'unread' && reading.kind !== 'timed_out') return this.note('wait_unreadable');
+        if (closedAt !== null && now() - closedAt < SLACK_ASK_SETTLE_MS) return;
+      }
       const texts = { ended: SLACK_TEXT.ended, timed_out: STILL_WORKING_RESPONSE, no_answer: NO_ANSWER_RESPONSE };
       const sent = await this.send(reading.kind === 'answered' ? { markdown: safeAnswer(reading.text) } : { text: texts[reading.kind] });
       if (sent === 'transient' && turn.attempts + 1 < SLACK_RELAY_MAX_ATTEMPTS) {
@@ -197,7 +224,14 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
 
   async function pass(): Promise<void> {
     if (stopped || isHostResting(SLACK_HOST) || !(await enabled())) return;
-    for (const record of await store.pending()) {
+    const records = await store.pending();
+    try {
+      await asks.pass(records);
+    } catch (error) {
+      if (error instanceof SlackNotReached) return;
+      log('[slack-relay] - asks_failed');
+    }
+    for (const record of records) {
       if (stopped) return;
       const thread = new Thread(record);
       try {
