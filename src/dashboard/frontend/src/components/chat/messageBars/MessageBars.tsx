@@ -3,12 +3,14 @@
  * conversation, one for each message, to see where they are and to jump to them.
  * Scrolling changes only this component: it alone reads the visible range.
  */
+import { isNewQuestion, type QuestionRow } from '@overdeck/contracts';
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { ChatMessage, CompactBoundary } from '../chat-types';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
+import { useConversationQuestions } from '../questions/ConversationQuestions';
 import { BarPreview } from './BarPreview';
-import { barsInRange, buildMarks, groupMarks, neighbourMark, type BarGroup } from './marks';
+import { barsInRange, buildMarks, groupMarks, neighbourMark, type AnswerState, type BarGroup } from './marks';
 import { MessageBarShortcuts } from './MessageBarShortcuts';
 import type { BarJump } from './useBarJump';
 import { BAR_HEIGHT_PX, useBarsFit } from './useBarsFit';
@@ -26,7 +28,18 @@ function nameOf({ target, marks }: BarGroup): string {
     : target.kind === 'handoff' ? `Jump to handoff: ${text}`
     : target.kind === 'agent' ? `Jump to message from ${target.senderName ?? 'another agent'}: ${text}`
     : `Jump to message: ${text}`;
-  return marks.length > 1 ? `${name} and ${marks.length - 1} more` : name;
+  const answer = target.answer === 'waits' ? '. It waits for you' : target.answer === 'new' ? '. It has a new answer' : '';
+  return marks.length > 1 ? `${name}${answer} and ${marks.length - 1} more` : `${name}${answer}`;
+}
+
+/** The parts of a message have one bar: what waits wins over what is new (PAN-7670). */
+function answersOf(rows: readonly QuestionRow[]): Map<string, AnswerState> {
+  const answers = new Map<string, AnswerState>();
+  for (const row of rows) {
+    if (row.waits) answers.set(row.messageId, 'waits');
+    else if (isNewQuestion(row) && !answers.has(row.messageId)) answers.set(row.messageId, 'new');
+  }
+  return answers;
 }
 
 export interface MessageBarsProps {
@@ -49,7 +62,8 @@ export function MessageBars({ conversationName, agentId, scrollRef, visibleRange
     name: conversationName, agentId, transcript: history?.transcript, messages, hasOlder, enabled: fit.visible,
   });
   const bookmarks = useConversationBookmarks()?.bookmarks ?? [];
-  const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks });
+  const answers = answersOf(useConversationQuestions()?.rows ?? []);
+  const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks, answers });
   const marks = fit.visible ? marksOf(outline.rows) : [];
   const neighbourIn = (rows: typeof outline.rows, direction: 'previous' | 'next') =>
     neighbourMark(marksOf(rows), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
@@ -137,6 +151,7 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep, messages, 
               data-bar={target.messageId}
               data-kind={target.kind}
               data-bookmarked={target.bookmark ? 'true' : undefined}
+              data-answer={target.answer}
               data-on-screen={i >= from && i <= to ? 'true' : undefined}
               aria-label={nameOf(group)}
               aria-current={i === current ? 'true' : undefined}
@@ -149,7 +164,7 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep, messages, 
               onClick={() => jump.jumpTo(target)}
             >
               <span className={styles.line} />
-              {group.hasBookmark && !target.bookmark && <span className={styles.tick} data-testid="bookmark-tick" />}
+              {group.hasBookmark && (!target.bookmark || target.answer) && <span className={styles.tick} data-testid="bookmark-tick" />}
             </button>
           );
         })}

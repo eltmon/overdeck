@@ -72,9 +72,14 @@ function cutToPreview(text: string): string {
   return text.slice(0, splitsPair ? OUTLINE_PREVIEW_CHARS - 1 : OUTLINE_PREVIEW_CHARS).trimEnd()
 }
 
-/** The first 120 characters a reader would call the message, without any wrapper. */
-export function userMessagePreview(text: string): string {
+/** What a reader would call the message, without any wrapper or attachment line, uncut. */
+export function userMessageText(text: string): string {
   const unwrapped = insideKimiTask(text).replace(MEMORY_PREFIX, "").replace(PASTE_TAGS, "")
   const message = withoutInlineAttachments(splitContextEnvelope(unwrapped).text.trimStart())
-  return cutToPreview(message.trimStart().replace(LEADING_ATTACHMENT_LINES, "").replace(/\s+/g, " ").trim())
+  return message.trimStart().replace(LEADING_ATTACHMENT_LINES, "").trim()
+}
+
+/** The first 120 characters of the message in one line. */
+export function userMessagePreview(text: string): string {
+  return cutToPreview(userMessageText(text).replace(/\s+/g, " "))
 }

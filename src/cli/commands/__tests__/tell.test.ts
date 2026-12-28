@@ -343,7 +343,8 @@ describe('tellCommand closes an open operator decision (PAN-4383)', () => {
     vi.clearAllMocks();
     remoteMocks.loadRemoteAgentState.mockReturnValue(null);
     decisionMocks.closeOpenDecisionOnOperatorMessage.mockReturnValue(false);
-    vi.stubEnv('OVERDECK_AGENT_ID', undefined);
+    // An operator shell: no agent id, and none of the variables a harness sets (PAN-7670).
+    for (const name of ['OVERDECK_AGENT_ID', 'CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE']) vi.stubEnv(name, undefined);
   });
 
   afterEach(() => { vi.unstubAllEnvs(); });

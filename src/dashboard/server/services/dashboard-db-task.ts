@@ -75,7 +75,8 @@ export type DashboardDbOperation =
   | 'readTokenRateRows'
   | 'readRoleContext'
   | 'rebuildUsageLedger'
-  | 'transcriptOutline';
+  | 'transcriptOutline'
+  | 'conversationQuestions';
 
 /** Payload of `costReconcileSweep`. `claude-correction` writes to both cost stores in the worker itself (PAN-7459). */
 export type CostReconcileSweep =
@@ -360,7 +361,7 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (isPollingSnapshot(operation)) return 'poll';
   if (operation === 'searchSessionsSemantic') return 'semantic';
   // PAN-7161: one outline step reads at most as much as one bounded parse.
-  if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
+  if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline' || operation === 'conversationQuestions') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
   if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
   // PAN-7176: every line of the cost archive, 5 to 6 s. The cost pages wait for it, so it never queues behind a scan of `long`.
@@ -624,6 +625,10 @@ async function executeInline(
     case 'transcriptOutline': {
       const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');
       return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
+    }
+    case 'conversationQuestions': {
+      const { conversationQuestionsJob } = await import('./conversation/questions-job.js');
+      return conversationQuestionsJob(payload as Parameters<typeof conversationQuestionsJob>[0]);
     }
   }
 }
