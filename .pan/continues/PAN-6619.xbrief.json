@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6619",
   "created": "2026-12-27T23:12:55.747Z",
-  "updated": "2026-12-28T13:32:08.833Z",
+  "updated": "2026-12-28T13:32:09.750Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,12 +28,33 @@
       "doneAt": "2026-12-27T23:17:18.179Z"
     },
     "operator-go": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6619",
-      "claimedAt": "2026-12-27T23:17:22.904Z"
+      "claimedAt": "2026-12-27T23:17:22.904Z",
+      "doneAt": "2026-12-28T13:32:09.749Z",
+      "evidence": {
+        "kind": "result",
+        "text": "q-ec9f07ef, A: Yes, make it public, delivered about 2026-12-28T13:31Z"
+      }
     },
     "public-verify": {
       "status": "blocked"
+    },
+    "operator-go.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:32:09.749Z",
+      "evidence": {
+        "kind": "result",
+        "text": "q-ec9f07ef, A: Yes, make it public, delivered about 2026-12-28T13:31Z"
+      }
+    },
+    "operator-go.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:32:09.749Z",
+      "evidence": {
+        "kind": "result",
+        "text": "q-ec9f07ef, A: Yes, make it public, delivered about 2026-12-28T13:31Z"
+      }
     }
   }
 }
