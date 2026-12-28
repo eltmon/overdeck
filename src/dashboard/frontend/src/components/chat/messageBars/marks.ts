@@ -12,8 +12,11 @@ import {
 } from '@overdeck/contracts';
 import type { ChatMessage, CompactBoundary } from '../chat-types';
 
-/** `bookmark` is a bookmark on a row that has no mark of its own, such as an answer. */
-export type MarkKind = 'typed' | 'agent' | 'handoff' | 'compaction' | 'bookmark';
+/**
+ * `bookmark` is a bookmark on a row that has no mark of its own, such as an answer. `question` is a report of the
+ * agent that asks the operator something (PAN-7734).
+ */
+export type MarkKind = 'typed' | 'agent' | 'handoff' | 'compaction' | 'bookmark' | 'question';
 
 /** What the answer to a message has for the operator (PAN-7670). */
 export type AnswerState = 'new' | 'waits';
@@ -49,6 +52,14 @@ interface BookmarkInput {
   messageCreatedAt: string | null;
 }
 
+/** A report that waits for the operator, at its own place. */
+export interface AskMark {
+  messageId: string;
+  at: string;
+  position: number;
+  question: string;
+}
+
 /** A row before system rows are left out: they still end the turn before them. */
 interface Row extends Omit<Mark, 'kind' | 'turnEnd'> {
   kind: MarkKind | 'system';
@@ -72,13 +83,14 @@ const isLocalRow = (message: ChatMessage): boolean =>
 
 const compactionKey = (id: string, at: string): TimelineKey => [at, 0, 0, id];
 
-export function buildMarks({ outline, messages, compactBoundaries, bookmarks, answers }: {
+export function buildMarks({ outline, messages, compactBoundaries, bookmarks, answers, asks }: {
   outline: readonly OutlineRow[];
   messages: readonly ChatMessage[];
   compactBoundaries: readonly CompactBoundary[];
   bookmarks: readonly BookmarkInput[];
   /** By the id of the message that asked. */
   answers: ReadonlyMap<string, AnswerState>;
+  asks: readonly AskMark[];
 }): Mark[] {
   const rows = new Map<string, Row>();
   for (const { messageId, at, position, kind, preview, senderName } of outline) {
@@ -108,6 +120,9 @@ export function buildMarks({ outline, messages, compactBoundaries, bookmarks, an
   for (const { id, timestamp } of compactBoundaries) {
     if (!rows.has(id)) rows.set(id, { messageId: id, key: compactionKey(id, timestamp), kind: 'compaction', preview: '' });
   }
+  for (const { messageId, at, position, question } of asks) {
+    rows.set(messageId, { messageId, key: [at, position, 0, messageId], kind: 'question', preview: question, answer: 'waits' });
+  }
 
   const extra: Row[] = [];
   for (const { messageId, label, messageCreatedAt } of bookmarks) {
@@ -130,7 +145,7 @@ export function buildMarks({ outline, messages, compactBoundaries, bookmarks, an
     const { kind, ...row } = ordered[i]!;
     const answer = answers.get(row.messageId);
     if (kind !== 'system') marks.push({ ...row, kind, ...(answer ? { answer } : {}), turnEnd: kind === 'compaction' ? null : turnEnd });
-    if (kind !== 'compaction' && kind !== 'bookmark') turnEnd = row.key;
+    if (kind !== 'compaction' && kind !== 'bookmark' && kind !== 'question') turnEnd = row.key;
   }
   return marks.reverse();
 }

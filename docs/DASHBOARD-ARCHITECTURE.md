@@ -1358,6 +1358,21 @@ door that does not exist; a real record read door would be a separate change.
     facts from the parsed messages, the turn ends of the file (`turn-ends.ts`), and the
     messages before the window of a long Codex rollout. The rules are pure, in
     `src/lib/overdeck/conversation-questions/` (`text.ts`, `match.ts`), and call no model.
+    A question back with fewer than 3 content words ("Should I start them?") carries
+    `about`, the content words of the last blocks up to it (PAN-7734). An open question that
+    is asked again in other words stays one, at the text that asked first, and the words of
+    the new wording join its `about`. A notice of an answer by button closes every open
+    question it fits; a typed reply closes the newest one. A question in a text that answers
+    no message is a row with `asks: true` at that text: it has no answer, is listed only
+    while it waits, and has a bar of the kind `question`.
+    **Done** on a row posts `done` (1 to 200 ids of the texts that asked) to
+    `POST /api/conversations/:name/read-state`, which stores them in
+    `conversation_done_questions` (`src/lib/overdeck/conversation-done-questions.ts`), a
+    table of its own because **Mark as read** deletes seen answers. The matcher closes
+    the question at `done_at`, not at its first text, so a reply from before the click keeps
+    the question it answered. A repeat within 24 hours of the last text that asked before the
+    click does not wait; a later one is a new question, also in a report. Two questions that
+    name different numbers (`PAN-7111`, `PAN-7222`) are never a repeat. An agent session has no conversation row, so it has no **Done**.
     `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
     new user message, for a question in a dialog and its answer, after a finished turn and
     when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
@@ -3199,7 +3214,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 | 14 | otherwise | agent stopped | Idle | waiting |
 
 `deriveIssueState`'s fourth attention value, `work-not-started` (PAN-4399, a
-gave-up or stalled post-planning auto-start read from the workspace journal —
+gave-up, refused or stalled post-planning auto-start read from the workspace journal —
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
 here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
@@ -5813,8 +5828,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   then drop the rows and ask without `after`. The index holds only what the transcript
   says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). The same pass
   fills `transcript_facts` (PAN-7670): the user side's texts, the finished answers with
-  their first sentence, headings and question back, and the AskUserQuestion calls. Other
-  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
+  their first sentence, headings and question back with its `about`, and the AskUserQuestion
+  calls. Other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows
+  change; it is 5 since `about` (PAN-7734).
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once

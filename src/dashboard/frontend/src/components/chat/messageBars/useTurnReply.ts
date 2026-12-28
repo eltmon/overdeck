@@ -39,7 +39,7 @@ export function useTurnReply(mark: Mark, messages: readonly ChatMessage[], pageP
 
   const oldest = messages.find((message) => message.sequence !== undefined);
   const isLoaded = oldest !== undefined && compareTimelineKeys(timelineKeyOfMessage(oldest), mark.key) <= 0;
-  const hasAnswer = mark.kind !== 'compaction';
+  const hasAnswer = mark.kind !== 'compaction' && mark.kind !== 'question';
   const { turnEnd } = mark;
   const { data } = useQuery({
     queryKey: ['turn-reply', pagePath, mark.messageId, turnEnd?.[3]],

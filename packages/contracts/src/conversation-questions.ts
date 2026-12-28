@@ -20,7 +20,7 @@ export interface QuestionRow {
   readonly messageId: string
   readonly position: number
   readonly at: string
-  /** The whole message in one line. The parts of a message have the same one. */
+  /** The whole message in one line. The parts of a message have the same one. With `asks`, the first sentence of the report. */
   readonly label: string
   /** One question of a message that asks several, named by the heading of its answer. Absent for a whole message. */
   readonly part?: { readonly heading: string }
@@ -32,6 +32,8 @@ export interface QuestionRow {
   readonly later?: QuestionAnswer & { readonly isNew: boolean }
   /** What the agent asked back and nobody answered yet, and the text that asks it. */
   readonly waits?: { readonly question: string; readonly messageId: string; readonly position: number; readonly at: string }
+  /** The agent asked this in a text that answers no message. Such a row is listed only while it waits. */
+  readonly asks?: true
   /** `part`: the heading matches nothing in the message. `shared`: one answer to several messages, without a word of this one. */
   readonly doubt?: "part" | "shared"
 }
