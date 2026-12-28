@@ -9,6 +9,7 @@ import { DomainEvent, INITIAL_READ_MODEL_STATE, applyEvent, type RestartGateSnap
 
 vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ listReleaseHolds: vi.fn(async () => []) }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { ReleaseHold } from '../../../../lib/cloister/factory-release-store.js';
 import type { RestartLockHolder } from '../../../../lib/restart-lock.js';
 import type { RestartStatus } from '../../../../lib/restart-status.js';
@@ -304,6 +305,6 @@ describe('currentDeployProjection (PAN-7712)', () => {
     });
     lockHolder = holder;
     tick();
-    await vi.waitFor(() => expect(currentDeployProjection().overdeck?.phase).toBe('building'));
+    await eventually(() => expect(currentDeployProjection().overdeck?.phase).toBe('building'));
   });
 });
