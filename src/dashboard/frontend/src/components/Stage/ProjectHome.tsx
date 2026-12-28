@@ -28,6 +28,7 @@ import { HomeMessageBox } from './HomePane/HomeMessageBox'
 import { useHomeMessageBox, type CreateFromHome } from './HomePane/useHomeMessageBox'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
+import { ProjectNewsLine } from './HomePane/ProjectNewsLine'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { ExploreSection } from './HomePane/ExploreSection'
@@ -275,6 +276,7 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {projectKey && <ProjectNewsLine key={projectKey} projectKey={projectKey} />}
           {registered?.trackerConflict && (
             <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
               {/* Text between backticks is a setting. */}

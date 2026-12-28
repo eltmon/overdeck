@@ -1768,7 +1768,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
     | --- | --- | --- |
     | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
-    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
@@ -4936,6 +4936,48 @@ is ignored. After a 401, 403 or 404 the page stops reporting until it loads agai
 The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
 (`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
 that calls a method it does not know.
+
+## What changed since you were there (PAN-7685)
+
+The project page, the switcher and both Homes say how many pull requests merged since the person was last
+there, that the default branch is failing, and how many pull requests wait for a review. Everything is
+counted from what this machine already knows: reading or storing it asks no other host, does not count as a
+page opening and does not wake the GitHub reader. It is for display only; no decision, merge or review reads it.
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `GET /api/registered-projects/news` | `read:state` | All registered projects, counted from the last look. Writes nothing |
+| `GET /api/registered-projects/news?project=<key>` | `read:state` | One project, counted from the look before this visit, with at most 20 merges and 20 reviews. 404 for an unknown key |
+| `POST /api/registered-projects/news/seen` | `approve` | Stores a look, body `{ key, seenToMs }`. Only a person's credential, as for the stars |
+
+`src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
+projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
+
+**Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
+table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
+what one visit is. `seen_to` says up to when the answer on the screen was complete, and merges are counted
+from it: a merge at 10:00 that GitHub confirms at 10:05 is still new for a person who looked at 10:02. It
+never moves back and is never after the server time. The person is `operator` today, because a teammate does
+not reach these pages.
+
+**A visit** ends 30 minutes after its last look. The first look of the next visit copies both clocks to
+`before_at` and `before_to`, and the project page counts from those while the visit lasts. So its news stays
+over a reload, a second tab and a server restart. The lists count from `seen_to`, so a project goes quiet
+there as soon as the person has looked.
+
+| Fact | Source | What it cannot see |
+| --- | --- | --- |
+| Merges | The finished pull requests of the local GitHub state (`gitHubLocalStateForDisplay()`) | Commits without a pull request, and what lies further back than the list |
+| More merges | `delivery_timelines`, only when that list does not reach back to the look | Merges that Overdeck did not make |
+| Reviews | The open pull requests of the same state: no draft, not approved, a review requested or required, and no branch that Overdeck's own pipeline reviews | From whom the review is wanted |
+| Default branch | The browser: `ciByProjectKey` and the red-main rows. `quietMain` mutes a red branch that Overdeck leaves alone | A repository without CI |
+
+**How far back the merges are complete.** GitHub is asked for the 30 finished pull requests changed last, and
+a row is kept for 7 days. So a list is complete for 7 days, and with 30 rows or more only back to the
+`updatedAt` of its 30th newest row. It proves nothing when the repository is unread, when GitHub confirmed it
+more than an hour ago, or when all lists together hold `MAX_PR_RECORDS` rows. Then `merges.atLeast` is true and
+the count is a lower limit; `knownFromMs` says from when on it is right, if anything is. Accepted: more than
+30 merges while the machine was offline can be counted short.
 
 ## Browsing an organization (PAN-7686)
 

@@ -101,7 +101,6 @@ for (const dark of [false, true]) {
     const { page, answers } = await open(browser, '/flywheel', { questions: ONE(), dark });
     // The tick names the same question: one card, and no second row for the text.
     await expect(page.getByTestId('flywheel-needs-you')).toContainText('Needs you · 1');
-    await card(page, 'q-0000000a').getByRole('button', { name: /Close epic/ }).click();
     const choices = card(page, 'q-0000000a').getByTestId('agent-question-choice');
     await expect(choices.first()).toContainText('Close it');
     await expect(choices.first()).toContainText('Recommended');
@@ -122,7 +121,6 @@ for (const dark of [false, true]) {
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await expect(list).not.toContainText('Delete the 14');
     await expect(card(page, 'q-0000000c')).toContainText('Answer this one yourself');
-    await card(page, 'q-0000000c').getByRole('button', { name: /Delete the 14/ }).click();
     await block.screenshot({ path: path.join(SHOT_DIR, `flywheel-three-${theme}.png`), animations: 'disabled' });
     await list.getByRole('button', { name: 'Send 2 answers' }).click();
     await expect(card(page, 'q-0000000b')).toContainText('Sent');

@@ -110,6 +110,12 @@ prompts open the conversation view to answer there. Simple Home never merges on 
 card (when no project is registered), "Things to try" starters that fill in the composer, and a line
 that says where work will appear.
 
+When something changed in your projects since you last looked at them, Simple Home shows **Since you
+were there** above these sections: the pull requests to review, a failing `main` and new merges of
+each project, the most urgent project first. Each part is a link to GitHub, and the project's name
+opens its page. Without news the section is not there. See [What changed since you were
+there](/configuration/projects#what-changed-since-you-were-there).
+
 **Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
 cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
 you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
@@ -117,7 +123,7 @@ with **Diff** and **Merge**, Planned, not started, and Just filed), **Working no
 running agent or conversation; expand a row to read its workspace's memory status and latest
 observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
 **Finished this week**. **Projects** (starred, used lately, then the others by owner, the busiest
-first; a star on each tile) and **Memory activity** (the latest actionable memory observations) sit
+first; a star on each tile, and below the name what changed there since you looked) and **Memory activity** (the latest actionable memory observations) sit
 side by side at the bottom. The summary tiles, the Activity Feed and the
 Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
 their content is in Memory activity and Working now. The Feature registry moved to the

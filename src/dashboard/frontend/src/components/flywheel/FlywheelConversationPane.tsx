@@ -10,6 +10,8 @@
  * PAN-6195: the embedded panel's permission card has its own Open terminal —
  * this pane owns its own Conversation | Terminal toggle, so the card switches
  * it directly instead of navigating away.
+ *
+ * PAN-7710: a Needs-you card's "show message" opens its message in this pane.
  */
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +29,7 @@ import {
   useFlywheelStatus,
   type FlywheelAction,
 } from '../../lib/flywheelApi';
+import { reportNeedsYouMessageMissing } from '../../lib/needsYouPassage';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { useConfirm } from '../DialogProvider';
@@ -114,10 +117,19 @@ function startFreshMessage(tick: FlywheelLastTick | null): string {
 
 interface FlywheelConversationPaneProps {
   onOpenSettings?: () => void;
+  /** PAN-7710: the message a Needs-you card asks to show, until the panel has opened it. */
+  target?: { messageId: string; nonce: number } | null;
+  onTargetHandled?: () => void;
 }
 
-export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversationPaneProps) {
+export function FlywheelConversationPane({ onOpenSettings, target, onTargetHandled }: FlywheelConversationPaneProps) {
   const [viewMode, setViewMode] = useState<'conversation' | 'terminal'>('conversation');
+  // A message shows only in the Conversation view; the operator can switch back afterwards.
+  const [shownNonce, setShownNonce] = useState<number | null>(null);
+  if (target && target.nonce !== shownNonce) {
+    setShownNonce(target.nonce);
+    setViewMode('conversation');
+  }
   const isPopout = typeof window !== 'undefined' && window.location.pathname === FLYWHEEL_POPOUT_PATH;
   const queryClient = useQueryClient();
   const confirm = useConfirm();
@@ -150,6 +162,11 @@ export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversatio
   }, [run]);
 
   const conversation = conversationQuery.data ?? null;
+  // Without a conversation no timeline can report that the message is not there.
+  const nowhereToLook = target && conversationQuery.isFetched && !conversation ? target.messageId : null;
+  useEffect(() => {
+    if (nowhereToLook) reportNeedsYouMessageMissing(nowhereToLook);
+  }, [nowhereToLook, target?.nonce]);
   const config = configQuery.data ?? {};
 
   // PAN-5665: every run is named conv-flywheel, so the panel's name-keyed
@@ -295,6 +312,9 @@ export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversatio
               embeddedResumeLabel={resume.pending ? 'Resuming…' : 'Resume flywheel'}
               onSendFailed={() => void queryClient.invalidateQueries({ queryKey: FLYWHEEL_CONVERSATION_QUERY_KEY })}
               onOpenTerminal={() => setViewMode('terminal')}
+              targetMessageId={target?.messageId}
+              targetMessageNonce={target?.nonce}
+              onTargetMessageHandled={onTargetHandled}
             />
           ) : null
         ) : (
