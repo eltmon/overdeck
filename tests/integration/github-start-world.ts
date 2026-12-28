@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { setTimeout as realPause } from 'node:timers/promises';
+import { Worker } from 'node:worker_threads';
 
 import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 import { vi } from 'vitest';
@@ -116,6 +117,8 @@ export class StartWorld {
   readonly #callOf = new Map<WireTally, NamedCall>();
   readonly #tally = new AsyncLocalStorage<WireTally>();
   readonly #children = new Map<ChildProcess, Sender>();
+  /** Jobs that a worker thread has not answered yet, by their id. */
+  readonly #jobs = new Map<unknown, Worker>();
   readonly #undo: Array<() => void> = [];
   #fetches = 0;
   readonly #asked: Sender[] = [];
@@ -146,6 +149,7 @@ export class StartWorld {
     this.#writeHome();
     await this.#installPrograms();
     this.#watchChildren();
+    this.#watchWorkers();
     this.#watchLocalDoor();
     this.#refuseOtherHosts();
     this.#keepContextInTimers();
@@ -215,7 +219,7 @@ export class StartWorld {
     }
   }
 
-  /** Waits until no request, door, child process, file read or `import()` is under way, and for a few turns nothing new began. */
+  /** Waits until no request, door, child process, worker job, file read or `import()` is under way, and for a few turns nothing new began. */
   async settle(load: () => number): Promise<void> {
     let quiet = 0;
     const since = performance.now();
@@ -224,9 +228,9 @@ export class StartWorld {
       // A wait that never ends would only show as a timeout, so it says what it waits for.
       if (performance.now() - since > STUCK_AFTER_MS) { // wall-clock-ok: names what hangs; the verdict is the hang
         const children = [...this.#children.keys()].map((child) => child.spawnargs.join(' ').slice(0, 200));
-        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${this.#atLocalDoor} at the local door, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
+        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${this.#atLocalDoor} at the local door, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${this.#jobs.size} worker jobs, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
       }
-      quiet = this.#fetches + this.#atLocalDoor + this.#children.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
+      quiet = this.#fetches + this.#atLocalDoor + this.#children.size + this.#jobs.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
     }
   }
 
@@ -695,6 +699,24 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     };
     subscribe('child_process', onSpawn);
     this.#undo.push(() => { unsubscribe('child_process', onSpawn); });
+  }
+
+  /** The database worker of the server answers each `{ id }` with the same id, and before that with its progress. */
+  #watchWorkers(): void {
+    const post = Worker.prototype.postMessage;
+    const jobs = this.#jobs;
+    const watched = new WeakSet<Worker>();
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<typeof post>) {
+      const { id, ack } = (args[0] ?? {}) as { id?: unknown; ack?: unknown };
+      if (id !== undefined && ack === undefined) jobs.set(id, this);
+      if (!watched.has(this)) {
+        watched.add(this);
+        this.on('message', (answer: { id?: unknown; progress?: unknown } | null) => { if (answer?.progress === undefined) jobs.delete(answer?.id); });
+        this.once('exit', () => { for (const [job, worker] of jobs) if (worker === this) jobs.delete(job); });
+      }
+      return post.apply(this, args);
+    };
+    this.#undo.push(() => { Worker.prototype.postMessage = post; });
   }
 
   #refuseOtherHosts(): void {
