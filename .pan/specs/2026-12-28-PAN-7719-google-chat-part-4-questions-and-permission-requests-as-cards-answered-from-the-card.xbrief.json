@@ -4,17 +4,17 @@
     "created": "2026-12-28T05:27:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7719: Google Chat, part 4: questions and permission requests as cards, answered from the card",
-    "updated": "2026-12-28T05:31:19.780Z"
+    "updated": "2026-12-28T05:31:46.563Z"
   },
   "plan": {
     "id": "pan-7719",
     "title": "Google Chat, part 4: questions and permission requests as cards, answered from the card",
-    "status": "proposed",
+    "status": "running",
     "uid": "bf4491bc-a6d9-4f3c-95c3-8b4921178d42",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T05:27:31Z",
-    "updated": "2026-12-28T05:31:19.780Z",
+    "updated": "2026-12-28T05:31:46.563Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7719",
@@ -507,5 +507,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
