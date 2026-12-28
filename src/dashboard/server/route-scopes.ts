@@ -108,6 +108,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7680: how old what is known about each project is.
+  { method: 'GET', path: '/api/registered-projects/freshness', scope: 'read:state' },
+  // Only a person checks a project now; the route refuses every other credential.
+  { method: 'POST', path: '/api/registered-projects/refresh', scope: 'approve' },
   // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
   { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
   { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
@@ -582,6 +586,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-7711: the tabs of all owners. Not for phones, agents or linked machines.
+  { method: 'GET', path: '/api/browser/open-tabs', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/open-tabs/close-finished', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/closed-tabs', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/closed-tabs/:closedTabId', scope: 'admin' },
   // PAN-6039: browser downloads (P3). admin until P6.
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },

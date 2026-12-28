@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { insertNote } from '../../../../lib/browser/design/note-store.js';
 
@@ -15,6 +15,7 @@ import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
 import { scopeSatisfies } from '../../../../lib/access-tokens.js';
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserAgentAccess } from '../../../../lib/config-yaml/browser.js';
 import type { BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';
+import { ownerKey } from '../../../../lib/browser/owner-work.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
 import type { ManagedPolicyResult } from '../../../../lib/policy/managed-policy.js';
 import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
@@ -59,6 +60,7 @@ function deps(): BrowserAgentRouteDeps {
 }
 
 const AGENT_1 = JSON.stringify({ kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent' });
+const AGENT_2 = JSON.stringify({ kind: 'token', agentId: 'agent-pan-2', agentKind: 'agent' });
 const ROOT = JSON.stringify({ kind: 'internal-token' });
 
 async function callRoute(
@@ -134,6 +136,35 @@ describe('agent browser route scopes', () => {
 });
 
 describe('agent browser routes', () => {
+  it('opens at the limit when finished work makes room, and closes no idle tab of another agent (PAN-7711)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const harness = hostHarness({
+        config: { maxTabs: 2 },
+        deps: {
+          store: {
+            listRows: async () => [{
+              tab_id: 'done', owner_kind: 'issue', owner_ref: 'PAN-9', profile_id: 'default', url: 'https://done.test/', title: 'done', history_json: null, scroll_json: null,
+              viewport_json: '{"width":1280,"height":800}', hidden: 0, opener_tab_id: null, position: 0, created_at: 1, updated_at: 1,
+            }],
+            insert: async () => {}, update: async () => {}, remove: async () => {},
+          },
+          ownerWork: async () => new Map([[ownerKey({ kind: 'issue', issueId: 'PAN-9' }), { work: 'finished', finishedAt: 0, title: null }]]),
+          closedTabs: { record: async () => 'row', list: async () => [], remove: async () => true, clear: async () => 0 },
+        },
+      });
+      const other = await callRoute(harness, 'POST', '/api/browser/agent/open', AGENT_2, {});
+      expect(other.status).toBeLessThan(300);
+      vi.setSystemTime(Date.now() + 31 * 60_000);
+      const mine = await callRoute(harness, 'POST', '/api/browser/agent/open', AGENT_1, {});
+      expect(mine.status).toBeLessThan(300);
+      const { tabs } = await Effect.runPromise((await harness.host()).listTabs({ includeHidden: true }));
+      expect(tabs.map((tab) => tab.owner)).toEqual([{ kind: 'issue', issueId: 'PAN-2' }, { kind: 'issue', issueId: 'PAN-1' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses a bot token with browser_agent_only', async () => {
     const harness = hostHarness();
     const res = await callRoute(harness, 'POST', '/api/browser/agent/act', JSON.stringify({ kind: 'token' }), { action: 'click', target: { selector: '#x' } });

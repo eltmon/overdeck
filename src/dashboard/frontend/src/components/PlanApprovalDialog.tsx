@@ -128,12 +128,12 @@ export function PlanApprovalDialog({
         </>
       }
     >
-      <div className="flex shrink-0 items-center gap-3 border-b border-[color:var(--border-overlay,var(--border))] px-5 pb-[14px] pt-[18px]">
+      <div className="chrome-control flex shrink-0 items-center gap-3 border-b border-chrome-border bg-chrome px-5 pb-[14px] pt-[18px]">
         <div className="rounded-full bg-primary/15 p-2">
           <ClipboardCheck className="h-5 w-5 text-primary" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="truncate text-lg font-semibold text-foreground">{displayName}</h2>
+          <h2 id={titleId} className="truncate font-display text-lg font-semibold text-foreground">{displayName}</h2>
           <p className="text-sm text-muted-foreground">
             {subject.kindLabel ?? 'Agent'} finished planning and is waiting for your approval to start work.
           </p>
@@ -144,7 +144,7 @@ export function PlanApprovalDialog({
           disabled={isSubmitting}
           title="Minimize — keeps the plan in the activity feed's “Needs you” list"
           aria-label="Minimize"
-          className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+          className="shrink-0 rounded-md p-1.5 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Minus className="h-4 w-4" />
         </button>

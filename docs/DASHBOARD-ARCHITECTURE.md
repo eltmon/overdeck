@@ -1251,20 +1251,53 @@ door that does not exist; a real record read door would be a separate change.
   boot +2 min then every 15 min, non-overlapping, skipped while the Deacon is
   frozen and with `OVERDECK_DISABLE_IDLE_SETTLE=1`, and invalidates the
   conversation-list cache after a settle. `services/conversation-sweeps.ts` is the
-  host for PR sync, schedules, and idle-settle. The days come from app_settings
+  host for PR sync, schedules, idle-settle and the settle pass. The days come from app_settings
   `conversations.auto_settle_idle_days` (default 3, `0` = off), read and written by
   `GET/PUT /api/conversations/triage/auto-settle` and `pan conv auto-settle-idle-days`.
-  PAN-5611 reverses an `idle` settle (never `manual` or `merge`) on new activity,
-  through two paths that both write with the guarded door
-  `resurfaceIdleSettledConversation` (`conversation-triage-store.ts`, guarded on
-  `settle_reason = 'idle'`) and both emit `conversation.schedules_changed`:
-  `resurfaceIdleSettleAfterMessage` (`services/conversation-idle-resurface.ts`),
-  called from the message route's receipt callback on a 2xx response, targeting
-  the messaged conversation and its display root (`displayRootNameOf`); and
-  `resurfaceActiveIdleSettles` (`conversation-idle-settle.ts`), run by the
-  idle-settle service immediately before the settle pass on each tick, for
-  idle-settled groups with a live member whose transcript activity is newer
-  than `settled_at`.
+- Waking and settling on merge (PAN-7712). Only the root of a thread is settled;
+  `src/lib/overdeck/conversation-groups.ts` finds it and the thread's own members
+  (the root and its successors, not lanes or critics).
+  - **A person's message** wakes at delivery, whatever the settle reason:
+    `withMessageOrigin` (`src/lib/agents/message-origin.ts`), which every delivery
+    passes in the server and the CLI, calls `wakeConversation`
+    (`conversation-wake.ts`) after a delivery with the origin `typed`. It wakes the
+    row and its root. A delivered schedule does the same.
+    `conversation-wake.ts` must not import the delivery code or the conversation
+    list, so it only calls the listeners of `onSettleChanged`;
+    `services/conversation-sweeps.ts` registers one that drops the list cache and
+    emits `conversation.schedules_changed`.
+  - **The settle pass** (`conversation-settle-pass.ts`) finds the rest. Its host is
+    `services/conversation-settle-service.ts`, started by `conversation-sweeps.ts`
+    in the primary dashboard: boot +45 s, then every 60 s, never two at once. It is
+    not part of the PR sweep, which stops during a GitHub pause, and it runs while
+    the Deacon is frozen. It first wakes, then settles.
+  - **Wake:** a settled thread with a live member wakes when `wroteSince`
+    (`conversation-wrote.ts`) says that somebody wrote after `settled_at`: a person,
+    or an agent or Overdeck when the turn of that message ran for 2 minutes. A
+    thread settled by `merge` also wakes when an issue of its finished PRs needs
+    somebody (`services/issue-needs-somebody.ts`: a close-out with `needsYou`, or
+    `not-live` with a failed deployment of the project).
+  - **Settle on merge:** a rule over stored facts, asked again in every pass, so a
+    restart loses nothing. The questions, cheapest first; the first "no" ends it:
+    the root may settle (not the Flywheel, not released, no fork in progress, not
+    settled, `autoSettlesOnMerge`); every PR of the thread's own members is finished,
+    and the last one finished after `idle_reset_at` and after `snoozed_until`, because
+    a snooze that ends by itself opens the thread too but writes nothing
+    (`conversation-finished-prs.ts`; a PR linked after its finish does not count);
+    no issue of them needs somebody; no stored message of a person since that
+    finish; no member owns a PR watch; no member works, compacts or has a background
+    task, and no worker of a member runs without a report; `wroteSince` that finish
+    is empty, where the notice of the finished PR does not count; no member is in
+    the pending-input feed. `settleMergedConversation` checks the row once more in
+    its `UPDATE`.
+  - Every wake writes `idle_reset_at`, so a thread that woke stays open until a
+    later PR finishes. A read that fails changes nothing; the next pass asks again.
+    A transcript is opened only for a thread still in question, and only when the
+    file changed since the last look.
+  - **The row:** `conversation-thread-fields.ts` adds `issueNeed` to an open root and
+    `settledPullRequest` to one that a merge settled. `settledText`
+    (`CommandDeck/conversation-triage.ts`) writes the words. `ConversationList` keeps
+    a root that wakes under the mouse in Settled until the mouse leaves it.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
@@ -6894,6 +6927,35 @@ The git and attribution layers share one in-memory LRU of 6 targets; nothing is 
 
 **Timelapse shares (PAN-6708).** The pane's **Share** opens the Shared Sessions dialog for `{ kind: 'timelapse', targetId: 'project:<key>' | 'workspace:<id>' }`. The host hub sends the build's export data (`src/lib/timelapse/export-data.ts`, the same sanitizer as the HTML export) on the share's `timelapse` channel through `sharing/timelapse-bridge.ts`, which waits for the build; `sharing/timelapse-share.ts` builds the read-only hub. The viewer renders `components/chat/sharing/SharedTimelapseView.tsx`, which lazy-loads `TimelapsePlayer`. Details in `docs/SHARED-SESSIONS.md`, "Timelapse shares (PAN-6708)".
 
+## How old a project's facts are (PAN-7680)
+
+The dashboard shows what it last read, and it can be hours old. The line below the metadata of a project Home says how old the issues, the pull requests and the main branch are. `src/dashboard/server/services/project-freshness.ts` collects the times; it asks GitHub nothing.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/freshness` | `read:state` | none |
+| `POST /api/registered-projects/refresh` | `approve`, and only a person's credential | `{ key }` |
+
+The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`): the server's clock (`asOf`), and for each registered project its repositories, its facts, a `gap` and the check plan ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan").
+
+| Fact | Time | Source |
+| --- | --- | --- |
+| `issues` | The rows are known to be right up to then | `IssueDataService.issuesChecked`: for GitHub one repository's last read, or the last pulse that saw no change since; for Linear, Rally and Jira the tracker's last good poll |
+| `pullRequests` | The last pulse that listed them | The local GitHub state |
+| `main` | The last pulse that read the branch; `changedAt` is the date of its newest commit | The local GitHub state |
+
+- **A time is a success.** A failed read leaves it as it was and adds `failure`. An answer restored from disk after a restart keeps its time.
+- **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
+- **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
+- **`gap`** is `old` when a fact is older than 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. Nothing is `old` until the first pulse after a start came or failed.
+- **Clocks.** The page counts an age from `asOf` plus the time since it got the body, because the clock of a phone and that of the server can differ (`src/dashboard/frontend/src/lib/projectFreshness.ts`).
+- **Totals.** `check-plan-log.ts` looks once a minute and hands the keys with a gap to `issue-states-known.ts` (`noteCheckedProjects`). `issueStateGaps` then lists them as `old` and `unreadable`, `GET /api/needs-you` as `projectsOld` and `projectsUnreadable`. A project whose issue states are still `waiting` or `failed` is in neither. These lists hold no time, because they are compared every 5 seconds and a difference sends `needs_you.changed`. Such a project keeps its numbers, without a "+": old data can show too much as well as too little.
+- **News.** `projectFreshness` is a watched answer of `GET /api/page-status`, checked every minute. A time counts as changed in steps of 5 minutes, so a page can show a fact as older than it is, never as younger.
+
+One look answers all readers for 10 seconds (`sharedProjectLook`).
+
+**Refresh now** (`src/dashboard/server/services/project-refresh.ts`) checks one project at once. It asks the local GitHub state for a pulse of each repository in the lane of a person's request, queues the scan of the project's details with the reason `operator-refresh`, and polls Linear, Rally or Jira for a project that keeps its issues there. It answers `{ project, refreshed }` after at most 45 seconds, because two early pulses are at least 30 seconds apart. `refreshed` is true only when the time of each repository's main branch moved: `refresh()` also resolves when GitHub was not asked at all, as while offline. A second press for the same project gets the answer of the first. An agent, a conversation and a linked machine get 403.
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:
@@ -6904,7 +6966,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | Registered project, no issues loaded | The full header band, Needs you (when non-empty), the merge train card, Recent changes, then Browser beside Explore. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 
-**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine` and `ProjectFreshnessLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
 **Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 

@@ -6,6 +6,7 @@
  * behavior without re-implementing it.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type ReactPortal } from 'react';
+import type { DesignLanguage } from '@overdeck/contracts';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import styles from './Modal.module.css';
@@ -14,6 +15,8 @@ export type ModalSize = 'narrow' | 'default' | 'wide' | 'xl';
 
 export interface ModalProps {
   title: string;
+  /** Scope the Appearance sample to the portal, leaving the dashboard unchanged. */
+  previewTheme?: DesignLanguage;
   description?: string;
   onClose: () => void;
   /** false disables Escape, scrim click and the close button (default true). */
@@ -68,6 +71,7 @@ const SIZE_CLASS: Record<ModalSize, string | undefined> = {
 
 export function Modal({
   title,
+  previewTheme,
   description,
   onClose,
   dismissible = true,
@@ -180,7 +184,7 @@ export function Modal({
   const bodyClassName = headless ? `${styles.body} ${styles.headlessBody}` : styles.body;
 
   return createPortal(
-    <div ref={scrimRef} className={styles.scrim} data-component="modal-scrim" onMouseDown={onScrimMouseDown} onClick={onScrimClick}>
+    <div ref={scrimRef} data-theme={previewTheme} className={styles.scrim} data-component="modal-scrim" onMouseDown={onScrimMouseDown} onClick={onScrimClick}>
       <Panel
         ref={panelRef}
         role={alert ? 'alertdialog' : 'dialog'}
@@ -196,7 +200,7 @@ export function Modal({
         onSubmit={onSubmit}
       >
         {!headless && (
-          <div className={styles.header}>
+          <div className={`chrome-control ${styles.header}`}>
             <div className={styles.titles}>
               <h2 id={titleId} className={styles.title}>{title}</h2>
               {description && <p id={descriptionId} className={styles.description}>{description}</p>}

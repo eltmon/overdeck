@@ -64,7 +64,7 @@ const ISSUE_BRANCH = /^(?:(?:feature|strike)\/)?([a-z][a-z0-9]*-\d+)(?:-|$)/i;
  * The issue of a branch: `feature/<id>`, `strike/<id>` or `<id>`, each also with `-<anything>` after it.
  * A Rally id counts only behind `feature/` or `strike/`: `f5-key-handling` is no issue.
  */
-function issueOfBranch(branch: string): string | null {
+export function issueOfBranch(branch: string): string | null {
   return (RALLY_BRANCH.exec(branch) ?? ISSUE_BRANCH.exec(branch))?.[1]?.toUpperCase() ?? null;
 }
 

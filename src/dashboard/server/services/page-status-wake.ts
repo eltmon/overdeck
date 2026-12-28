@@ -22,7 +22,7 @@ export function wakePageStatus(name: WrittenStatus): void {
 /** The large answers that the first page reads from their own routes. */
 type ServedAnswer =
   | 'conversations' | 'deckProjects' | 'workspaceRegistry' | 'sessionTrees' | 'flywheelStatus'
-  | 'githubApp' | 'machines' | 'conversationSearch' | 'systemHealth';
+  | 'githubApp' | 'machines' | 'conversationSearch' | 'systemHealth' | 'projectFreshness';
 
 type TakeServed = (name: ServedAnswer, data: () => unknown, readAt: number) => void;
 

@@ -4,6 +4,7 @@ import { StrictMode, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePanesStore, type WorkspacePane } from '../../../lib/panesStore'
+import { DialogProvider } from '../../DialogProvider'
 import type { StageContext } from '../types'
 import { BrowserPane } from './BrowserPane'
 
@@ -33,7 +34,7 @@ vi.mock('./browser/BrowserTabStrip', async () => {
 
 const render = (ui: ReactElement) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return renderUi(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+  return renderUi(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}><DialogProvider>{children}</DialogProvider></QueryClientProvider> })
 }
 
 const EMPTY_LIST = { tabs: [], serverEpoch: 'e', revision: 0 }
@@ -194,12 +195,28 @@ describe('BrowserPane', () => {
     })
   })
 
-  it('shows why no tab opened when the tab limit is reached', async () => {
-    routes = (call) =>
-      call.method === 'POST' ? { status: 409, body: { error: 'tab_limit_reached', maxTabs: 32, message: 'Too many' } } : { status: 200, body: EMPTY_LIST }
+  it('lists the open tabs at the tab limit, and opens its own tab when one is closed there (PAN-7711)', async () => {
+    let full = true
+    routes = (call) => {
+      if (call.url === '/api/browser/open-tabs') {
+        const tab = {
+          tabId: 'old', url: 'https://a.test/', title: 'Old report', owner: { kind: 'issue', issueId: 'PAN-9' }, ownerTitle: null, work: 'finished', finishedAt: null,
+          openedAt: '2026-11-01T00:00:00.000Z', loaded: false, hidden: false, use: null, closable: true,
+        }
+        return { status: 200, body: { maxTabs: 32, tabs: full ? [tab] : [] } }
+      }
+      if (call.method === 'DELETE') {
+        full = false
+        return { status: 204 }
+      }
+      if (call.method !== 'POST') return { status: 200, body: EMPTY_LIST }
+      return full ? { status: 409, body: { error: 'tab_limit_reached', maxTabs: 32, message: 'Too many' } } : { status: 201, body: snapshot('mine', 'x') }
+    }
     const pane = addPane({})
-    const { findByText } = render(<BrowserPane pane={pane} ctx={ctx} />)
-    expect(await findByText('32 browser tabs are open, the most this browser allows. Close a tab in another browser pane, then try again.')).toBeTruthy()
+    const { findByText, findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    expect(await findByText('32 browser tabs are open, the most this browser allows.')).toBeTruthy()
+    fireEvent.click(await findByRole('button', { name: 'Close Old report' }))
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('mine'))
   })
 })
 

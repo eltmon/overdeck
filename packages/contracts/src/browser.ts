@@ -315,6 +315,57 @@ export const BrowserTabListResult = Schema.Struct({
 })
 export type BrowserTabListResult = typeof BrowserTabListResult.Type
 
+/** PAN-7711: why a tab must not be closed without a person; `unknown`: its page did not answer. */
+export const BrowserTabUse = Schema.Literals(["screen", "agent", "loading", "typing", "audio", "unknown"])
+export type BrowserTabUse = typeof BrowserTabUse.Type
+
+/** PAN-7711: one row of the list of all open tabs. */
+export const BrowserOpenTab = Schema.Struct({
+  tabId: BrowserTabId,
+  url: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  owner: BrowserTabOwner,
+  /** The title of the conversation or issue, when Overdeck knows it. */
+  ownerTitle: Schema.NullOr(Schema.String),
+  /** `finished`: an archived conversation or a closed issue. */
+  work: Schema.Literals(["finished", "open", "unknown"]),
+  finishedAt: Schema.NullOr(Schema.String),
+  openedAt: Schema.String,
+  loaded: Schema.Boolean,
+  hidden: Schema.Boolean,
+  use: Schema.NullOr(BrowserTabUse),
+  /** Overdeck may close it to make room: finished work, not in use. Decided by the server only. */
+  closable: Schema.Boolean,
+})
+export type BrowserOpenTab = typeof BrowserOpenTab.Type
+
+/** PAN-7711: `GET /api/browser/open-tabs`; closable tabs first, the oldest first in each group. */
+export const BrowserOpenTabs = Schema.Struct({
+  maxTabs: PositiveInt,
+  tabs: Schema.Array(BrowserOpenTab),
+})
+export type BrowserOpenTabs = typeof BrowserOpenTabs.Type
+
+/** PAN-7711: the answer of the button that closes the tabs of finished work. */
+export const BrowserFinishedTabsClosed = Schema.Struct({
+  closed: Schema.Array(Schema.String),
+  /** In use, or their work is open again. */
+  kept: Schema.Array(Schema.String),
+})
+export type BrowserFinishedTabsClosed = typeof BrowserFinishedTabsClosed.Type
+
+/** PAN-7711: a tab that Overdeck closed because its work was finished; the History sheet can reopen it. */
+export const BrowserClosedTab = Schema.Struct({
+  closedTabId: NonEmptyString,
+  /** A local document is a `file:///` address. */
+  url: Schema.String,
+  title: Schema.String,
+  profileId: NonEmptyString,
+  closedAt: Schema.String,
+  executionHost: BrowserExecutionHost,
+})
+export type BrowserClosedTab = typeof BrowserClosedTab.Type
+
 const BrowserTabEventBaseSchema = Schema.Struct({
   tabId: BrowserTabId,
   createdAt: Schema.String,

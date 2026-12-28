@@ -29,6 +29,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/tab-viewport.ts`, `tab-display.ts`, `tab-audio.ts` | Viewport sizing, per-site zoom and appearance, and persisted page-level mute. |
 | `src/lib/browser/tab-find.ts`, `tab-find-script.ts` | Isolated-world text search, CSS Highlight painting, match traversal and result output. |
 | `src/lib/browser/history-store.ts`, `tab-history.ts` | The browser-history table, queries and successful-navigation recording. |
+| `src/lib/browser/closed-tab-store.ts` | PAN-7711: the `browser_closed_tabs` table, the addresses of tabs that Overdeck closed. |
 | `src/lib/browser/favicon-store.ts`, `tab-favicon.ts` | Origin favicon storage and snapshot updates. |
 | `src/lib/browser/tab-downloads.ts`, `tab-pdf.ts`, `tab-drop.ts` | Host downloads, inline-PDF detection and ticketed file drops. |
 | `src/lib/browser/tab-context-menu.ts`, `tab-clipboard.ts` | Page context-menu offers, edit commands, copied-text output and rich paste. |
@@ -36,6 +37,9 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/popups.ts` | Popup adoption and denied schemes. |
 | `src/lib/browser/recovery.ts` | Crash replacement, engine loss, wake validation. |
 | `src/lib/browser/memory-saver.ts` | The host side of Memory Saver: protocol mapping, protection probes, `freeTab`. |
+| `src/lib/browser/owner-work.ts` | PAN-7711: whether the work of a tab's owner is finished, open or unknown. Derived at each read, never stored. |
+| `src/lib/browser/open-tabs.ts` | PAN-7711: the list of all open tabs, and whether a tab is in use. |
+| `src/lib/browser/tab-reclaim.ts` | PAN-7711: the one queue for the tab limit, making room, the sweep and the bulk close. |
 | `src/lib/browser/lifecycle/*` | Pure Orca ports: Memory Saver policy, idle and urgent discard, the awake clock, page recovery state machine, system resume. |
 | `src/lib/browser/restored-history.ts` | Walking saved back/forward entries after a restore. |
 | `src/lib/browser/stored-tabs.ts`, `tab-store.ts` | The restore list row shape and its `overdeck.db` store. |
@@ -86,6 +90,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/ws-browser-device-tunnel.ts`, `src/lib/browser/network/device-tunnel-policy.ts` | P15: `GET /ws/browser-device-tunnel` and its loopback-only destination policy. |
 | `src/lib/browser/editable-probe.ts` | P15: the `probe` input's answer (`EDITABLE_AT_POINT_SCRIPT`, ported from t3code). |
 | `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
+| `src/dashboard/server/routes/browser-open-tabs.ts` | PAN-7711: the list of all open tabs and the bulk close. The closed-tab routes are in `browser-history.ts`. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
 | `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts`, `useBrowserChrome.ts` | The P3 pane chrome state, stream-output reducer and action context. |
@@ -199,6 +204,26 @@ CREATE TABLE IF NOT EXISTS `browser_tabs` (`tab_id` text PRIMARY KEY NOT NULL, `
 
 Writes: insert on open and on popup adoption; `url`, `title` and `history_json` 1 s after a navigation settles; `history_json` and `scroll_json` on a free and on a graceful stop; delete on close. Rows decode one at a time; a damaged row is skipped with one warning.
 
+## Finished work and the tab limit
+
+A tab of a conversation or issue stays open when its pane closes, so tabs of finished work used to fill `browser.max_tabs`. PAN-7711 closes them. Nothing about "finished" is stored: `owner-work.ts` reads it each time.
+
+- **Finished:** the conversation is archived, or the tracker says the issue is closed. An ended conversation that nobody archived is open. A linked conversation, a missing row and an issue whose state no reader holds are unknown. An unknown issue is asked for in the background at most once an hour. Only finished work loses a tab.
+- **In use** (`useOf`, then `inspect`): a viewer or a desktop render, a `protect()` hold, a page being made, unsent input, unmuted media, or a page that did not answer. The page checks are the probe of Memory Saver, and only live tabs of finished work are asked.
+- **Closable:** finished, not in use, and `Live` or `Unloaded`. A `Crashed` or `Unavailable` tab may show its message on a screen without a viewer, so only a person closes it.
+
+Three closers share one queue in `tab-reclaim.ts`, so two opens never count the same free place and two closers never take the same tab:
+
+| Closer | When | What it closes |
+| --- | --- | --- |
+| Making room | `reserve()` for a pane, `atLimit()` for a popup, an extension page and an agent's `prepareOpen` | The oldest `Unloaded` tabs of finished work: as many as are missing, or none when that is not enough |
+| Sweep | Every 10 minutes | Tabs 24 hours after the latest of: the work finished, the tab was opened, the tab was last on a screen in this server run |
+| Bulk close | The button in the list | The listed tabs that are still finished and free |
+
+Each close goes in this order: inspect the tab, write its row in `browser_closed_tabs`, look again without waiting (same page, still listed, not in use), close. If the row cannot be written, the tab stays. If the second look fails, the row goes away again. A tab can be on a screen without a viewer after a restart or a loss of the engine, until its pane attaches again. So making room and the sweep leave a tab alone for 2 minutes after it was on a screen, and close nothing in the first 2 minutes of the host.
+
+`browser_closed_tabs` keeps owner, project, profile, machine, address and title of at most 500 tabs. Incognito, hidden and blank tabs and extension pages close without a row. A local document is kept as its `file:///` address. A person's own Close writes no row. Deleting a profile and clearing history delete the rows. The table is the only record: a warning names the tab id and the name of the error, never an address or a title.
+
 ## Memory Saver and restored history
 
 `memory-saver.ts` drives Orca's idle-discard scheduler (`lifecycle/browser-page-idle-discard.ts`) directly instead of through an Electron renderer: `pageId` is the tab id, `guestId` the tab's page generation, `rendererId` 0. A page reports hidden when it goes live, visible while a viewer is attached, and visible-then-hidden on each view, which restarts its idle time. Idle time runs on the awake clock (`lifecycle/awake-clock.ts`): a 20 s heartbeat, and a gap of 60 s or more means the process did not run, so sleep is excluded. The host reads the clock every 60 s while it has live tabs, which keeps the heartbeat, and with it wake detection, running.
@@ -226,7 +251,11 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `GET /api/browser/history` | `admin` | `?project=&q=&order=recent\|frequent&limit=&cursor=` → `BrowserHistoryPage` |
 | `POST /api/browser/history` | `admin` | restore one removed `BrowserHistoryEntry` for Undo → 201 `{ entry }` |
 | `DELETE /api/browser/history/:entryId` | `admin` | `{ entry }`; 404 `history_entry_not_found` |
-| `DELETE /api/browser/history` | `admin` | `?project=` → `{ removed }`; without a project clears all history |
+| `DELETE /api/browser/history` | `admin` | `?project=` → `{ removed }`; without a project clears all history. Clears the closed tabs too |
+| `GET /api/browser/closed-tabs` | `admin` | `?conversation=` or `?issue=` → `{ tabs: BrowserClosedTab[] }`, newest first; 400 without exactly one owner |
+| `DELETE /api/browser/closed-tabs/:closedTabId` | `admin` | `{ removed }` |
+| `GET /api/browser/open-tabs` | `admin` | `BrowserOpenTabs`: every tab of every owner, hidden ones included; not a view of a tab |
+| `POST /api/browser/open-tabs/close-finished` | `admin` | `{ tabIds }`, 1 to 64 → `{ closed, kept }`; 400 |
 | `GET /api/browser/tabs/:tabId/downloads/:downloadId` | `admin` | the indexed saved file as an attachment; 404 |
 | `POST /api/browser/tabs/:tabId/downloads/:downloadId/cancel` | `admin` | 204; 409 `download_not_in_progress` |
 | `POST /api/browser/tabs/:tabId/downloads/:downloadId/reveal` | `admin` | 204 after revealing the file on the host; 404 |

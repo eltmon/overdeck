@@ -367,7 +367,10 @@ function ManagePanel({ connections, forbidden, taskState }: { connections: BotCo
     const name = connectionName(connection);
     const ok = await confirm({
       title: `Disconnect ${name}?`,
-      message: 'It loses access to this machine at once.',
+      // PAN-7699: a connector that no longer runs cannot delete its own record on overdeck.ai.
+      message: connection.kind === 'connector'
+        ? 'It loses access to this machine at once. If the bot no longer runs, also revoke it on your account page: account.overdeck.ai/account'
+        : 'It loses access to this machine at once.',
       confirmLabel: 'Disconnect',
       variant: 'destructive',
     });

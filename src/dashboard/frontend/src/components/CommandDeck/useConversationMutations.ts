@@ -244,6 +244,8 @@ export function useConversationMutations(
   selectedConversation: string | null,
   onSelectConversation: (name: string | null) => void,
   onDetachSuccess?: (name: string) => void,
+  /** A triage change of the user is drawn now. */
+  onTriage?: () => void,
 ): ConversationMutations {
   const queryClient = useQueryClient();
   const [forkTarget, setForkTarget] = useState<Conversation | null>(null);
@@ -423,6 +425,7 @@ export function useConversationMutations(
           return update ? { ...c, ...applyTriageOptimistic(triageStateOf(c), update, nowIso) } : c;
         }) ?? [],
       );
+      onTriage?.();
       return { priors };
     },
     onError: (err: Error, _vars, ctx) => {

@@ -13,7 +13,7 @@
  */
 import { listProjectsSync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
-import { type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from './issue-states-known.js';
+import { hasIssueStateGap, type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from './issue-states-known.js';
 import { createWatchedReads, type WatchedAnswers } from './watched-reads.js';
 
 export const NEEDS_YOU_FEEDS = [
@@ -26,7 +26,7 @@ export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
 export type NeedsYouSources = Record<NeedsYouFeedName, () => unknown>;
 
 export interface NeedsYouFeeds extends WatchedAnswers<NeedsYouFeedName> {
-  /** PAN-7255: projects whose issue states are not known since the start; absent when all are. */
+  /** PAN-7255: projects whose issue states are not known since the start, or (PAN-7680) that were not checked lately; absent without any. */
   issueStateGaps?: IssueStateGaps;
 }
 
@@ -43,7 +43,7 @@ export function createNeedsYouState(
 ) {
   const gaps = (): Pick<NeedsYouFeeds, 'issueStateGaps'> => {
     const issueStateGaps = readGaps();
-    return issueStateGaps.waiting.length + issueStateGaps.failed.length > 0 ? { issueStateGaps } : {};
+    return hasIssueStateGap(issueStateGaps) ? { issueStateGaps } : {};
   };
   const watched = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, { read: sources[name] }])) as Record<NeedsYouFeedName, { read: () => unknown }>;
   const state = createWatchedReads('needs-you', { ...watched, backendRestart: { read: sources.backendRestart, changeKey: restartChangeKey } }, emit, gaps);

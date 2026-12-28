@@ -33,7 +33,9 @@ export type ClientEvent =
   | { readonly kind: 'hello-client'; readonly registeredAs: string | null; readonly identity: SocketIdentity; readonly frame: HelloClientFrame }
   | { readonly kind: 'client-frame'; readonly clientId: string; readonly frame: LaterClientFrame }
   | { readonly kind: 'client-bad-frame'; readonly clientId: string; readonly reason: 'bad_frame' | 'unsupported' }
-  | { readonly kind: 'client-gone'; readonly clientId: string };
+  | { readonly kind: 'client-gone'; readonly clientId: string }
+  /** PAN-7699: `/revoke-device`. No socket sends it; a null `deviceId` means every client of the account. */
+  | { readonly kind: 'forget-device'; readonly deviceId: string | null };
 
 /** A log effect for a phone event: never an environment id, never a label or key. */
 function log(type: string, clientId: string, outcome: string): DirectoryEffect {
@@ -139,6 +141,25 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
   return { state: next, effects };
 }
 
+/** The state without `clientId` and the rows that hang on it, for `forget-client` and `forget-device`. */
+function withoutClient(state: DirectoryState, clientId: string): DirectoryState {
+  return {
+    ...state,
+    clients: state.clients.filter((c) => c.clientId !== clientId),
+    activityReports: withoutClientReports(state, clientId),
+    heldPrefs: withoutClientPrefs(state, clientId),
+  };
+}
+
+/** PAN-7699: a revoked device's clients leave the directory, with a socket or without. */
+function forgetDevice(state: DirectoryState, deviceId: string | null): ReduceResult {
+  const gone = state.clients.filter((c) => deviceId === null || c.deviceId === deviceId);
+  return {
+    state: gone.reduce((next, c) => withoutClient(next, c.clientId), state),
+    effects: gone.flatMap((c): DirectoryEffect[] => [{ kind: 'delete-client', clientId: c.clientId }, log('forget-device', c.clientId, 'ok')]),
+  };
+}
+
 function clientFrame(state: DirectoryState, event: Extract<ClientEvent, { kind: 'client-frame' }>, ctx: ReduceContext): ReduceResult {
   const { clientId, frame: f } = event;
   switch (f.type) {
@@ -148,12 +169,7 @@ function clientFrame(state: DirectoryState, event: Extract<ClientEvent, { kind: 
         return { state, effects: [forgotten, log(f.type, clientId, 'unknown_client')] };
       }
       return {
-        state: {
-          ...state,
-          clients: state.clients.filter((c) => c.clientId !== clientId),
-          activityReports: withoutClientReports(state, clientId),
-          heldPrefs: withoutClientPrefs(state, clientId),
-        },
+        state: withoutClient(state, clientId),
         effects: [{ kind: 'delete-client', clientId }, forgotten, log(f.type, clientId, 'ok')],
       };
     }
@@ -236,5 +252,7 @@ export function reduceClient(state: DirectoryState, event: ClientEvent, ctx: Red
         effects: [{ kind: 'put-client', row: updated }, log('close', event.clientId, 'offline')],
       };
     }
+    case 'forget-device':
+      return forgetDevice(state, event.deviceId);
   }
 }

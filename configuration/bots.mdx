@@ -703,3 +703,11 @@ token in Settings → Access Tokens or with `pan token revoke <id>`. End a hoste
 bot's sign-in in the **Sign-ins** list or with `pan mcp oauth revoke <familyId>`.
 On the bot's computer, `pan mcp connector logout` removes the connector and
 deletes its files.
+
+A connector also has a record on overdeck.ai, with its name and key. **Remove** and
+**Disconnect** end its access to the machine, and the running connector then deletes that
+record itself: after the machine has refused it for 5 minutes, `pan mcp connector serve`
+removes the record and says that it was removed. `pan mcp connector logout` deletes the
+record at once. For a bot that no longer runs, open
+[your account page](https://account.overdeck.ai/account) and press **Revoke** on it,
+which deletes the record.

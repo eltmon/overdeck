@@ -2,10 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { createSqliteClosedTabStore } from '../../../../lib/browser/closed-tab-store.js';
 import { createSqliteFaviconStore } from '../../../../lib/browser/favicon-store.js';
 import { createSqliteHistoryStore } from '../../../../lib/browser/history-store.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
@@ -66,6 +68,8 @@ describe('browser history routes (PAN-6039)', () => {
       ['POST', '/api/browser/history'],
       ['DELETE', '/api/browser/history'],
       ['DELETE', '/api/browser/history/entry-1'],
+      ['GET', '/api/browser/closed-tabs'],
+      ['DELETE', '/api/browser/closed-tabs/closed-1'],
     ] as const) {
       expect(requiredScopeFor(method, path)).toBe('admin');
     }
@@ -116,6 +120,37 @@ describe('browser history routes (PAN-6039)', () => {
     expect(Object.fromEntries(entries.map((entry) => [entry.url, entry.favicon]))).toEqual({
       'https://a.test/page': 'data:image/png;base64,AAAA',
       'https://b.test/': null,
+    });
+  });
+
+  describe('the tabs that Overdeck closed (PAN-7711)', () => {
+    const closed = (project: string | null = 'overdeck') => createSqliteClosedTabStore({ projectForOwner: async () => project });
+    const snapshotOf = (owner: BrowserTabOwner, url: string): BrowserTabSnapshot => ({
+      tabId: 'tab-1', owner, profileId: 'default', executionHost: { kind: 'local' }, navStatus: { _tag: 'Success', url, title: 'T' },
+      lifecycle: { _tag: 'Unloaded', reason: 'restored' }, canGoBack: false, canGoForward: false, viewport: { width: 1280, height: 800 },
+      hidden: false, agent: null, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    it('lists them for one owner, removes one, and refuses a call without one owner', async () => {
+      const id = await closed().record(snapshotOf({ kind: 'issue', issueId: 'PAN-1' }, 'https://a.test/'));
+      await closed().record(snapshotOf({ kind: 'conversation', name: 'conv a' }, 'https://b.test/'));
+      const listed = await callRoute('GET', '/api/browser/closed-tabs?issue=pan-1');
+      expect(listed).toEqual({ status: 200, body: { tabs: [expect.objectContaining({ closedTabId: id, url: 'https://a.test/', executionHost: { kind: 'local' } })] } });
+      expect((await callRoute('GET', '/api/browser/closed-tabs?conversation=conv%20a')).body.tabs).toHaveLength(1);
+      expect((await callRoute('GET', '/api/browser/closed-tabs')).status).toBe(400);
+      expect((await callRoute('GET', '/api/browser/closed-tabs?issue=PAN-1&conversation=x')).status).toBe(400);
+      expect(await callRoute('DELETE', `/api/browser/closed-tabs/${id}`)).toEqual({ status: 200, body: { removed: true } });
+      expect(await callRoute('DELETE', `/api/browser/closed-tabs/${id}`)).toEqual({ status: 200, body: { removed: false } });
+    });
+
+    it('clears them with the history of their project, and all of them with all history', async () => {
+      const owner = { kind: 'issue', issueId: 'PAN-1' } as const;
+      await closed('overdeck').record(snapshotOf(owner, 'https://a.test/'));
+      await closed('other').record(snapshotOf(owner, 'https://b.test/'));
+      await callRoute('DELETE', '/api/browser/history?project=overdeck');
+      expect((await closed().list(owner)).map((tab) => tab.url)).toEqual(['https://b.test/']);
+      await callRoute('DELETE', '/api/browser/history');
+      expect(await closed().list(owner)).toEqual([]);
     });
   });
 });

@@ -9,6 +9,7 @@
  * and closes; otherwise it stays open with per-row results and a Done button.
  */
 
+import { AddProjectHeading } from './AddProjectHeading.js';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { buttonClass } from './ProjectCreateForm.js';
@@ -106,9 +107,7 @@ export function AddProjectNestedStep({
 
   return (
     <div className="mx-auto w-full max-w-[42rem] px-6 py-12">
-      <h1 id={titleId} className="text-xl font-semibold text-foreground">
-        Add a project
-      </h1>
+      <AddProjectHeading titleId={titleId} />
       <p className="mt-2 text-sm text-foreground">
         Found {repositories.length} {repositories.length === 1 ? 'repository' : 'repositories'} in{' '}
         <span className="font-mono">{tildePath(folder, homeDir)}</span>
