@@ -15,6 +15,7 @@ the card is cool and free and the processor is below 80 °C, for a full minute, 
 | `run_speech_cpp.py` | Holds one live call with Haru in speech.cpp and times each frame |
 | `make_clips.py` | Makes voices, questions and the baseline with Overdeck's voice design |
 | `score.py` | Writes down what was said, counts wrong words, and decides |
+| `make_report.py` | Makes the samples, the listening page and the tables of the report |
 | `texts.json` | The 12 texts with their key words |
 
 Tests, without torch and without a graphics card:
@@ -98,6 +99,7 @@ run S1 -- $COOL python3 scripts/voice-trial/run_speech_cpp.py $SPEECH $T/clips/v
 
 # H1, H2 or H3 is the first half of the best way
 python3 scripts/voice-trial/score.py verdict $T/C2 $T/<best of H1 to H3>,$T/H4 $T/H5,$T/H6
+python3 scripts/voice-trial/make_report.py $T <best of H1 to H3> docs/research/haru-voice
 ```
 
 After a run that was stopped by time, repeat it once with half the texts. After a stop at 75 °C no further run starts.

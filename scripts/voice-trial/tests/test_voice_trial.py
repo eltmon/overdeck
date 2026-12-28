@@ -21,6 +21,7 @@ KIT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT))
 
 import guard  # noqa: E402
+import make_report  # noqa: E402
 import pacer  # noqa: E402
 import run_haru  # noqa: E402
 import score  # noqa: E402
@@ -468,6 +469,36 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(score.best_way(self.texts, runs), "own-pauses")
         with self.assertRaises(ValueError):
             score.best_way(self.texts, {**runs, "burst": {1: "the"}})
+
+
+class ReportTests(unittest.TestCase):
+    def test_a_missing_run_stands_as_not_tried(self):
+        texts = score.load_texts()
+        said = {number: text["text"] for number, text in texts.items()}
+        table = make_report.texts_table(texts, said, {1: "The tests fail | now."}, {})
+        self.assertIn("| 1 | The tests pass now. | The tests fail \\| now. | 0% | 25% | not tried | no / not tried |", table)
+        self.assertIn("| 2 | Two tests failed, and both are in the login form. | not tried | 0% | not tried |", table)
+
+    def test_the_runs_show_their_temperature_and_only_card_runs_count(self):
+        run = {"name": "C1", "seconds": 5.1, "no_gpu": False, "card_max": 50, "cpu_max": 92,
+               "card_memory_max_mib": 2048, "card_memory_before_mib": 1024, "ended_by": "processor temperature"}
+        table = make_report.runs_table([run, {**run, "name": "C2", "no_gpu": True}])
+        self.assertIn("| C1 | 5.1 | 50 °C | 92 °C | 2.0 GiB, 1.0 GiB of it before the run | processor temperature |", table)
+        self.assertIn("| C2 | not tried |", table)
+
+    def test_the_worst_texts_are_among_the_samples(self):
+        texts = score.load_texts()
+        said = {number: text["text"] for number, text in texts.items()}
+        self.assertEqual(make_report.pick(texts, {**said, 7: "", 10: ""}), [2, 3, 5, 7, 8, 10, 12])
+        self.assertEqual(make_report.pick(texts, {}), [])
+
+    def test_the_page_shows_heard_text_as_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.ogg"
+            file.write_bytes(b"sound")
+            page = make_report.page([{"title": "T", "file": file, "wanted": "w", "heard": "<script>"}])
+        self.assertIn("<dd>&lt;script&gt;</dd>", page)
+        self.assertNotIn("http", page)
 
 
 if __name__ == "__main__":
