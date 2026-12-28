@@ -9,7 +9,7 @@
 import type { QuestionAnswer, QuestionRow } from '@overdeck/contracts';
 
 import {
-  asksSomething, contentWords, isNoticeOrCommand, isShortReply, labelOf, messageSentences, plainText, readQuestion,
+  asksSomething, contentWords, isBareReply, isNoticeOrCommand, isShortReply, labelOf, messageSentences, plainText, readQuestion,
   readsLikeReport, sameQuestion, sentencesOf, sharedWords, startsLikeReply, type AnswerSection, type AnswerText,
   type ReadQuestion,
 } from './text.js';
@@ -17,6 +17,8 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** So many later messages about something else end the waiting for a reply. */
 const IGNORED_AFTER = 5;
+/** So many questions back are compared with a new one. */
+const REMEMBERED = 200;
 
 interface Place {
   messageId: string;
@@ -61,7 +63,8 @@ interface Question {
   label: string;
   answer?: Place;
   parts: Part[];
-  back?: QuestionBack;
+  /** What was asked back about it, oldest first. The newest one that is open waits. */
+  backs: QuestionBack[];
 }
 
 interface QuestionBack extends ReadQuestion {
@@ -108,21 +111,26 @@ function splitByHeadings(text: string, sections: readonly AnswerSection[]): Part
   return matched >= 2 ? parts : null;
 }
 
+const openingWords = (plain: string): Set<string> => contentWords(sentencesOf(plain)[0] ?? plain);
+
 /** Whether a typed message replies to this question back. */
 function repliesTo(back: QuestionBack, plain: string): boolean {
   if (isNoticeOrCommand(plain)) return sharedWords(contentWords(plain), back.words) >= 2;
   if (isShortReply(plain)) return true;
-  const opening = contentWords(sentencesOf(plain)[0] ?? plain);
+  const opening = openingWords(plain);
   return (startsLikeReply(plain) && sharedWords(opening, back.topic) >= 1) || sharedWords(opening, back.words) >= 2;
 }
+
+/** Whether it says nothing else. A longer message that shares only the topic may be a request of its own. */
+const isOnlyReply = (back: QuestionBack, plain: string): boolean => isShortReply(plain) || sharedWords(openingWords(plain), back.words) >= 1;
 
 class Matcher {
   /** Every message that is listed, oldest first. */
   readonly questions: Question[] = [];
   /** Listed messages without an answer. */
   private unanswered: Question[] = [];
-  /** Every question back, with those that still wait and those closed in the last 24 hours. */
-  private readonly backs: QuestionBack[] = [];
+  /** The newest questions back, those that still wait, and those closed in the last 24 hours. */
+  private backs: QuestionBack[] = [];
   private open: QuestionBack[] = [];
   private closed: QuestionBack[] = [];
   /** Parts whose answer promises more, for 24 hours. */
@@ -137,8 +145,8 @@ class Matcher {
       back.ignored += 1;
       if (back.ignored >= IGNORED_AFTER) this.close(back, place.at);
     }
-    if ((reply || isShortReply(plain)) && !asksSomething(plain)) return;
-    const question: Question = { place, text, label: labelOf(text), parts: [] };
+    if ((reply ? isOnlyReply(reply, plain) : isBareReply(plain)) && !asksSomething(plain)) return;
+    const question: Question = { place, text, label: labelOf(text), parts: [], backs: [] };
     this.questions.push(question);
     this.unanswered.push(question);
   }
@@ -148,9 +156,9 @@ class Matcher {
     if (asked) this.repeated(asked, place.at);
     this.keepPromises(place, answer);
     if (this.unanswered.length === 0) {
-      // A report on other work. What it asks belongs to the last question, unless that one was asked something already.
+      // A report on other work. What it asks belongs to the last question.
       const last = this.questions.findLast((question) => question.answer !== undefined);
-      if (asked && last && !last.back && !this.backs.some((back) => sameQuestion(back, asked))) this.askBack(last, asked);
+      if (asked && last && !this.backs.some((back) => sameQuestion(back, asked))) this.askBack(last, asked);
       return;
     }
     const words = new Set([...answer.words, ...(answer.sections ?? []).flatMap((section) => section.words)]);
@@ -175,7 +183,8 @@ class Matcher {
   /** AskUserQuestion runs inside a turn, so its message may have no answer yet. */
   asked(place: Place, question: string, toolId: string): void {
     const about = this.unanswered.at(-1) ?? this.questions.at(-1);
-    if (about && (!about.back || about.back.closedAt !== undefined)) this.askBack(about, { ...readQuestion(question), place, toolId });
+    const asked = { ...readQuestion(question), place, toolId };
+    if (about && !this.open.some((back) => sameQuestion(back, asked))) this.askBack(about, asked);
   }
 
   settled(toolId: string, at: string): void {
@@ -190,15 +199,16 @@ class Matcher {
 
   private askBack(question: Question, asked: ReadQuestion & Pick<QuestionBack, 'place' | 'section' | 'toolId'>): void {
     const back: QuestionBack = { ...asked, topic: new Set([...asked.words, ...contentWords(question.label)]), ignored: 0 };
-    question.back = back;
-    this.backs.push(back);
+    question.backs.push(back);
+    this.backs = [...this.backs.slice(1 - REMEMBERED), back];
     this.open.push(back);
+    if (this.open.length > REMEMBERED) this.close(this.open[0]!, back.place.at);
   }
 
   private close(back: QuestionBack, at: string): void {
     back.closedAt = at;
     this.open = this.open.filter((candidate) => candidate !== back);
-    this.closed.push(back);
+    this.closed = [...this.closed.slice(1 - REMEMBERED), back];
   }
 
   /** The agent asks again: what waits keeps waiting, and what was closed today is open again. */
@@ -225,10 +235,9 @@ class Matcher {
 }
 
 function rowsOf(question: Question, isNew: (answer: Place) => boolean): QuestionRow[] {
-  const { place, label, answer, back } = question;
-  const waits = back && back.closedAt === undefined
-    ? { question: back.question, ...back.place }
-    : undefined;
+  const { place, label, answer, backs } = question;
+  const back = backs.findLast((candidate) => candidate.closedAt === undefined);
+  const waits = back && { question: back.question, ...back.place };
   if (!answer) return [{ id: place.messageId, ...place, label, answer: null, isNew: false, ...(waits ? { waits } : {}) }];
   // A section names a part only in the text that split the message.
   const waitingPart = back?.place.messageId === answer.messageId ? back.section ?? question.parts.length - 1 : question.parts.length - 1;

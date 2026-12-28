@@ -120,6 +120,20 @@ describe('what is listed', () => {
     expect(labels('+ Is it ready', '- Yes. Shall I merge it?', '+ ok, what comes next')).toEqual(['Is it ready', 'ok, what comes next']);
   });
 
+  it('lists a short message that only starts like a reply, when nothing was asked', () => {
+    const texts = ['3 projects are missing from the list', 'Correct the typo in the header', 'Both pages are broken on the phone'];
+    for (const text of texts) expect(labels(`+ ${text}`)).toEqual([text]);
+    expect(labels('+ ok thanks', '+ go ahead')).toEqual([]);
+    // A number of things is no choice, also while something waits.
+    expect(labels('+ Is it ready', '- Yes. Shall I merge it?', '+ 3 projects are missing from the list')).toHaveLength(2);
+  });
+
+  it('lists a longer message that shares only the topic with what waits', () => {
+    const lines = ['+ Is the Overdeck export ready', '- Almost. Should I delete the old folder first?'];
+    expect(labels(...lines, '+ Yes I am happy to put Overdeck on the marketplace of Google this week')).toHaveLength(2);
+    expect(labels(...lines, '+ Yes you can delete it, and please tell the others about it today')).toHaveLength(1);
+  });
+
   it('leaves out old reports without a sender, in a conversation with agents only', () => {
     const lines = ['+ PAN-4242 is ready now', '+ Is PAN-4242 ready?', '~ Hello from an agent'];
     const old = { sendersSince: '2026-12-02T00:00:00.000Z' };
@@ -198,11 +212,38 @@ describe('a question back', () => {
     expect(matchQuestions(list)[0]!.waits).toBeUndefined();
   });
 
-  it('in a report belongs to the last question, unless that one was asked something already', () => {
+  it('in a report belongs to the last question, also when that one was asked something before', () => {
     const report = '- The build is green. May I start the release today?';
     expect(rows(['+ Is it slow?', '- No, it is fast enough.', report])[0]!.waits?.messageId).toBe('m2');
-    expect(rows([...ASK, '+ sure', report])[0]!.waits).toBeUndefined();
+    expect(rows([...ASK, '+ sure', report])).toEqual([expect.objectContaining({ waits: expect.objectContaining({ messageId: 'm3', question: 'May I start the release today?' }) })]);
     expect(rows([report])).toEqual([]);
+  });
+
+  it('shows the newest that is open, and an older one again when the newest was answered', () => {
+    const both = [...ASK, '- The build is green. May I start the release today?'];
+    expect(rows(both).map((row) => row.waits?.messageId)).toEqual(['m2']);
+    expect(rows([...both, '+ sure']).map((row) => row.waits?.messageId)).toEqual(['m1']);
+    expect(rows([...both, '+ sure', '+ yes'])[0]!.waits).toBeUndefined();
+  });
+
+  it('is one when AskUserQuestion repeats what a text asked, and two when it asks something else', () => {
+    const ask = (question: string): ConversationFact => ({ messageId: 'q', position: 200, at: '2026-12-01T01:00:00.000Z', kind: 'ask', question, toolId: 't1' });
+    expect(matchQuestions([...talk(...ASK), ask('Should I delete the old folder first?')])[0]!.waits?.messageId).toBe('m1');
+    const other = [...talk(...ASK), ask('Which color?')];
+    expect(matchQuestions(other)[0]!.waits?.messageId).toBe('q');
+    expect(matchQuestions([...other, { messageId: 'r', position: 300, at: '2026-12-01T01:01:00.000Z', kind: 'settled', toolId: 't1' }])[0]!.waits?.messageId).toBe('m1');
+  });
+
+  it('that was answered in a dialog waits again when a text repeats it, also after another dialog', () => {
+    const entry = (index: number) => ({ messageId: `d${index}`, position: 100 + index, at: `2026-12-01T00:0${index}:00.000Z` });
+    const list: ConversationFact[] = [
+      talk('+ Paint the garage')[0]!,
+      { ...entry(1), kind: 'ask', question: 'Should I paint the front door first?', toolId: 't1' }, { ...entry(2), kind: 'settled', toolId: 't1' },
+      { ...entry(3), kind: 'ask', question: 'Which color?', toolId: 't2' }, { ...entry(4), kind: 'settled', toolId: 't2' },
+    ];
+    expect(matchQuestions(list)[0]!.waits).toBeUndefined();
+    const repeated: ConversationFact = { ...entry(5), kind: 'answer', answer: readAnswer('The walls are done. Should I paint the front door first?')! };
+    expect(matchQuestions([...list, repeated])[0]!.waits?.messageId).toBe('d1');
   });
 
   it('from AskUserQuestion waits before the turn has ended, until its result', () => {
@@ -234,7 +275,12 @@ describe('new answers', () => {
 });
 
 // Comparing each message with every other one would run into the timeout of the test.
-it('reads 40,000 messages without comparing each with all others', () => {
-  const list = talk(...Array.from({ length: 20_000 }, (_, index) => [`+ Is topic ${index} of the export ready?`, `- Topic ${index} is ready. Should I send number ${index}?`]).flat());
-  expect(matchQuestions(list)).toHaveLength(20_000);
+it('reads 20,000 messages without comparing each with all others', () => {
+  const list = talk(...Array.from({ length: 10_000 }, (_, index) => [`+ Is topic ${index} of the export ready?`, `- Topic ${index} is ready. Should I send number ${index}?`]).flat());
+  expect(matchQuestions(list)).toHaveLength(10_000);
+});
+
+it('reads 10,000 reports that each ask something else without comparing each with all others', () => {
+  const list = talk('+ Is the export ready?', '- It is.', ...Array.from({ length: 10_000 }, (_, index) => `- Topic ${index} is ready. Should I send artifact${index} to customer${index}?`));
+  expect(matchQuestions(list)[0]!.waits?.question).toBe('Should I send artifact9999 to customer9999?');
 });

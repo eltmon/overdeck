@@ -13,6 +13,7 @@ import { readConversationQuestions } from './conversation/questions.js';
 
 const ROUND_CONVERSATIONS = 50;
 const ROUND_READERS = 2;
+const RETRY_MS = 60_000;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1_000;
 
 interface CountedRow {
@@ -23,8 +24,16 @@ interface CountedRow {
   lastActivityAt?: unknown;
 }
 
-/** `at`: when the read of the count started (epoch ms). */
-const counts = new Map<string, { count: number; at: number }>();
+interface Counted {
+  /** Undefined until a read worked. */
+  count: number | undefined;
+  /** When the read of the count started (epoch ms). */
+  at: number;
+  /** After a read that failed: not before this time. */
+  retryAt?: number;
+}
+
+const counts = new Map<string, Counted>();
 const running = new Set<string>();
 /** Asked for again while its count was running: that count may be too old. */
 const again = new Set<string>();
@@ -50,14 +59,15 @@ export async function recountNewAnswers(name: string): Promise<void> {
     do {
       again.delete(name);
       const at = Date.now();
-      let count = counts.get(name)?.count ?? 0;
+      let next: Counted;
       try {
-        count = await readCount(name);
+        next = { count: await readCount(name), at };
       } catch (error) {
-        // It stays as it was until the next activity.
         console.warn(`[new-answer-counts] could not count ${name}:`, error);
+        const last = counts.get(name);
+        next = { count: last?.count, at: last?.at ?? 0, retryAt: at + RETRY_MS };
       }
-      if (!again.has(name)) counts.set(name, { count, at });
+      if (!again.has(name)) counts.set(name, next);
     } while (again.has(name));
   } finally {
     running.delete(name);
@@ -94,12 +104,15 @@ const COUNTED_WHILE_WORKING: Record<HarnessTranscriptKind, boolean> = {
 const waitsForTurnEnd = (row: CountedRow): boolean =>
   row.isWorking === true && !COUNTED_WHILE_WORKING[getHarnessBehavior(row.harness as Parameters<typeof getHarnessBehavior>[0]).transcriptKind];
 
+const isDue = (counted: Counted | undefined, activity: number): boolean =>
+  !counted || (activity > counted.at && Date.now() >= (counted.retryAt ?? 0));
+
 function startRound(rows: readonly CountedRow[]): void {
   if (roundRunning) return;
   const oldest = Date.now() - MAX_AGE_MS;
   const due = rows.filter((row) => {
     const activity = activityOf(row);
-    return row.origin === 'local' && activity > oldest && activity > (counts.get(row.name)?.at ?? 0) && !waitsForTurnEnd(row);
+    return row.origin === 'local' && activity > oldest && isDue(counts.get(row.name), activity) && !waitsForTurnEnd(row);
   });
   if (due.length === 0) return;
   const baseline = answersBaseline();
@@ -115,7 +128,7 @@ export function stampNewAnswerCounts<T extends CountedRow>(rows: readonly T[]): 
   startRound(rows);
   return rows.map((row) => {
     const counted = row.origin === 'local' ? counts.get(row.name) : undefined;
-    return counted ? { ...row, newAnswerCount: counted.count } : row;
+    return counted?.count === undefined ? row : { ...row, newAnswerCount: counted.count };
   });
 }
 

@@ -54,7 +54,8 @@ export function markAnswersSeen(name: string, answers: readonly string[] | 'all'
   );
   db.transaction(() => {
     if (answers === 'all') {
-      db.prepare('DELETE FROM conversation_seen_answers WHERE conversation_id = (SELECT id FROM conversations WHERE name = ?)').run(name);
+      // Reports can arrive out of order: what was seen after this one stays, also a later "all".
+      db.prepare('DELETE FROM conversation_seen_answers WHERE conversation_id = (SELECT id FROM conversations WHERE name = ?) AND seen_at <= ?').run(name, seenAtMs);
       insert.run(EVERY_ANSWER, seenAtMs, name);
     } else {
       for (const messageId of answers) insert.run(messageId, seenAtMs, name);

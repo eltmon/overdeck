@@ -351,7 +351,8 @@ export async function buildAgentQuestionsResult(id: string): Promise<{ status: n
     if (kind === 'claude') return { status: 200, body: { ...await readClaudeQuestions(source), tracksSeen: false } };
     const conversation = await buildAgentConversationResult(id);
     if (conversation.status !== 200) return conversation;
-    const questions = await questionsOfMessages(conversation.body.messages, { ...source, transcriptKind: TRANSCRIPT_KINDS[kind] });
+    const loaded = { messages: conversation.body.messages, historyStartOffset: conversation.historyStartOffset };
+    const questions = await questionsOfMessages(loaded, { ...source, transcriptKind: TRANSCRIPT_KINDS[kind] });
     return { status: 200, body: { ...questions, tracksSeen: false } };
   } catch (err) {
     console.error('[conversation] questions failed for', id, err);

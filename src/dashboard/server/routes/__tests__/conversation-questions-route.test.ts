@@ -118,6 +118,17 @@ describe('GET /api/conversations/:name/questions', () => {
     expect(await rows('c3')).toEqual([['u1', null, undefined]]);
   });
 
+  it('sees the result of AskUserQuestion that names the tool itself', async () => {
+    createConversation({ name: 'c8', tmuxSession: 'conv-c8', cwd: home });
+    writeFileSync(transcript.path, [
+      user('u1', 'Which tool is best?'),
+      line({ type: 'assistant', uuid: 'k1', message: { id: 'm', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'AskUserQuestion', input: { questions: [{ question: 'Which tool do you like?' }] } }] } }),
+    ].join(''));
+    expect(await rows('c8')).toEqual([['u1', null, 'Which tool do you like?']]);
+    appendFileSync(transcript.path, user('r1', [{ type: 'tool_result', tool_use_id: 't1', content: 'AskUserQuestion' }]));
+    expect(await rows('c8')).toEqual([['u1', null, undefined]]);
+  });
+
   it('leaves out the document of a handoff', async () => {
     createConversation({ name: 'source', tmuxSession: 'conv-source', cwd: home });
     createConversation({ name: 'c4', tmuxSession: 'conv-c4', cwd: home });
@@ -145,6 +156,45 @@ describe('GET /api/conversations/:name/questions', () => {
 
     appendFileSync(transcript.path, event({ type: 'task_complete' }));
     expect((await get('c5')).body.rows[1]).toMatchObject({ answer: { sentence: 'The network is fine. Shall I test it again?' }, waits: { question: 'Shall I test it again?' } });
+  });
+
+  it('takes a text of a Codex conversation as an answer only when its turn ended, and the first one', async () => {
+    createConversation({ name: 'c7', tmuxSession: 'conv-c7', cwd: home, harness: 'codex' });
+    mkdirSync(join(home, 'codex-home', 'sessions'), { recursive: true });
+    transcript.path = join(home, 'codex-home', 'sessions', 'rollout-3.jsonl');
+    const event = (payload: object): string => line({ type: 'event_msg', payload });
+    const answers = async () => (await get('c7')).body.rows.map((row) => row.answer?.sentence ?? null);
+    writeFileSync(transcript.path, [
+      event({ type: 'user_message', message: 'Why is the disk full?' }),
+      event({ type: 'agent_message', message: 'I will inspect the logs of the disk.' }),
+      event({ type: 'turn_aborted' }),
+      event({ type: 'user_message', message: 'Look at the disk again please.' }),
+    ].join(''));
+    expect(await answers()).toEqual([null, null]);
+    appendFileSync(transcript.path, [
+      event({ type: 'agent_message', message: 'The logs take all of the space.' }), event({ type: 'task_complete' }),
+      event({ type: 'agent_message', message: 'The build of today passed as well.' }), event({ type: 'task_complete' }),
+    ].join(''));
+    expect(await answers()).toEqual(['The logs take all of the space.', 'The logs take all of the space.']);
+  });
+
+  it('has the oldest questions of a Codex conversation that is longer than the window of the server', async () => {
+    createConversation({ name: 'c6', tmuxSession: 'conv-c6', cwd: home, harness: 'codex' });
+    mkdirSync(join(home, 'codex-home', 'sessions'), { recursive: true });
+    transcript.path = join(home, 'codex-home', 'sessions', 'rollout-2.jsonl');
+    const event = (payload: object): string => line({ type: 'event_msg', payload });
+    const log = 'x'.repeat(1024 * 1024);
+    const exchange = (index: number): string => event({ type: 'user_message', message: `What is in log ${index}? ${log}` })
+      + event({ type: 'agent_message', message: `Log ${index} has only marks.` }) + event({ type: 'task_complete' });
+    writeFileSync(transcript.path, Array.from({ length: 20 }, (_, index) => exchange(index)).join(''));
+    const { getCachedMessages } = await import('../../../../lib/overdeck/conversation-reads.js');
+    expect((await getCachedMessages(transcript.path, false)).messages.length).toBeLessThan(40);
+
+    const answersOf = async () => (await get('c6')).body.rows.map((row) => row.answer?.sentence);
+    const expected = Array.from({ length: 20 }, (_, index) => `Log ${index} has only marks.`);
+    expect(await answersOf()).toEqual(expected);
+    appendFileSync(transcript.path, exchange(20));
+    expect(await answersOf()).toEqual([...expected, 'Log 20 has only marks.']);
   });
 
   it('has nothing to say without a transcript, and refuses an unknown name', async () => {

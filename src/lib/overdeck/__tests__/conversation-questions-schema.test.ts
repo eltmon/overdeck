@@ -82,6 +82,21 @@ describe('the one-time correction of senders', () => {
     expect(baseline()).toBe('1700000000000');
   });
 
+  it('has no baseline after a correction that failed, and tries again at the next open', () => {
+    const id = add('PAN-7442 is ready for review', 'conv-operator-501');
+    const db = getOverdeckDatabase();
+    db.exec("CREATE TRIGGER refuse BEFORE UPDATE ON message_origins BEGIN SELECT RAISE(FAIL, 'busy'); END");
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    reopenAsOld();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+    expect([read(id)?.origin, baseline()]).toEqual(['typed', undefined]);
+    getOverdeckDatabase().exec('DROP TRIGGER refuse');
+    reopen();
+    expect(read(id)?.origin).toBe('agent');
+    expect(baseline()).toBeDefined();
+  });
+
   it('sets the baseline to the time of the first open', () => {
     expect(Math.abs(Number(baseline()) - Date.now())).toBeLessThan(60_000);
   });

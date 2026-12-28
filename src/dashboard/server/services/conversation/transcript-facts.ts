@@ -10,7 +10,7 @@ import type { SqliteDatabase } from '../../../../lib/database/driver.js';
 import { readAnswer, type AnswerText } from '../../../../lib/overdeck/conversation-questions/text.js';
 
 /** The part of a message that the rules read. */
-const MESSAGE_CHARS = 4_000;
+export const MESSAGE_CHARS = 4_000;
 const INTERRUPTED = '[Request interrupted by user';
 
 type FactBody =
@@ -83,8 +83,11 @@ export function transcriptFactReader(
     if (line.includes('"AskUserQuestion"')) {
       const record = parse(line);
       const body = record && askOf(record);
-      if (body?.kind === 'ask') waiting.add(body.toolId);
-      return record && { record, body };
+      if (body?.kind === 'ask') {
+        waiting.add(body.toolId);
+        return { record: record!, body };
+      }
+      // A result or a text can name the tool too.
     }
     const toolId = waiting.size === 0 || !line.includes('"tool_result"') ? undefined : [...waiting].find((id) => line.includes(id));
     if (toolId !== undefined) {

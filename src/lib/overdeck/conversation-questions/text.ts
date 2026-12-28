@@ -55,14 +55,14 @@ function proseOf(text: string): string {
     .split('\n').filter((line) => !/^\s*flywheel-tick:/.test(line)).join('\n')
     .replace(/```[\s\S]*?(?:```|$)/g, '')
     .split('\n').filter((line) => !/^\s*\|/.test(line)).join('\n')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/!\[[^\][]*\]\([^)\n]{0,2000}\)/g, '')
     .trim();
 }
 
 /** One line without markdown marks. */
 export function plainText(markdown: string): string {
   return markdown
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!?\[([^\][]*)\]\([^)\n]{0,2000}\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
     .replace(/(?<![\w*])\*([^\s*][^*\n]*)\*(?![\w*])/g, '$1')
     .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/gm, '')
@@ -210,14 +210,18 @@ export function readAnswer(text: string): AnswerText | null {
   };
 }
 
-const REPLY = /^(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|go|do it|please do|agreed|correct|right|thanks|thank you|perfect|great|both|neither|publish|let['’]?s|\d[a-d]|[b-d])\b|a(?=$|[^\w\s]|\s+(?:and|or|for|is|please|with)\b)|\d+[.)]?\s)/i;
+const REPLY = /^(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|go|do it|please do|agreed|correct|right|thanks|thank you|perfect|great|both|neither|publish|let['’]?s|\d[a-d]|[b-d])\b|a(?=$|[^\w\s]|\s+(?:and|or|for|is|please|with)\b)|\d+(?:[.),:](?=\s|$)|(?=$|\s+(?:\d|(?:and|or|for|is|please|with)\b))))/i;
 const REPLY_WORDS = 8;
+const BARE_REPLY_WORDS = 2;
 
 /** It starts like a reply to a question: "yes", "1A", "let's". */
 export const startsLikeReply = (plain: string): boolean => REPLY.test(plain);
 
 /** Nothing but a reply. "Yeah I think we would prefer to …" is a message of its own. */
 export const isShortReply = (plain: string): boolean => startsLikeReply(plain) && plain.split(' ').length <= REPLY_WORDS;
+
+/** "ok thanks": it says nothing, also when nothing was asked. "Correct the typo" does. */
+export const isBareReply = (plain: string): boolean => startsLikeReply(plain) && plain.split(' ').length <= BARE_REPLY_WORDS;
 
 /** It asks something: a question mark, or a question word that opens a clause. */
 export function asksSomething(plain: string): boolean {

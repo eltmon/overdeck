@@ -79,10 +79,10 @@ export function forgetMessageOrigin(id: number): void {
   getOverdeckDatabase().prepare('DELETE FROM message_origins WHERE id = ? AND message_id IS NULL').run(id);
 }
 
-/** Deletes records whose message never appeared in a transcript for 30 days. */
+/** Deletes records whose message never appeared in a transcript for 30 days. The first one stays, for `firstRecordedSenderAt`. */
 export function pruneMessageOrigins(now: number = Date.now()): void {
   getOverdeckDatabase()
-    .prepare('DELETE FROM message_origins WHERE message_id IS NULL AND sent_at < ?')
+    .prepare('DELETE FROM message_origins WHERE message_id IS NULL AND sent_at < ? AND id <> (SELECT MIN(id) FROM message_origins)')
     .run(now - KEEP_UNMATCHED_MS);
 }
 

@@ -80,6 +80,16 @@ describe('markAnswersSeen', () => {
     expect(isNew('b', 'm9', BASELINE + 1)).toBe(true);
   });
 
+  it('with an older all that arrives later, keeps what was seen after it', () => {
+    markAnswersSeen('a', 'all', BASELINE + 3 * HOUR);
+    markAnswersSeen('a', 'all', BASELINE + 2 * HOUR);
+    expect(isNew('a', 'm9', BASELINE + 3 * HOUR)).toBe(false);
+    markAnswersSeen('b', ['m1'], BASELINE + 3 * HOUR);
+    markAnswersSeen('b', 'all', BASELINE + HOUR);
+    expect(isNew('b', 'm1', BASELINE + 2 * HOUR)).toBe(false);
+    expect(isNew('b', 'm2', BASELINE + 2 * HOUR)).toBe(true);
+  });
+
   it('goes away with its conversation', () => {
     markAnswersSeen('a', ['m1'], BASELINE + 1);
     getOverdeckDatabase().prepare("DELETE FROM conversations WHERE name = 'a'").run();

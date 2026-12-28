@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  asksSomething, contentWords, headingOf, isNoticeOrCommand, isShortReply, labelOf, readAnswer, readQuestion, readsLikeReport, sameQuestion,
+  asksSomething, contentWords, headingOf, isNoticeOrCommand, isShortReply, labelOf, plainText, readAnswer, readQuestion, readsLikeReport, sameQuestion,
   sentencesOf, startsLikeReply,
 } from '../text.js';
 
@@ -22,6 +22,13 @@ describe('sentencesOf', () => {
   // An expression that backtracks would run into the timeout of the test.
   it('takes linear time on a long run of marks', () => {
     expect(sentencesOf(`${'.'.repeat(1_000_000)}x ${'a.b'.repeat(400_000)}`)).toHaveLength(1);
+  });
+});
+
+describe('plainText', () => {
+  it('keeps the words of a link, and takes linear time on brackets without an end', () => {
+    expect(plainText('See [the page](https://example.com/a) and ![x](b.png)')).toBe('See the page and x');
+    expect(plainText('['.repeat(1_000_000))).toHaveLength(1_000_000);
   });
 });
 
@@ -120,11 +127,11 @@ describe('readAnswer', () => {
 });
 
 describe('replies, notices and reports', () => {
-  it.each(['yes', 'Ok, do that', '1A 2A', 'B', 'A', 'a and c', 'let’s go', 'Go on', '2 please'])('%j is a short reply', (text) => {
+  it.each(['yes', 'Ok, do that', '1A 2A', 'B', 'A', 'a and c', 'let’s go', 'Go on', '2 please', '2', '1 and 3', '1. and 2.', '1, 2', '1.', '2)'])('%j is a short reply', (text) => {
     expect(isShortReply(text)).toBe(true);
   });
 
-  it.each(['A new button for exports', 'Google Chat works', 'Nothing works', 'Oklahoma', 'Yeah I think we would prefer to wait a bit longer here'])('%j is no short reply', (text) => {
+  it.each(['A new button for exports', '3 projects are missing', '404 on the page', '1,000 rows are gone', '3.5 GB are gone', 'Google Chat works', 'Nothing works', 'Oklahoma', 'Yeah I think we would prefer to wait a bit longer here'])('%j is no short reply', (text) => {
     expect(isShortReply(text)).toBe(false);
   });
 

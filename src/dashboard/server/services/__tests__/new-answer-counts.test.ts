@@ -118,8 +118,31 @@ describe('stampNewAnswerCounts', () => {
     readConversationQuestions.mockRejectedValueOnce(new Error('no file'));
     stampNewAnswerCounts([row('a'), row('b')]);
     await settle();
-    expect(stampNewAnswerCounts([row('a'), row('b')]).map((value) => value.newAnswerCount)).toEqual([0, 1]);
+    expect(stampNewAnswerCounts([row('a'), row('b')]).map((value) => value.newAnswerCount)).toEqual([undefined, 1]);
     expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('a count that failed', () => {
+  it('is read again after a minute, and says the last known number until then', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const active = row('a', NOW + 1);
+    countOf(row('a'));
+    await settle();
+    readConversationQuestions.mockRejectedValueOnce(new Error('worker is busy')).mockResolvedValue(questions(3));
+    countOf(active);
+    await settle();
+    vi.setSystemTime(NOW + 59_000);
+    expect(countOf(active)).toBe(1);
+    await settle();
+    expect(asked()).toHaveLength(2);
+    vi.setSystemTime(NOW + 61_000);
+    countOf(active);
+    await settle();
+    expect(countOf(active)).toBe(3);
+    await settle();
+    expect(asked()).toHaveLength(3);
     warn.mockRestore();
   });
 });
