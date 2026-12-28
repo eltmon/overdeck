@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-28T19:17:52.626Z",
+  "updated": "2026-12-28T19:17:53.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -37,6 +37,11 @@
     },
     "dark-deploy": {
       "status": "blocked"
+    },
+    "operator-visit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7721",
+      "claimedAt": "2026-12-28T19:17:53.667Z"
     }
   }
 }
