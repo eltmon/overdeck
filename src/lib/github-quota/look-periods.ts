@@ -18,11 +18,11 @@ export interface Asker { caller: GitHubQuotaCaller; from: 'server' | 'deacon' }
 export interface MissingLook extends Asker {
   readonly class: 'pulse' | 'background';
   readonly since: number;
-  /** When it is tried once more; null when that is over, or its caller does it. */
+  /** When it is tried again; null when it found its place, or its caller does it. */
   tryAt: number | null;
   /** What it sent all the same, while the limit only counts. */
   requests: number;
-  /** When it found its place at the second try; null while it was not made. */
+  /** When it found its place at a later try; null while it was not made. */
   placedAt: number | null;
   readonly period: Period;
 }
