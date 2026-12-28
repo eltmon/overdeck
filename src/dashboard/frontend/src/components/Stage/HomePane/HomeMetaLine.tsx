@@ -2,7 +2,9 @@ import { useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi, redMainRow, redMainWord, type RedMainWord } from '@overdeck/contracts'
+import { useNow } from '../../../hooks/useNow'
 import { projectCiTitle } from '../../../lib/projectCiTitle'
+import { agoWords } from '../../../lib/projectFreshness'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
 import { formatRelativeTime } from '../../../lib/dashboard-utils'
 import { cn } from '../../../lib/utils'
@@ -125,6 +127,7 @@ const RED_WORD: Record<RedMainWord, { text: string; dot: string; tone: Tone }> =
 /** `repo` is the registered `owner/name`, by which the red entry is known also before a CI result is. */
 function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) {
   const record = useDashboardStore(selectProjectCi(projectKey))
+  const now = useNow()
   const { data } = useReleaseStatus(projectKey)
   const name = repo ?? record?.repo
   // The pushed row, not the release status: that one is up to 5 minutes old and costs GitHub reads.
@@ -151,8 +154,10 @@ function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) 
 
   const { state, completed, total, href: ciHref } = ci
   const href = quiet?.url ?? ciHref
-  const { dot, tone } = quiet ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
+  // From before a restart: no signal colour until GitHub confirmed it, and it says how old it is (PAN-7623).
+  const { dot, tone } = quiet || record.lastKnown ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
   const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''} (${quiet.sha.slice(0, 7)})`
+    : record.lastKnown ? `CI was ${state === 'failure' ? 'failing' : 'passing'} ${agoWords(now.getTime() - Date.parse(record.updatedAt))}`
     : state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`
