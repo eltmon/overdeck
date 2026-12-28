@@ -101,7 +101,7 @@ const rejection = async (promise: Promise<unknown>): Promise<KnownPackError> => 
 
 describe('notAddableReason', () => {
   it('lets the dashboard add packs with a default ref and no build step', () => {
-    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'tstack', 'atlassian', 'vite', 'motion']) {
+    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'tstack', 'atlassian', 'vite', 'motion', 'stitch']) {
       expect(notAddableReason(id), id).toBeNull();
     }
   });
@@ -133,7 +133,7 @@ describe('listAvailablePacks', () => {
     const listing = await listAvailablePacks();
 
     expect(listing.packs.map((pack) => pack.id)).toEqual(Object.keys(KNOWN_PACKS).sort((a, b) => a.localeCompare(b)));
-    expect(listing.packs).toHaveLength(13);
+    expect(listing.packs).toHaveLength(14);
     expect(listing.packs.every((pack) => !pack.added)).toBe(true);
 
     const video = listing.groups.find((group) => group.name === 'video');
@@ -254,7 +254,7 @@ describe('listing notes (PAN-7837)', () => {
   it('lists the tools without a pack, and finds the frontend packs by their everyday names', async () => {
     const listing = await listAvailablePacks();
     expect(listing.notes).toEqual(KNOWN_PACK_NOTES);
-    for (const [query, id] of [['framer', 'motion'], ['framer-motion', 'motion'], ['vitejs', 'vite']] as const) {
+    for (const [query, id] of [['framer', 'motion'], ['framer-motion', 'motion'], ['vitejs', 'vite'], ['google stitch', 'stitch'], ['stitch-design-md', 'stitch']] as const) {
       expect(searchAvailablePacks(listing, [], query).packs.map((pack) => pack.id), query).toEqual([id]);
     }
     for (const [query, tool] of [['tailwindcss', 'Tailwind'], ['radix-ui', 'Radix']] as const) {
@@ -268,7 +268,7 @@ describe('formatAvailablePackLines', () => {
     const lines = formatAvailablePackLines(await listAvailablePacks());
     const width = Math.max(...Object.keys(KNOWN_PACKS).map((id) => id.length));
 
-    expect(lines[0]).toBe('Known packs not added (13)');
+    expect(lines[0]).toBe('Known packs not added (14)');
     expect(lines).toContain(`${'video-use'.padEnd(width)}  pan skills pack add video-use`);
     expect(lines).toContain(`${'gstack'.padEnd(width)}  pan skills pack add gstack --ref <ref>`);
     expect(lines).toContain('');
@@ -282,7 +282,7 @@ describe('formatAvailablePackLines', () => {
     const lines = formatAvailablePackLines(await listAvailablePacks());
 
     expect(lines.some((line) => line.startsWith('Known packs not added'))).toBe(false);
-    expect(lines.slice(0, 3)).toEqual(['Groups', 'video  remotion, hyperframes, openmontage, video-use  (built-in)', 'frontend  vite, motion  (built-in)']);
+    expect(lines.slice(0, 3)).toEqual(['Groups', 'video  remotion, hyperframes, openmontage, video-use  (built-in)', 'frontend  vite, motion, stitch  (built-in)']);
   });
 
   it('names unknown members of a config group', async () => {

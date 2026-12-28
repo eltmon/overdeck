@@ -46,10 +46,45 @@ const MOTION_PACK: KnownPack = {
     'The skills recommend moving from framer-motion to motion, and name npx motion-ai and npx motionscore, which load code from npm.',
 };
 
+const STITCH_PACK: KnownPack = {
+  id: 'stitch',
+  displayName: 'Stitch',
+  author: 'Google Labs',
+  aliases: ['google stitch', 'stitch-setup', 'stitch-design-md', 'stitch-react-components', 'design.md'],
+  summary: "Google's Stitch skills with its design server: generate and edit designs, write DESIGN.md, turn designs into code.",
+  url: 'https://github.com/google-labs-code/stitch-skills',
+  // google-labs-code/stitch-skills main head 2026-12-21
+  ref: '5f0a59a4b58fd4e1eac60b95447bfb8005412902',
+  adapter: 'plain',
+  skillsRoot: 'plugins',
+  archivePaths: ['plugins'],
+  // upload-to-stitch puts the key on a command line, stitch-loop runs on its own, and the other two
+  // double skills from other sources and run installers.
+  optIn: ['remotion', 'shadcn-ui', 'stitch-loop', 'upload-to-stitch'],
+  mcpServers: {
+    stitch: {
+      // Not /mcp: only v2 has file_save, which uploads text without the agent handling the key.
+      url: 'https://stitch.googleapis.com/mcp/v2',
+      apiKey: {
+        slot: 'stitch',
+        header: 'X-Goog-Api-Key',
+        label: 'Stitch API key (Settings → API Keys)',
+        getKeyUrl: 'https://stitch.withgoogle.com',
+      },
+    },
+  },
+  disclosure:
+    "Agents call Google's Stitch server at stitch.googleapis.com with your Stitch API key. It reads, changes and deletes " +
+    'your Stitch projects, and receives the prompts, pages and design files your agent sends. Some skills run the ' +
+    "pack's scripts and install npm packages. upload-to-stitch is off: it looks for the key in agent config files and " +
+    'puts it on a command line. code-to-design and manage-design-system name the same step for files the server does not take.',
+};
+
 /** The known-pack entries `KNOWN_PACKS` spreads in, by id. */
 export const FRONTEND_PACKS: Readonly<Record<string, KnownPack>> = {
   vite: VITE_PACK,
   motion: MOTION_PACK,
+  stitch: STITCH_PACK,
 };
 
 /** A tool people search for that has no pack yet: its everyday names and the sentence a search shows. */

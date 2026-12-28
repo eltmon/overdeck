@@ -42,6 +42,8 @@ export interface PackSkill {
   optIn: boolean;
   /** SKILL.md frontmatter `disable-model-invocation: true`: only a person can run it (PAN-6239). */
   userInvoked?: boolean;
+  /** The frontmatter name held `::`, so the mounted name is its last part (PAN-7837 D-8). */
+  renamed?: true;
 }
 
 export interface PackCapabilities {
@@ -696,11 +698,14 @@ export async function readPackManifest(
     const frontmatter = readSkillFrontmatter(content);
     // Deft skills are named by the stripped dir name, never the `deft-directive-*` frontmatter name;
     // gstack skills by their dir name, which is what the skill map classifies.
-    const name = deft
+    const upstreamName = deft
       ? basename(dir).slice(DEFT_SKILL_PREFIX.length)
       : gstack
         ? dir
         : (frontmatter.name ?? basename(dir));
+    // PAN-7837 D-8: `stitch::react-components` is no skill name a harness accepts; its last part is.
+    const renamed = !deft && !gstack && upstreamName.includes('::');
+    const name = renamed ? upstreamName.slice(upstreamName.lastIndexOf('::') + 2) : upstreamName;
     if (!SKILL_NAME_PATTERN.test(name) || seen.has(name)) return;
     seen.add(name);
     const repoDir = prefix ? posix.join(prefix, dir) : dir;
@@ -710,6 +715,7 @@ export async function readPackManifest(
       description: frontmatter.description,
       optIn: optIn.has(name),
       ...(frontmatter.userInvoked ? { userInvoked: true } : {}),
+      ...(renamed ? { renamed: true as const } : {}),
     });
     includedDirs.push(dir);
     if (!gstack) executableDirs.push(dir);

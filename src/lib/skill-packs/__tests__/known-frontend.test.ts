@@ -69,6 +69,22 @@ describe('frontend packs', () => {
     expect(manifest.license).toBe('MIT, stated in packages/motion-ai/package.json (no LICENSE file)');
   });
 
+  it('lists the Stitch skills without their prefix, four of them opt-in, and the v2 server', async () => {
+    const skill = (name: string) => `---\nname: ${name}\ndescription: Fixture.\n---\n`;
+    const manifest = await readFixture('stitch', {
+      'plugins/stitch-design/skills/generate-design/SKILL.md': skill('stitch::generate-design'),
+      'plugins/stitch-design/skills/upload-to-stitch/SKILL.md': skill('stitch::upload-to-stitch'),
+      'plugins/stitch-build/skills/remotion/SKILL.md': skill('remotion'),
+      'plugins/stitch-build/skills/shadcn-ui/SKILL.md': skill('shadcn-ui'),
+      'plugins/stitch-utilities/skills/stitch-loop/SKILL.md': skill('stitch-loop'),
+      LICENSE: 'Apache License\n',
+    });
+    expect(manifest.skills.map((entry) => entry.name).sort()).toEqual(['generate-design', 'remotion', 'shadcn-ui', 'stitch-loop', 'upload-to-stitch']);
+    expect(optInNames(manifest)).toEqual(['remotion', 'shadcn-ui', 'stitch-loop', 'upload-to-stitch']);
+    expect(manifest.mcpServers).toEqual({ stitch: { type: 'http', url: 'https://stitch.googleapis.com/mcp/v2', headers: {} } });
+    expect(manifest.license).toBe('Apache');
+  });
+
   it('prefers a license file over the note', async () => {
     const manifest = await readFixture('motion', { ...skillFiles(['animate']), LICENSE: 'Apache License\n' });
     expect(manifest.license).toBe('Apache');

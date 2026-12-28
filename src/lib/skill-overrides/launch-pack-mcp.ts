@@ -4,7 +4,9 @@
  * skipped with one warning each. Reads only the pack cache and config; never throws.
  */
 import type { PackMcpServer } from '../skill-packs/adapters.js';
+import { KNOWN_PACKS } from '../skill-packs/adapters.js';
 import { ATLASSIAN_PACK_ID, withAtlassianAuth } from '../skill-packs/atlassian.js';
+import { packApiKeySlot, readPackApiKeys, withPackApiKey } from '../skill-packs/pack-api-key.js';
 import { resolveLaunchPackSelection } from './launch.js';
 
 export async function resolveLaunchPackMcpServers(input: {
@@ -38,6 +40,15 @@ export async function resolveLaunchPackMcpServers(input: {
           // A tracker-key read failure drops only the auth header, never this pack's servers or any other pack's.
           warn(`[pack-mcp] atlassian: tracker keys unavailable, server applied without the Jira header: ${error instanceof Error ? error.message : String(error)}`);
         }
+      }
+      if (packApiKeySlot(pack.packId)) {
+        // PAN-7837 D-7: without its key the server is left out, so one the user set up by hand keeps working.
+        const { servers: keyed, missing } = withPackApiKey(pack.packId, pack.servers, await readPackApiKeys());
+        const product = KNOWN_PACKS[pack.packId]?.displayName ?? pack.packId;
+        for (const name of missing) {
+          warn(`[pack-mcp] ${pack.packId}: server ${name} not applied: no ${product} API key saved (Skills → Skill packs → ${pack.packId}, or pan skills pack key ${pack.packId})`);
+        }
+        packServers = keyed;
       }
       for (const [name, server] of Object.entries(packServers)) {
         if (reserved.has(name)) {

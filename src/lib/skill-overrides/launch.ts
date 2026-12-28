@@ -141,7 +141,7 @@ export async function resolveLaunchPackSelection(
     }
     const skills = pack.manifest.skills
       .filter(skill => resolvePackSkill(`${pack.id}/${skill.name}`, skill.optIn, layers).enabled)
-      .map(skill => ({ name: skill.name, dir: skill.dir, ...(skill.paths ? { paths: [...skill.paths] } : {}) }));
+      .map(skill => ({ name: skill.name, dir: skill.dir, ...(skill.paths ? { paths: [...skill.paths] } : {}), ...(skill.renamed ? { renamed: true as const } : {}) }));
     const mounted = new Set(skills.map(skill => skill.name));
     const missing = pack.manifest.skills
       .filter(skill => !skill.optIn && !mounted.has(skill.name))
@@ -158,7 +158,9 @@ export async function resolveLaunchPackSelection(
           ? { transform: pack.adapter }
           : known?.mountTransform
             ? { transform: known.mountTransform }
-            : {}),
+            : skills.some(skill => skill.renamed)
+              ? { transform: 'skill-name' as const }
+              : {}),
         skills,
         ...(known?.pluginRoot ? { pluginRoot: known.pluginRoot } : {}),
         ...(known?.mountExtras?.length ? { extras: [...known.mountExtras] } : {}),

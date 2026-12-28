@@ -545,6 +545,7 @@ async function addOnePack(id: string, url: string | undefined, options: AddOneOp
   );
   if (!result.written) return 'declined';
   console.log(`Trusted ${id} @ ${short(result.preview.commit)}.`);
+  await (await import('./skills-pack-key.js')).offerPackKey(id);
   return 'added';
 }
 
@@ -872,6 +873,8 @@ export function registerSkillsCommands(program: Command): void {
     .action(skillsPackUpdateCommand);
   pack.command('browser <id> [state]').description("Turn a runtime pack's browser runtime on or off (gstack)")
     .option('--yes', 'Trust without asking').action(skillsPackBrowserCommand);
+  pack.command('key <id>').description("Save, replace or delete the API key a pack's server needs (hidden prompt)")
+    .action(async (id: string) => (await import('./skills-pack-key.js')).skillsPackKeyCommand(id));
   pack.command('list [query]').description('List registered skill packs, or search all packs by name, maker, alias or skill')
     .option('--json', 'Output as JSON').option('--offline', 'Skip the update check (no network)')
     .action(skillsPackListCommand);

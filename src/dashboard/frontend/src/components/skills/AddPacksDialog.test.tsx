@@ -250,4 +250,15 @@ describe('AddPacksDialog', () => {
     await waitFor(() => expect(screen.getByText('Added 2 packs.')).toBeTruthy());
     expect(calls.filter(call => call.url === '/api/skills/packs').map(call => call.body.id)).toEqual(['remotion', 'hyperframes', 'remotion']);
   });
+
+  it('asks for the key of an added pack that needs one, and not before the add (PAN-7837)', async () => {
+    const apiKey = { label: 'Stitch API key', getKeyUrl: 'https://stitch.withgoogle.com', saved: false };
+    onPreview = id => ({ status: 200, body: { preview: { ...preview(id), apiKey } } });
+    onAdd = id => ({ status: 201, body: { added: true, preview: { ...preview(id), apiKey } } });
+    renderDialog(['remotion']);
+    const trust = await screen.findByRole('button', { name: 'Trust and add 1 pack' });
+    expect(screen.queryByTestId('pack-api-key')).toBeNull();
+    fireEvent.click(trust);
+    expect((await screen.findByTestId('pack-api-key')).textContent).toContain('Key needed');
+  });
 });

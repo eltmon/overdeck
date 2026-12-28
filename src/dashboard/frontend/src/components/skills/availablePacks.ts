@@ -87,6 +87,13 @@ export function unknownMembersNote(unknown: readonly string[]): string {
   return `${ids} ${unknown.length === 1 ? 'is not a known pack' : 'are not known packs'}; add ${unknown.length === 1 ? 'it' : 'each'} with pan skills pack add <id> <url> --ref <ref>`;
 }
 
+/** PAN-7837: whether the API key of a pack's server is saved; the key itself never leaves the server. */
+export interface PackApiKeyState {
+  label: string;
+  getKeyUrl: string;
+  saved: boolean;
+}
+
 /** The preview a pack add shows before the trust step (mirror of `PackPreviewDto` in known.ts). */
 export interface PackPreviewDto {
   id: string;
@@ -105,6 +112,8 @@ export interface PackPreviewDto {
   executables: string[];
   mcpServers: Array<{ name: string; url: string }>;
   disclosure: string | null;
+  /** Only for a pack whose server needs an API key (PAN-7837). */
+  apiKey?: PackApiKeyState;
 }
 
 /** Query keys an add invalidates: the Skills page, this listing, and the new-conversation skills field. */
@@ -119,9 +128,9 @@ export interface PackRequestResult<T> {
   body: T | null;
 }
 
-async function postPackRequest<T>(path: string, payload: unknown): Promise<PackRequestResult<T>> {
+async function sendPackRequest<T>(method: 'POST' | 'PUT', path: string, payload: unknown): Promise<PackRequestResult<T>> {
   const res = await fetch(path, {
-    method: 'POST',
+    method,
     headers: await dashboardMutationJsonHeaders(path),
     body: JSON.stringify(payload),
   });
@@ -138,10 +147,15 @@ async function postPackRequest<T>(path: string, payload: unknown): Promise<PackR
 
 /** Fetch and extract a known pack and return its preview; registers nothing. */
 export function previewPack(id: string): Promise<PackRequestResult<{ preview: PackPreviewDto }>> {
-  return postPackRequest('/api/skills/packs/preview', { id });
+  return sendPackRequest('POST', '/api/skills/packs/preview', { id });
 }
 
 /** Register a known pack when its ref still resolves to the previewed commit. */
 export function addPack(id: string, commit: string): Promise<PackRequestResult<{ added: true; preview: PackPreviewDto }>> {
-  return postPackRequest('/api/skills/packs', { id, commit });
+  return sendPackRequest('POST', '/api/skills/packs', { id, commit });
+}
+
+/** Save, replace or (with '') delete the API key of a pack's server (PAN-7837). */
+export function savePackKey(id: string, key: string): Promise<PackRequestResult<{ id: string; apiKey: PackApiKeyState }>> {
+  return sendPackRequest('PUT', '/api/skills/packs/key', { id, key });
 }

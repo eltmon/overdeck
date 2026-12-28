@@ -47,6 +47,17 @@ export interface KnownPack {
 /** An MCP server a known pack declares because its repository ships no file Overdeck can read (PAN-7837 D-5). */
 export interface KnownPackMcpServer {
   url: string;
+  /** Set when the server answers only with the user's API key (PAN-7837 D-7). */
+  apiKey?: PackApiKeySlot;
+}
+
+/** Where a pack server's API key is stored, how it is sent, and what a person needs to get one. */
+export interface PackApiKeySlot {
+  /** The name under `api_keys` in config.yaml. */
+  slot: 'stitch';
+  header: string;
+  label: string;
+  getKeyUrl: string;
 }
 
 export interface RootSkill {

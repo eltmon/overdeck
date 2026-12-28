@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
+import { PackApiKeyField } from './PackApiKeyField';
 import { addPack, PACK_ADD_INVALIDATES, previewPack, type PackPreviewDto } from './availablePacks';
 
 type RowState =
@@ -227,6 +228,7 @@ function PackPreviewRow({ id, row, disabled, onRetry }: PackPreviewRowProps) {
         </p>
       )}
       {preview && <PreviewDetails preview={preview} />}
+      {state.kind === 'added' && state.preview.apiKey && <PackApiKeyField packId={id} apiKey={state.preview.apiKey} />}
     </div>
   );
 }

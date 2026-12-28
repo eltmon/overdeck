@@ -12,7 +12,18 @@ const mocks = vi.hoisted(() => ({
   previewKnownPack: vi.fn(),
   addKnownPack: vi.fn(),
   listPackCatalog: vi.fn(),
+  readPackApiKeys: vi.fn(),
+  savePackApiKey: vi.fn(),
 }));
+
+vi.mock('../../../../lib/skill-packs/pack-api-key.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../../../lib/skill-packs/pack-api-key.js')>();
+  return {
+    ...real,
+    packApiKeyState: async (id: string) => real.packApiKeyState(id, await mocks.readPackApiKeys()),
+    savePackApiKey: mocks.savePackApiKey,
+  };
+});
 
 vi.mock('../../../../lib/skill-packs/known.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../../lib/skill-packs/known.js')>()),
@@ -27,6 +38,7 @@ vi.mock('../../../../lib/skill-overrides/catalog.js', () => ({
 
 import type { PackPreview } from '../../../../lib/skill-packs/sources.js';
 import { CORE_SKILLS } from '../../../../lib/skill-overrides/resolve.js';
+import { PackApiKeyError } from '../../../../lib/skill-packs/pack-api-key.js';
 import { KnownPackError } from '../../../../lib/skill-packs/known.js';
 import { PackSourceError } from '../../../../lib/skill-packs/sources.js';
 import { requiredScopeFor } from '../../route-scopes.js';
@@ -86,6 +98,7 @@ beforeEach(() => {
   mocks.previewKnownPack.mockResolvedValue(PREVIEW);
   mocks.addKnownPack.mockResolvedValue(PREVIEW);
   mocks.listPackCatalog.mockResolvedValue([]);
+  mocks.readPackApiKeys.mockResolvedValue({});
 });
 
 describe('GET /api/skills/packs/available', () => {
@@ -239,5 +252,57 @@ describe('route scopes', () => {
   it('requires operate scope for the preview and add routes (PAN-5683)', () => {
     expect(requiredScopeFor('POST', '/api/skills/packs/preview')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/skills/packs')).toBe('operate');
+  });
+});
+
+describe('PUT /api/skills/packs/key (PAN-7837)', () => {
+  const KEY = 'typed-test-key';
+  const state = (saved: boolean) => ({ label: 'Stitch API key (Settings → API Keys)', getKeyUrl: 'https://stitch.withgoogle.com', saved });
+  const put = (body: unknown) => request('/api/skills/packs/key', { method: 'PUT', body: JSON.stringify(body) });
+
+  it('saves and deletes a key and never answers with it', async () => {
+    mocks.savePackApiKey.mockImplementation(async (_id: string, key: string) => state(key !== ''));
+    const saved = await put({ id: 'stitch', key: KEY });
+    expect(saved).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(true) } });
+    expect(mocks.savePackApiKey).toHaveBeenCalledWith('stitch', KEY);
+    expect(await put({ id: 'stitch', key: '' })).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(false) } });
+  });
+
+  it('keeps the saved key for an unchanged mask and refuses an edited one', async () => {
+    mocks.readPackApiKeys.mockResolvedValue({ stitch: KEY });
+    expect(await put({ id: 'stitch', key: '••••••••' })).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(true) } });
+    expect((await put({ id: 'stitch', key: '••••••••-edited-key' })).status).toBe(400);
+    expect((await put({ id: 'stitch' })).status).toBe(400);
+    expect((await put({ id: 'remotion', key: '••••••••' })).status).toBe(404);
+    expect(mocks.savePackApiKey).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 for a refused key without repeating it, and 404 for a pack without a key', async () => {
+    mocks.savePackApiKey.mockRejectedValueOnce(new PackApiKeyError('bad-key', 'the key must be one word'));
+    const refused = await put({ id: 'stitch', key: 'two words' });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).not.toContain('two words');
+    mocks.savePackApiKey.mockRejectedValueOnce(new PackApiKeyError('no-key-slot', 'pack vite needs no API key'));
+    expect((await put({ id: 'vite', key: KEY })).status).toBe(404);
+  });
+
+  it('needs admin, which no agent token holds', () => {
+    expect(requiredScopeFor('PUT', '/api/skills/packs/key')).toBe('admin');
+  });
+
+  it('tells the add dialog whether the key is saved, without the key', async () => {
+    mocks.readPackApiKeys.mockResolvedValue({ stitch: KEY });
+    mocks.previewKnownPack.mockResolvedValue({ ...PREVIEW, id: 'stitch' });
+    mocks.addKnownPack.mockResolvedValue({ ...PREVIEW, id: 'stitch' });
+    const answers = [
+      await post('/api/skills/packs/preview', { id: 'stitch' }),
+      await post('/api/skills/packs', { id: 'stitch', commit: COMMIT }),
+    ];
+    for (const answer of answers) {
+      expect(answer.body.preview.apiKey).toEqual(state(true));
+      expect(JSON.stringify(answer.body)).not.toContain(KEY);
+    }
+    mocks.previewKnownPack.mockResolvedValue(PREVIEW);
+    expect((await post('/api/skills/packs/preview', { id: 'remotion' })).body.preview).not.toHaveProperty('apiKey');
   });
 });

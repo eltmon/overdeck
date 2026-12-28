@@ -435,6 +435,7 @@ pan skills pack add gstack --ref main --browser   # plus the browser runtime (as
 pan skills pack add --group video   # every pack of a group (video: remotion, hyperframes, openmontage, video-use)
 pan skills pack browser <id> [on|off] [--yes]   # build or remove gstack's browser, design and PDF runtime
 pan skills pack update <id> [--ref <ref>] [--yes]
+pan skills pack key <id>                          # save, replace or delete the API key a pack's server needs (hidden prompt)
 pan skills pack list [query] [--json] [--offline]   # also prints known packs not added and the command that adds each
 pan skills pack remove <id>
 pan skills pack sync [id]

@@ -42,6 +42,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { listProjectsAsync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from '../skill-packs/adapters.js';
+import { packApiKeySlot, packApiKeyState, readPackApiKeys, type PackApiKeyState } from '../skill-packs/pack-api-key.js';
 import { packMetadata } from '../skill-packs/pack-metadata.js';
 import { listPacks, packUpdateAvailable } from '../skill-packs/sources.js';
 import { listPackCatalog, listSkillCatalog, readInstalledClaudePluginNames, type PackCatalogEntry } from './catalog.js';
@@ -189,6 +190,8 @@ export interface PackState {
   summary: string | null;
   /** The same upstream plugin is also installed in Claude Code, so its skills would appear twice. */
   duplicatePluginInstall: boolean;
+  /** Set only for a pack whose server needs an API key (PAN-7837): whether one is saved, never the key. */
+  apiKey?: PackApiKeyState;
   /** Filled only when asked (`checkUpdates`): the newer remote commit, or null. */
   updateAvailable?: string | null;
   global: boolean | null;
@@ -296,6 +299,11 @@ export async function listSkillStates(
   const nativeNames = new Set(catalog.map(entry => entry.name));
   const effectiveLayers = ctx.conversationOverrides ? { ...layers, conversation: ctx.conversationOverrides } : layers;
   const packs = resolvePackStates(packCatalog, effectiveLayers, narrowest, nativeNames, installedPlugins);
+  const keyPacks = packs.filter(pack => packApiKeySlot(pack.id));
+  if (keyPacks.length > 0) {
+    const apiKeys = await readPackApiKeys();
+    for (const pack of keyPacks) pack.apiKey = (await packApiKeyState(pack.id, apiKeys)) ?? undefined;
+  }
   if (opts.checkUpdates) {
     await Promise.all(packs.map(async (pack) => {
       pack.updateAvailable = await packUpdateAvailable(pack);

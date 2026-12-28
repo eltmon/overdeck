@@ -9,7 +9,7 @@ const { loadSkillOverrideLayers, listPackCatalog, getSupervisedConversationByTmu
   listPackCatalog: vi.fn(),
   getSupervisedConversationByTmuxSession: vi.fn(),
   readIssuePipeline: vi.fn(async () => 'overdeck'),
-  loadConfigNoMigration: vi.fn(async () => ({ config: { trackerKeys: {} } })),
+  loadConfigNoMigration: vi.fn(async (): Promise<{ config: Record<string, unknown> }> => ({ config: { trackerKeys: {} } })),
 }));
 
 vi.mock('../store.js', () => ({ loadSkillOverrideLayers }));
@@ -18,6 +18,10 @@ vi.mock('../../deft/issue-pipeline.js', () => ({ readIssuePipeline }));
 vi.mock('../../overdeck/conversations.js', () => ({ getSupervisedConversationByTmuxSession }));
 vi.mock('../../projects.js', () => ({ resolveProjectKeyForCwdAsync: vi.fn(async () => 'proj') }));
 vi.mock('../../config-yaml.js', () => ({ loadConfigNoMigration }));
+vi.mock('../../config-yaml/load.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../config-yaml/load.js')>()),
+  loadConfigNoMigration,
+}));
 
 import { resolveLaunchPackMcpServers } from '../launch-pack-mcp.js';
 import { atlassianBasicAuth, atlassianNeedsInteractiveAuth, withAtlassianAuth } from '../../skill-packs/atlassian.js';
@@ -98,6 +102,39 @@ describe('resolveLaunchPackMcpServers (PAN-5165)', () => {
     const result = await resolveLaunchPackMcpServers({ ...ctx, reservedNames: [], warn });
     expect(result).toEqual({ motion: { type: 'http', url: 'https://mcp.motion.dev', headers: {} } });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  // PAN-7837 D-7: the Stitch server needs the saved key.
+  it('adds the saved Stitch key as a header, in every project', async () => {
+    reset();
+    listPackCatalog.mockResolvedValue([{ ...packCatalogEntry('stitch', 'stitch', 'https://stitch.googleapis.com/mcp/v2'), adapter: 'plain' }]);
+    loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { stitch: true } } });
+    loadConfigNoMigration.mockResolvedValue({ config: { apiKeys: { stitch: 'test-key' } } });
+    const warn = vi.fn();
+    for (const cwd of ['/repo/workspaces/feature-pan-1', '/elsewhere']) {
+      expect(await resolveLaunchPackMcpServers({ cwd, reservedNames: [], warn })).toEqual({
+        stitch: { type: 'http', url: 'https://stitch.googleapis.com/mcp/v2', headers: { 'X-Goog-Api-Key': 'test-key' } },
+      });
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('goes on without the Stitch server and warns once when no key can be read', async () => {
+    reset();
+    listPackCatalog.mockResolvedValue([
+      { ...packCatalogEntry('motion', 'motion', 'https://mcp.motion.dev'), adapter: 'plain' },
+      { ...packCatalogEntry('stitch', 'stitch', 'https://stitch.googleapis.com/mcp/v2'), adapter: 'plain' },
+    ]);
+    loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { motion: true, stitch: true } } });
+    for (const read of [async () => ({ config: { apiKeys: {} } }), async () => { throw new Error('unreadable'); }]) {
+      loadConfigNoMigration.mockImplementation(read);
+      const warn = vi.fn();
+      expect(Object.keys(await resolveLaunchPackMcpServers({ ...ctx, reservedNames: [], warn }))).toEqual(['motion']);
+      expect(warn.mock.calls).toEqual([[
+        '[pack-mcp] stitch: server stitch not applied: no Stitch API key saved (Skills → Skill packs → stitch, or pan skills pack key stitch)',
+      ]]);
+    }
+    loadConfigNoMigration.mockImplementation(async () => ({ config: { trackerKeys: {} } }));
   });
 
   it('returns {} when the pack toggle is off and no pack skill is on', async () => {

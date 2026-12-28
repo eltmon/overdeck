@@ -86,3 +86,80 @@ the skill on by name.
 | `skills/css-spring/SKILL.md` (opt-in) | yes | calls a tool only the Motion+ server has |
 | `skills/transition-preview/SKILL.md` (opt-in) | yes | calls a tool only the Motion+ server has, with the transition found in the code |
 | `skills/performance-audit/SKILL.md` (opt-in) | yes | reads its method from the Motion+ server; runs `npx motionscore` on a URL, which loads code from npm; sends findings to a report tool; offers once to save the report to the user's Motion account |
+
+## `stitch`
+
+- Source: <https://github.com/google-labs-code/stitch-skills> at `5f0a59a4b58fd4e1eac60b95447bfb8005412902`
+  (2026-12-21), Apache-2.0.
+- Extracted: `plugins`, plus the license file: 16 skills in three plugins.
+- Reviewed: 2026-12-28, by two agents that each read their half in full. No hidden text, no invisible characters, no
+  obfuscated code. The scripts were read, not run.
+- Server: the pack applies `https://stitch.googleapis.com/mcp/v2` with the header `X-Goog-Api-Key`. No reviewed file
+  names a tool that deletes a project; several overwrite designs.
+- Key: Overdeck adds it to the server entry at launch. It is not in the agent's environment, so the scripts below that
+  want `STITCH_API_KEY` or `--api-key` do not get it from Overdeck.
+- Not pinned: every install a skill names (`npx tsx`, `puppeteer`, `npx serve`, `shadcn@latest`, `create vite@latest`,
+  `create video@latest`) takes the version of the day. Only the two lock files for `@swc/core` pin one.
+- `allowed-tools` in the skills lists the shell. Whether that skips a permission question depends on the harness.
+
+### Plugin `stitch-design` (paths below `plugins/stitch-design/`)
+
+| File | Read in full | Instructions that load, run or send |
+| --- | --- | --- |
+| `plugin.json`, `.codex-plugin/plugin.json`, `assets/logo.svg` | yes | none |
+| `skills/generate-design/SKILL.md` | yes | sends prompts, images and screen references to Stitch; downloads generated screens; creates a project when none fits |
+| `skills/generate-design/examples/enhanced-prompt.md`, `references/design-mappings.md`, `references/prompt-keywords.md` | yes | none |
+| `skills/manage-design-system/SKILL.md` | yes | sends DESIGN.md to Stitch after a confirmation; for the older API it runs the upload script with the key as an argument |
+| `skills/manage-design-system/reference/tool-schema.md` | yes | the same script call |
+| `skills/manage-design-system/examples/metadata.json` | yes | none |
+| `skills/code-to-design/SKILL.md` | yes | chains the capture, DESIGN.md and upload steps; sends the captured page to Stitch without waiting for a check; names the upload script with the key as an argument |
+| `skills/extract-design-md/SKILL.md` | yes | installs `puppeteer` in a temporary directory when it is missing; opens the URL the user gives in headless Chrome |
+| `skills/extract-design-md/scripts/extract-live-url.mjs` | yes | opens that URL; starts Chrome again without its sandbox when the sandbox fails |
+| `skills/extract-design-md/tests/extract-live-url.test.mjs`, `examples/DESIGN.md`, `references/angular.md`, `references/plain-css.md`, `references/react-tailwind.md`, `references/svelte.md`, `references/vue.md` | yes | none |
+| `skills/extract-static-html/SKILL.md` | yes | starts the project's dev server; runs the scripts below through `npx tsx`; shows a global install of `puppeteer`; suggests a login script with credentials in a file |
+| `skills/extract-static-html/scripts/snapshot.ts` | yes | opens the page in Chrome, also signed in, and saves its content; runs a login script the caller names |
+| `skills/extract-static-html/scripts/extract_inline_html.ts` | yes | fetches remote images named in the source; the page it writes loads Tailwind from its CDN |
+| `skills/extract-static-html/scripts/snapshot_security.ts` | yes | the browser start, with the same retry without a sandbox |
+| `skills/extract-static-html/scripts/post_process.ts`, `frame_policy.ts`, `html_serialize.ts` | yes | none |
+| `skills/extract-static-html/tests/frame-policy.test.mjs`, `html-serialize.test.mjs`, `post-process.test.mjs`, `snapshot-security.test.mjs` | yes | none |
+| `skills/upload-to-stitch/SKILL.md` (opt-in) | yes | looks for the Stitch key in the config files of several agent harnesses and passes it to a Python script as an argument; sends images, HTML and Markdown files to Stitch |
+| `skills/upload-to-stitch/scripts/upload_to_stitch.py` | yes | sends one file to Stitch, only over https, only to Google's Stitch hosts, and follows no redirect |
+| `skills/upload-to-stitch/tests/upload-to-stitch.test.mjs`, `upload-to-stitch-security.test.mjs` | yes | run the script against a server on the same machine |
+
+### Plugin `stitch-utilities` (paths below `plugins/stitch-utilities/`)
+
+| File | Read in full | Instructions that load, run or send |
+| --- | --- | --- |
+| `plugin.json`, `.codex-plugin/plugin.json`, `assets/logo.svg` | yes | none |
+| `skills/design-md/SKILL.md` | yes | reads screens from Stitch and Google's prompting guide from the web |
+| `skills/enhance-prompt/SKILL.md` | yes | points to the same guide and lets it overrule the skill |
+| `skills/design-md/README.md`, `skills/enhance-prompt/README.md`, `skills/stitch-loop/README.md` | yes | an install command for people, without a version |
+| `skills/design-md/examples/DESIGN.md`, `skills/enhance-prompt/references/KEYWORDS.md`, `skills/site-md/SKILL.md` | yes | none |
+| `skills/taste-design/SKILL.md`, `skills/taste-design/resources/DESIGN.md` | yes | none; recommends placeholder images from a public site |
+| `skills/stitch-loop/SKILL.md` (opt-in) | yes | builds one page a run, writes the next task itself and has no stop condition; serves the site with `npx serve`; sends its prompts to Stitch |
+| `skills/stitch-loop/examples/SITE.md`, `examples/next-prompt.md`, `resources/baton-schema.md`, `resources/site-template.md` | yes | the first repeats the instruction to keep the loop going |
+
+### Plugin `stitch-build` (paths below `plugins/stitch-build/`)
+
+| File | Read in full | Instructions that load, run or send |
+| --- | --- | --- |
+| `plugin.json`, `.codex-plugin/plugin.json`, `assets/logo.svg` | yes | none |
+| `skills/react-components/SKILL.md` | yes | reads designs from Stitch; `npm install`; optional download script; runs its validator and the dev server after asking; changes its own style guide file |
+| `skills/react-native/SKILL.md` | yes | the same for React Native |
+| `skills/react-components/scripts/fetch-stitch.sh`, `skills/react-native/scripts/fetch-stitch.sh`, `skills/remotion/scripts/download-stitch-asset.sh` | yes | download any https URL to any path the caller gives; send `STITCH_API_KEY`, when it is set, only to Google's Stitch hosts, as an argument of `curl` |
+| `skills/react-components/scripts/validate.js`, `skills/react-native/scripts/validate.js` | yes | parse one local file with `@swc/core` |
+| `skills/react-components/package.json`, `package-lock.json`; `skills/react-native/package.json`, `package-lock.json` | yes | `@swc/core` from the npm registry, with its install script |
+| `skills/react-components/test/call-arguments.test.js`, `classname-conditions.test.js`, `classname-expressions.test.js`, `props-type-alias.test.js`; `skills/react-native/test/call-arguments.test.js`, `intrinsic-elements.test.js`, `props-type-alias.test.js` | yes | run the validator on temporary files |
+| `skills/react-components/tests/fetch-stitch.test.mjs` | yes | runs the download scripts with a stand-in for `curl` |
+| `skills/react-components/resources/stitch-api-reference.md` | yes | describes the read calls to Stitch |
+| `skills/react-components/resources/architecture-checklist.md`, `component-template.tsx`, `style-guide.json`, `examples/gold-standard-card.tsx`; `skills/react-native/resources/architecture-checklist.md`, `component-template.tsx`, `examples/gold-standard-card.tsx` | yes | none |
+| `skills/react-vite-dashboard/SKILL.md` | yes | creates a Vite project with the newest version; reads designs from Stitch; runs `npx @google/design.md` |
+| `skills/react-components/README.md`, `skills/react-native/README.md`, `skills/react-vite-dashboard/README.md`, `skills/remotion/README.md` | yes | an install command for people, without a version |
+| `skills/remotion/SKILL.md` (opt-in) | yes | creates a Remotion project, installs packages and points to Remotion's own skills; reads designs from Stitch; renders a video |
+| `skills/remotion/resources/composition-checklist.md` | yes | the project's own build commands |
+| `skills/remotion/resources/screen-slide-template.tsx`, `examples/WalkthroughComposition.tsx`, `examples/screens.json` | yes | none |
+| `skills/shadcn-ui/SKILL.md`, `skills/shadcn-ui/README.md` (opt-in) | yes | run `npx shadcn@latest`, partly without a question; send component names to its registry |
+| `skills/shadcn-ui/scripts/verify-setup.sh` | yes | reads project files; a prepared path in `components.json` could make it load a file of that project |
+| `skills/shadcn-ui/resources/component-catalog.md`, `setup-guide.md`, `customization-guide.md`, `migration-guide.md` | yes | install commands for shadcn, Tailwind and form libraries; one example loads Google Fonts |
+| `skills/shadcn-ui/examples/auth-layout.tsx`, `data-table.tsx`, `form-pattern.tsx` | yes | install commands in comments |
+| `skills/shadcn-ui/tests/tailwind-v4.test.mjs` | yes | runs `verify-setup.sh` in temporary projects |
