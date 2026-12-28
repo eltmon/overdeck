@@ -171,6 +171,23 @@ rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
 _resetInternalTokenCacheForTests();
 ```
 
+### Writes that nobody waits for (PAN-7760)
+
+Code under test writes to disk behind the call that caused it: the ledger of the GitHub requests, a log, a lock. When a
+test then removed its temporary home, a loaded machine was still writing there, and the test was red by chance:
+`ENOTEMPTY: directory not empty, rmdir`. Found with a spy on 2026-12-28: 19 files with about 90 tests.
+
+- **The runner waits.** `tests/setup/runner.ts` waits after each test, also a failed one, and before its `afterEach`,
+  until all writes under way have ended, for 2 seconds at most. A test does nothing for it.
+- **What the clean-up itself starts, the test waits for.** When `stop()` in an `afterEach` or `afterAll` notes something,
+  call `await writesHaveEnded()` (`tests/helpers/writes-have-ended.ts`) before the removal.
+- **The guard.** A test that removes a folder while something is written in it is red every time, with the file that is
+  written: `[test-guard] … is still being written while the test removes …`.
+- **To look for more:** `OVERDECK_TEST_SLOW_WRITES=25 npx vitest run <files>` makes every write 25 ms late, as on a loaded
+  machine. A test with a faked clock over real writes, or with hundreds of writes, can be red there for another reason.
+
+Only `node:fs` of the code that Vitest loads is seen: not `git` or another program, and not a test that mocks the file system.
+
 ### Requests to the live dashboard
 
 A test that forgets to replace a dashboard call would reach the Overdeck of the person who runs it,
@@ -304,7 +321,7 @@ input. Example: the PAN-5747 case in `src/dashboard/server/__tests__/route-auth-
 ### Real-I/O tests over the 5 s default
 
 A case that runs many real subprocesses (git, a bare remote, several clones) can pass locally
-in 2 s and still exceed the 5 s default on a loaded CI runner. Keep it in a normal `*.test.ts`
+in 2 s and still exceed the 5 s default on a loaded machine (on CI the default is 20 s, PAN-7760). Keep it in a normal `*.test.ts`
 file so the CI shards still run it, and give it an explicit per-test timeout
 (`it(name, { timeout: 30_000 }, fn)`). Use a slow file only when the result depends on
 wall-clock time. Prefer cutting the real I/O itself first — seed a fixture in one write
@@ -471,7 +488,11 @@ the lines `[timeout-headroom:begin]` and `[timeout-headroom:end]` (`tests/report
 PAN-6580): the shard's 20 slowest tests with their duration, effective timeout and headroom
 ratio (duration ÷ effective timeout); every test at a ratio of 0.40 or more ("at-risk"); the
 10 slowest files; and PSI (`/proc/pressure/{cpu,io,memory}`) peaks sampled every 5 s while the
-shard ran. The ratio includes the test's `beforeEach`/`afterEach` hook time, so a passing test
+shard ran. A test without a limit of its own has 20 s on CI and 5 s everywhere else (`tests/setup/time-limits.ts`,
+PAN-7760), because a CI machine can be 4 to 6 times slower. The list measures it against the 5 s on CI too, so a slow test
+does not hide behind the longer limit: from 2 s up it is at risk, and over 5 s its ratio is above 1.0 although it passed.
+A test that is there because it really waits, for a timer of the real clock, is a finding: see "Real-time waits".
+The ratio includes the test's `beforeEach`/`afterEach` hook time, so a passing test
 can still show a ratio above 1.0 — read it as a warning signal, not an exact verdict. A test
 at 0.80 or more also gets a `::warning` GitHub annotation (at most 5 per shard, highest ratio
 first).

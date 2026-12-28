@@ -10,6 +10,7 @@ import {
   type TestTiming,
 } from '../../reporters/timeout-headroom-core.js';
 import TimeoutHeadroomReporter from '../../reporters/timeout-headroom.js';
+import { CI_LIMIT_MS } from '../../setup/time-limits.js';
 
 function timing(overrides: Partial<TestTiming> = {}): TestTiming {
   return {
@@ -227,5 +228,33 @@ describe('TimeoutHeadroomReporter', () => {
     await reporter.onTestRunEnd([]);
     expect(writes[1]).not.toContain('first run test');
     expect(writes[1]).toContain('No tests recorded.');
+  });
+
+  it('measures a test of CI without a limit of its own against 5 s, and one with 20 s of its own against these (PAN-7760)', async () => {
+    const writes: string[] = [];
+    const logged: string[] = [];
+    const reporter = new TimeoutHeadroomReporter({ write: (markdown) => writes.push(markdown), log: (line) => logged.push(line), readPressure: async () => '', env: {} });
+    reporter.onInit(fakeVitest({ shard: { index: 1, count: 4 }, root: '/repo', testTimeout: CI_LIMIT_MS }));
+    reporter.onTestRunStart();
+    reporter.onTestCaseResult?.(fakeTestCase(timing({ name: 'no limit, 2 s', durationMs: 2_000, timeoutMs: CI_LIMIT_MS })));
+    reporter.onTestCaseResult?.(fakeTestCase(timing({ name: 'no limit, 6 s', durationMs: 6_000, timeoutMs: CI_LIMIT_MS })));
+    reporter.onTestCaseResult?.(fakeTestCase(timing({ name: '20 s of its own', durationMs: 6_000, timeoutMs: 20_000 })));
+    await reporter.onTestRunEnd([]);
+    const atRisk = writes[0]!.split('### At-risk tests')[1]!.split('###')[0]!;
+    expect(atRisk).toMatch(/no limit, 2 s \| 2000 \| 5000 \| 40% /);
+    expect(atRisk).toMatch(/no limit, 6 s \| 6000 \| 5000 \| 120% /);
+    expect(atRisk).not.toContain('20 s of its own');
+    expect(logged.filter((line) => line.startsWith('::warning'))).toEqual([expect.stringContaining('no limit, 6 s used 120% of its 5000 ms timeout')]);
+  });
+});
+
+describe('the limit of a test and of a hook without one of their own (PAN-7760)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([['true', CI_LIMIT_MS], ['', 5_000]])('with CI=%j is %i ms', async (ci, limit) => {
+    vi.stubEnv('CI', ci);
+    vi.resetModules();
+    const { default: config } = await import('../../../vitest.config.js') as { default: { test: { testTimeout: number; hookTimeout: number } } };
+    expect(config.test).toMatchObject({ testTimeout: limit, hookTimeout: limit });
   });
 });
