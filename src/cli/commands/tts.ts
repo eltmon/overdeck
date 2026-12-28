@@ -7,6 +7,7 @@ import { clearConfigCache, getGlobalConfigPath, loadConfigSync, type NormalizedT
 import type { TtsSpeakPayload } from '../../lib/tts-speak.js';
 import type { TtsVoice } from '../../lib/tts-voices.js';
 import type { TtsDaemonStartResult, TtsDaemonStatus, TtsDaemonStopResult } from '../../lib/tts-daemon.js';
+import { withSettingsAddress } from '../settings-links.js';
 
 export const DEFAULT_TTS_TEST_TEXT = 'The quick brown fox jumps over the lazy dog. Overdeck dashboard is now online.';
 export const DEFAULT_TTS_TEST_VOICE = 'Vivian';
@@ -282,7 +283,7 @@ export async function runTtsTest(text: string | undefined, deps: RunTtsTestDeps 
   if (!configuredVoiceId) {
     if (voiceKind === 'status') {
       const message = 'No status voice configured (set tts.statusVoice in config.yaml or pick one in Settings → TTS).';
-      stderr.error(chalk.red(message));
+      stderr.error(chalk.red(withSettingsAddress(message, process.stderr)));
       return { ok: false, reason: 'voice-not-found', message };
     }
     return postTtsSpeakPayload(buildDefaultTtsTestVoice(), text, config, { fetch: deps.fetch, stdout, stderr });
