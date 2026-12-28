@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7717",
   "created": "2026-12-28T03:10:57.660Z",
-  "updated": "2026-12-28T03:26:05.760Z",
+  "updated": "2026-12-28T03:26:15.256Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,10 @@
       "doneAt": "2026-12-28T03:22:09.358Z"
     },
     "chat-expiry-notice": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7717",
-      "claimedAt": "2026-12-28T03:22:10.099Z"
+      "claimedAt": "2026-12-28T03:22:10.099Z",
+      "doneAt": "2026-12-28T03:26:15.255Z"
     },
     "chat-docs": {
       "status": "completed",
@@ -129,6 +130,22 @@
     "chat-docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-expiry-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
+    },
+    "chat-expiry-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:15.255Z"
     }
   }
 }
