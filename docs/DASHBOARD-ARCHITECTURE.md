@@ -410,8 +410,8 @@ sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
 names the Enter route and the project; Advanced adds the terminal and Codex
 chords, Simple adds a "Not sure yet? Talk it through first" link. The project
 chip's menu renders through `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-PAN-6126): the same rows, owner groups, filter and `useProjectStatus` status
-word as the project switcher, over registered projects only, with
+PAN-6126): the same rows, sections, stars, search and status word as the
+project switcher, over registered projects only, with
 `Not in a project` and `Add a project…` below. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
@@ -4986,12 +4986,15 @@ the other at the same size. `display: none` would measure its virtual rows as
 
 1. **Project switcher** (`ProjectSwitcher.tsx`), at the left of the project line.
    The button shows the project's colored initials mark (`ProjectMark.tsx`) and
-   its name; the tooltip has the path with the home directory as `~`. Its rows, owner groups, filter and status word come
+   its name; the tooltip has the path with the home directory as `~`. Its rows, sections, stars, search and status word come
    from the shared `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-   PAN-6126): `useProjectStatus` is the one count source, shared with the Home
-   composer's project chip — `<n> working`, else `<n> in review`, else `idle`.
-   The filter matches a project's name or key, case-insensitive, and appears
-   above 8 projects; Enter picks the first visible match. Then come **No
+   PAN-6126, PAN-7679), as in the Home composer's project chip and the Order books
+   page: `useProjectStatusWords` is the one count source, `<n> working`, else
+   `<n> in review`, else `idle`. `arrangeProjects` (`lib/projectOrder.ts`) gives
+   the order and `useSteadyOrder` holds it while the menu is open. The search
+   (`lib/projectSearch.ts`) appears above 8 projects; Enter picks the first
+   match. A caller also calls `useProjectPersonal(hasProjects)` itself, so that
+   the stars are there before its menu opens. Then come **No
    project**, projects on other machines (`OtherMachineProjects`, which get no
    mark) and **Add a project** (opens the Add-project dialog). Under the selected
    project's name come its CI, deploy and GitHub identity (`ProjectFactsLine.tsx`),
