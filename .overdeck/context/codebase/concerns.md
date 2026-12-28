@@ -1298,4 +1298,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   On 2026-12-27, 14 of 333 recent entries were missing, 13 of them from two issues within one hour; the cause is not
   confirmed. The Activity feed folds the store, the issue state reads the journal, so the two can differ. Never treat a missing `pipeline.journal` event as proof that something did not happen.
 
+- **An undici 8 `Agent` breaks Node 22's own `fetch`** (probed planning PAN-7806) — `src/lib/github-quota/connection.ts` and
+  `local-door-client.ts` pass an npm undici `Agent` as `dispatcher` to the built-in `fetch`. With undici 8 every such call fails
+  with "invalid onRequestStart method"; 6 and 7 work. The npm major must match what the lowest supported Node accepts.
+- **js-yaml 5 reads settings files differently** (probed planning PAN-7806) — an empty file throws, `<<` is not merged, a date
+  stays text, and there is no default export. The YAML files of this repository load the same, so our tests would not show it.
+
 <!-- last-verified: 2026-11-04 -->
