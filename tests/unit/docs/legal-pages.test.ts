@@ -21,6 +21,7 @@ import { LIMITS } from '../../../services/account/src/rate-limit.ts';
 import { SCHEMA } from '../../../services/connect/src/directory-store.ts';
 import { INBOX_SCHEMA } from '../../../services/connect/src/inbox.ts';
 import { INTEGRATION_SCHEMA, INTEGRATION_STATE_TTL_MS } from '../../../services/connect/src/integrations/account-store.ts';
+import { GOOGLE_CHAT_ROUTE_SCHEMA, GOOGLE_CHAT_SCHEMA } from '../../../services/connect/src/integrations/google-chat-install.ts';
 import { INSTALL_SCHEMA } from '../../../services/connect/src/integrations/install-base.ts';
 import { JIRA_META_SCHEMA } from '../../../services/connect/src/integrations/jira-install.ts';
 import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA, SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/slack-install.ts';
@@ -70,7 +71,7 @@ describe('docs/legal', () => {
 
   it('every stored table has a proof row', () => {
     const migrations = readdirSync(join(root, 'services/account/migrations')).filter((name) => name.endsWith('.sql')).map((name) => read(`services/account/migrations/${name}`));
-    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA].join('\n');
+    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA].join('\n');
     const tables = [...new Set([...sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!))].filter((name) => !name.endsWith('_new'));
     expect(tables.length).toBeGreaterThan(40);
     expect(tables.filter((name) => !tableRows.has(name)), 'tables without a row in docs/legal/EVIDENCE.md').toEqual([]);
