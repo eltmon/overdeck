@@ -334,10 +334,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   renewal.unref();
   stops.push(() => { clearInterval(renewal); setDeferred([], 0); });
 
-  /** Whether GitHub confirmed the open pull requests of all of these within the last minute. Never before the reader knows its repositories. */
+  /** Whether GitHub confirmed the open pull requests of all of these within the last minute, and the finished ones since the start. Never before the reader knows its repositories. */
   const isFresh = (repositories: readonly string[]): boolean => reader.repositories().length > 0 && repositories.every((repository) => {
-    const open = reader.view(repository)?.open;
-    return open != null && !open.restored && Date.now() - open.confirmedAt < HELD_PULSE_MS;
+    const { open, finished } = reader.view(repository) ?? {};
+    return open != null && !open.restored && Date.now() - open.confirmedAt < HELD_PULSE_MS && finished != null && !finished.restored;
   });
 
   return {
@@ -401,8 +401,11 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       const answered = pulseWanted(about?.repository);
       try {
         await ready;
-        if (about?.soon && about.repository) service?.reader.askSoon(about.repository);
-        else await service?.reader.refresh(about?.repository, about?.changed);
+        if (about?.soon && about.repository) {
+          // Only an approval by Overdeck asks so. Its own name, because the one who asks is gone when the pulse leaves.
+          pulseWantedByEvent(about.repository, 'approval');
+          service?.reader.askSoon(about.repository, true);
+        } else await service?.reader.refresh(about?.repository, about?.changed);
       } finally {
         answered();
       }

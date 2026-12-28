@@ -5,17 +5,19 @@ vi.mock('../../../../lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => 
 vi.mock('../../../../lib/shutdown/drain-record.js', () => ({ isShutdownDrainingSync: () => false }));
 vi.mock('../../../../lib/cloister/feedback-commit-author.js', () => ({ findCommitAuthorConversation: vi.fn() }));
 vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isFlywheelRequireUatBeforeMerge: () => false }));
-vi.mock('../../../../lib/projects.js', () => ({ getProjectSync: vi.fn(), listProjectsSync: () => [], resolveProjectFromIssueSync: vi.fn() }));
+vi.mock('../../../../lib/projects.js', () => ({ getIssuePrefix: () => 'PAN', getProjectSync: vi.fn(), listProjectsSync: () => [], resolveProjectFromIssueSync: vi.fn() }));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 const peer = vi.hoisted(() => ({ on: false }));
 
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { getProjectSync } from '../../../../lib/projects.js';
 import { _resetRedMainRepairsForTests, isRedMainRepair, redMainRepairsKnown } from '../../../../lib/ci/red-main-repairs.js';
 import type { MainCiState, MainMerge, MainRepair, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
+import { withGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { heldRedCi, keepWatchedCi } from '../red-main-watch.js';
-import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
+import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, redMainProjectHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
 const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa', first: { sha: '9a780ad2f1234567', url: 'https://github.com/o/r/actions/runs/77', since: '2026-12-24T04:00:00Z' }, quiet: false };
@@ -693,6 +695,28 @@ describe('what the patrol keeps over a restart (PAN-7437)', () => {
     run = { ...run, conclusion: 'failure', head_sha: 'main-2', created_at: new Date().toISOString() };
     await expect(redMainHold('PAN-1', null, { project: () => project })).resolves.toContain('main is red since main-2');
     expect(listed()).toBe(2);
+  });
+
+  it('a merge takes no answer about main that another merge read, and its own one only once (PAN-7519)', async () => {
+    run.conclusion = 'success';
+    // As the queue does it: it asks in an event of its own, and then begins the merge, which asks in the next one.
+    const ask = (id: string) => withGitHubEvent('merge', 'PAN-1', () => redMainHold(id, null, { project: () => project }));
+    const merge = async (id: string) => [await ask(id.toLowerCase()), await ask(id)];
+    expect(await merge('PAN-1')).toEqual([null, null]);
+    expect(listed()).toBe(1);
+    // Main turns red a moment later, and neither the watch nor the local state knows it yet.
+    run = { ...run, conclusion: 'failure', head_sha: 'main-2', created_at: new Date().toISOString() };
+    expect(await merge('PAN-2')).toEqual([expect.stringContaining('main is red since main-2'), expect.stringContaining('main is red since main-2')]);
+    expect(listed()).toBe(2);
+    // A batch belongs to no single issue, so it reads each time.
+    vi.mocked(getProjectSync).mockReturnValue({ name: 'p', path: '/p', github_repo: project.repo, issue_prefix: 'PAN' } as never);
+    try {
+      await redMainProjectHold(project.key);
+      await redMainProjectHold(project.key);
+    } finally {
+      vi.mocked(getProjectSync).mockReset();
+    }
+    expect(listed()).toBe(4);
   });
 
   it('a recovered run that was written down is left alone, and one that was not is handled', async () => {
