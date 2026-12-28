@@ -243,6 +243,22 @@ describe('taking out what was counted twice', () => {
       expect([archive(), rows()]).toEqual(before);
     });
 
+    it('lets the backfill read the transcript again, which adds the rest', async () => {
+      const { run, recorded, rows, db } = await load();
+      const { recordFileReconcileState } = await import('../skip-cache.js');
+      const { reconcile } = await import('../reconciler.js');
+      atRest(1);
+      const path = transcriptPath(`${id(1)}.jsonl`);
+      recorded(1, 1);
+      recorded(1, 1, { ...minuteEarlier(1), source: `reconciler:${path}` });
+      const { mtimeMs, size, ino } = statSync(path);
+      for (const other of [path, '/another.jsonl']) recordFileReconcileState({ path: other, mtimeMs, size, verdict: 'imported', inode: ino, byteOffset: size });
+      expect(await run()).toMatchObject({ sessions: 1, entries: 1, errors: [] });
+      expect(db.prepare('SELECT path FROM cost_reconcile_file_state').all()).toEqual([{ path: '/another.jsonl' }]);
+      expect(await reconcile({ includePi: false })).toMatchObject({ eventsImported: 1, errors: [] });
+      expect(rows().map((row) => row.input)).toEqual([1, 90]);
+    });
+
     it('stays when the transcript is not whole, has two such replies, or the recorder has none', async () => {
       const { run, recorded, archive, rows } = await load();
       atRest(1, (path) => writeFileSync(path, readFileSync(path, 'utf8').trimEnd())); // cut in the last line

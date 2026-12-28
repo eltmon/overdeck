@@ -159,6 +159,8 @@ function changeArchive(lines: readonly ArchiveLine[], action: 'check' | 'blank' 
 async function deleteRows({ session, rows }: Batch, pacer: CostWritePacer): Promise<void> {
   const db = getOverdeckDatabase();
   const remove = db.prepare('DELETE FROM cost_events WHERE id = ? AND session_id = ? AND request_id IS NULL AND source_file IS ?');
+  // The backfill left the other replies of that transcript out, and its entry is the only sign of it (PAN-7848).
+  const readAgain = db.prepare('DELETE FROM cost_reconcile_file_state WHERE path = ?');
   for (let next = 0; next < rows.length;) {
     const budgetMs = pacer.remainingBudgetMs();
     const [first, start] = [next, pacer.now()];
@@ -166,6 +168,7 @@ async function deleteRows({ session, rows }: Batch, pacer: CostWritePacer): Prom
       do {
         const { id, source_file: source } = rows[next++]!;
         remove.run(id, session, source);
+        if (typeof source === 'string') readAgain.run(source.slice(BACKFILL.length));
       }
       while (next < rows.length && next - first < pacer.pacing.maxRowsPerTx && pacer.now() - start < budgetMs);
     })();
