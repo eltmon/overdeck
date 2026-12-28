@@ -1,0 +1,160 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T20:51:43Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7848: the cost backfill counts each reply once, also without a request id"
+  },
+  "plan": {
+    "id": "pan-7848",
+    "title": "pan cost backfill --write: for models without a request id only the first reply of a session is added, and it is counted again when it was there",
+    "status": "running",
+    "uid": "44607c80-d1ab-4ee5-a495-60f245a147c8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T20:51:43Z",
+    "updated": "2026-12-28T20:51:43Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7848",
+        "label": "PAN-7848",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7828",
+        "label": "PAN-7828, the same in the recorder",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "The note of 0.102.2 recommends pan cost backfill --write. For main transcripts of models without a request id the events have no id, and the duplicate check then compares the source file, which is the same for the whole transcript: the first reply is stored, also when it was there, and all others are left out.",
+      "Proposal": "The backfill uses the message id as the recorder does, and leaves out a reply that the session already has without an id.",
+      "NonGoals": "- Entries that were counted twice before are PAN-7841.\n- No change of the recorder or of the step of PAN-7830.\n- No change of isDuplicate() for other sources.\n- No setting and no flag."
+    },
+    "metadata": {},
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "backfill",
+        "title": "The backfill stores each reply of a model without a request id once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T20:51:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7848",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/reply-key.ts",
+            "src/lib/costs/__tests__/backfill-without-request-id.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/backfill-without-request-id.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "reconcile() in src/lib/costs/reconciler.ts reads main transcripts with messageIdFallback 'main', as the recorder (PAN-7828) and the makeup (PAN-7830) do, so each reply has an id and is stored once. New leaf src/lib/costs/reply-key.ts: replyKey(model, four token counts), and repliesStoredWithoutId(sessionId), the keys of the rows of cost_events of this session whose request_id is NULL. recordInto() leaves out an event whose key is among them, reads them once for each transcript, and counts it as a duplicate, also in a dry run. Not compared by time: the old recorder stored the time of the hook, up to a minute later (measured: 262 of 6,283 rows have the time of their line)."
+        },
+        "items": [
+          {
+            "id": "backfill.ac1",
+            "title": "Given a session without entries whose model sends no request id, when the backfill runs, then every reply is stored once, in the database and in the archive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill.ac2",
+            "title": "Given a session whose entries have no id, from the old recorder or from the backfill of 0.102.2, when the backfill runs, then no reply is counted again and the missing ones are added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill.ac3",
+            "title": "Given a backfill that has run, when it runs again and the transcript is read again, then nothing changes, and a dry run says 0 new events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill.ac4",
+            "title": "Given the same transcript, when the automatic step of PAN-7830 runs in place of the backfill, then every reply is stored once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note",
+        "title": "The published note says who can use the command",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T20:51:43Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7848",
+          "files_scope": [
+            "changelog.mdx",
+            "features/costs.mdx",
+            "changelog.d/pan-7848.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "changelog.mdx, entry of 0.102.2 for #7828: the command is safe for sessions with Claude models; for models of other providers wait for the next version. features/costs.mdx: the same where it recommends the command. changelog.d/pan-7848.md: repaired, and whoever ran it for such sessions runs it again."
+        },
+        "items": [
+          {
+            "id": "note.ac1",
+            "title": "Given the note of 0.102.2, when a person reads it, then it says for which models the command is safe and that the others wait for the next version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note.ac2",
+            "title": "Given the note of the next version, when a person used the command before, then it says to run it again and what that adds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "backfill",
+        "to": "note",
+        "type": "blocks"
+      }
+    ]
+  }
+}
