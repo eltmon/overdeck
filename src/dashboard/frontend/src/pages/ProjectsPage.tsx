@@ -4,16 +4,17 @@
  * already: neither the page nor a filter makes the server check a project, and
  * no project counts as open here.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import type { ProjectFilter } from '@overdeck/contracts';
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { useDeckProjectList, useEmptyProjectListWords } from '../components/frame/ProjectPickerList';
 import { BUTTON_CLASS, ProjectFilters } from '../components/projects/ProjectFilters';
 import { ProjectsTable } from '../components/projects/ProjectsTable';
+import { SelectionBar } from '../components/projects/SelectionBar';
 import { useProjectStates } from '../components/projects/useProjectStates';
 import { countCondition, filterProjects, filterSearch, NO_FILTER, readFilter, sortProjects } from '../lib/projectFilter';
-import { useChangeProjectFilters, useProjectPersonal, useToggleProjectStar } from '../lib/projectPersonal';
+import { useChangeProjectFilters, useChangeProjects, useProjectPersonal, useToggleProjectStar } from '../lib/projectPersonal';
 
 /** "214 projects. 3 need you. 12 are asleep." */
 function headingWords(all: number, needMe: number, asleep: number): string {
@@ -32,6 +33,8 @@ export function ProjectsPage({ onOpenProject }: { onOpenProject: (projectName: s
   const personal = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
   const changeSaved = useChangeProjectFilters();
+  const changeProjects = useChangeProjects();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const { states, freshness, nowMs } = useProjectStates(projects, personal);
 
   // The address keeps the filter, so that a link and Back bring it again.
@@ -41,10 +44,23 @@ export function ProjectsPage({ onOpenProject }: { onOpenProject: (projectName: s
   };
 
   const rows = sortProjects(filterProjects(projects, states, filter), states);
+  // A project that is gone, or that this person cannot change any more, is not selected either.
+  const selected = projects.filter(({ key }) => picked.has(key) && personal.canStar(key)).map(({ key }) => key);
+  const shownKeys = new Set(rows.map(({ project }) => project.key));
+  const tagsOf = (keys: Iterable<string>) => [...new Set([...keys].flatMap((key) => states.get(key)?.tags ?? []))].sort((a, b) => a.localeCompare(b));
+  const select = (keys: readonly string[], isSelected: boolean) => setPicked((before) => {
+    const after = new Set(before);
+    for (const key of keys) if (isSelected) after.add(key); else after.delete(key);
+    return after;
+  });
+  const onKeyDown = (event: KeyboardEvent) => {
+    // In a text field, Escape is about its text.
+    if (event.key === 'Escape' && !(event.target as HTMLElement).matches('input:not([type="checkbox"])')) setPicked(new Set());
+  };
   const isLoading = projects.length > 0 && !personal.settled;
 
   return (
-    <div ref={scrollerRef} data-testid="projects-page" className="h-full w-full overflow-y-auto overflow-x-hidden">
+    <div ref={scrollerRef} data-testid="projects-page" onKeyDown={onKeyDown} className="h-full w-full overflow-y-auto overflow-x-hidden">
       <div className="mx-auto max-w-[1200px] px-4 py-6 md:px-8">
         <h1 className="text-[26px] font-medium leading-tight tracking-tight text-foreground">
           {projects.length === 0 ? emptyWords : headingWords(projects.length, countCondition(states, 'needs-me'), countCondition(states, 'asleep'))}
@@ -75,6 +91,18 @@ export function ProjectsPage({ onOpenProject }: { onOpenProject: (projectName: s
                 onOpen={(project: ProjectData) => onOpenProject(project.name)}
                 canChange={personal.canStar}
                 onStar={toggleStar}
+                selected={new Set(selected)}
+                onSelect={select}
+              />
+            )}
+            {selected.length > 0 && (
+              <SelectionBar
+                selected={selected.length}
+                notShown={selected.filter((key) => !shownKeys.has(key)).length}
+                knownTags={tagsOf(states.keys())}
+                ownTags={tagsOf(selected)}
+                onChange={(change) => changeProjects(selected, change)}
+                onClear={() => setPicked(new Set())}
               />
             )}
           </>

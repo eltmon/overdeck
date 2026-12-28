@@ -4,7 +4,7 @@
  * A time comes from the server's clock, and a phone's clock can differ, so an
  * age is `body.asOf - at` plus the time since this page got the body.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { OLD_FACT_MS, type CheckedFact, type CheckPlan, type KindReason, type ProjectFreshness, type ProjectFreshnessBody, type SleepBlocker } from '@overdeck/contracts';
 
 import { useNow } from '../hooks/useNow';
@@ -20,6 +20,13 @@ async function fetchProjectFreshness(signal: AbortSignal): Promise<ProjectFreshn
   const body = await res.json() as ProjectFreshnessBody | null;
   if (typeof body?.asOf !== 'number' || !Array.isArray(body.projects)) throw new Error('Invalid answer about the age of the projects');
   return body;
+}
+
+/** What the server knows now, also for the pages that show it. Null when it does not answer. */
+export async function readFreshnessNow(queryClient: QueryClient): Promise<ProjectFreshnessBody | null> {
+  // A read that is on its way can be from before the change.
+  await queryClient.cancelQueries({ queryKey: PROJECT_FRESHNESS_QUERY_KEY });
+  return queryClient.fetchQuery({ queryKey: PROJECT_FRESHNESS_QUERY_KEY, queryFn: ({ signal }) => fetchProjectFreshness(signal), staleTime: 0, retry: false }).catch(() => null);
 }
 
 export interface ProjectsFreshness {

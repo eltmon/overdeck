@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProjectFreshness, SavedProjectFilter } from '@overdeck/contracts';
+import { toast, Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const waiting = vi.hoisted(() => ({ needsMe: [] as string[], working: [] as string[] }));
@@ -26,7 +27,27 @@ let requests: Array<{ url: string; body: unknown }>;
 let client: QueryClient;
 const onOpenProject = vi.fn();
 
+/** Keys of sleeping projects in which something runs. */
+let stillRuns: string[];
+let refuses = false;
+
 function respond(url: string, body: Record<string, any> | undefined): Response {
+  if (refuses) return Response.json({ error: 'Only a person can do this' }, { status: 500 });
+  if (url === '/api/registered-projects/freshness') {
+    return Response.json({ asOf: NOW, projects: Object.keys(server.asleep).map((key) => fresh(key, { sleep: { sinceMs: 5, stillRuns: stillRuns.includes(key) ? ['agent'] : [] } })) });
+  }
+  if (url === '/api/registered-projects/personal/change') {
+    const { keys, change } = body as { keys: string[]; change: { kind: string; tag: string } };
+    const has = (key: string) => (change.kind.endsWith('star') ? server.stars.includes(key) : change.kind.endsWith('tag') ? server.tags[key]?.includes(change.tag) === true : key in server.asleep);
+    const isOn = ['star', 'tag', 'sleep'].includes(change.kind);
+    const changed = keys.filter((key) => has(key) !== isOn);
+    for (const key of changed) {
+      if (change.kind.endsWith('star')) server = { ...server, stars: isOn ? [...server.stars, key] : server.stars.filter((star) => star !== key) };
+      else if (change.kind.endsWith('tag')) server = { ...server, tags: { ...server.tags, [key]: isOn ? [...server.tags[key] ?? [], change.tag] : server.tags[key]!.filter((tag) => tag !== change.tag) } };
+      else server = { ...server, asleep: isOn ? { ...server.asleep, [key]: 7 } : Object.fromEntries(Object.entries(server.asleep).filter(([other]) => other !== key)) };
+    }
+    return Response.json({ ...server, changed });
+  }
   if (url === '/api/registered-projects/personal/filters') {
     const filters = body?.save
       ? [...server.filters.filter(({ name }) => name !== body.save.name), { id: `id-${body.save.name}`, ...body.save } as SavedProjectFilter]
@@ -44,7 +65,7 @@ function show(projects: ProjectData[], { freshness = [] as ProjectFreshness[], s
   client.setQueryData(['registered-projects'], projects.map(({ key, name, path }) => ({ key, name, path })));
   client.setQueryData(['project-freshness'], { asOf: NOW, projects: freshness });
   client.setQueryData(['project-personal'], server);
-  return render(<QueryClientProvider client={client}><ProjectsPage onOpenProject={onOpenProject} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ProjectsPage onOpenProject={onOpenProject} /><Toaster /></QueryClientProvider>);
 }
 const rows = () => screen.queryAllByTestId(/^projects-row-/).map((row) => row.dataset.testid!.slice('projects-row-'.length));
 const row = (key: string) => within(screen.getByTestId(`projects-row-${key}`));
@@ -55,6 +76,8 @@ beforeEach(() => {
   Object.assign(waiting, { needsMe: [], working: [] });
   server = { stars: [], lastUsed: {}, open: [], asleep: {}, tags: {}, filters: [] };
   requests = [];
+  stillRuns = [];
+  refuses = false;
   onOpenProject.mockClear();
   // The virtualizer asks for the size of the window; happy-dom lays nothing out.
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
@@ -66,6 +89,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  toast.dismiss();
   cleanup();
   client.clear();
   vi.restoreAllMocks();
@@ -101,7 +125,6 @@ describe('the page Projects (PAN-7684)', () => {
   });
 
   it('says why the server does not save a filter', async () => {
-    const { toast } = await import('sonner');
     const said = vi.spyOn(toast, 'error');
     server.filters = ['a', 'b'].map((name) => ({ id: name, name, condition: 'working', tags: [name], text: '' }));
     show([project('shop')], { search: '?show=starred' });
@@ -179,5 +202,95 @@ describe('the page Projects (PAN-7684)', () => {
     expect(rows()).toEqual(['b', 'a']);
     fireEvent.click(row('b').getByTitle('/p/b'));
     expect(onOpenProject).toHaveBeenCalledWith('b');
+  });
+});
+
+describe('several projects at once (PAN-7684)', () => {
+  const names = Array.from({ length: 12 }, (_, index) => `p${String(index).padStart(2, '0')}`);
+  const all = names.map((name) => project(name));
+  const box = (name: string) => screen.getByRole('checkbox', { name });
+  const pick = (...keys: string[]) => { for (const key of keys) fireEvent.click(box(`Select ${key}`)); };
+  const bar = () => within(screen.getByTestId('projects-selection'));
+  const says = (text: string) => screen.findByText(text);
+
+  it('puts projects to sleep, and Undo wakes only those that were awake', async () => {
+    server.asleep = { p00: 1, p01: 2, p02: 3 };
+    stillRuns = ['p04', 'p05'];
+    show(all);
+    fireEvent.click(box('Select all projects that match'));
+    expect(bar().getByRole('status').textContent).toBe('12 selected');
+    expect(bar().getByRole('button', { name: 'Put to sleep' }).title).toBe('No checks, automatic merges, reviews or close-outs there until you wake them');
+    press('Put to sleep');
+    await says('9 projects put to sleep. 2 are still checked, because something runs there. 3 were asleep already.');
+    expect(screen.getByText('Automatic merges, reviews and close-outs wait there until you wake them.')).toBeInTheDocument();
+    expect(heading()).toBe('12 projects. 12 are asleep.');
+    press('Undo');
+    await says('9 projects woken up.');
+    expect(server.asleep).toEqual({ p00: 1, p01: 2, p02: 3 });
+    expect(heading()).toBe('12 projects. 3 are asleep.');
+    expect(requests.filter(({ url }) => url.endsWith('/change')).map(({ body }) => body)).toEqual([
+      { keys: names, change: { kind: 'sleep' } }, { keys: names.slice(3), change: { kind: 'wake' } },
+    ]);
+  });
+
+  it('counts hidden ones, and a range, and clears', () => {
+    show(all);
+    pick('p02');
+    fireEvent.click(box('Select p05'), { shiftKey: true });
+    expect(bar().getByRole('status').textContent).toBe('4 selected');
+    expect(box('Select all projects that match')).toHaveProperty('indeterminate', true);
+    fireEvent.change(screen.getByTestId('projects-filter'), { target: { value: 'p05' } });
+    expect(bar().getByRole('status').textContent).toBe('4 selected, 3 not shown');
+    fireEvent.keyDown(screen.getByTestId('projects-filter'), { key: 'Escape' });
+    expect(screen.getByTestId('projects-selection')).toBeInTheDocument();
+    fireEvent.click(box('Select all projects that match'));
+    expect(bar().getByRole('status').textContent).toBe('3 selected, 3 not shown');
+    fireEvent.keyDown(box('Select p05'), { key: 'Escape' });
+    expect(screen.queryByTestId('projects-selection')).toBeNull();
+  });
+
+  it('tags, takes a tag and a star away, and never merges, closes or deletes', async () => {
+    server.tags = { p01: ['web'] };
+    server.stars = ['p01'];
+    show(all);
+    pick('p00', 'p01');
+    press('Add a tag');
+    fireEvent.change(screen.getByLabelText('Tag to add'), { target: { value: ' pay,ments ' } });
+    press('Add');
+    await says('payments added to 2 projects.');
+    expect(server.tags).toEqual({ p00: ['payments'], p01: ['web', 'payments'] });
+    press('More');
+    expect(bar().getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Star', 'Add a tag', 'Put to sleep', 'Wake up', 'More', 'Clear', 'Remove star', 'Remove the tag payments', 'Remove the tag web',
+    ]);
+    press('Remove the tag web');
+    await says('web removed from 1 project. 1 did not have the tag.');
+    press('Remove star');
+    await says('Star removed from 1 project. 1 had no star.');
+    press('Wake up');
+    await says('2 were awake already.');
+    expect(server).toMatchObject({ stars: [], tags: { p00: ['payments'], p01: ['payments'] }, asleep: {} });
+  });
+
+  it('says that the server refused a change, and shows the state of the server again', async () => {
+    show(all);
+    pick('p00');
+    refuses = true;
+    press('Star');
+    await says('Could not change the projects.');
+    refuses = false;
+    server.stars = ['p03'];
+    await act(() => client.invalidateQueries({ queryKey: ['project-personal'] }));
+    await waitFor(() => expect(screen.getByTestId('projects-star-p03')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('projects-star-p00')).toHaveAttribute('aria-pressed', 'false');
+    expect(requests.filter(({ url }) => url === '/api/registered-projects/personal').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('offers no change of a project that is not registered', async () => {
+    show([project('p00')]);
+    act(() => { client.setQueryData(['registered-projects'], []); });
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    expect(rows()).toEqual(['p00']);
+    expect(screen.queryByTestId('projects-star-p00')).toBeNull();
   });
 });

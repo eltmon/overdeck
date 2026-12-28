@@ -4,11 +4,12 @@
  * (`GET /api/registered-projects/personal`). Another tab's change shows when
  * this page is shown again and when a list opens; nothing polls.
  */
-import type { ProjectFilter, SavedProjectFilter } from '@overdeck/contracts';
+import type { ProjectChange, ProjectFilter, SavedProjectFilter } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { fetchWithTimeout } from './apiFetch';
+import { readFreshnessNow } from './projectFreshness';
 import { fetchRegisteredProjects } from './registeredProjects';
 
 export interface ProjectPersonalBody {
@@ -100,7 +101,7 @@ export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
     networkMode: 'always',
   });
   const { data: registered } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
-  const { stars, lastUsed, asleep, tags, filters } = data ?? NOTHING;
+  const { stars, lastUsed, asleep, tags, filters } = { ...NOTHING, ...data };
   const registeredKeys = new Set((registered ?? []).map((project) => project.key));
   const available = !isPending && !isPersonalRefusal(error);
   return {
@@ -189,3 +190,102 @@ export function useChangeProjectFilters(): (change: FilterChange) => void {
 
 /** The server says why, such as "Remove a saved filter first". */
 class FilterRefused extends Error {}
+
+const UNDONE_BY = { star: 'unstar', unstar: 'star', sleep: 'wake', wake: 'sleep', tag: 'untag', untag: 'tag' } as const;
+/** The server takes this many keys at once. */
+const KEYS_PER_REQUEST = 1000;
+const UNDO_MS = 10_000;
+
+const projectsWords = (count: number): string => `${count} ${count === 1 ? 'project' : 'projects'}`;
+
+function changedWords(change: ProjectChange, count: number): string {
+  const projects = projectsWords(count);
+  switch (change.kind) {
+    case 'star': return `${projects} starred.`;
+    case 'unstar': return `Star removed from ${projects}.`;
+    case 'sleep': return `${projects} put to sleep.`;
+    case 'wake': return `${projects} woken up.`;
+    case 'tag': return `${change.tag} added to ${projects}.`;
+    case 'untag': return `${change.tag} removed from ${projects}.`;
+  }
+}
+
+function sameWords({ kind }: ProjectChange, count: number): string {
+  const [one, many] = {
+    star: ['had a star already', 'had a star already'],
+    unstar: ['had no star', 'had no star'],
+    sleep: ['was asleep already', 'were asleep already'],
+    wake: ['was awake already', 'were awake already'],
+    tag: ['had the tag already', 'had the tag already'],
+    untag: ['did not have the tag', 'did not have the tag'],
+  }[kind];
+  return `${count} ${count === 1 ? one : many}.`;
+}
+
+/** One change to several projects. `undoes`: the change of a click on Undo, which has no Undo itself. */
+interface ProjectsChange {
+  keys: readonly string[];
+  change: ProjectChange;
+  undoes?: true;
+}
+
+/**
+ * Changes several projects, then says how many changed. Undo changes back those
+ * only: a project that was asleep before stays asleep.
+ */
+export function useChangeProjects(): (keys: readonly string[], change: ProjectChange) => void {
+  const queryClient = useQueryClient();
+  const { mutate } = useMutation({
+    mutationKey: SAVE_MUTATION_KEY,
+    scope: { id: SAVE_MUTATION_KEY[0] },
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async ({ keys, change }: ProjectsChange) => {
+      const changed: string[] = [];
+      let body: ProjectPersonalBody = NOTHING;
+      for (let from = 0; from < keys.length; from += KEYS_PER_REQUEST) {
+        const res = await fetchWithTimeout('/api/registered-projects/personal/change', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ keys: keys.slice(from, from + KEYS_PER_REQUEST), change }),
+        });
+        const answer = res.clone();
+        body = await readProjectPersonalBody(res);
+        changed.push(...(await answer.json() as { changed: string[] }).changed);
+      }
+      return { body, changed };
+    },
+    onSuccess: ({ body, changed }, { keys, change, undoes }) => {
+      if (savesUnderWay(queryClient) === 1) store(queryClient, body);
+      void tell({ keys, change, undoes }, changed);
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
+      toast.error('Could not change the projects.');
+    },
+  });
+
+  async function tell({ keys, change, undoes }: ProjectsChange, changed: readonly string[]): Promise<void> {
+    const isAboutSleep = change.kind === 'sleep' || change.kind === 'wake';
+    const known = isAboutSleep ? await readFreshnessNow(queryClient) : null;
+    const same = keys.length - changed.length;
+    if (changed.length === 0) {
+      toast(sameWords(change, same));
+      return;
+    }
+    const stillChecked = change.kind !== 'sleep' ? 0
+      : known?.projects.filter(({ key, sleep }) => changed.includes(key) && (sleep?.stillRuns.length ?? 0) > 0).length ?? 0;
+    const text = [
+      changedWords(change, changed.length),
+      ...(stillChecked > 0 ? [`${stillChecked} ${stillChecked === 1 ? 'is' : 'are'} still checked, because something runs there.`] : []),
+      ...(same > 0 ? [sameWords(change, same)] : []),
+    ].join(' ');
+    toast.success(text, {
+      duration: UNDO_MS,
+      ...(change.kind === 'sleep' ? { description: 'Automatic merges, reviews and close-outs wait there until you wake them.' } : {}),
+      ...(undoes ? {} : { action: { label: 'Undo', onClick: () => mutate({ keys: changed, change: { ...change, kind: UNDONE_BY[change.kind] } as ProjectChange, undoes: true }) } }),
+    });
+  }
+
+  return (keys, change) => mutate({ keys, change });
+}

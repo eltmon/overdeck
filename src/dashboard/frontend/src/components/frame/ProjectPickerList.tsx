@@ -76,7 +76,7 @@ export function projectStatusWord(working: number, inReview: number): string {
 }
 
 /** The status word of each project, read once for the whole list. */
-function useProjectStatusWords(projects: readonly ProjectData[]): (project: ProjectData) => string {
+function useProjectStatusWords(projects: readonly ProjectData[], asleep: Readonly<Record<string, number>>): (project: ProjectData) => string {
   const working = new Map<string, number>();
   for (const { projectKey } of useAgentsWorking().rows) {
     if (projectKey) working.set(projectKey, (working.get(projectKey) ?? 0) + 1);
@@ -85,7 +85,9 @@ function useProjectStatusWords(projects: readonly ProjectData[]): (project: Proj
   const freshness = useProjectsFreshness(projects.length > 0);
   const byKey = new Map(freshness.projects.map((project) => [project.key, project]));
   return (project) => {
-    const word = projectStatusWord(working.get(project.key) ?? 0, inReview[project.key] ?? 0);
+    const runs = working.get(project.key) ?? 0;
+    if (runs === 0 && asleep[project.key] !== undefined) return 'asleep';
+    const word = projectStatusWord(runs, inReview[project.key] ?? 0);
     // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
     if (word !== 'idle') return word;
     if (project.scan) return SCAN_WORDS[project.scan].short;
@@ -100,7 +102,7 @@ export const PROJECT_ROW_CLASS = 'list-row flex w-full items-center gap-2 rounde
 
 export interface ProjectPickerRowProps {
   project: ProjectData;
-  /** "2 working", "1 in review", "idle", "checked 5 hours ago". */
+  /** "2 working", "asleep", "1 in review", "idle", "checked 5 hours ago". */
   status: string;
   /** How many machines hold the repository, this one counted. */
   machines?: number;
@@ -202,7 +204,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
 const HEADING_CLASS = 'mt-2 mb-0.5 px-3 text-[10px] font-medium uppercase tracking-widest text-muted-foreground';
 
 /**
- * The search (above PROJECT_FILTER_THRESHOLD projects), then Starred,
+ * The search (above PROJECT_FILTER_THRESHOLD projects, or when one sleeps), then Starred,
  * Used lately and the owner groups. The order is taken when the list mounts
  * (a menu mounts it when it opens) and holds until it unmounts. An empty
  * `projects` renders no rows and no text: callers own their own empty state.
@@ -214,14 +216,16 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   /** Section → rows added by its "more" button. */
   const [added, setAdded] = useState<Readonly<Record<string, number>>>({});
   const listRef = useRef<HTMLDivElement>(null);
-  const { stars, lastUsed, tags, settled, canStar } = useProjectPersonal(projects.length > 0);
+  const { stars, lastUsed, tags, asleep, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
   const machines = projectMachineCounts(useFleetProjects());
 
-  const showFilter = projects.length > PROJECT_FILTER_THRESHOLD;
+  // A sleeping project without a star is only in the search (PAN-7684), so the search is there whenever one is.
+  const listed = projects.filter(({ key }) => stars.has(key) || asleep[key] === undefined);
+  const showFilter = projects.length > PROJECT_FILTER_THRESHOLD || listed.length < projects.length;
   const text = showFilter ? filter.trim() : '';
 
-  const sections = useSteadyOrder(arrangeProjects(projects, { stars, lastUsed }), { held: settled, resetKey: String(settled) });
+  const sections = useSteadyOrder(arrangeProjects(listed, { stars, lastUsed }), { held: settled, resetKey: String(settled) });
   const byOwner = sections.filter((section) => section.id === 'owner').length > 1;
   const isCollapsed = (section: ProjectSection<ProjectData>, owners: string[]) => (
     byOwner && section.id === 'owner' && owners.includes(section.owner ?? OTHER_OWNER_KEY)
@@ -237,7 +241,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
     const count = first.get(sectionKey(section))! + (added[sectionKey(section)] ?? 0);
     return { section, collapsed, rows: collapsed ? [] : section.projects.slice(0, count) };
   });
-  const statusOf = useProjectStatusWords(text ? shownFound.map(({ project }) => project) : shown.flatMap(({ rows }) => rows));
+  const statusOf = useProjectStatusWords(text ? shownFound.map(({ project }) => project) : shown.flatMap(({ rows }) => rows), asleep);
 
   const showMore = (section: ProjectSection<ProjectData>, firstNew: ProjectData) => {
     const key = sectionKey(section);

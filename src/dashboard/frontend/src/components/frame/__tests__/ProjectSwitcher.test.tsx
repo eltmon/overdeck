@@ -440,3 +440,17 @@ describe('ProjectSwitcher helpers', () => {
     expect(tildeHomePath('/srv/x')).toBe('/srv/x');
   });
 });
+
+it('opens the page Projects from "Manage projects", below "Add a project" (PAN-7684)', () => {
+  renderSwitcher([project('Alpha')]);
+  const manage = screen.getByTestId('project-switcher-manage-projects');
+  expect(screen.getByTestId('project-switcher-add-project').nextElementSibling).toBe(manage);
+  const heard = vi.fn();
+  window.addEventListener('popstate', heard);
+  fireEvent.click(manage);
+  window.removeEventListener('popstate', heard);
+  expect(window.location.pathname).toBe('/projects');
+  expect(heard).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('project-switcher-menu')).toBeNull();
+  window.history.replaceState(null, '', '/');
+});

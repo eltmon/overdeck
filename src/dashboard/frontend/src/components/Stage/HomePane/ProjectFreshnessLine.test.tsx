@@ -46,6 +46,19 @@ describe('ProjectFreshnessLine (PAN-7680)', () => {
     expect(title).toContain('because you starred it. Overdeck does not use this pace yet.')
   })
 
+  it('wakes a sleeping project up, also one without a fact (PAN-7684)', async () => {
+    serve({ sleep: { sinceMs: serverNow() - DAY, stillRuns: ['on-screen'] } })
+    show()
+    expect(await screen.findByText('Asleep when no page shows it')).toBeInTheDocument()
+    serve({ facts: { issues: { at: serverNow(), failure: null } } })
+    fetchMock.mockResolvedValueOnce(Response.json({ stars: [], lastUsed: {}, open: [], changed: ['overdeck'] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Wake up' }))
+    await waitFor(() => expect(screen.queryByText('Asleep when no page shows it')).toBeNull())
+    const [url, init] = fetchMock.mock.calls.find(([called]) => called.endsWith('/change'))!
+    expect([url, JSON.parse(String(init?.body))]).toEqual(['/api/registered-projects/personal/change', { keys: ['overdeck'], change: { kind: 'wake' } }])
+    expect(screen.getByText('Issues checked just now')).toBeInTheDocument()
+  })
+
   it('marks what could not be checked', async () => {
     serve({ facts: { pullRequests: { at: serverNow() - 2 * DAY, failure: { reason: 'getaddrinfo ENOTFOUND', since: null } } } })
     show()

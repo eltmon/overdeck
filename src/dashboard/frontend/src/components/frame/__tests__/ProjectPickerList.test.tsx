@@ -23,7 +23,7 @@ const project = (name: string, key?: string, githubRepo: string | null = null): 
   features: [],
 });
 
-interface PersonalBody { stars: string[]; lastUsed: Record<string, number>; open: string[] }
+interface PersonalBody { stars: string[]; lastUsed: Record<string, number>; open: string[]; asleep?: Record<string, number>; tags?: Record<string, string[]> }
 let lastClient: QueryClient;
 
 function renderList(
@@ -85,6 +85,20 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
     const filter = screen.getByTestId('picker-filter');
     expect(filter).toHaveAttribute('placeholder', 'Name, issue number, path or a pasted link');
     expect(filter).toHaveAttribute('aria-label', 'Search projects');
+  });
+
+  it('a sleeper is only found by search, unless it is starred (PAN-7684)', () => {
+    working.bravo = 1;
+    renderList(['Alpha', 'Bravo', 'Charlie', 'Delta'].map((name) => project(name)), {
+      personal: { stars: ['charlie'], lastUsed: { alpha: 9 }, open: [], asleep: { alpha: 1, bravo: 1, charlie: 1 }, tags: { alpha: ['payments'] } },
+    });
+    expect(screen.queryAllByTestId(/^row-/).map((row) => row.dataset.testid)).toEqual(['row-Charlie', 'row-Delta']);
+    expect(screen.getByTestId('project-status-Charlie').textContent).toBe('asleep');
+    fireEvent.change(screen.getByTestId('picker-filter'), { target: { value: 'payments' } });
+    expect(screen.getByTestId('row-Alpha')).toBeInTheDocument();
+    expect(screen.getByTestId('project-status-Alpha').textContent).toBe('asleep');
+    fireEvent.change(screen.getByTestId('picker-filter'), { target: { value: 'bravo' } });
+    expect(screen.getByTestId('project-status-Bravo').textContent).toBe('1 working');
   });
 
   it('shows no filter input with 8 projects', () => {
