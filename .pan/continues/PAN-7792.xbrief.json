@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7792",
   "created": "2026-12-28T14:45:14.963Z",
-  "updated": "2026-12-28T14:47:28.355Z",
+  "updated": "2026-12-28T14:48:52.342Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-28T14:47:24.494Z"
     },
     "doctor-asks-dashboard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7792",
-      "claimedAt": "2026-12-28T14:47:28.354Z"
+      "claimedAt": "2026-12-28T14:47:28.354Z",
+      "doneAt": "2026-12-28T14:48:52.342Z"
+    },
+    "doctor-asks-dashboard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:48:52.342Z"
+    },
+    "doctor-asks-dashboard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:48:52.342Z"
+    },
+    "doctor-asks-dashboard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:48:52.342Z"
+    },
+    "doctor-asks-dashboard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:48:52.342Z"
+    },
+    "doctor-asks-dashboard.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:48:52.342Z"
     }
   }
 }
