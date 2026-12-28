@@ -34,12 +34,9 @@ import { GitHubStateReader, HELD_PULSE_MS, type GitHubStateReaderDeps } from '..
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
 import { readSavedState, type SavedState, StateSaver } from '../../../lib/github-state/saved.js';
 import { GitHubStateStore } from '../../../lib/github-state/store.js';
-import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
-import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
 import { asAsked } from '../../../lib/network/network-call.js';
-import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
@@ -47,6 +44,7 @@ import { ciHeadOf, ciSuitesOf, doubtPushedCommits, eventsAgree, notePushedCommit
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
 import { isPageOpen, onPageOpened } from './page-open.js';
+import { projectRepositories } from './project-repositories.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
 
 const CALLER: GitHubQuotaCaller = 'github-state';
@@ -56,26 +54,15 @@ const WEBHOOK_RECEIPT_MS = 24 * 60 * 60_000;
 export const REMOTE_HOLD_MS = 90_000;
 
 /**
- * The repositories whose PRs the dashboard shows. Reads git config only. Also
- * each project's `github_repo`, which its merge gate and CI read, and the
- * repositories of followed PRs (PAN-7396): without them those stay unknown.
+ * The repositories of the projects (`project-repositories.ts`), and those of
+ * followed PRs (PAN-7396): without them those stay unknown.
  */
 async function trackedRepositories(): Promise<string[]> {
-  const projects = await listProjectsAsync();
-  const configured = projects.flatMap(({ config }) => (config.github_repo ? [config.github_repo] : []));
-  const paths = projects.flatMap(({ config }) => gitHubListingPaths(config.path, config));
-  const repositories = await Promise.all(paths.map(async (path) => {
-    try {
-      return await shouldListPullRequests(path) ? await gitHubRepoForListing(path) : null;
-    } catch {
-      return null; // Git failed here; the next refresh asks again.
-    }
-  }));
   const tracked = new Map<string, string>();
-  const add = (repository: string | null) => {
-    if (repository && !tracked.has(repository.toLowerCase())) tracked.set(repository.toLowerCase(), repository);
+  const add = (repository: string) => {
+    if (!tracked.has(repository.toLowerCase())) tracked.set(repository.toLowerCase(), repository);
   };
-  for (const repository of [...repositories, ...configured]) add(repository);
+  for (const repositories of (await projectRepositories()).values()) repositories.forEach(add);
   const watched = (await listPullRequestWatches().catch(() => [])).filter((watch) => watch.host === 'github.com');
   const limit = tracked.size + MAX_FOLLOWED_REPOSITORIES;
   for (const { repository } of [...watched, ...followedPullRequests()]) if (tracked.size < limit) add(repository);
@@ -125,6 +112,7 @@ interface RunningService {
   stop: () => void;
   snapshot: (request: SnapshotRequest) => Promise<GitHubLocalStateSnapshot>;
   status: () => GitHubReaderStatus;
+  waitedOn: () => string[];
 }
 
 export interface SnapshotRequest {
@@ -150,6 +138,11 @@ export async function gitHubLocalStateSnapshot(request: SnapshotRequest = {}): P
 /** How current the GitHub data is. Null while no reader runs here. */
 export function gitHubReaderStatus(): GitHubReaderStatus | null {
   return running?.status() ?? null;
+}
+
+/** The repositories on which a wait, the Deacon or a merge waits now (PAN-7680). */
+export function gitHubRepositoriesWaitedOn(): string[] {
+  return running?.waitedOn() ?? [];
 }
 
 function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (repositories: readonly string[]) => void): RunningService {
@@ -333,6 +326,9 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       for (const stop of stops) stop();
     },
     status: () => reader.status(),
+    waitedOn: () => [...new Set([
+      ...reader.holds.keys(), ...interest.heldRepositories(), ...reader.repositories().filter((repository) => reader.isAskedFor(repository)),
+    ])],
     snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
       if (refresh !== undefined && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));

@@ -432,9 +432,13 @@ tree root (`CommandDeck/conversation-triage.ts` `sectionOf`, nesting from
 PAN-4653; on idle is PAN-4655 (`src/lib/overdeck/conversation-idle-settle.ts`,
 run by `services/conversation-idle-settle-service.ts`; unsettle and unsnooze
 write `idle_reset_at` to restart the clock; setting
-`conversations.auto_settle_idle_days`, default 3). PAN-5611: an `idle` settle
-resurfaces on a message through the message route or on new transcript
-activity in the idle-settle sweep; `manual` and `merge` settles never do.
+`conversations.auto_settle_idle_days`, default 3). PAN-7712: a person's message
+wakes any settled thread at delivery (`withMessageOrigin` →
+`conversation-wake.ts`). `conversation-settle-pass.ts`, run every 60 s by
+`services/conversation-settle-service.ts`, wakes a thread when another message
+started 2 minutes of work, and settles one on merge only when all its PRs are
+finished and nothing goes on in it. Its rules are in
+`docs/DASHBOARD-ARCHITECTURE.md`, "Waking and settling on merge".
 
 ## Dashboard auth (verified 2026-11-01)
 

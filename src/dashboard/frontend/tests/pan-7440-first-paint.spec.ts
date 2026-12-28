@@ -33,7 +33,7 @@ const IN_A_BUNDLE = [
   '/api/connectors/notices', '/api/budgets/holds', '/api/usage-limit-hold', '/api/backend-restart-recovery', '/api/fleet/needs-you',
 ];
 /** Without a project the page shows no issue, and no star or last use (PAN-7679). */
-const NOT_SHOWN = ['/api/costs/by-issue', '/api/registered-projects/personal'];
+const NOT_SHOWN = ['/api/costs/by-issue', '/api/registered-projects/personal', '/api/registered-projects/freshness'];
 /** The small answers must not wait for the large ones, and the list is asked for once the stream is live. */
 const TWO_QUESTIONS = ['/api/page-status', '/api/needs-you/feeds'];
 /** What the start always asks, some of it late: the model policy follows the model list, the last two follow the stream. */

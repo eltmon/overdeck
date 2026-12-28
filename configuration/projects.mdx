@@ -417,6 +417,20 @@ projects:
 
 The grouping is display only. Which identity acts on a repository is still resolved per repository.
 
+### How current a project is
+
+Overdeck reads your projects from GitHub, or from your issue tracker, in the background. The Home of a project says below its repository, branch and CI state how old that data is:
+
+- **Issues** and **Pull requests** show when they were last checked. The time is that of the last check that worked, also after a restart of Overdeck.
+- The main branch shows when it last changed, and when it was last checked if that is more than 60 minutes ago.
+- **could not be checked** means that the last try failed, for example while you are offline. The data from before stays on the page.
+
+Point at the line for the exact times, the repositories, the reason of a failure and the planned pace. The planned pace says how often Overdeck intends to check this project, and why. Overdeck does not use it yet.
+
+Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
+
+A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total.
+
 ### Quality gates
 
 `quality_gates` is a map from a gate name to its configuration. The

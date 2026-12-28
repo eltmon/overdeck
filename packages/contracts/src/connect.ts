@@ -117,8 +117,8 @@ export interface LiveActivityCounts { readonly needsYou: number; readonly runnin
 export const FREE_MACHINE_LIMIT_MESSAGE = "The free account includes 3 machines"
 export const NO_DIRECT_PATH_MESSAGE = "No direct path; install Tailscale or use the relay plan"
 export const RELAY_CAP_MESSAGE = "Relay allowance used; install Tailscale or add 50 GB"
-export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Remove one in the app or on a machine."
-export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Remove one in Settings → Anywhere → Bots."
+export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account"
+export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account"
 
 /** WebSocket close codes the directory uses. */
 export const CONNECT_CLOSE_CODES = {

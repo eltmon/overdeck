@@ -227,6 +227,33 @@ A pulse says which few things need a read of their own. These are REST requests 
 
 **Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads; the question for the first checks is none of them. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
 
+## The check plan (PAN-7680)
+
+The table above has one pace for all repositories. The check plan says for each repository how often it needs a look, and why. **It is not used yet:** no read is skipped, delayed or reordered. The dashboard logs what it would change, so that later work can rest on real numbers.
+
+`decideRepository` (`src/lib/github-state/repository-priority.ts`) is pure. `src/dashboard/server/services/repository-facts.ts` reads its facts, each source once per look, and asks GitHub nothing about a repository. The first row that applies counts:
+
+| Kind | Reasons, in this order | Pace |
+|---|---|---|
+| `work` | `agent`: an agent runs in the project, or a conversation works or waits for an answer. `merge`: a merge is scheduled, queued or running. `batch`: a merge batch is being assembled or is ready. `watched`: somebody watches a pull request. `waited-on`: a wait, the deacon or a merge holds the repository. `open-pull-request`: the pipeline's or a followed pull request is open, and events do not arrive. `not-known`: one of these could not be read | 1 min; 2 min in low-data mode; 15 min with events |
+| `open` | `on-screen`: a visible page shows the project | 5 min; 15 min with events or in low-data mode |
+| `regular` | `starred`; `used`: in the last 7 days; `no-events` | 30 min |
+| `quiet` | `none` | 6 h |
+
+"With events" means that the webhook relay is healthy and the GitHub App is installed for the repository. A repository that sent nothing for a day may simply be still, so its silence is no sign. What cannot be read counts as its strongest answer: a failed look never makes a repository quiet. A repository takes the highest kind of all its projects, and a project the highest kind of all its repositories (`projectPlan`). A repository is due one pace after the older of its last answers about pull requests and issues, and at once when it was never read.
+
+**The log.** `check-plan-log.ts` looks each minute, in the primary dashboard only, and writes one line an hour, or none when nothing was read:
+
+```text
+[check-plan] last hour: the pulse asked 2556 times about a repository, 2310 would be left out (12 had news: a/b, c/d, e/f and 9 more); details read 284 times, 240 would be left out. Now: work 3, open 1, regular 40 (31 only because no events arrive), quiet 169. Nothing was left out.
+```
+
+- **The pulse asked:** how often a pulse answered about a repository, summed over all repositories.
+- **Would be left out:** reads that came earlier than one pace (less 30 seconds) after the last read that the plan would have made. The first read after a start always counts as one of the plan.
+- **Had news:** reads among those after which an issue, the newest commit or an open pull request differed, in a repository without events. Its news would have come later by the plan. With events the webhook brings it. At most three repositories are named; "more" counts the other repositories, not reads.
+- **Details read:** the periodic scans of a project's issues, branches and workspaces. A project without a GitHub repository has no plan, so nothing of it is left out.
+- **Now:** the repositories of each kind at the last look. "Only because no events arrive" counts the reason `no-events`.
+
 ## Before the first answer
 
 What was known before a stop is kept, and the first pulse says what changed since. So until GitHub has answered it, an automatic read would mostly ask for what is known already (PAN-7441). The **first answer** is the first pulse after a start that GitHub answered for all tracked repositories.
@@ -435,5 +462,6 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Store, records, webhook reducers | `src/lib/github-state/store.ts`, `types.ts`, `reducers.ts` |
 | Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |
 | What consumers read; the deacon's copy; the saved file | `src/lib/github-state/local-state.ts`, `remote-local-state.ts`, `saved.ts` |
+| The check plan, its facts, its log | `src/lib/github-state/repository-priority.ts`, `src/dashboard/server/services/repository-facts.ts`, `check-plan-log.ts` |
 | Wiring, published events | `src/dashboard/server/services/github-state-service.ts` |
 | Waits from the store | `src/dashboard/server/services/github-wait/store-source.ts` |

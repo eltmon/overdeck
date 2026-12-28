@@ -196,6 +196,7 @@ import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
 import { conversationArchivedChildrenRouteLayer } from './routes/conversation-archived-children.js';
 import { conversationReadStateRouteLayer } from './routes/conversation-read-state.js';
+import { projectFreshnessRouteLayer } from './routes/project-freshness.js';
 import { projectPersonalRouteLayer } from './routes/project-personal.js';
 import { githubOrganizationsRouteLayer } from './routes/github-organizations.js';
 import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
@@ -595,6 +596,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationKickoffRouteLayer,
   conversationArchivedChildrenRouteLayer,
   conversationReadStateRouteLayer,
+  projectFreshnessRouteLayer,
   projectPersonalRouteLayer,
   githubOrganizationsRouteLayer,
   conversationIssueLinkRouteLayer,

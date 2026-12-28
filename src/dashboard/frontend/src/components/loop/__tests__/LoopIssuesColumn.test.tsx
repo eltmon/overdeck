@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe('LoopIssuesColumn', () => {
   it('marks the Needs you group, and only that one, while a project is missing (PAN-7255)', () => {
-    renderColumn({ groups: groups({ progress: [row('PAN-2', 'progress')] }), gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [] } });
+    renderColumn({ groups: groups({ progress: [row('PAN-2', 'progress')] }), gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [], old: [], unreadable: [] } });
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'Needs you0+answer in the queue', 'In progress1an agent is on it', 'Todo0planned or marked ready', 'Backlog0most important first',
     ]);

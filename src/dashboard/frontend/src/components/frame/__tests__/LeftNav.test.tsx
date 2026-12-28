@@ -305,7 +305,7 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
 
   it('marks the count while a project is missing (PAN-7255)', () => {
     needsYouCount = 2;
-    useNeedsYouPush.setState({ gaps: { waiting: [], failed: [{ key: 'a', name: 'Alpha' }] } });
+    useNeedsYouPush.setState({ gaps: { waiting: [], failed: [{ key: 'a', name: 'Alpha' }], old: [], unreadable: [] } });
     renderNav();
     expect(screen.getByText('2+')).toBeInTheDocument();
     useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });

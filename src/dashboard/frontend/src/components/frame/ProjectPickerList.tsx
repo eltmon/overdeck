@@ -26,6 +26,7 @@ import { OTHER_OWNER_KEY, useCollapsedOwners } from '../sidebar/projectOwners';
 import { arrangeProjects, PROJECT_FILTER_THRESHOLD, SECTION_TITLES, STARRED_LIMIT, type ProjectSection } from '../../lib/projectOrder';
 import { searchProjects } from '../../lib/projectSearch';
 import { useSteadyOrder } from '../../lib/useSteadyOrder';
+import { gapAge, useProjectsFreshness } from '../../lib/projectFreshness';
 import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPersonal';
 import { ProjectMark } from './ProjectMark';
 import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
@@ -81,10 +82,16 @@ function useProjectStatusWords(projects: readonly ProjectData[]): (project: Proj
     if (projectKey) working.set(projectKey, (working.get(projectKey) ?? 0) + 1);
   }
   const inReview = useDashboardStore(useShallow((state) => Object.fromEntries(projects.map((project) => [project.key, countInReview(state, project)]))));
+  const freshness = useProjectsFreshness(projects.length > 0);
+  const byKey = new Map(freshness.projects.map((project) => [project.key, project]));
   return (project) => {
     const word = projectStatusWord(working.get(project.key) ?? 0, inReview[project.key] ?? 0);
     // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
-    return word === 'idle' && project.scan ? SCAN_WORDS[project.scan].short : word;
+    if (word !== 'idle') return word;
+    if (project.scan) return SCAN_WORDS[project.scan].short;
+    // PAN-7680: nor for one that was not checked lately.
+    const age = gapAge(byKey.get(project.key), freshness.nowMs);
+    return age ? age.failed ? 'not checked' : age.checked : word;
   };
 }
 
@@ -93,7 +100,7 @@ export const PROJECT_ROW_CLASS = 'list-row flex w-full items-center gap-2 rounde
 
 export interface ProjectPickerRowProps {
   project: ProjectData;
-  /** "2 working", "1 in review", "idle". */
+  /** "2 working", "1 in review", "idle", "checked 5 hours ago". */
   status: string;
   /** How many machines hold the repository, this one counted. */
   machines?: number;

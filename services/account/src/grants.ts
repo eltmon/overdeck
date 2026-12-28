@@ -6,7 +6,7 @@
  * grant row and is always allowed. PAN-5455 D-8: an operator revoke also blocks the account in `blocked_accounts`,
  * so it cannot sign in or sign up again; Add, Allow and Unblock lift the block.
  */
-import { pushDeviceRevocation } from './directory-view.ts';
+import { forgetInDirectory } from './directory-forget.ts';
 import type { RequestContext } from './env.ts';
 import { releaseHostnamesForGithubId } from './mcp-hostnames.ts';
 
@@ -157,8 +157,9 @@ export async function blockAccount(rc: GrantsContext, githubId: number, login: s
     rc.env.DB.prepare('DELETE FROM pending_attempts WHERE github_id = ?').bind(githubId),
   ]);
   // PAN-5701: the account's open directory sockets close now, not at their next reconnect.
+  // PAN-7699: and its client records there are deleted.
   const users = await rc.env.DB.prepare('SELECT user_id FROM users WHERE github_id = ?').bind(githubId).all<{ user_id: string }>();
-  for (const { user_id: userId } of users.results ?? []) await pushDeviceRevocation(rc.env, userId, null);
+  for (const { user_id: userId } of users.results ?? []) await forgetInDirectory(rc, userId, null);
   return (results[block.length]?.results.length ?? 0) > 0;
 }
 
