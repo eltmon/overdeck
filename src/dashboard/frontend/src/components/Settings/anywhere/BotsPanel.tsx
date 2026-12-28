@@ -150,7 +150,7 @@ export function BotsPanel() {
   const handleRemove = async (connector: ConnectorRow) => {
     const confirmed = await confirm({
       title: `Remove ${connector.name}?`,
-      message: 'The connector loses access at once.',
+      message: 'The connector loses access at once. If the bot no longer runs, also revoke it on your account page: account.overdeck.ai/account',
       confirmLabel: 'Remove',
       variant: 'destructive',
     });
