@@ -20,7 +20,8 @@
     "server",
     "resources",
     "drizzle",
-    "sync-sources"
+    "sync-sources",
+    "dist/hooks"
   ],
   "engines": {
     "node": ">=22.0.0"
