@@ -61,6 +61,10 @@ exit 1
 - Slack and Jira are off, as before the deploy.
 - For less than a minute after the deploy, single requests still got the old version's 404 for `/i/google-chat/install`. At 19:54:20, 60 of 60 requests got the new version's 503.
 
+## Later the same day
+
+PAN-6604 set the three Slack secrets on top of this deploy. `overdeck-connect` now runs version 08053f30-84e6-4eb1-835e-1d088225b04e with the same code. **A rollback to b26254e9 or older would switch Slack off**, so tell the agent of PAN-6604 first.
+
 ## The Linear delegation
 
 Not reported yet.
