@@ -2,8 +2,8 @@
  * The Slack thread relay (PAN-6601 WI-7, FR-2, FR-5, NFR-3).
  *
  * Every 10 seconds it first runs `asks.pass`, which sends the questions and permission requests of the
- * threads' work to the people who started it (`slack-ask-watch.ts`, PAN-6602). Then it reads the live thread records (`slack-threads.ts`) and posts what a thread
- * waits for, one record at a time:
+ * threads' work to the people who started it (`slack-ask-watch.ts`, PAN-6602). Then it reads the live
+ * thread records (`slack-threads.ts`) and posts what a thread waits for, one record at a time:
  *
  * 1. `starting` that this process does not work on was cut off by a restart. The thread is told, and
  *    nothing is started again.
