@@ -18,3 +18,8 @@ The operator was asked once, in four parts, which of these may be tried. The que
 
 - Not tried. No Rally outside an employer or customer is known, and no key was asked for or used.
 - Starts from Rally are no longer refused since PAN-6605. That is tested only with made-up answers.
+
+## Shared queue, notes and mentions
+
+- Not tried. No second account was added to overdeck.ai, and no project was shared.
+- No access was given, so none had to end. Machine S was never created. Nothing listens on ports 3413 and 3414.

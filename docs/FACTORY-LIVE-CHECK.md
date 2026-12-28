@@ -12,8 +12,8 @@ A part is either tried, with a day and a result, or not tried with the real serv
 | [Jira Cloud](#jira-cloud) | no | | Not tried with the real service: it needs an Atlassian sign-in, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
 | [Rally](#rally) | no | | Not tried with the real service: Rally has no free test access, and no Rally outside an employer or customer is known. Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605) | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service | |
-| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service | |
+| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
+| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | Linear | yes | 2026-12-14 and 2026-12-15 | All 15 checks passed | [Runbook](LINEAR-AGENT-LIVE-CHECK.md), [PAN-6150](https://github.com/eltmon/overdeck/issues/6150), [evidence](../.pan/uat/pan-6150/README.md) |
 
 ## Rules
@@ -111,6 +111,14 @@ Needs a Rally that belongs to no employer or customer. Rally has no free access,
 
 ## Shared queue and notes
 
-Needs a second overdeck.ai account. It runs on machines F and S: two accounts, two dashboards on one computer.
+Runs on machines F and S: two accounts, two dashboards on one computer. Never write "two computers" in the result.
 
-**Status: not tried with the real service.**
+1. Add the second account to overdeck.ai for 7 days on the admin page. Sign F in as the operator and S as the second account with `pan account login`, each in its own browser profile. Restart each server afterwards. A `machine_limit` line in the log is harmless. Never sign out the machines of PAN-6619 on ports 3411 and 3412.
+2. On F, share project `odf` and invite the second account as **Editor**. On S, accept the invitation on the second clone.
+3. Give dashboard access and open the link in the second profile at `http://<this computer's network address>:3413`. Never use `127.0.0.1` for the second person: the dashboard trusts local requests as the operator, so the test would prove nothing. `fc pan team audit odf` must name the second account.
+4. **Queue:** an agent asks two questions, one after the other. The second account answers the first and becomes owner. The operator's answer to the second is refused with "Owned by". Press **Take**, then answer. The access log shows all of it.
+5. **Notes:** the second account mentions the operator on the task, and the operator's inbox shows one unread note. Follow, pin and snooze work. Both tick "Show me to my team" and see each other. After a change to **Viewer** the second account can neither answer nor write.
+
+**Cleanup.** Remove the member, end the grant, and stop F and S by the pids that listen on 3413 and 3414.
+
+**Status (2026-12-28): not tried with the real service.** The operator was asked for a second account and had not answered.
