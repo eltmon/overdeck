@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7673",
   "created": "2026-12-28T01:53:04.142Z",
-  "updated": "2026-12-28T02:42:38.510Z",
+  "updated": "2026-12-28T02:42:51.021Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "datacenter.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T02:42:38.509Z"
+    },
+    "ask": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7673",
+      "claimedAt": "2026-12-28T02:42:51.020Z"
     }
   }
 }
