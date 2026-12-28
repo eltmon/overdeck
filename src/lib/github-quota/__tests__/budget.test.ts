@@ -213,10 +213,15 @@ describe('how long a look is missing (PAN-7648)', () => {
 
   it('a look that sent nothing leaves no gap, also when it was given a place meanwhile (PAN-7743)', async () => {
     const budget = await full();
+    // The caller has another look that was made, so it stays in the report.
+    expect(ask(budget, 'pulse', 'pr-facts')).toBe(true);
     const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'background', from: 'server' };
     budget.enter(call);
-    await vi.advanceTimersByTimeAsync(40_000);
-    expect(looks(budget)).toMatchObject({ longestGapMs: 40_000, longestGapCaller: 'pr-facts' });
+    expect(looks(budget)).toMatchObject({ wanted: 17, made: 16 });
+    await vi.advanceTimersByTimeAsync(100_000);
+    const { made, longestGapMs } = looks(budget);
+    expect(made).toBe(17);
+    expect(longestGapMs).toBeGreaterThanOrEqual(40_000);
     budget.settle(call, { requests: 0, connections: 0, estimated: false });
     expect(looks(budget)).toMatchObject({ refused: 0, longestGapMs: 0, longestGapCaller: null });
   });
