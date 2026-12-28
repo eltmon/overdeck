@@ -4,17 +4,17 @@
     "created": "2026-12-28T02:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7730: Jira and GitHub status comments link to port 3011 on a dashboard that runs on another port",
-    "updated": "2026-12-28T02:54:53.825Z"
+    "updated": "2026-12-28T02:55:20.488Z"
   },
   "plan": {
     "id": "pan-7730",
     "title": "Jira and GitHub status comments link to port 3011 on a dashboard that runs on another port",
-    "status": "proposed",
+    "status": "running",
     "uid": "e1fdcb46-eebe-4fe3-84d3-02772544fba6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T02:55:00Z",
-    "updated": "2026-12-28T02:54:53.825Z",
+    "updated": "2026-12-28T02:55:20.488Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7730",
@@ -132,5 +132,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
