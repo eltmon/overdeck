@@ -44,7 +44,7 @@ vi.mock('../../../../lib/config-yaml.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/config-yaml.js')>();
   return {
     ...actual,
-    loadConfigNoMigration: async () => ({ config: { integrations: { linear: { delegation: mocks.delegation }, slack: { delegation: false } } } }),
+    loadConfigNoMigration: async () => ({ config: { integrations: { linear: { delegation: mocks.delegation }, slack: { delegation: false }, googleChat: { delegation: false } } } }),
   };
 });
 
@@ -256,7 +256,7 @@ describe('GET /api/anywhere/integrations (PAN-6528 WI-1)', () => {
       ['ws-2', { thisMachine: false, label: 'laptop' }],
     ]);
     expect(response.json.requests.map((r: RecordedRequest) => r.deliveryId)).toEqual(['d-2', 'd-1']);
-    expect(response.json.delegation).toEqual({ linear: true, slack: false });
+    expect(response.json.delegation).toEqual({ linear: true, slack: false, googleChat: false });
     expect(directory.sent).toHaveLength(0);
     // The ledger's own order is untouched by the reversed answer.
     expect((await ledger.snapshot()).requests.map((r) => r.deliveryId)).toEqual(['d-1', 'd-2']);
@@ -307,7 +307,7 @@ describe('GET /api/anywhere/integrations (PAN-6528 WI-1)', () => {
     expect(response.json.installsError.code).toBe('offline');
     expect(response.json.requests).toEqual([]);
     expect(response.json.directory).toEqual({ signedIn: false, state: 'off' });
-    expect(response.json.delegation).toEqual({ linear: false, slack: false });
+    expect(response.json.delegation).toEqual({ linear: false, slack: false, googleChat: false });
   });
 
   it('refuses a channel request with 403 and no-store', async () => {

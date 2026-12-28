@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7824",
   "created": "2026-12-28T18:04:13Z",
-  "updated": "2026-12-28T18:30:41Z",
+  "updated": "2026-12-28T19:25:15Z",
   "gitState": {
     "branch": "feature/pan-7824",
     "sha": "0c100e7",
@@ -45,6 +45,11 @@
       "id": "D7",
       "summary": "A package without a licence file gets the standard text of the licence that it names (licenses/MIT.txt, licenses/Apache-2.0.txt), and without such a text the build fails. That is stricter than contents.ac3: the condition was that the texts ship.",
       "recordedAt": "2026-12-28T18:30:41Z"
+    },
+    {
+      "id": "D8",
+      "summary": "Two review findings of PR #7832 are repaired here, because both files are changed here anyway: half a copy of a build folder is never put back over the source, and the test of the packed files also reads the output of npm 12.",
+      "recordedAt": "2026-12-28T19:25:15Z"
     }
   ],
   "hazards": [

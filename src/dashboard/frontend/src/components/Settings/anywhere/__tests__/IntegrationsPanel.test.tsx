@@ -201,14 +201,14 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
   it('shows the empty state', async () => {
     answerGet(200, response({ installs: [], requests: [] }));
     renderPanel();
-    expect(await screen.findByText('No Linear or Slack workspace has installed Overdeck yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No Linear or Slack workspace has installed Overdeck yet, and no Google Chat is connected.')).toBeInTheDocument();
     expect(screen.getByText('No recorded requests.')).toBeInTheDocument();
   });
 
   it('shows the signed-out state', async () => {
     answerGet(200, response({ directory: { signedIn: false, state: 'off' }, installs: null, installsError: { code: 'offline', message: 'Sign in with pan account login' } }));
     renderPanel();
-    expect(await screen.findByText('Sign in to overdeck.ai to install the Linear or Slack app: run pan account login.')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in to overdeck.ai to connect Linear, Slack or Google Chat: run pan account login.')).toBeInTheDocument();
   });
 
   it('shows the offline message and still lists the recorded requests', async () => {
@@ -503,7 +503,7 @@ describe('IntegrationsPanel with Slack (PAN-6603 WI-1)', () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
     show(response({ installs: [], delegation: { linear: false, slack: false } }));
     const button = await screen.findByRole('button', { name: 'Install Slack' });
-    await screen.findByText('No Linear or Slack workspace has installed Overdeck yet.');
+    await screen.findByText('No Linear or Slack workspace has installed Overdeck yet, and no Google Chat is connected.');
     expect(button).toHaveAttribute('title', 'Also turns on Slack requests on this machine: people on the allowlist can then start agents here.');
     const before = listReads();
 
@@ -544,5 +544,133 @@ describe('IntegrationsPanel with Slack (PAN-6603 WI-1)', () => {
     expect(within(await screen.findByRole('alertdialog')).getByText(
       'Overdeck leaves this Slack workspace and deletes this installation, its allowlist and any held events. People can no longer ask Overdeck for work there.',
     )).toBeInTheDocument();
+  });
+});
+
+describe('IntegrationsPanel with Google Chat (PAN-7720 WI-2)', () => {
+  const INSTALL_URL = 'https://overdeck.ai/i/google-chat/install?state=acct.nonce-secret';
+  const ADA: IntegrationInstallRow = {
+    ...ACTIVE,
+    provider: 'google-chat',
+    workspaceId: '1001',
+    workspaceName: 'Ada Lovelace',
+    installer: { id: '1001', name: 'Ada Lovelace' },
+    allowlist: [{ id: '1002', name: 'Bo' }],
+  };
+  let installAnswer: { status: number; body: unknown };
+
+  function show(view: IntegrationsResponse) {
+    fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/anywhere/integrations' && !init?.method) return Promise.resolve(jsonResponse(200, view));
+      if (url === '/api/anywhere/integrations/install') return Promise.resolve(jsonResponse(installAnswer.status, installAnswer.body));
+      if (url === '/api/anywhere/integrations/google-chat/1001' && init?.method === 'DELETE') return Promise.resolve(jsonResponse(200, { installs: [ACTIVE] }));
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPanel();
+  }
+
+  const calls = (method: string) => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === method);
+
+  beforeEach(() => {
+    toastError.mockReset();
+    installAnswer = { status: 200, body: { url: INSTALL_URL, expiresAt: Date.now() + 900_000 } };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the Google name, the connected person and the on line beside a Linear install', async () => {
+    show(response({ installs: [ACTIVE, ADA], delegation: { linear: false, slack: false, googleChat: true } }));
+    await screen.findByText('Ada Lovelace');
+    const row = installRow('1001');
+    expect(row).toHaveTextContent('Google Chat · Events go to this machine · Connected');
+    expect(row).toHaveTextContent('· Ada Lovelace (always allowed)');
+    expect(row).toHaveTextContent('Ada Lovelace (connected, always allowed)');
+    expect(row).toHaveTextContent('1 of 200 people besides the connected person');
+    expect(row).not.toHaveTextContent(/install/i);
+    expect(within(row).queryByRole('button', { name: 'Channel defaults' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Space defaults' })).toEqual([within(row).getByRole('button', { name: 'Space defaults' })]);
+    expect(installRow('ws-acme')).toHaveTextContent('Linear · Events go to this machine · Installed');
+    expect(screen.getByTestId('integrations-delegation')).toBeInTheDocument();
+    expect(screen.getByTestId('integrations-google-chat-delegation')).toHaveTextContent('Google Chat requests run on this machine.');
+    expect(screen.queryByTestId('integrations-slack-delegation')).toBeNull();
+  });
+
+  // A server older than PAN-7720 sends no `googleChat` key.
+  it.each([{ linear: false, slack: false, googleChat: false }, { linear: false }])('says how to turn Google Chat requests on, and hides the Linear line (%j)', async (delegation) => {
+    show(response({ installs: [ADA], delegation }));
+    await screen.findByText('Ada Lovelace');
+    expect(screen.getByTestId('integrations-google-chat-delegation')).toHaveTextContent(
+      'Google Chat requests are off on this machine: they are recorded and nothing runs. Connect Google Chat again from this machine, or set integrations.google_chat.delegation: true in ~/.overdeck/config.yaml.',
+    );
+    expect(screen.queryByTestId('integrations-delegation')).toBeNull();
+  });
+
+  it('shows no Google Chat line when the messages go to another machine', async () => {
+    show(response({ installs: [{ ...ADA, target: { thisMachine: false, label: 'laptop' } }] }));
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(installRow('1001')).toHaveTextContent('Google Chat · Events go to laptop');
+    expect(screen.queryByTestId('integrations-google-chat-delegation')).toBeNull();
+  });
+
+  it('Connect Google Chat opens the link, and the list is read again', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    show(response({ installs: [] }));
+    const button = await screen.findByRole('button', { name: 'Connect Google Chat' });
+    expect(button).toHaveAttribute('title', 'Also turns on Google Chat requests on this machine: people on the allowlist can then start agents here.');
+    await screen.findByText(/no Google Chat is connected/);
+    const reads = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/anywhere/integrations').length;
+    const before = reads();
+
+    await userEvent.click(button);
+
+    expect(await screen.findByRole('link', { name: 'Continue to Google Chat' })).toHaveAttribute('href', INSTALL_URL);
+    expect(calls('POST').map(([, init]) => JSON.parse(String((init as RequestInit).body)) as unknown)).toEqual([{ provider: 'google-chat' }]);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
+  it('shows in a toast that overdeck.ai does not offer Google Chat yet, and closes the tab', async () => {
+    const close = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({ close, location: {} } as unknown as Window);
+    installAnswer = { status: 503, body: { error: 'overdeck.ai does not offer the Google Chat app yet', code: 'integration_not_configured' } };
+    show(response());
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect Google Chat' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('overdeck.ai does not offer the Google Chat app yet'));
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('Reconnect starts a Google Chat connect', async () => {
+    const tab = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    show(response({ installs: [{ ...ADA, status: 'reconnect' }] }));
+    await screen.findByText('Ada Lovelace');
+    const reconnect = within(installRow('1001')).getByRole('button', { name: 'Reconnect' });
+    expect(reconnect).toHaveAttribute(
+      'title',
+      "Reconnecting from this machine moves this installation's events to this machine. It also turns on Google Chat requests on this machine.",
+    );
+    await userEvent.click(reconnect);
+    await waitFor(() => expect(tab.location.href).toBe(INSTALL_URL));
+  });
+
+  it('Disconnect asks first, says what stays, and sends one DELETE', async () => {
+    show(response({ installs: [ACTIVE, ADA] }));
+    await screen.findByText('Ada Lovelace');
+    await userEvent.click(within(installRow('1001')).getByRole('button', { name: 'Disconnect' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.getByText('Disconnect Google Chat for Ada Lovelace?')).toBeInTheDocument();
+    expect(dialog.getByText(
+      'Overdeck deletes this connection, its allowlist, its list of spaces and any held messages. The Overdeck app stays in your Google Chat spaces until somebody removes it there.',
+    )).toBeInTheDocument();
+    expect(calls('DELETE')).toHaveLength(0);
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Disconnect' }));
+
+    await waitFor(() => expect(screen.queryByText('Ada Lovelace')).toBeNull());
+    expect(calls('DELETE').map(([url]) => url)).toEqual(['/api/anywhere/integrations/google-chat/1001']);
   });
 });

@@ -100,7 +100,7 @@ interface Fixture {
 }
 
 const FIXTURES: Record<string, Fixture> = {
-  empty: { status: 200, body: view(), expected: ['No Linear or Slack workspace has installed Overdeck yet.', 'No recorded requests.'], state: 'ready' },
+  empty: { status: 200, body: view(), expected: ['No Linear or Slack workspace has installed Overdeck yet, and no Google Chat is connected.', 'No recorded requests.'], state: 'ready' },
   signedOut: {
     status: 200,
     body: view({
@@ -108,7 +108,7 @@ const FIXTURES: Record<string, Fixture> = {
       installs: null,
       installsError: { code: 'offline', message: 'Sign in with pan account login and wait for the overdeck.ai directory to connect' },
     }),
-    expected: ['Sign in to overdeck.ai to install the Linear or Slack app: run pan account login.'],
+    expected: ['Sign in to overdeck.ai to connect Linear, Slack or Google Chat: run pan account login.'],
     state: 'ready',
   },
   offline: {

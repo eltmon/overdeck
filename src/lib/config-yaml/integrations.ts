@@ -58,7 +58,7 @@ const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 /** A public channel (`C…`), a direct message (`D…`) or a private channel (`G…`). */
 export const SLACK_CHANNEL_ID_RE = /^[CDG][A-Z0-9]{2,31}$/;
 /** The id of `spaces/<id>`, as the events name it. */
-const GOOGLE_CHAT_SPACE_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+export const GOOGLE_CHAT_SPACE_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 
 /** The named provider block, or null when it is absent; anything but a mapping throws. */
 function blockOf<T extends object>(value: T | null | undefined, key: string): T | null {

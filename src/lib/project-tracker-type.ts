@@ -94,3 +94,14 @@ export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'ra
   const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
   return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
 }
+
+/**
+ * PAN-7808: the tracker to show a person for this project, or null when
+ * projects.yaml names none. Both resolvers answer `linear` for a bare
+ * `issue_prefix`, so Linear needs a field that says Linear.
+ */
+export function namedIssueTracker(config: ProjectConfig): TrackerType | null {
+  const tracker = issueTrackerOf(config) ?? tryResolveProjectTrackerType(config);
+  if (tracker !== 'linear') return tracker;
+  return config.tracker === 'linear' || (config as { linear_project?: string }).linear_project ? 'linear' : null;
+}
