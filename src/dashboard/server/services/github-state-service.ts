@@ -33,6 +33,7 @@ import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interes
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
 import type { PulseGraphql } from '../../../lib/github-state/pulse.js';
+import type { TakenPulseCounts } from '../../../lib/github-state/pulse-counts.js';
 import { GitHubStateReader, HELD_PULSE_MS, type GitHubStateReaderDeps } from '../../../lib/github-state/reader.js';
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
 import { readSavedState, type SavedState, StateSaver } from '../../../lib/github-state/saved.js';
@@ -147,6 +148,11 @@ export async function gitHubLocalStateSnapshot(request: SnapshotRequest = {}): P
 /** How current the GitHub data is. Null while no reader runs here. */
 export function gitHubReaderStatus(): GitHubReaderStatus | null {
   return running?.status() ?? null;
+}
+
+/** What the reader asked since the last call (PAN-7683). */
+export function takeGitHubPulseCounts(): TakenPulseCounts {
+  return running?.reader.takePulseCounts() ?? { requests: 0, whole: 0, short: 0, lateMs: 0 };
 }
 
 /** The repositories on which a wait, the Deacon or a merge waits now (PAN-7680). */

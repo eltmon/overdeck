@@ -35,12 +35,13 @@ import { Holds } from './holds.js';
 import { isPipelineBranch } from './interest.js';
 import { NO_ISSUES } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
+import { PulseCounts, type TakenPulseCounts } from './pulse-counts.js';
 import { markOf } from './pulse-marks.js';
 import { pulseTargetOf, settleShort, viewOf } from './repo-state-parts.js';
 import {
-  askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type Rollup,
+  askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseTarget, type Rollup,
 } from './pulse.js';
-import { aloneRetryAt, isDeferred, isRequired, LOW_DATA_PULSE_MS, MIN_PULSE_BATCH, nextRequest, nextRequestAt, PULSE_BATCH, PULSE_MS, type PulseFacts, type RepositoryPulseFacts } from './pulse-plan.js';
+import { aloneRetryAt, isDeferred, isRequired, LOW_DATA_PULSE_MS, MIN_PULSE_BATCH, nextRequest, nextRequestAt, overdue, PULSE_BATCH, PULSE_MS, type PulseFacts, type RepositoryPulseFacts } from './pulse-plan.js';
 import { backoff, isCiWanted, isRunning, newRepoState, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
 import { confirmedAtOf, type SavedRepository, type SavedState } from './saved.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
@@ -86,6 +87,7 @@ export class GitHubStateReader {
   readonly #saved: SavedState;
   readonly #savedAt: number | null;
   readonly holds = new Holds();
+  readonly #counts = new PulseCounts();
   /** `<repository> <task>` that a wait needs which somebody asked for (PAN-7557). */
   readonly #askedHolds = new Holds();
   readonly #spent = new Map<ReaderLimit, number[]>();
@@ -175,6 +177,9 @@ export class GitHubStateReader {
   tracks(repository: string): boolean {
     return this.#repos.has(repository.toLowerCase());
   }
+
+  /** What it asked since the last call. */
+  takePulseCounts(): TakenPulseCounts { return this.#counts.take(); }
 
   status(): GitHubReaderStatus {
     return {
@@ -517,6 +522,7 @@ export class GitHubStateReader {
     if (this.#listedAt === null || Date.now() - this.#listedAt >= REPO_LIST_MS) await this.#syncRepositories();
     this.#held = new Set([...this.holds.keys(), ...[...await this.#deps.heldRepositories()].map((repository) => repository.toLowerCase())]);
     this.#attended = await this.#deps.attended();
+    this.#counts.due(overdue(this.#facts(), Date.now()), Date.now());
   }
 
   #arm(at: number): void {
@@ -610,6 +616,7 @@ export class GitHubStateReader {
       const ask = () => askPulse(targets, this.#deps.graphql, this.#end.signal);
       const results = await (forSomebody ? asWaitedFor(ask) : ask());
       if (this.#stopped) return;
+      this.#counts.asked(targets, startedAt);
       for (const [index, result] of results.entries()) {
         const state = states[index]!;
         state.askedAt = startedAt;
@@ -622,7 +629,7 @@ export class GitHubStateReader {
         else this.#failed(state, result.reason);
       }
     } catch (error) {
-      if (!this.#stopped) this.#pulseFailed(error, states, startedAt);
+      if (!this.#stopped) this.#pulseFailed(error, states, targets, startedAt);
       return;
     }
     this.#failure = null;
@@ -640,7 +647,7 @@ export class GitHubStateReader {
     this.#deps.store.sweep();
   }
 
-  #pulseFailed(error: unknown, states: readonly RepoState[], startedAt: number): void {
+  #pulseFailed(error: unknown, states: readonly RepoState[], targets: readonly PulseTarget[], startedAt: number): void {
     const reason = messageOf(error);
     const isTooBig = !isNoAnswer(error) && TOO_BIG.test(reason);
     const [only] = states.length === 1 && states[0]!.suspect && isTooBig ? states : [];
@@ -657,6 +664,7 @@ export class GitHubStateReader {
     if (this.#loginFailures >= 2) firstAnswerCame(GITHUB_HOST);
     else firstAnswerFailed(GITHUB_HOST, this.#retryAt);
     if (!isTooBig) return;
+    this.#counts.asked(targets, startedAt);
     if (only) {
       this.#failed(only, reason);
       only.askedAt = startedAt;

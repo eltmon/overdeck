@@ -91,6 +91,14 @@ function backgroundAt(facts: PulseFacts, floorMs: number): number {
   return facts.answeredAt + spacing;
 }
 
+const paceOverAt = (one: RepositoryPulseFacts, { startedAt }: PulseFacts, floorMs: number): number => (one.askedAt === null ? startedAt : one.askedAt + paceOf(one, floorMs));
+
+/** Those whose pace is over, also while they wait for a place. Suspects wait on purpose. */
+export function overdue(facts: PulseFacts, now: number): string[] {
+  const floorMs = floorOf(facts);
+  return facts.repositories.filter((one) => !one.asleep && !one.suspect && paceOverAt(one, facts, floorMs) <= now).map(({ repository }) => repository);
+}
+
 /** When the next request is due; Infinity for never. */
 export function nextRequestAt(facts: PulseFacts): number {
   const floorMs = floorOf(facts);
@@ -98,7 +106,7 @@ export function nextRequestAt(facts: PulseFacts): number {
   for (const repository of facts.repositories) {
     next = Math.min(next, repository.suspect ? suspectDueAt(repository, facts.startedAt) : repository.urgentAt);
     if (repository.asleep || repository.suspect) continue;
-    const dueAt = repository.askedAt === null ? facts.startedAt : repository.askedAt + paceOf(repository, floorMs);
+    const dueAt = paceOverAt(repository, facts, floorMs);
     if (isRequired(repository)) next = Math.min(next, dueAt);
     else background = Math.min(background, dueAt);
   }

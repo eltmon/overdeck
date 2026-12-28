@@ -182,3 +182,16 @@ describe('the short answer', () => {
     expect(kinds()).toEqual(['short', 'whole']);
   });
 });
+
+it('the reader counts its whole and its short questions, and how late a full request made one', async () => {
+  for (let index = 0; index < 60; index += 1) github.add(`o/more${index}`);
+  await start();
+  await pass(HOUR);
+  // 61 repositories in three requests, 5 minutes apart: the last ones came 10 minutes after the start.
+  const first = world.reader.takePulseCounts();
+  expect(first).toMatchObject({ requests: 3, whole: 61, short: 0 });
+  expect(Math.round(first.lateMs / MINUTE)).toBe(10);
+  await pass(QUIET.everyMs);
+  expect(world.reader.takePulseCounts()).toMatchObject({ whole: 0, short: 61 });
+  expect(world.reader.takePulseCounts()).toEqual({ requests: 0, whole: 0, short: 0, lateMs: 0 });
+});

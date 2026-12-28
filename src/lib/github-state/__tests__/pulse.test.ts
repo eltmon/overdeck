@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import recorded from './fixtures/pulse-recorded.json' with { type: 'json' };
 import { askPulse, estimatedPulseCost, pulseQuery, type PulseTarget } from '../pulse.js';
+import { messageOf, TOO_BIG } from '../read-errors.js';
 
 const target = (over: Partial<PulseTarget> = {}): PulseTarget => ({ repository: 'o/r', openPage: 30, finishedPage: 5, numbers: [], ...over });
 const pr = (over: object = {}) => ({
@@ -121,6 +123,37 @@ describe('the pulse (PAN-7396)', () => {
   it('an answer that GitHub cut short at its limit is no answer, whatever else it holds (PAN-7683)', async () => {
     const targets = [target(), target({ repository: 'o/a' })];
     await expect(ask({ r0: repository([pr()]), r1: null }, [{ path: ['r1'], message: 'Resource limits for this query exceeded.' }], targets)).rejects.toThrow('Resource limits for this query exceeded');
+  });
+
+  describe('real answers of GitHub (PAN-7683)', () => {
+    const askRecorded = (kind: 'whole' | 'short' | 'large') => ask(recorded[kind].data, recorded[kind].errors, recorded.repositories.map((name) => target({ repository: name, short: kind === 'short' })));
+    const common = { nameOnGitHub: expect.stringContaining('/'), issuesChangedAt: expect.stringMatching(/Z$/), defaultBranch: { name: expect.any(String), sha: expect.stringMatching(/^[0-9a-f]{40}$/), rollup: expect.any(String), committedAt: expect.stringMatching(/Z$/) }, asked: [] };
+
+    it('a whole one gives every part', async () => {
+      const results = await askRecorded('whole');
+      for (const result of results) {
+        expect(result).toMatchObject({ ok: true, answer: { ...common, open: { total: expect.any(Number) } } });
+        const { open, finished, workflows } = (result as Extract<typeof result, { ok: true }>).answer;
+        expect([open!.prs.length, finished!.length]).toEqual([3, 3]);
+        expect([...open!.prs, ...finished!].every(({ facts }) => facts.number > 0 && Boolean(facts.updatedAt))).toBe(true);
+        expect(workflows).not.toBeUndefined();
+      }
+    });
+
+    it('a short one gives every part, and no list', async () => {
+      const results = await askRecorded('short');
+      for (const result of results) {
+        expect(result).toMatchObject({ ok: true, answer: { ...common, newest: { number: expect.any(Number), updatedAt: expect.stringMatching(/Z$/) }, openCount: expect.any(Number) } });
+        expect((result as Extract<typeof result, { ok: true }>).answer).not.toHaveProperty('open');
+        expect((result as Extract<typeof result, { ok: true }>).answer).not.toHaveProperty('finished');
+      }
+    });
+
+    it('one with the limit error is refused as too large', async () => {
+      const refusal = await askRecorded('large').catch((error: unknown) => error);
+      expect(messageOf(refusal)).toMatch(/^the pulse was too large/);
+      expect(messageOf(refusal)).toMatch(TOO_BIG);
+    });
   });
 
   it('no data at all is an error, not 27 empty repositories', async () => {

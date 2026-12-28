@@ -1,6 +1,6 @@
 /**
- * PAN-7396: the pulse. One GraphQL request asks what changed in every tracked
- * repository, with one alias per repository.
+ * PAN-7396: the pulse. One GraphQL request asks what changed in up to 30 tracked
+ * repositories, with one alias for each. `pulse-plan.ts` says which (PAN-7683).
  *
  * It never asks for check rows: GitHub answered 504 when a listing did that for
  * many PRs (PAN-5042). The rolled-up check state is only a sign that a commit's checks may have changed. It

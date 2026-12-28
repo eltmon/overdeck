@@ -500,11 +500,21 @@ Overdeck reads your projects from GitHub, or from your issue tracker, in the bac
 
 Point at the line for the exact times, the repositories, the reason of a failure and how often Overdeck reads the project's details, and why. Overdeck reads them every few minutes while something is under way in the project or it is open on a page, every 30 minutes for a project that you starred or used lately, and every 6 hours for the others. News from GitHub, such as a changed issue, brings the next read forward.
 
+Overdeck asks GitHub about issues, pull requests and the main branch at the same pace, about up to 30 repositories in one request:
+
+| Project | Checked |
+| --- | --- |
+| Something is under way in it, or it is open on a page | About every 5 minutes, or every 15 when GitHub's events reach Overdeck |
+| Starred, used in the last 7 days, or without events because the [GitHub App](/configuration/github-app) is not installed | About every 30 minutes |
+| Quiet: all others | Every 6 hours, and at once when an event says that something changed |
+
+With hundreds of projects the starred and quiet ones can take longer: with 500 without events each has its turn about every 90 minutes. The number of requests stays the same. After Overdeck starts, projects with work and the open one are checked first, and the others follow in turn. Until then they show what was known before the start. Opening a project checks it at once.
+
 When you open a project, Overdeck reads its details at once: branches, pull requests, plans and workspaces. It does not when it read them less than a minute ago. Its tickets are read at once too if they were never read, also while the project sleeps or others wait for their turn. After Overdeck starts, a quiet project shows **not read yet**, or its list from before the start, until you open it or its next read.
 
 Click **Refresh now** to check the project at once, with its tickets if they were never read. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
 
-When a project could not be checked for more than 60 minutes, its Home says why below the ages, with the step that helps. The sentence goes away once the check works again, or the project sleeps.
+When a project could not be checked for more than 60 minutes after it was due, its Home says why below the ages, with the step that helps. The sentence goes away once the check works again, or the project sleeps.
 
 | The Home says | The step |
 | --- | --- |
@@ -519,7 +529,7 @@ When a project could not be checked for more than 60 minutes, its Home says why 
 
 The account that counts is the one that `gh auth status` names, also when a repository has the GitHub App.
 
-A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total, unless it is [asleep](#put-a-project-to-sleep).
+A project whose check is more than 60 minutes overdue counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total, unless it is [asleep](#put-a-project-to-sleep).
 
 ### Quality gates
 
