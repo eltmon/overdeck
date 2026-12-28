@@ -186,7 +186,7 @@ GLAB_CONFIG_DIR=<home>/glab glab auth login
 
 `--insecure-storage` puts the token into that folder and not into the keyring of your desktop, which agents cannot open. A home without a sign-in sets a placeholder token, so that `gh` and `glab` do not fall back to your keyring.
 
-**Which dashboard is responsible for a project.** Two homes can register the same project: the same folder, GitHub repository or GitLab repository. Then one of them is responsible, and the others only look. They show the project, but they start no agent for it, close, merge and clean up nothing, and write nothing to its tracker. A click of a person is refused too, with the reason.
+**Which dashboard is responsible for a project.** Two homes can register the same project: the same folder, GitHub repository or GitLab repository. Then one of them is responsible, and the others only look. They show the project, but they start no agent and no review for it, pass on no CI result or review remark, close, merge and clean up nothing, and write nothing to its tracker. A click of a person is refused too, with the reason.
 
 1. `~/.overdeck` comes first, then the home that was started first, then the order of the paths.
 2. Only a home in use counts: its `logs/dashboard.log` was written in the last 30 days.

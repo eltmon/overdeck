@@ -23,7 +23,7 @@ import type { AgentState } from '../agents/agent-state.js';
 import { listAgentStates } from '../agents.js';
 import { inventoryCacheGeneration } from '../terminal-backends/inventory-cache.js';
 import { liveAgentInventory, type LiveAgentInventory } from '../terminal-backends/inventory.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 
 export interface DeaconTickContext {
   /** Every agent's state, read once per refresh. */
@@ -32,8 +32,8 @@ export interface DeaconTickContext {
   getAgentStatesFiltered(filter: { role?: AgentState['role']; status?: AgentState['status'] }): AgentState[];
   /** The selected backend's live inventory (`null` = unreadable), read once per refresh. */
   getInventory(): Promise<LiveAgentInventory | null>;
-  /** The workspace list, read once per tick. */
-  getWorkspaces(): ReturnType<typeof listWorkspaces>;
+  /** The workspaces this dashboard may act on (PAN-7850), read once per tick. */
+  getWorkspaces(): ReturnType<typeof listOurWorkspaces>;
   /** Re-read agent states and the inventory on next use (after a routine wrote state or started agents). */
   refreshAgents(): void;
 }
@@ -41,7 +41,7 @@ export interface DeaconTickContext {
 export function createDeaconTickContext(): DeaconTickContext {
   let agentStates: AgentState[] | null = null;
   let inventory: { generation: number; read: Promise<LiveAgentInventory | null> } | null = null;
-  let workspaces: ReturnType<typeof listWorkspaces> | null = null;
+  let workspaces: ReturnType<typeof listOurWorkspaces> | null = null;
 
   const getAgentStates = (): readonly AgentState[] => {
     if (agentStates === null) agentStates = listAgentStates();
@@ -61,7 +61,7 @@ export function createDeaconTickContext(): DeaconTickContext {
       return inventory.read;
     },
     getWorkspaces: () => {
-      if (workspaces === null) workspaces = listWorkspaces();
+      if (workspaces === null) workspaces = listOurWorkspaces();
       return workspaces;
     },
     refreshAgents: () => {

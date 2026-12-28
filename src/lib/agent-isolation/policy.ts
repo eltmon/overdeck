@@ -22,7 +22,7 @@
  * - `mkdirBeforeLaunch` / `createBeforeLaunch`: paths the launcher creates when missing, so a
  *   deny on them is enforced and a server that starts later still lands under its mask.
  */
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { LEGACY_DB_FILENAME } from '../legacy-names.js';
 import { OVERDECK_DB_FILENAME } from '../overdeck/paths.js';
@@ -148,6 +148,15 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   'archived-transcripts',
   'antigravity',
 ];
+
+/** Whether `path` is, or is inside, an entry of the two lists above. An entry ending in `*` matches names by prefix. */
+export function isOverdeckHomeSecret(path: string, overdeckHome: string): boolean {
+  return [...OVERDECK_HOME_SECRET_ENTRIES, ...OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT].some((entry) => {
+    if (entry.endsWith('*')) return path.startsWith(join(overdeckHome, entry.slice(0, -1)));
+    const root = join(overdeckHome, entry);
+    return path === root || path.startsWith(`${root}${sep}`);
+  });
+}
 
 /** The only writable entries inside `<OVERDECK_HOME>` (D-8 write allow). */
 export const OVERDECK_HOME_WRITABLE_ENTRIES: readonly string[] = [

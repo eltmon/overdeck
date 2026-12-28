@@ -17,6 +17,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../../lib/paths.js';
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
+import { usersHomeInUse } from '../../../../../../tests/helpers/users-home.js';
 
 const routeMocks = vi.hoisted(() => ({
   getWorkspaceInfoForIssue: vi.fn(),
@@ -212,6 +213,7 @@ vi.mock('../../../../../lib/cloister/flywheel.js', () => ({}));
 vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnAgent: vi.fn(), spawnRunPromise: vi.fn() }));
 
 import { EventStoreService, mapDomainEventToDetailed } from '../../../services/domain-services.js';
+import { appendPipelineEntry as journalled } from '../../../../../lib/cloister/pipeline-journal.js';
 import * as activityLogger from '../../../../../lib/activity-logger.js';
 import { _resetAutoRequeueCountsForTests, autoRequeueCount, MAX_AUTO_REQUEUE, setAutoRequeueCount } from '../../../../../lib/cloister/review-request-breaker.js';
 import { reviewPipelineRouteLayer, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
@@ -1443,5 +1445,39 @@ describe('a review and its pull request (PAN-7593)', () => {
       await settled();
       expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(expect.objectContaining({ prUrl: PR.url }));
     });
+  });
+});
+
+describe("the issue of another dashboard's project (PAN-7850)", () => {
+  let restore: () => void;
+  beforeEach(() => {
+    vi.mocked(journalled).mockClear();
+    routeMocks.resolveProjectFromIssueSync.mockReturnValue(null);
+    restore = usersHomeInUse();
+  });
+  afterEach(() => restore());
+
+  const reason = expect.stringContaining('only looks at PAN-3340');
+  const nothingHappened = () => {
+    expect(journalled).not.toHaveBeenCalled();
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.answerMissingWorkspace).not.toHaveBeenCalled();
+  };
+
+  it('is refused by the review door before the first write, whoever asks', async () => {
+    for (const source of ['webhook', 'deacon-lite', 'verification-adoption'] as const) {
+      expect(await startRequestReviewPipeline('PAN-3340', { source })).toEqual({ started: false, reason: 'other-home', error: reason });
+    }
+    expect(await requestReviewGuarded('PAN-3340', { source: 'pan-unpause' })).toEqual({ kind: 'other-home', error: reason });
+    nothingHappened();
+  });
+
+  it.each(['request', 'trigger'])('is answered with 409 and the reason by the %s route', async (route) => {
+    const result = await post(`/api/review/PAN-3340/${route}`, { method: 'POST', headers: authHeaders, body: JSON.stringify({ force: true }) });
+    expect(result).toEqual({ status: 409, body: { success: false, refused: true, error: reason } });
+    nothingHappened();
   });
 });

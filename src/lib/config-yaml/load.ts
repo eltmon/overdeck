@@ -18,6 +18,7 @@ import {
   type YamlConfig,
 } from './schema.js';
 import { configLoadErrorSummary } from './load-error-summary.js';
+import { realToken } from '../user-access.js';
 
 function resolveConversationWatchDirs(config: RuntimeConversationsConfig): RuntimeConversationsConfig {
   return {
@@ -329,7 +330,8 @@ function applyEnvironmentFallbacks(config: NormalizedConfig, explicitlyDisabled:
   }
   if (process.env.LINEAR_API_KEY && !config.trackerKeys.linear) config.trackerKeys.linear = process.env.LINEAR_API_KEY;
   if (process.env.GITHUB_TOKEN && !config.trackerKeys.github) config.trackerKeys.github = process.env.GITHUB_TOKEN;
-  if (process.env.GITLAB_TOKEN && !config.trackerKeys.gitlab) config.trackerKeys.gitlab = process.env.GITLAB_TOKEN;
+  const gitlabToken = realToken(process.env.GITLAB_TOKEN);
+  if (gitlabToken && !config.trackerKeys.gitlab) config.trackerKeys.gitlab = gitlabToken;
   if (process.env.RALLY_API_KEY && !config.trackerKeys.rally) config.trackerKeys.rally = process.env.RALLY_API_KEY;
   if (process.env.JIRA_API_TOKEN && !config.trackerKeys.jira) config.trackerKeys.jira = process.env.JIRA_API_TOKEN;
   if (process.env.JIRA_EMAIL && !config.trackerKeys.jiraEmail) config.trackerKeys.jiraEmail = process.env.JIRA_EMAIL;

@@ -5,6 +5,7 @@
  * a pane the patrol itself started or closed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   listAgentStates: vi.fn(),
@@ -80,4 +81,20 @@ describe('createDeaconTickContext (PAN-6441)', () => {
     expect(() => tick.getWorkspaces()).toThrow('config unreadable');
     expect(tick.getWorkspaces()).toEqual([{ issueId: 'PAN-1', path: '/w' }]);
   });
+});
+
+it("lists no workspace of another dashboard's issue, and logs the reason once (PAN-7850)", () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const scratch = { issueId: null, path: '/scratch' };
+  mocks.listWorkspaces.mockReturnValue([{ issueId: 'TICK-1', path: '/w1' }, { issueId: 'TICK-2', path: '/w2' }, scratch]);
+  const restore = usersHomeInUse();
+  try {
+    expect(createDeaconTickContext().getWorkspaces()).toEqual([scratch]);
+    expect(createDeaconTickContext().getWorkspaces()).toEqual([scratch]);
+    expect(log.mock.calls.filter(([line]) => String(line).includes('only looks at TICK-'))).toHaveLength(1);
+  } finally {
+    restore();
+    log.mockRestore();
+  }
+  expect(createDeaconTickContext().getWorkspaces()).toHaveLength(3);
 });

@@ -9,6 +9,8 @@
  * CI suite observation, relay a CI failure to the work agent, start the
  * review pipeline for a PR opened or readied outside `pan done`, and fire the
  * post-merge lifecycle for merges that bypassed Overdeck.
+ * PAN-7850: an event on the project of another dashboard refreshes what this one
+ * shows; it starts, relays and cleans up nothing.
  * PAN-6285: a PR counts for an issue only when its head branch is in the
  * event's own repository; a fork's PR starts nothing.
  * Shared advisory-check classification keeps CodeRabbit out of merge gates; a
@@ -31,6 +33,7 @@ import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 import { withGitHubEvent } from './github-quota/event.js';
 import { RALLY_ID } from './issue-id-pattern.js';
+import { isIssueOurs, isProjectOurs } from './projects/responsible.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
@@ -297,7 +300,7 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
 
     bumpIssuePrTabCacheGeneration(issueId);
 
-    if (ranOnAnotherCommit(suite.head_sha, pr)) continue;
+    if (ranOnAnotherCommit(suite.head_sha, pr) || !isIssueOurs(issueId)) continue;
     if (suite.conclusion && FAILING_CHECK_CONCLUSIONS.has(suite.conclusion.toUpperCase())) {
       if (pr.head.sha && pr.number != null) {
         await relayCiFailureFeedback({
@@ -379,7 +382,7 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
     if (!issueId) continue;
 
     bumpIssuePrTabCacheGeneration(issueId);
-    if (isAdvisory || ranOnAnotherCommit(run.head_sha, pr)) continue;
+    if (isAdvisory || ranOnAnotherCommit(run.head_sha, pr) || !isIssueOurs(issueId)) continue;
 
     if (run.conclusion && FAILING_CHECK_CONCLUSIONS.has(run.conclusion.toUpperCase())) {
       if (pr.head.sha && pr.number != null) {
@@ -489,7 +492,8 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
   if (tracked && !issueId && issueIdFromBranch(pr.head.ref)) {
     console.log(`[webhook] PR ${repo}#${pr.number} ${payload.action ?? 'event'} ignored: its branch ${pr.head.ref} is in ${pr.head.repo?.full_name ?? 'a deleted fork'}, not ${repo}`);
   }
-  if (tracked && !issueId && isOwnRepository(pr.head.repo, payload.repository)) {
+  const project = resolveProjectForRepo(repo);
+  if (tracked && !issueId && isOwnRepository(pr.head.repo, payload.repository) && (!project || isProjectOurs(project.projectKey))) {
     if (payload.action === 'closed') void continueWithNextPr(pr, repo, null);
     else void routeOutsidePr(payload, pr, repo);
   }
@@ -526,6 +530,8 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       console.warn(`[webhook] Failed to enqueue membership refresh for ${issueId}: ${err?.message ?? err}`);
     }
   }
+
+  if (!isIssueOurs(issueId)) return;
 
   // PAN-3917 (W12): a pull request that is open and not a draft IS the review
   // request. `pan done` asks the dashboard directly, but a PR opened or readied
@@ -612,6 +618,7 @@ export async function handlePullRequestReview(payload: WebhookPayload): Promise<
   }
   if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
+  if (!isIssueOurs(issueId)) return;
   // PAN-4773: a CodeRabbit review's inline findings go to the work agent. Never awaited, never gating.
   const { maybeRelayCodeRabbitReview } = await import('./cloister/coderabbit-feedback.js');
   void maybeRelayCodeRabbitReview(payload, issueId)?.catch(() => {});
@@ -686,6 +693,7 @@ export async function handleStatus(payload: WebhookPayload): Promise<void> {
     const issueId = issueIdFromBranch(branch.name);
     if (!issueId) continue;
     bumpIssuePrTabCacheGeneration(issueId);
+    if (!isIssueOurs(issueId)) continue;
     if (state === 'success') {
       // PAN-4589: a green commit-status test check (Dagger Cloud) is the CI test
       // gate's pass, exactly as a green test check_run is.

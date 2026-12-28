@@ -6,6 +6,7 @@ import { loadConfigSync as loadYamlConfig } from '../../../../lib/config-yaml.js
 import { listProjectsSync } from '../../../../lib/projects.js';
 import { canonicalJiraSite, jiraBindingsSnapshot } from '../../../../lib/tracker/jira-bindings.js';
 import { type JiraCredentials, type JiraProjectConfig, selectJiraCredentials } from '../../../../lib/tracker/jira-config.js';
+import { realToken } from '../../../../lib/user-access.js';
 import { currentDirectoryClient } from '../../services/directory-client.js';
 import { currentIntegrationInstalls } from '../../services/integration-installs.js';
 import { currentJiraOAuthClient } from '../../services/jira-oauth.js';
@@ -161,7 +162,7 @@ export function trackerStatus() {
     if (trackerHasProjects[trackerType] === false) continue;
 
     const envVar = trackerEnvVars[trackerType] || `${trackerType.toUpperCase()}_API_KEY`;
-    const hasEnvKey = !!process.env[envVar];
+    const hasEnvKey = !!realToken(process.env[envVar]);
     // PAN-5695: the keys live on the merged config (`yamlConfig.config`), as jiraKeys above reads them.
     const hasConfigKey = !!(jiraKeys as Record<string, string | undefined> | undefined)?.[trackerType];
 

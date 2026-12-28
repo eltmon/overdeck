@@ -17,7 +17,7 @@ import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { getOverdeckHome } from '../paths.js';
-import { HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT } from './policy.js';
+import { HOME_SECRET_ENTRIES, isOverdeckHomeSecret } from './policy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -32,11 +32,9 @@ function under(path: string, root: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 }
 
-function deniedRoots(paths: PushCredentialPaths): string[] {
-  return [
-    ...[...OVERDECK_HOME_SECRET_ENTRIES, ...OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT].map((entry) => join(paths.overdeckHome, entry)),
-    ...HOME_SECRET_ENTRIES.filter((entry) => !entry.endsWith('*')).map((entry) => join(paths.home, entry)),
-  ];
+function isDenied(file: string, paths: PushCredentialPaths): boolean {
+  return isOverdeckHomeSecret(file, paths.overdeckHome)
+    || HOME_SECRET_ENTRIES.some((entry) => !entry.endsWith('*') && under(file, join(paths.home, entry)));
 }
 
 function storeFile(helper: string, home: string): string {
@@ -52,7 +50,7 @@ function helperUsable(helper: string, paths: PushCredentialPaths): boolean | nul
   if (/\bgh\b.*\bauth\b.*git-credential/.test(name)) return true;
   if (/^(?:!.*\s)?(?:git-credential-)?store\b/.test(name)) {
     const file = storeFile(name, paths.home);
-    return !deniedRoots(paths).some((root) => under(file, root));
+    return !isDenied(file, paths);
   }
   if (/(?:^|[\s/-])(cache|libsecret|gnome-keyring)\b/.test(name)) return false;
   return null;

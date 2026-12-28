@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   liveAgentInventory: vi.fn(),
@@ -1209,4 +1210,18 @@ describe('after a start in low-data mode (PAN-7396)', () => {
     await recoverStalledReviews(NOW);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
   });
+});
+
+it("leaves the reviews of another dashboard's project alone (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  journal([{ type: 'review.dispatched', minutesAgo: 60 }]);
+  const restore = usersHomeInUse();
+  try {
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace)).toHaveLength(1);
+  } finally {
+    restore();
+  }
+  expect(await recoverStalledReviews(NOW)).toHaveLength(1);
 });

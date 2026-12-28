@@ -124,20 +124,20 @@ const onlyLooks = (self: string, what: string, why: string): Responsibility => (
 });
 
 /** Runs `judge` only in an other home with another home in use; the user's home reads nothing. */
-function judged(what: string, judge: (self: string) => Responsibility): Responsibility {
+function judged(what: () => string, judge: (self: string) => Responsibility): Responsibility {
   const { home, isUsersHome } = userAccess();
   if (isUsersHome || homes(home).others.length === 0) return OURS;
   try {
     return judge(home);
   } catch {
-    return onlyLooks(home, what, 'its projects.yaml cannot be read.');
+    return onlyLooks(home, what(), 'its projects.yaml cannot be read.');
   }
 }
 
 const unowned = (self: string, what: string): Responsibility => onlyLooks(self, what, 'no project in its projects.yaml owns it.');
 
 export function projectResponsibility(key: string): Responsibility {
-  return judged(key, (self) => {
+  return judged(() => key, (self) => {
     const project = getProjectSync(key);
     if (!project) return unowned(self, key);
     const { since, others } = homes(self);
@@ -156,7 +156,7 @@ export function projectResponsibility(key: string): Responsibility {
 
 export function issueResponsibility(issueId: string): Responsibility {
   const what = issueId.toUpperCase();
-  return judged(what, (self) => {
+  return judged(() => what, (self) => {
     const project = resolveProjectFromIssueSync(issueId);
     if (project) return projectResponsibility(project.projectKey);
     // PAN-7807: several projects share the prefix and none was chosen for this ticket. Ours when all of them are.
@@ -166,7 +166,7 @@ export function issueResponsibility(issueId: string): Responsibility {
 }
 
 export function pathResponsibility(path: string): Responsibility {
-  return judged(displayPath(path), (self) => {
+  return judged(() => displayPath(path), (self) => {
     const key = findProjectKeyByPath(path);
     return key ? projectResponsibility(key) : unowned(self, displayPath(path));
   });
@@ -192,9 +192,16 @@ export function isIssueOurs(issueId: string): boolean {
   return false;
 }
 
+/** For a patrol that walks projects: the log has the reason once. */
+export function isProjectOurs(key: string): boolean {
+  const answer = projectResponsibility(key);
+  if (!answer.ours) logOnce(answer.reason);
+  return answer.ours;
+}
+
 /** For a patrol that lists the issues of a whole prefix: true when one of its projects is ours. */
 export function isPrefixOurs(prefix: string): boolean {
-  const answer = judged(prefix, (self) => {
+  const answer = judged(() => prefix, (self) => {
     const answers = projectsForPrefix(prefix).map(({ key }) => projectResponsibility(key));
     return answers.find(({ ours }) => ours) ?? answers[0] ?? unowned(self, prefix);
   });

@@ -42,6 +42,8 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
       return jsonResponse({ success: false, error: 'Workspace does not exist' }, { status: 400 });
     case 'external-worktree':
       return jsonResponse({ success: false, error: guarded.error }, { status: 409 });
+    case 'other-home':
+      return jsonResponse({ success: false, error: guarded.error, refused: true }, { status: 409 });
     case 'dirty-workspace':
       return jsonResponse({ success: false, error: guarded.error }, { status: 400 });
     case 'awaiting-push':

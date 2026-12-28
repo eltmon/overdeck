@@ -21,6 +21,7 @@ import {
   strikeReviewRequestAnswer,
   type StrikeReviewDeps,
 } from '../strike-review.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 
 const WORKSPACE = '/repos/overdeck/workspaces/feature-pan-9-strike';
 const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -329,4 +330,18 @@ it('a project that rests gets no strike review, and an awake one is listed (PAN-
   } finally {
     setResting(NOTHING_RESTS, 0);
   }
+});
+
+it("starts no strike review in another dashboard's project (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const start = vi.fn();
+  const listPullRequests = vi.fn(async () => []);
+  const restore = usersHomeInUse();
+  try {
+    await dispatchStrikeReviews({ listProjects: () => [{ key: 'theirs', config: { name: 'Theirs', path: '/repos/theirs' } }], forgeOf: () => 'github', listPullRequests, start, env: {}, log: () => {} });
+  } finally {
+    restore();
+  }
+  expect(listPullRequests).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
 });

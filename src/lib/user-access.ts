@@ -110,6 +110,9 @@ export function userAccess(): UserAccess {
  */
 export const NO_SIGN_IN = 'overdeck-no-sign-in';
 
+/** A token from the environment for Overdeck's own calls: the stand-in is no token. */
+export const realToken = (token: string | undefined): string | undefined => (token === NO_SIGN_IN ? undefined : token);
+
 const GITHUB_SIGN_INS = ['GH_TOKEN', 'GITHUB_TOKEN'] as const;
 const GITLAB_SIGN_INS = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'] as const;
 

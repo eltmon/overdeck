@@ -47,6 +47,7 @@ import {
   resolveProjectFromIssueSync,
   type ProjectConfig,
 } from '../projects.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { withFileLock } from '../vault/file-lock.js';
 
 export type IssueMemberState = 'preparing' | 'ready';
@@ -268,12 +269,13 @@ export function listExternalReviewCheckouts(): Array<ExternalReviewCheckout & { 
 
 /**
  * PAN-7003: the workspaces a review-recovery pass walks: the given ones, with an
- * issue that is reviewed from an external worktree walked there instead.
+ * issue that is reviewed from an external worktree walked there instead. An
+ * issue that another dashboard is responsible for is left out (PAN-7850).
  */
 export function withExternalReviewCheckouts<T extends { issueId: string | null; path: string }>(workspaces: readonly T[]): Array<{ issueId: string | null; path: string }> {
   const external = listExternalReviewCheckouts();
   const moved = new Set(external.map((checkout) => checkout.issueId));
-  return [...workspaces.filter((workspace) => !moved.has(workspace.issueId?.toUpperCase() ?? '')), ...external];
+  return [...workspaces.filter((workspace) => !moved.has(workspace.issueId?.toUpperCase() ?? '')), ...external.filter((checkout) => isIssueOurs(checkout.issueId))];
 }
 
 /**

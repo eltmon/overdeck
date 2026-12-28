@@ -20,7 +20,7 @@ import { prefixFacts } from '../project-tracker-type.js';
 import { getIssuePrefix, getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractPrefix } from '../issue-id.js';
 import { displayPath } from '../projects/path-containment.js';
-import { userAccess } from '../user-access.js';
+import { realToken, userAccess } from '../user-access.js';
 
 // Configuration for a single tracker
 export interface TrackerConfig {
@@ -172,9 +172,7 @@ export function createTracker(config: TrackerConfig): IssueTracker {
 
     case 'github': {
       const configKey = getTrackerKeyFromConfig('github');
-      const envToken = config.tokenEnv
-        ? process.env[config.tokenEnv]
-        : process.env.GITHUB_TOKEN;
+      const envToken = realToken(process.env[config.tokenEnv || 'GITHUB_TOKEN']);
       const token = configKey || envToken;
 
       if (!token) {
@@ -195,9 +193,7 @@ export function createTracker(config: TrackerConfig): IssueTracker {
 
     case 'gitlab': {
       const configKey = getTrackerKeyFromConfig('gitlab');
-      const envToken = config.tokenEnv
-        ? process.env[config.tokenEnv]
-        : process.env.GITLAB_TOKEN;
+      const envToken = realToken(process.env[config.tokenEnv || 'GITLAB_TOKEN']);
       const token = configKey || envToken;
 
       if (!token) {

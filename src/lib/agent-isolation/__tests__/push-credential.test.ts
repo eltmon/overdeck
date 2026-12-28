@@ -26,6 +26,10 @@ describe('judgePushCredential (PAN-5754)', () => {
     const verdict = judgePushCredential(HTTPS, ['libsecret', 'cache --timeout=3600', 'store --file=/home/op/.overdeck/credentials/o-r'], paths);
     expect(verdict.usable).toBe(false);
     expect(judgePushCredential(HTTPS, ['store --file=~/.ssh/git-creds'], paths).usable).toBe(false);
+    // An entry that ends in `*` denies every name with that beginning (PAN-7850).
+    for (const name of ['.overdeck.env', '.overdeck.env.bak', 'conversations/embeddings.db-wal']) {
+      expect(judgePushCredential(HTTPS, [`store --file=/home/op/.overdeck/${name}`], paths).usable, name).toBe(false);
+    }
   });
 
   it('follows git\'s reset rule and warns when no helper is left', () => {
