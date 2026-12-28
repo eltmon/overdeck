@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7720",
   "created": "2026-12-28T14:51:47.901Z",
-  "updated": "2026-12-28T15:09:57.095Z",
+  "updated": "2026-12-28T18:04:33.154Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,10 @@
   "sessionHistory": [],
   "items": {
     "privacy-text": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7720",
-      "claimedAt": "2026-12-28T14:51:47.901Z"
+      "claimedAt": "2026-12-28T14:51:47.901Z",
+      "doneAt": "2026-12-28T18:04:33.154Z"
     },
     "connect-settings": {
       "status": "completed",
@@ -157,6 +158,26 @@
     "browser-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-28T15:09:57.095Z"
+    },
+    "privacy-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:04:33.154Z"
+    },
+    "privacy-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:04:33.154Z"
+    },
+    "privacy-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:04:33.154Z"
+    },
+    "privacy-text.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:04:33.154Z"
+    },
+    "privacy-text.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:04:33.154Z"
     }
   }
 }
