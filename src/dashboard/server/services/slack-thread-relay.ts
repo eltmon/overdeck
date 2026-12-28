@@ -12,13 +12,12 @@ import {
   CHAT_ASK_SETTLE_MS,
   CHAT_RELAY_MAX_ATTEMPTS,
   CHAT_RELAY_TICK_MS,
-  ChatNotReached,
   startChatThreadRelay,
   type ChatThreadRelay,
   type ChatThreadRelayOptions,
 } from './chat-thread-relay.js';
 import { gaveNoAnswer } from './linear-command-run.js';
-import { SlackNotReached, type SlackAskWatch } from './slack-ask-watch.js';
+import type { SlackAskWatch } from './slack-ask-watch.js';
 import { safeAnswer, SLACK_TEXT } from './slack-request.js';
 import type { SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
 import { isSlackTransient, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
@@ -40,7 +39,7 @@ export interface SlackThreadRelayDeps extends Pick<ChatThreadRelayOptions<SlackT
   readonly derivedState?: (issueId: string) => DerivedIssueState | null;
 }
 
-export function startSlackThreadRelay({ api, asks, enabled, ...shared }: SlackThreadRelayDeps): SlackThreadRelay {
+export function startSlackThreadRelay({ api, enabled, ...shared }: SlackThreadRelayDeps): SlackThreadRelay {
   return startChatThreadRelay<SlackThreadRecord>({
     ...shared,
     logTag: 'slack-relay',
@@ -51,16 +50,5 @@ export function startSlackThreadRelay({ api, asks, enabled, ...shared }: SlackTh
     safeAnswer,
     resting: () => isHostResting(SLACK_HOST),
     enabled: enabled ?? (async () => (await loadConfigNoMigration()).config.integrations.slack.delegation),
-    asks: {
-      async pass(records) {
-        try {
-          await asks.pass(records);
-        } catch (error) {
-          throw error instanceof SlackNotReached ? new ChatNotReached() : error;
-        }
-      },
-      waitOf: (conversation) => asks.waitOf(conversation),
-      lastClosedAt: (conversation) => asks.lastClosedAt(conversation),
-    },
   });
 }
