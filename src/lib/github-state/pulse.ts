@@ -197,13 +197,18 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): Puls
 
 interface GraphqlError { path?: unknown; message?: unknown; type?: unknown }
 
-/** One request for `targets`. Throws when GitHub gave no answer at all; one unreadable repository fails alone. */
+/** GitHub says it with HTTP 200, and with nulls in the place of what it left out (PAN-7683). */
+const CUT_SHORT = /resource limits for this query exceeded/i;
+
+/** One request for `targets`. Throws when GitHub gave no answer at all, or cut it short; one unreadable repository fails alone. */
 export async function askPulse(targets: readonly PulseTarget[], graphql: PulseGraphql, signal?: AbortSignal): Promise<PulseResult[]> {
   const askers = pulseAskers(targets.map(({ repository }) => repository));
   const { data, errors } = await aboutRequest('pulse for', askers.names, () => graphql(pulseQuery(targets), signal), askers.sent);
   const list = (Array.isArray(errors) ? errors : []) as GraphqlError[];
   const messageOf = (error: GraphqlError | undefined): string | undefined => (typeof error?.message === 'string' ? error.message : undefined);
   if (data === null || typeof data !== 'object') throw new Error(`the pulse got no data: ${messageOf(list[0]) ?? 'no reason given'}`);
+  const cutShort = list.map(messageOf).find((message) => message !== undefined && CUT_SHORT.test(message));
+  if (cutShort !== undefined) throw new Error(`the pulse was too large: ${cutShort}`);
   const paths = list.map((error) => (Array.isArray(error.path) ? error.path as Array<string | number> : []));
   return targets.map((target, index) => {
     const alias = `r${index}`;

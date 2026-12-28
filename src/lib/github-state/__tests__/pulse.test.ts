@@ -87,6 +87,11 @@ describe('the pulse (PAN-7396)', () => {
     expect(result!.ok && result.answer.open!.prs.map((row) => row.rollup)).toEqual([undefined, undefined, 'none']);
   });
 
+  it('an answer that GitHub cut short at its limit is no answer, whatever else it holds (PAN-7683)', async () => {
+    const targets = [target(), target({ repository: 'o/a' })];
+    await expect(ask({ r0: repository([pr()]), r1: null }, [{ path: ['r1'], message: 'Resource limits for this query exceeded.' }], targets)).rejects.toThrow('Resource limits for this query exceeded');
+  });
+
   it('no data at all is an error, not 27 empty repositories', async () => {
     await expect(ask(null, [{ message: 'Something went wrong' }])).rejects.toThrow('Something went wrong');
   });

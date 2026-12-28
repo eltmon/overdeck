@@ -7,6 +7,10 @@
  * background: they fill the free places, and start a request only when none went
  * out for a while. So many quiet repositories cost no more than a few; with very
  * many their turn only comes later.
+ *
+ * When a request fails as too large, its repositories are suspects. They are
+ * asked apart from the others and in halves, until the one that breaks a
+ * request is alone. That one gets a wait of its own.
  */
 import type { SaidPlan } from './check-plans.js';
 
@@ -20,6 +24,8 @@ export const UNATTENDED_PULSE_MS = 30 * MINUTE;
 /** Repositories in one request. GitHub answers 40 with difficulty, and refuses 60. */
 export const PULSE_BATCH = 30;
 export const MIN_PULSE_BATCH = 8;
+/** The longest wait of one that fails alone. */
+const MAX_ALONE_WAIT_MS = 6 * 60 * MINUTE;
 /** So much of its pace is over when a repository takes a free place. */
 const RIPE = 5 / 6;
 
@@ -37,6 +43,9 @@ export interface RepositoryPulseFacts {
   /** Something changed that only the pulse says. */
   wantedAt: number | null;
   asleep: boolean;
+  /** See `RepoState`. */
+  suspect: { group: number } | null;
+  aloneFailures: number;
 }
 
 export interface PulseFacts {
@@ -59,12 +68,19 @@ export function isRequired({ plan, asleep, hasSavedWork }: RepositoryPulseFacts)
 
 /** Its first turn since the start has not come. */
 export function isDeferred(facts: RepositoryPulseFacts): boolean {
-  return facts.askedAt === null && !facts.asleep && facts.plan !== 'no-look-yet' && !isRequired(facts);
+  return facts.askedAt === null && facts.suspect === null && !facts.asleep && facts.plan !== 'no-look-yet' && !isRequired(facts);
 }
 
 const floorOf = ({ lowData, attended }: PulseFacts): number => Math.max(PULSE_MS, lowData ? LOW_DATA_PULSE_MS : 0, attended ? 0 : UNATTENDED_PULSE_MS);
 
 const paceOf = ({ plan }: RepositoryPulseFacts, floorMs: number): number => (typeof plan === 'string' ? floorMs : Math.max(plan.everyMs, floorMs));
+
+/** When one that failed alone has its next turn: after 5 minutes, then twice as long each time. */
+export function aloneRetryAt({ askedAt, aloneFailures }: Pick<RepositoryPulseFacts, 'askedAt' | 'aloneFailures'>): number {
+  return aloneFailures === 0 ? -Infinity : (askedAt ?? 0) + Math.min(PULSE_MS * 2 ** (aloneFailures - 1), MAX_ALONE_WAIT_MS);
+}
+
+const suspectDueAt = (one: RepositoryPulseFacts, startedAt: number): number => Math.min(one.urgentAt, one.asleep ? Infinity : Math.max(startedAt, aloneRetryAt(one)));
 
 /** When a request goes out for the background alone. The first round after a start goes on also when nobody is there. */
 function backgroundAt(facts: PulseFacts, floorMs: number): number {
@@ -78,8 +94,8 @@ export function nextRequestAt(facts: PulseFacts): number {
   const floorMs = floorOf(facts);
   let [next, background] = [Infinity, Infinity];
   for (const repository of facts.repositories) {
-    next = Math.min(next, repository.urgentAt);
-    if (repository.asleep) continue;
+    next = Math.min(next, repository.suspect ? suspectDueAt(repository, facts.startedAt) : repository.urgentAt);
+    if (repository.asleep || repository.suspect) continue;
     const dueAt = repository.askedAt === null ? facts.startedAt : repository.askedAt + paceOf(repository, floorMs);
     if (isRequired(repository)) next = Math.min(next, dueAt);
     else background = Math.min(background, dueAt);
@@ -87,20 +103,32 @@ export function nextRequestAt(facts: PulseFacts): number {
   return Math.min(next, Math.max(background, backgroundAt(facts, floorMs)));
 }
 
+/** The suspects that are asked now: one group, never with another. Null when it is the turn of the others. */
+function suspectsOf(facts: PulseFacts, now: number): RepositoryPulseFacts[] | null {
+  const due = facts.repositories.filter((one) => one.suspect && suspectDueAt(one, facts.startedAt) <= now);
+  const isAsked = (one: RepositoryPulseFacts) => one.askedFor && one.urgentAt <= now;
+  const others = facts.repositories.filter((one) => !one.suspect);
+  // The others go first. Only what somebody asked for never waits behind what nobody did.
+  const next = others.some(isAsked) ? undefined
+    : due.find(isAsked) ?? (nextRequestAt({ ...facts, repositories: others }) <= now ? undefined : [...due].sort((a, b) => b.suspect!.group - a.suspect!.group)[0]);
+  return next ? due.filter((one) => one.suspect!.group === next.suspect!.group) : null;
+}
+
 /** The repositories of the request that is due now; none when nothing is. */
 export function nextRequest(facts: PulseFacts, now: number): string[] {
   if (nextRequestAt(facts) > now) return [];
   const floorMs = floorOf(facts);
+  const suspects = suspectsOf(facts, now);
   const groups: Array<Array<{ repository: string; overdue: number }>> = [[], [], [], [], []];
-  for (const one of facts.repositories) {
+  for (const one of suspects ?? facts.repositories.filter(({ suspect }) => !suspect)) {
     const overdue = one.askedAt === null ? Infinity : (now - one.askedAt) / paceOf(one, floorMs);
     const group = one.urgentAt <= now ? (one.askedFor ? 0 : 1)
       : one.wantedAt !== null ? 2
-      : one.asleep || overdue < RIPE ? null
+      : !suspects && (one.asleep || overdue < RIPE) ? null
       : isRequired(one) ? 3 : 4;
     if (group !== null) groups[group]!.push({ repository: one.repository, overdue });
   }
   // Two that were never asked are equal: `Infinity - Infinity` is no number.
   const byOverdue = groups.map((group) => group.sort((a, b) => (a.overdue === b.overdue ? 0 : b.overdue - a.overdue)));
-  return byOverdue.flat().slice(0, facts.size).map(({ repository }) => repository);
+  return byOverdue.flat().slice(0, suspects ? Math.min(facts.size, suspects[0]!.suspect!.group) : facts.size).map(({ repository }) => repository);
 }

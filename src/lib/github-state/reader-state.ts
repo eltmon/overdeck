@@ -88,6 +88,10 @@ export interface RepoState {
   defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
   defaultBranchName: string | null;
   failure: { reason: string; since: number } | null;
+  /** It was in a request that failed as too large, and is asked with at most `group` of the others until it is known which one it is (PAN-7683). */
+  suspect: { group: number } | null;
+  /** How often it failed in a request of its own while GitHub answered others. */
+  aloneFailures: number;
   /** Open in the store, but no longer open on GitHub: merged, closed or gone. */
   gone: Set<number>;
   /** As the last pulse saw each open PR's head. */
@@ -110,7 +114,7 @@ export interface RepoState {
 
 /** Nothing is known of it yet. */
 export const newRepoState = (repository: string): RepoState => ({
-  repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null,
+  repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
   gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, approvedAt: null, tasks: new Map(), failures: new Map(),
   checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
 });

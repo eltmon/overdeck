@@ -38,7 +38,7 @@ import { pulseTargetOf, viewOf } from './repo-state-parts.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type Rollup,
 } from './pulse.js';
-import { isRequired, LOW_DATA_PULSE_MS, MIN_PULSE_BATCH, nextRequest, nextRequestAt, PULSE_BATCH, PULSE_MS, type PulseFacts, type RepositoryPulseFacts } from './pulse-plan.js';
+import { aloneRetryAt, isRequired, LOW_DATA_PULSE_MS, MIN_PULSE_BATCH, nextRequest, nextRequestAt, PULSE_BATCH, PULSE_MS, type PulseFacts, type RepositoryPulseFacts } from './pulse-plan.js';
 import { backoff, isCiWanted, isRunning, newRepoState, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
 import { confirmedAtOf, type SavedChecks, type SavedRepository, type SavedState } from './saved.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
@@ -224,7 +224,7 @@ export class GitHubStateReader {
       if (!this.#repos.has(wanted) && Date.now() - (this.#listedAt ?? 0) > MINUTE) await this.#syncRepositories();
       const state = this.#repos.get(wanted);
       // Asking about a repository GitHub does not show us, for each reader that finds nothing, would never end.
-      if (!state || (state.failure && Date.now() - (state.askedAt ?? 0) < PULSE_MS)) return;
+      if (!state || (state.failure && Date.now() - (state.askedAt ?? 0) < PULSE_MS) || (!asked && aloneRetryAt(state) > Date.now())) return;
     }
     await new Promise<void>((resolve) => {
       this.#waiters.push({ repository: wanted, asked, at: this.#triggerAt(), tried: new Set(), resolve });
@@ -427,7 +427,7 @@ export class GitHubStateReader {
 
   /** This one waits for all, and this repository is one of them that was not tried yet. */
   #isUntried({ repository, asked, tried }: Waiter, state: RepoState): boolean {
-    return repository === null && !tried.has(state.repository) && !this.#rests(state) && (asked || isRequired(this.#factsOf(state)));
+    return repository === null && !tried.has(state.repository) && !this.#rests(state) && (asked || aloneRetryAt(state) <= Date.now()) && (asked || isRequired(this.#factsOf(state)));
   }
 
   #triggerAt(): number {
@@ -436,10 +436,10 @@ export class GitHubStateReader {
 
   /** What the schedule (`pulse-plan.ts`) needs to know of one repository, its waits aside. */
   #factsOf(state: RepoState): RepositoryPulseFacts {
-    const { repository, askedAt, wantedAt } = state;
+    const { repository, askedAt, wantedAt, suspect, aloneFailures } = state;
     const said = this.#deps.planOf(repository);
     return {
-      repository, askedAt, wantedAt, asleep: this.#rests(state), urgentAt: Infinity, askedFor: false,
+      repository, askedAt, wantedAt, suspect, aloneFailures, asleep: this.#rests(state), urgentAt: Infinity, askedFor: false,
       // Before the first look it is only a matter of time. When none works, nothing may count as quiet.
       plan: said === 'no-look-yet' && Date.now() - this.#startedAt >= PULSE_MS ? 'not-known' : said,
       hasSavedWork: state.confirmedAt === null && Boolean(this.#saved[repository]?.view.open?.value.some((pr) => !pr.fromFork && isPipelineBranch(pr.headBranch))),
@@ -461,13 +461,14 @@ export class GitHubStateReader {
 
   /** When this repository has to be asked whatever its pace is; Infinity when its pace decides. */
   #urgentAt(state: RepoState): number {
-    const waitedOn = this.#isWaitedOn(state);
+    // One that breaks each request with it has its own wait, which only somebody who asks now passes.
+    const waitedOn = state.aloneFailures === 0 && this.#isWaitedOn(state);
     const spacing = isLowData() ? LOW_DATA_HELD_PULSE_MS : HELD_PULSE_MS;
     const held = waitedOn && !this.#deps.webhooksArrive(state.repository);
     return Math.min(
       waitedOn && state.askedAt === null ? this.#triggerAt() : Infinity,
       held ? (state.askedAt ?? 0) + (state.failure ? PULSE_MS : spacing) : Infinity,
-      this.#followUpAt(state, spacing),
+      state.aloneFailures === 0 ? this.#followUpAt(state, spacing) : Infinity,
       ...this.#waiters.map((waiter) => (waiter.repository === state.repository ? this.#triggerAt() : this.#isUntried(waiter, state) ? waiter.at : Infinity)),
     );
   }
@@ -578,13 +579,15 @@ export class GitHubStateReader {
       for (const [index, result] of results.entries()) {
         const state = states[index]!;
         state.askedAt = startedAt;
+        state.suspect = null;
+        state.aloneFailures = 0;
         // An approval that came while this was on its way may not be in the answer.
         if (state.approvedAt === null || state.approvedAt <= startedAt) state.wantedAt = state.approvedAt = null;
         if (result.ok) await this.#apply(state, result.answer, startedAt);
         else this.#failed(state, result.reason);
       }
     } catch (error) {
-      if (!this.#stopped) this.#pulseFailed(error, states.length, startedAt);
+      if (!this.#stopped) this.#pulseFailed(error, states, startedAt);
       return;
     }
     this.#failure = null;
@@ -601,25 +604,42 @@ export class GitHubStateReader {
     this.#deps.store.sweep();
   }
 
-  #pulseFailed(error: unknown, size: number, startedAt: number): void {
+  #pulseFailed(error: unknown, states: readonly RepoState[], startedAt: number): void {
     const reason = messageOf(error);
-    if (this.#failure?.reason !== reason) console.warn(`[github-state] the pulse failed: ${reason}`);
-    this.#failure = { reason, since: this.#failure?.since ?? Date.now() };
+    const isTooBig = !isNoAnswer(error) && TOO_BIG.test(reason);
+    const [only] = states.length === 1 && states[0]!.suspect && isTooBig ? states : [];
+    /** GitHub answered the request before this one, so it is about this repository. */
+    const isItsOwn = only !== undefined && this.#failures === 0;
+    if (!isItsOwn) {
+      if (this.#failure?.reason !== reason) console.warn(`[github-state] the pulse failed: ${reason}`);
+      this.#failure = { reason, since: this.#failure?.since ?? Date.now() };
+    }
     this.#failures += 1;
     this.#loginFailures = NO_LOGIN.test(reason) ? this.#loginFailures + 1 : 0;
     this.#retryAt = Math.max(untilOf(error) ?? hostOutage(GITHUB_HOST)?.retryAt ?? Date.now() + backoff(this.#failures), Date.now() + SECOND);
     this.#overBudget = isOverBudget(error);
     if (this.#loginFailures >= 2) firstAnswerCame(GITHUB_HOST);
     else firstAnswerFailed(GITHUB_HOST, this.#retryAt);
-    if (!isNoAnswer(error) && TOO_BIG.test(reason)) {
-      this.#batch = Math.max(MIN_PULSE_BATCH, Math.ceil(size / 2));
+    if (!isTooBig) return;
+    if (only) {
+      this.#failed(only, reason);
+      only.askedAt = startedAt;
+      // While GitHub fails for all, its wait does not grow.
+      only.aloneFailures = isItsOwn ? only.aloneFailures + 1 : Math.max(1, only.aloneFailures);
+      return;
+    }
+    const half = Math.ceil(states.length / 2);
+    if (states.every((state) => state.suspect === null)) {
+      this.#batch = Math.max(MIN_PULSE_BATCH, half);
       this.#batchCutAt = startedAt;
     }
+    for (const state of states) state.suspect = { group: half };
+    this.#judgeReady();
   }
 
-  /** Automatic reads elsewhere may go: GitHub answers, and what is required was asked about. The others say themselves that they are not known. */
+  /** Automatic reads elsewhere may go: GitHub answers, and what is required was asked about, or broke a request. The others say themselves that they are not known. */
   #judgeReady(): void {
-    if (this.#answeredAt !== null && !this.#awake().some((state) => state.askedAt === null && isRequired(this.#factsOf(state)))) firstAnswerCame(GITHUB_HOST);
+    if (this.#answeredAt !== null && !this.#awake().some((state) => state.askedAt === null && !state.suspect && isRequired(this.#factsOf(state)))) firstAnswerCame(GITHUB_HOST);
   }
 
   /** GitHub listed only a part of its open pull requests, and nothing is known until the rest is read, which is next. */

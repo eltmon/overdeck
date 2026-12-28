@@ -14,7 +14,7 @@ const WORK = { kind: 'work', reason: 'agent', everyMs: MINUTE } as const;
 
 /** `asked`: how many minutes ago; null for never. */
 const repo = (repository: string, plan: RepositoryPulseFacts['plan'], asked: number | null, over: Partial<RepositoryPulseFacts> = {}): RepositoryPulseFacts => ({
-  repository, plan, askedAt: asked === null ? null : NOW - asked * MINUTE, hasSavedWork: false, urgentAt: Infinity, askedFor: false, wantedAt: null, asleep: false, ...over,
+  repository, plan, askedAt: asked === null ? null : NOW - asked * MINUTE, hasSavedWork: false, suspect: null, aloneFailures: 0, urgentAt: Infinity, askedFor: false, wantedAt: null, asleep: false, ...over,
 });
 /** `answered`: how many minutes ago a request was last answered. */
 const facts = (repositories: RepositoryPulseFacts[], answered: number | null, over: Partial<PulseFacts> = {}): PulseFacts => ({
@@ -113,6 +113,32 @@ describe('who rides along', () => {
 
   it('wanted alone starts nothing: the reader says when', () => {
     expect(nextRequest(facts([repo('o/r', QUIET, 1, { wantedAt: NOW - MINUTE })], 1), NOW)).toEqual([]);
+  });
+});
+
+describe('those of a request that failed', () => {
+  const suspect = (name: string, group: number, over: Partial<RepositoryPulseFacts> = {}) => repo(name, QUIET, null, { suspect: { group }, ...over });
+
+  it('come after the others, the larger group first, and never with others or another group', () => {
+    const all = [suspect('s2/a', 2), suspect('s4/a', 4), suspect('s2/b', 2), suspect('s2/c', 2), repo('o/r', OPEN, 6), suspect('s4/b', 4)];
+    expect(nextRequest(facts(all, 1), NOW)).toEqual(['o/r']);
+    const alone = all.filter((one) => one.repository !== 'o/r');
+    expect(nextRequest(facts(alone, 0), NOW)).toEqual(['s4/a', 's4/b']);
+    expect(nextRequest(facts(alone.filter((one) => one.suspect!.group === 2), 0), NOW)).toEqual(['s2/a', 's2/b']);
+  });
+
+  it('one that somebody asked for goes before the others', () => {
+    const all = [repo('o/r', OPEN, 6), suspect('s2/a', 2), suspect('s2/b', 2, { urgentAt: NOW, askedFor: true })];
+    expect(nextRequest(facts(all, 1), NOW)).toEqual(['s2/b', 's2/a']);
+  });
+
+  it.each([[1, 5], [2, 10], [3, 20], [7, 320], [8, 360], [30, 360]])('after %i failures alone it waits %i minutes', (aloneFailures, minutes) => {
+    expect(inMinutes(facts([suspect('o/r', 1, { askedAt: NOW, aloneFailures })], 0))).toBe(minutes);
+  });
+
+  it('is neither deferred nor asked while it rests', () => {
+    expect(isDeferred(suspect('o/r', 2))).toBe(false);
+    expect(nextRequestAt(facts([suspect('o/r', 2, { asleep: true })], 0))).toBe(Infinity);
   });
 });
 

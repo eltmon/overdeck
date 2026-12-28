@@ -48,6 +48,8 @@ export interface SimulatedRepository {
   runs?: SimulatedRun[];
   /** The message GitHub answers instead of the repository. */
   unreadable: string | null;
+  /** Every pulse that holds it ends with HTTP 502. */
+  tooLarge?: boolean;
 }
 export interface SimulatedRequest { at: number; kind: 'graphql' | 'rest'; path: string; repositories: string[]; status: number; etag?: string | undefined }
 
@@ -61,6 +63,8 @@ export class SimulatedGitHub {
   down = false;
   /** Fails a request that would have been answered. */
   fail: ((request: SimulatedRequest) => Error | null) | null = null;
+  /** A pulse about more repositories gets half an answer, and the error of GitHub's limit for one question. */
+  limitAt = Infinity;
   perPage = 100;
   inFlight = 0;
   mostInFlight = 0;
@@ -92,7 +96,10 @@ export class SimulatedGitHub {
       return this.#send({ kind: 'graphql', path: 'checks', repositories: commits.map(({ repository }) => repository) }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
     }
     const repositories = this.#targets(query).map((target) => target.repository);
-    return this.#send({ kind: 'graphql', path: 'graphql', repositories }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
+    return this.#send({ kind: 'graphql', path: 'graphql', repositories }, signal, () => {
+      if (repositories.some((name) => this.repositories.get(name.toLowerCase())?.tooLarge)) throw new Error('GitHub GraphQL: HTTP 502');
+      return { status: 200, result: this.answerGraphql(query) };
+    });
   };
 
   /** The answer to one pulse, or to a question for the checks of several commits. */
@@ -100,7 +107,13 @@ export class SimulatedGitHub {
     if (query.startsWith('query Checks')) return this.#checksOf(this.#commits(query));
     const errors: unknown[] = [];
     const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
-    for (const { alias, repository, body } of this.#targets(query)) {
+    const targets = this.#targets(query);
+    for (const [index, { alias, repository, body }] of targets.entries()) {
+      if (targets.length > this.limitAt && index >= targets.length / 2) {
+        data[alias] = null;
+        errors.push({ path: [alias], message: 'Resource limits for this query exceeded.' });
+        continue;
+      }
       const found = this.repositories.get(repository.toLowerCase());
       const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
       data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
