@@ -9,7 +9,7 @@ A part is either tried, with a day and a result, or not tried with the real serv
 | Part | Tried | Day (UTC) | Result | Evidence or issue |
 | --- | --- | --- | --- | --- |
 | [GitHub Issues](#github-issues) | yes | 2026-12-28 | Works from the mention to "ready to merge": one start, one status comment edited in place, the question and its answer, stop, and no second run for a delivery sent again. Defect: a project added while the dashboard runs has its events refused until a restart ([#7792](https://github.com/eltmon/overdeck/issues/7792)) | [Run](../.pan/uat/pan-7779/github-issues.md) |
-| [Jira Cloud](#jira-cloud) | no | | Not tried with the real service: it needs an Atlassian sign-in, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
+| [Jira Cloud](#jira-cloud) | yes | 2026-12-28 | Works from the label to the merge, with Jira Cloud's own automation rules and the overdeck.ai inbox: one status comment edited in place, the question and its answer, "ready to merge", and stop. No defect found | [Run](../.pan/uat/pan-7779/jira-cloud.md) |
 | [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed and tried again with a real Jira the same day; each repair holds: a project without a `workspace:` block refused the first start and committed Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira said "working" when no agent ran ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links used port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [First try](../.pan/uat/pan-7673/jira-data-center.md), [repairs](../.pan/uat/pan-7779/jira-repairs.md) |
 | [Rally](#rally) | no | | Not tried with the real service: Rally has no free test access, and no Rally outside an employer or customer is known. Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605) | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: the operator chose on 2026-12-28 to leave it untested. It needs a second account | [PAN-7779](https://github.com/eltmon/overdeck/issues/7779) |
@@ -75,7 +75,7 @@ This part needs nobody else. Prepare machine F first, because the test license r
 4. Create a personal access token. Put it and `http://127.0.0.1:8095` in F's `config.yaml` as `tracker_keys.jira` and `tracker_keys.jira_base_url`, not in `~/.overdeck.env`, which every dashboard reads. Restart F.
 5. Give the test repository a CI job. Without a green pipeline Overdeck never posts "ready to merge".
 6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist. An agent can make both rules and the allowlist entry through Jira's REST interfaces (`/rest/cb-automation/latest/project/<id>/rule`, `/rest/whitelist/latest/`).
-7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge`; the "done" comment arrives. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
+7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge` after the "ready to merge" comment; the status comment says "merged". Overdeck posts one result comment per run, so a "done" comment arrives only when no "ready to merge" comment came first. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
 
 **Cleanup.** Stop F by the pid that listens on 3413. Remove both containers and the network `odf-net`. Keep F's home, `~/Projects/overdeck-factory-check` and the GitLab repository for the next run.
 
@@ -99,14 +99,14 @@ Runs on the main dashboard, because the App's events arrive only there. The priv
 
 Runs on the main dashboard with an inbox trigger, because Jira Cloud's events come in through the overdeck.ai inbox.
 
-1. Somebody signs in to Atlassian with a private account. Create a free site `overdeck-factory-check` with project `ODC` and an API token.
+1. Somebody signs in to Atlassian with a private account. Create a free site `overdeck-factory-check` with project `ODC` and an API token. Atlassian emails a code before it shows the token page, so that person must be there to create the token and to revoke it.
 2. Register project `odc`. Put the token, the email and the site in Settings → Tracker Keys. Move the token through a protected field, never through the chat.
-3. Run `pan triggers add odc --jira-project odc --allow me --inbox` and build the two printed rules in Jira. If the inbox is refused, send the printed body with `curl` after the real label or comment, and record "automation rule not tried".
-4. Run step 7 of [Jira Data Center](#jira-data-center) without the second user. The test repository needs a CI job here too.
+3. Run `pan triggers add odc --jira-project odc --allow me --inbox` and build the two printed rules in Jira, under **Space settings → Automation**, where Jira calls them flows. An agent can also make them through Jira's [automation REST interface](https://developer.atlassian.com/cloud/automation/rest/api-group-rule-management/). If the inbox is refused, send the printed body with `curl` after the real label or comment, and record "automation rule not tried".
+4. Run step 7 of [Jira Data Center](#jira-data-center) without the second user. The test repository needs a CI job here too. Jira Cloud has no allowlist to fill.
 
-**Cleanup.** Remove the trigger, the keys and the project, and delete the API token. Keep the site.
+**Cleanup.** Remove the trigger in **Settings → Anywhere → Triggers**, which also deletes its inbox. Do not use `pan triggers remove` here: it leaves the inbox behind. Stop the `ODC` agents, delete the two rules, remove the keys and the project, and revoke the API token. Keep the site.
 
-**Status (2026-12-28): not tried with the real service.** The operator was asked for the sign-in and had not answered.
+**Status (2026-12-28): tried, works.** No defect found. Evidence: [the run](../.pan/uat/pan-7779/jira-cloud.md).
 
 ## Rally
 
