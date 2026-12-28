@@ -120,6 +120,7 @@ export async function reapIssueResidue(
   // PAN-6944: a spanning issue also needs every member's own merge proof, clean
   // member worktrees and no commit outside each merged PR, or every worktree stays.
   let dirtyReason: string | null = null;
+  let mayBeOpen = false;
   let members: IssueMemberRoot[] = [];
   if (reapDisk) {
     dirtyReason = await workLostByRemoval(workspacePath, issueId.toUpperCase(), 'merged');
@@ -138,6 +139,7 @@ export async function reapIssueResidue(
       if (notClosed) {
         dirtyReason = notClosed;
         reapDisk = false;
+        mayBeOpen = true;
       }
     }
   }
@@ -150,7 +152,8 @@ export async function reapIssueResidue(
   // there is anything to tear down; `undefined`/`null` (reactive close path,
   // or Docker unreadable) tears down unconditionally as before.
   const docker = options.dockerResidue;
-  const runTeardown = !docker || docker.stack || (docker.volumes && reapDisk);
+  // PAN-7527: opened again a moment ago, or nobody knows: then its stack goes on running.
+  const runTeardown = !mayBeOpen && (!docker || docker.stack || (docker.volumes && reapDisk));
   if (runTeardown) {
     didWork = true;
     try {

@@ -1,9 +1,11 @@
 /**
- * PAN-7527: what a close-out knew when it closed its issue, for the clean-up that the same process runs a minute later: that
- * the issue is closed, and its merged pull request. In memory only: without a note the clean-up asks GitHub, as after a restart.
+ * PAN-7527: the merged pull request of an issue, as its close-out has just read it, for the clean-up that the same process
+ * runs a minute later. A merge is final, so nobody has to look for it again. In memory only: without a note the clean-up
+ * asks GitHub, as after a restart.
  *
- * It starts a clean-up and never allows a removal. Right before one the tracker is asked live (`confirmClosedForRemoval`),
- * and git compares the branches as they are then with the merged head.
+ * The rule: a kept answer may start work, never end it. So the note says nothing about whether the issue is still closed: a
+ * person can open it again, and the dashboard may hear of it minutes later. The clean-up asks the tracker live before it stops anything, and
+ * once more before it removes anything, and git compares the branches as they are then with the merged head.
  */
 import type { IssuePrEndpointResponse } from '../overdeck/pull-requests.js';
 
