@@ -61,10 +61,10 @@ export function subscribeSettingsSection(onSection: (sectionId: string) => void)
 /**
  * Show Settings scrolled to `sectionId` from any page (PAN-4869): a dialog opened
  * by the Anywhere dialog host may sit over another tab. Uses the URL door, as
- * openSessionVaultSettings does.
+ * openSessionVaultSettings does. `null` opens the top of the page (PAN-7826).
  */
-export function openSettingsSection(sectionId: string): void {
-  requestSettingsSection(sectionId);
+export function openSettingsSection(sectionId: string | null): void {
+  if (sectionId !== null) requestSettingsSection(sectionId);
   if (window.location.pathname === '/settings') return;
   window.history.pushState({ tab: 'settings' }, '', '/settings');
   window.dispatchEvent(new PopStateEvent('popstate'));

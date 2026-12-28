@@ -53,6 +53,9 @@ import { ensureSyntaxTheme, highlight, syntaxThemeName } from '../../lib/syntaxT
 import { TranscriptLink, useTranscriptConversation } from './TranscriptPullRequestLink';
 import { ConversationReferenceLink } from './ConversationReferenceLink';
 import { remarkConversationReferences } from './remarkConversationReferences';
+import { remarkSettingsPaths } from './remarkSettingsPaths';
+import { SettingsPathLink } from '../settings-path/SettingsPathLink';
+import { settingsPlaceFromHref } from '../settings-path/settingsLinkMode';
 import { useConversationReferences } from './useConversationReferences';
 import { EMPTY_CONVERSATION_REFS, parseConversationHref, type ConversationRef, type ConversationRefMap } from '../../lib/conversationReferences';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -488,6 +491,10 @@ function makeComponents(
         return <ConversationReferenceLink conversationRef={conversationRef} className={styles.mdLink}>{children}</ConversationReferenceLink>;
       }
 
+      // PAN-7826: a path remarkSettingsPaths found, or a link the agent wrote itself.
+      const settings = settingsPlaceFromHref(href);
+      if (settings) return <SettingsPathLink place={settings.id} className={styles.mdLink}>{children}</SettingsPathLink>;
+
       const classified = classifyDocHref(href);
 
       if (docLocation) {
@@ -646,7 +653,8 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   const remarkPlugins = useMemo(
     () => [
       remarkGfm,
-      ...(docLocation ? [remarkHeadingSlugs] : []),
+      // PAN-7826: directly after GFM, so the plugins below skip its links. A previewed file may document another product.
+      ...(docLocation ? [remarkHeadingSlugs] : [remarkSettingsPaths]),
       [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
       [remarkBareFileTextLinks, { cwd }],
       ...(softBreaks ? [remarkSoftBreaks] : []),

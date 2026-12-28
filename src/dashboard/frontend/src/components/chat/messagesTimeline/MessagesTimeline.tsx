@@ -44,6 +44,7 @@ import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
+import { useTranscriptReturn } from './useTranscriptReturn';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { MessageBars } from '../messageBars/MessageBars';
 import { useBarJump } from '../messageBars/useBarJump';
@@ -447,14 +448,18 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     : null;
   const searchHighlightTerms = useMemo(() => extractSearchHighlightTerms(searchQuery), [searchQuery]);
 
+  const unpinFromBottom = useCallback(() => {
+    isPinnedToBottomRef.current = false;
+    userScrollIntentRef.current = true;
+    setShowScrollToBottom(true);
+  }, []);
+
   const scrollToRow = useCallback((rowIndex: number, rowId: string) => {
     // PAN-6356 (CodeRabbit): any navigation — bookmark, search or target jump
     // — must cancel a prior needs-you passage reveal, not just a newer one.
     passageRevealCancelRef.current?.();
     passageRevealCancelRef.current = null;
-    isPinnedToBottomRef.current = false;
-    userScrollIntentRef.current = true;
-    setShowScrollToBottom(true);
+    unpinFromBottom();
 
     const scrollRenderedRowIntoView = () => {
       const selector = `[data-search-row-id="${escapeDataAttributeValue(rowId)}"]`;
@@ -470,7 +475,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     requestAnimationFrame(scrollRenderedRowIntoView);
-  }, [firstUnvirtIdx, rowVirtualizer]);
+  }, [firstUnvirtIdx, rowVirtualizer, unpinFromBottom]);
 
   const goToMatch = useCallback((nextIndex: number) => {
     if (searchMatches.length === 0) return;
@@ -540,6 +545,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     ...jumpThrough,
     request: jumpRequest,
     settle: (nonce, state) => { if (state !== 'loading') bookmarksCtx?.resolveJump(nonce, state === 'found'); },
+  });
+
+  useTranscriptReturn({
+    rows, hasOlder: jumpThrough.hasOlder, loadOlderUntil: onLoadOlderUntil,
+    conversationName, scrollRef: scrollContainerRef, scrollToRow, unpin: unpinFromBottom,
   });
 
   useEffect(() => {
