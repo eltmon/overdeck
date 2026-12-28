@@ -59,9 +59,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   answers, pull requests and results in the thread. Questions and permission requests go to the person who started the
   work by direct message (PAN-6602): `slack-ask-watch.ts` sends and closes them, `slack-ask-sources.ts` reads what waits
   and calls its door, `slack-asks.ts` takes the click or reply, and `slack-ask-store.ts` keeps `slack-asks.json`.
-  `delegation-conversations.ts` holds what the Linear and Slack
-  relays share. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and
-  "Slack questions and permissions".
+  `delegation-conversations.ts` holds what the Linear and Slack relays share. See `docs/CONNECT-SERVICE.md`,
+  "Slack on the machine" and "Slack questions and permissions".
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
