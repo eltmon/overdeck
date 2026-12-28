@@ -184,13 +184,13 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     isOpen: view.isOpen,
     filter: view.filter,
     keptNew: view.keptNew,
-    open: (filter = view.filter, keptNew) => {
+    open: (filter, keptNew) => {
       if (!view.isOpen) {
         onOpen();
         // The note about an answer that is gone belongs to the list that showed it.
         setJump((previous) => (previous?.state === 'missing' ? null : previous));
       }
-      setView({ owner, isOpen: true, filter, keptNew: keptNew ?? new Set(rows.filter(isNewQuestion).map((row) => row.id)) });
+      setView({ owner, isOpen: true, filter: filter ?? view.filter, keptNew: keptNew ?? new Set(rows.filter(isNewQuestion).map((row) => row.id)) });
     },
     close,
     buttonRef,
