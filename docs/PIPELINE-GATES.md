@@ -5785,6 +5785,10 @@ Because the trial source is `synthetic`, the report always prints
 `Trial data: synthetic` and the no-claim line, whatever the decision would
 otherwise be (D-14): synthetic data never supports an effectiveness claim.
 
+**Tries with the real services.** The pilot never talks to a real tracker.
+[FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md) lists which parts were tried with
+the real service, on which day and with what result.
+
 **Limitations.** The pilot runs on synthetic fixtures only; it draws no
 conclusion from real trial data and starts no real 20-issue trial (that is
 future work, outside this harness). The `channels` slice covers the shared
