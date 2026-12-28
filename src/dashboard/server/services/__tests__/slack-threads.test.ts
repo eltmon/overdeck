@@ -67,7 +67,7 @@ describe('SlackThreadStore', () => {
       starting: { id: 's1', at: NOW },
       choice: { id: 'c1', at: NOW },
       issue: { ...RUN, lastState: 'working', postedKeys: ['pr:7'] },
-      conversation: { name: 'brave-otter', startedBy: 'U1', turn: TURN },
+      conversation: { name: 'brave-otter', startedBy: 'U1', turn: { ...TURN, waitedUntil: NOW } },
     });
     await put(written);
     await expect(open().get(written.key)).resolves.toEqual(written);

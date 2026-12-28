@@ -195,7 +195,8 @@ function blocksOf(text: string, buttons: readonly SlackButton[]): unknown[] {
 function directBody({ headline, details, buttons }: SlackDirectMessage): Record<string, unknown> {
   const elements = [
     { type: 'rich_text_section', elements: [{ type: 'text', text: headline }] },
-    ...(details === null ? [] : [{ type: 'rich_text_preformatted', elements: [{ type: 'text', text: details }] }]),
+    // Slack may refuse an empty text element.
+    ...(details === null || details === '' ? [] : [{ type: 'rich_text_preformatted', elements: [{ type: 'text', text: details }] }]),
   ];
   return {
     text: escapeText(headline),

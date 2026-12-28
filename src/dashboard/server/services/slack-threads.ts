@@ -49,6 +49,9 @@ export interface SlackIssueRun {
   readonly postedKeys: readonly string[];
 }
 
+/** A waiting turn. `waitedUntil`: a person was still needed until then, so the 30 minutes count from there (PAN-6602). */
+export type SlackConversationTurn = ConversationTurn & { readonly waitedUntil?: number };
+
 export interface SlackThreadRecord {
   /** `slackRecordKey(installationId, channel, threadTs)`. */
   readonly key: string;
@@ -70,7 +73,7 @@ export interface SlackThreadRecord {
    * `turn` is set while a message in the conversation waits for its answer. `startedBy` is the Slack user
    * whose message opened the conversation; null in a record from before PAN-6602.
    */
-  readonly conversation: { readonly name: string; readonly startedBy: string | null; readonly turn: ConversationTurn | null } | null;
+  readonly conversation: { readonly name: string; readonly startedBy: string | null; readonly turn: SlackConversationTurn | null } | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -125,8 +128,10 @@ function issueOf(value: unknown): SlackIssueRun | null | undefined {
   return { issueId, runId, startedBy: startedByOf(startedBy), lastState, postedKeys };
 }
 
-function isTurnOrNull(value: unknown): value is ConversationTurn | null {
-  return value === null || (isObject(value) && isNumber(value['sentAt']) && isTextOrNull(value['baselineMessageId']) && isNumber(value['attempts']));
+function isTurnOrNull(value: unknown): value is SlackConversationTurn | null {
+  if (value === null) return true;
+  if (!isObject(value) || !isNumber(value['sentAt']) || !isTextOrNull(value['baselineMessageId']) || !isNumber(value['attempts'])) return false;
+  return value['waitedUntil'] === undefined || isNumber(value['waitedUntil']);
 }
 
 function conversationOf(value: unknown): SlackThreadRecord['conversation'] | undefined {

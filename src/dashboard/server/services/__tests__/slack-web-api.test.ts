@@ -125,6 +125,12 @@ describe('direct messages', () => {
     expect(json()).toEqual({ users: 'U2' });
   });
 
+  it('sends no details block for a request that shows no text', async () => {
+    answer({ ok: true, ts: '1.5' });
+    await client().postDirect('T1', 'D7', { headline: HEADLINE, details: '', buttons: [] });
+    expect(sent[0]!.body).not.toContain('rich_text_preformatted');
+  });
+
   it('puts the details in a preformatted block and only the headline in text', async () => {
     answer({ ok: true, ts: '1.5' });
     expect(await client().postDirect('T1', 'D7', { headline: HEADLINE, details: COMMAND, buttons: BUTTONS })).toBe('1.5');

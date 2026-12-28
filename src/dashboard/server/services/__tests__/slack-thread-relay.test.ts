@@ -13,7 +13,10 @@ import { noteUnreachable, resetBreakersForTests } from '../../../../lib/network/
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { NO_ANSWER_RESPONSE, STILL_WORKING_RESPONSE, type RelayMessage } from '../delegation-conversations.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
-import { SlackNotReached, type SlackAskWait } from '../slack-ask-watch.js';
+import type { PendingAsk } from '../slack-ask-sources.js';
+import { SlackAskStore } from '../slack-ask-store.js';
+import { SlackAskWatch, SlackNotReached, type SlackAskWait } from '../slack-ask-watch.js';
+import { SlackAsks } from '../slack-asks.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { SLACK_ASK_SETTLE_MS, SLACK_RELAY_MAX_ATTEMPTS, SLACK_RELAY_TICK_MS, startSlackThreadRelay, type SlackThreadRelay } from '../slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
@@ -293,6 +296,50 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
     clock = SENT_AT + 31 * 60_000;
     await passes(1);
     expect(texts()).toEqual([STILL_WORKING_RESPONSE]);
+  });
+
+  // The real watch: an ask that cannot be sent is closed at the start of the wait, not at its end.
+  it.each([
+    ['is not allowed any more', 'U1', [SLACK_TEXT.askUnreachable, ANSWER]],
+    ['is not known', null, [ANSWER]],
+  ])('posts the real reply after a wait of 45 minutes when the person who started it %s', async (_label, startedBy, expected) => {
+    relay.stop();
+    const ask: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: QUESTION, header: '', multiSelect: false, options: [] }] };
+    let pending: PendingAsk[] = [];
+    const post = async (_team: string, body: SlackPost): Promise<void> => void posts.push(body);
+    const shared = {
+      store: new SlackAskStore(() => join(dir, 'slack-asks.json')),
+      api: { post, postEphemeral: async () => undefined, updateDirect: async () => undefined, openDirect: async () => 'D1', postDirect: async () => '1.1' },
+      installs: { get: async () => ({ installer: { id: 'U9', name: 'Admin' }, allowlist: [] }) as never },
+      sources: { read: async () => pending, answer: async () => ({ kind: 'delivered' as const }) },
+      now: () => clock,
+      log: () => undefined,
+    };
+    let ids = 0;
+    const watch = new SlackAskWatch({ ...shared, asks: new SlackAsks(shared), newId: () => `ask-${(ids += 1)}` });
+    relay = startSlackThreadRelay({
+      store, api: { post }, isStarting: () => false, asks: watch, enabled: async () => true, derivedState: () => null,
+      activity: async () => activity, recentMessages: async () => messages, now: () => clock, log: () => undefined,
+    });
+    const run = async (from: number, to: number): Promise<void> => {
+      for (let minute = from; minute <= to; minute += 1) {
+        clock = SENT_AT + minute * 60_000;
+        await relay.reconcileNow();
+      }
+    };
+
+    await put({ conversation: { name: 'otter', startedBy, turn: TURN } });
+    pending = [ask];
+    messages = [message(QUESTION, SENT_AT + 55_000)];
+    await run(1, 45);
+    // Answered in Overdeck. The conversation then works for 28 minutes.
+    pending = [];
+    activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm3' };
+    await run(46, 73);
+    activity = { ...ENDED, lastMessageId: 'm4' };
+    messages = [...messages, message(ANSWER, clock)];
+    await run(74, 76);
+    expect(texts()).toEqual(expected);
   });
 
   it('looks at the asks before the threads, and an unreachable Slack ends the pass there', async () => {

@@ -36,13 +36,15 @@ import { gaveNoAnswer } from './linear-command-run.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
 import { SlackNotReached, type SlackAskWatch } from './slack-ask-watch.js';
 import { safeAnswer, SLACK_TEXT } from './slack-request.js';
-import type { SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
+import type { SlackConversationTurn, SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
 import { isSlackTransient, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
 
 export const SLACK_RELAY_TICK_MS = 10_000;
 export const SLACK_RELAY_MAX_ATTEMPTS = 20;
 /** After an ask closed, the transcript may need this long to show the answer and the work that follows. */
 export const SLACK_ASK_SETTLE_MS = 15_000;
+/** How far ahead the end of a wait is written; one write per minute while a conversation waits. */
+export const SLACK_WAIT_LEASE_MS = 60_000;
 
 export interface SlackThreadRelayDeps {
   readonly store: Pick<SlackThreadStore, 'pending' | 'get' | 'update'>;
@@ -148,7 +150,7 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
       if (conversation === null || turn === null) return;
       const closedAt = await asks.lastClosedAt(conversation.name);
       let lastMessageId: string | null = null;
-      const reading = await readTurn(conversation.name, { ...turn, timeoutFrom: closedAt }, now(), {
+      const reading = await readTurn(conversation.name, { ...turn, timeoutFrom: Math.max(closedAt ?? 0, turn.waitedUntil ?? 0) }, now(), {
         activity: async (name) => {
           const state = await activity(name);
           if (state.kind === 'read') lastMessageId = state.lastMessageId;
@@ -156,17 +158,12 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
         },
         recentMessages,
       });
-      if (reading.kind === 'waiting') return;
       if (reading.kind === 'unreadable') return this.note(`${reading.step}_unreadable`);
       if (reading.kind !== 'ended') {
         // Asked after the read above, so a question that this reading took for the answer is seen here.
         const wait = await asks.waitOf(conversation.name);
-        if (wait === 'pending' && lastMessageId !== null) {
-          // The answer is a message after this one. `readTurn` allows for clock slack, which must not reach back to it.
-          const held = { ...turn, sentAt: now() + ANSWER_CLOCK_SLACK_MS, baselineMessageId: lastMessageId };
-          return this.save({ conversation: { ...conversation, turn: held } });
-        }
-        if (wait === 'pending' || wait === 'open') return;
+        if (wait === 'pending') return this.hold(conversation, turn, reading.kind === 'waiting' ? null : lastMessageId);
+        if (reading.kind === 'waiting' || wait === 'open') return;
         if (wait === 'unread' && reading.kind !== 'timed_out') return this.note('wait_unreadable');
         if (closedAt !== null && now() - closedAt < SLACK_ASK_SETTLE_MS) return;
       }
@@ -178,6 +175,18 @@ export function startSlackThreadRelay(deps: SlackThreadRelayDeps): SlackThreadRe
       this.note(sent === 'posted' ? reading.kind : 'gave_up');
       // An ended conversation leaves the record, so the next mention opens a new one.
       await this.save({ conversation: reading.kind === 'ended' ? null : { ...conversation, turn: null } });
+    }
+
+    /**
+     * The conversation waits for a person now. The time is kept on the turn, because the close of an ask is
+     * the end of the wait only when the ask was sent. It is kept a minute ahead, which saves most writes.
+     * `questionId` is the last message of a turn that has ended: the answer is a message after it, so the
+     * turn starts again there. `readTurn` allows for clock slack, which must not reach back to it.
+     */
+    private async hold(conversation: NonNullable<SlackThreadRecord['conversation']>, turn: SlackConversationTurn, questionId: string | null): Promise<void> {
+      if (questionId === null && (turn.waitedUntil ?? 0) > now()) return;
+      const restart = questionId === null ? {} : { sentAt: now() + ANSWER_CLOCK_SLACK_MS, baselineMessageId: questionId };
+      await this.save({ conversation: { ...conversation, turn: { ...turn, ...restart, waitedUntil: now() + SLACK_WAIT_LEASE_MS } } });
     }
 
     private async reportIssue(): Promise<void> {
