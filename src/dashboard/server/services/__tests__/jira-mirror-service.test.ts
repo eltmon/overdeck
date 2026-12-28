@@ -15,7 +15,7 @@ import { TrackerError } from '../../../../lib/errors.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../../lib/tracker/interface.js';
 import { JiraTracker, type JiraCommentDetail } from '../../../../lib/tracker/jira.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
-import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
+import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorDeps, type JiraMirrorTracker } from '../jira-mirror-service.js';
 
 const SITE = 'https://acme.atlassian.net';
 const KEY = jiraDelegationKey(SITE, 'ACME-12');
@@ -136,6 +136,7 @@ function start(): JiraMirror {
     derivedState: () => derived,
     runningAgent: async () => 'agent-acme-12',
     pendingQuestions: async () => questions,
+    workStartNotice: () => null,
     log,
   });
 }
@@ -316,6 +317,7 @@ describe('startJiraMirror (PAN-6508)', () => {
       derivedState: () => derived,
       runningAgent: async () => null,
       pendingQuestions: async () => [],
+      workStartNotice: () => null,
       log,
     });
     await mirror.reconcileNow();
@@ -370,6 +372,51 @@ describe('startJiraMirror (PAN-6508)', () => {
     expect(posted).toHaveLength(1);
     expect(await store.get(KEY)).toMatchObject({ question: { toolId: 'toolu_1' }, postedKeys: ['q:toolu_1'] });
     expect(jira.statusComments()[0]!.body).toContain('Waiting for an answer to the question below.');
+  });
+
+  it('says that the agent waits or did not start, then starting, then working (PAN-7729)', async () => {
+    let agent: string | null = null;
+    let inFlight = false;
+    const workStartNotice = vi.fn<NonNullable<JiraMirrorDeps['workStartNotice']>>(() => 'waiting');
+    mirror.stop();
+    mirror = startJiraMirror({
+      store,
+      trackerFor: async () => jira,
+      issueLink: () => 'https://box/issues/x',
+      derivedState: () => derived,
+      runningAgent: async () => agent,
+      pendingQuestions: async () => [],
+      startInFlight: () => inFlight,
+      workStartNotice,
+      log,
+    });
+    const body = () => jira.statusComments()[0]!.body;
+    derived = state('working', null);
+
+    await mirror.reconcileNow();
+    expect(body()).toContain('the agent is waiting to start.');
+    workStartNotice.mockReturnValue('not-started');
+    await mirror.reconcileNow();
+    expect(body()).toContain('ACME-12: The agent did not start after planning.');
+    expect(body()).not.toContain('working');
+    expect(workStartNotice).toHaveBeenCalledWith('ACME-12');
+
+    inFlight = true;
+    await mirror.reconcileNow();
+    expect(body()).toContain('is working on ACME-12: starting.');
+
+    inFlight = false;
+    agent = 'agent-acme-12';
+    await mirror.reconcileNow();
+    expect(body()).toContain('is working on ACME-12: working.');
+    expect(jira.statusComments()).toHaveLength(1);
+
+    agent = null;
+    derived = state('in-review');
+    workStartNotice.mockClear();
+    await mirror.reconcileNow();
+    expect(body()).toContain('is working on ACME-12: in review.');
+    expect(workStartNotice).not.toHaveBeenCalled();
   });
 
   it('reconciles pending records on the 30 s tick and stops with stop()', async () => {

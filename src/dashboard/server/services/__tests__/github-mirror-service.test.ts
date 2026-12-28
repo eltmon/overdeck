@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { GitHubIssueApiError } from '../../../../lib/github-issue-comments.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
-import { startGitHubMirror, TICK_MS, type GitHubMirror } from '../github-mirror-service.js';
+import { startGitHubMirror, TICK_MS, type GitHubMirror, type GitHubMirrorDeps } from '../github-mirror-service.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { networkCall } from '../../../../lib/network/network-call.js';
 import { MAX_WAIT_MS, resetBreakersForTests } from '../../../../lib/network/breaker.js';
@@ -38,6 +38,7 @@ function start(dashboardUrl = 'https://overdeck.localhost') {
     store, dashboardUrl, create, edit, find, repositories: async () => repositories,
     botLogin: async () => 'overdeck-agent[bot]', runningAgent: async () => 'agent-web-42',
     pendingQuestions: async () => questions, derivedState: () => ({ issueId, state, pr }), log: vi.fn(),
+    startInFlight: () => false, workStartNotice: () => null,
   });
 }
 
@@ -79,6 +80,55 @@ describe('GitHub mirror', () => {
     expect(comments.get(1)).toContain('WEB-42: merged.');
     expect(comments.get(2)).toContain('@alice WEB-42 is ready: [#57](' + pr.url + ')');
     expect(await store.pending()).toEqual([]);
+  });
+
+  it('says that the agent waits or did not start, then starting, then working (PAN-7729)', async () => {
+    let agent: string | null = null;
+    let inFlight = false;
+    let withPr = false;
+    const workStartNotice = vi.fn<NonNullable<GitHubMirrorDeps['workStartNotice']>>(() => 'waiting');
+    mirror.stop();
+    mirror = startGitHubMirror({
+      store, create, edit, find, repositories: async () => repositories, botLogin: async () => 'overdeck-agent[bot]',
+      runningAgent: async () => agent, pendingQuestions: async () => [],
+      derivedState: () => ({ issueId, state, ...(withPr ? { pr } : {}) }), log: vi.fn(),
+      startInFlight: () => inFlight, workStartNotice,
+    });
+
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('Overdeck tries again by itself. Mention `@overdeck-agent` in a new comment to start it now.');
+    workStartNotice.mockReturnValue('not-started');
+    await mirror.reconcileNow();
+    expect(comments.get(1)!.split('\n').slice(0, 4)).toEqual([
+      '<!-- overdeck:status:run-1 -->',
+      '**Overdeck** WEB-42: The agent did not start after planning.',
+      '',
+      '- Mention `@overdeck-agent` in a new comment to try again. The Overdeck dashboard shows why it did not start.',
+    ]);
+    expect(comments.get(1)).toContain('- Last request (alice): sent to the agent.');
+    expect(comments.get(1)).not.toContain('working');
+    expect(workStartNotice).toHaveBeenCalledWith(issueId);
+
+    workStartNotice.mockReturnValue('held');
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('Automatic starts are paused in Overdeck.');
+
+    inFlight = true;
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('is working on WEB-42: starting.');
+
+    inFlight = false;
+    agent = 'agent-web-42';
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('is working on WEB-42: working.');
+    expect(comments.size).toBe(1);
+
+    agent = null;
+    withPr = true;
+    workStartNotice.mockClear();
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('is working on WEB-42: working.');
+    expect(workStartNotice).not.toHaveBeenCalled();
   });
 
   it('ignores an old merge and finishes a subsequent close without a result', async () => {

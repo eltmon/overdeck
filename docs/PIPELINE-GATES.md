@@ -4331,6 +4331,14 @@ strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Plan ready"
 card, with its existing Start work button (`POST /api/agents`) unchanged.
 
+The Jira and GitHub status comments say the same to people in the tracker
+(PAN-7729). When a started run has no pull request and no running agent, the
+mirror reads the journal itself (`workStartNoticeOf` in
+`services/delegation-agents.ts`), because no `handoff.*` entry refreshes the
+cached derived state. The comment says that the agent did not start, waits, or
+is held by paused automatic starts, and never prints the recorded error. While
+a start that the intake launched has not exited, it says `starting`.
+
 ### Work agent never started: pane up, kickoff lost (PAN-6792)
 
 `spawnAgent` pastes the kickoff into the new pane and presses Enter from the

@@ -14,7 +14,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
-import { answerableFromTracker } from './delegation-agents.js';
+import { answerableFromTracker, stalledStartText, STARTING_REQUEST_NOTES, type WorkStartNotice } from './delegation-agents.js';
 import type { JiraDelegationRecord as Run, JiraNote } from './jira-delegations.js';
 
 export const JIRA_COMMENT_PREFIX = '**[Overdeck]**';
@@ -109,6 +109,8 @@ export interface JiraStatusFacts {
   readonly derived: DerivedIssueState | null;
   readonly planning: boolean;
   readonly questions: readonly PendingQuestion[];
+  /** Why no work agent runs, or null when one does or the run is past its start. */
+  readonly notice: WorkStartNotice | null;
 }
 
 function noteText(run: Run): string {
@@ -125,17 +127,24 @@ function sentence(text: string): string {
 }
 
 /** The status comment: the run's state, its pull request, the last request's result and the link. */
-export function renderStatus(run: Run, { derived, planning, questions }: JiraStatusFacts, link: string): string {
+export function renderStatus(run: Run, { derived, planning, questions, notice }: JiraStatusFacts, link: string): string {
   const note = noteText(run);
   const lines: string[] = [];
   if (run.state === 'started') {
-    const state = planning ? 'planning' : (derived && states[derived.state]) ?? 'starting';
-    lines.push(`${JIRA_COMMENT_PREFIX} is working on ${run.issueId}: ${state}.`, '');
+    const stalled = notice && notice !== 'starting' ? stalledStartText(notice, 'Comment `/overdeck start`') : null;
+    if (stalled) {
+      lines.push(`${JIRA_COMMENT_PREFIX} ${run.issueId}: ${stalled.headline}`, '', `- ${stalled.bullet}`);
+    } else {
+      const state = planning ? 'planning' : (notice !== 'starting' && derived && states[derived.state]) || 'starting';
+      lines.push(`${JIRA_COMMENT_PREFIX} is working on ${run.issueId}: ${state}.`, '');
+    }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
     if (questions.some(answerableFromTracker)) lines.push('- Waiting for an answer to the question below.');
     if (questions.some((set) => !answerableFromTracker(set))) lines.push('- A decision is waiting in Overdeck.');
-    if (note) lines.push(`- Last request (${run.requestedBy.name || run.requestedBy.id}): ${note}`);
+    if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) {
+      lines.push(`- Last request (${run.requestedBy.name || run.requestedBy.id}): ${note}`);
+    }
   } else {
     lines.push(`${JIRA_COMMENT_PREFIX} ${run.issueId}: ${note ? sentence(note) : `${sentence(run.state)}.`}`);
   }
