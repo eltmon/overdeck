@@ -3,16 +3,17 @@
  *
  * Chromium on Linux encrypts `v11` cookie values with a key it keeps in the Secret Service
  * (GNOME Keyring or KWallet's Secret Service interface), under the attribute
- * `application=<app>`. This module reads that secret over D-Bus with `dbus-next` (pure
- * JavaScript, loaded with a dynamic import so macOS and Windows never load it):
+ * `application=<app>`. This module reads that secret over D-Bus with a small client of our own
+ * (`session-bus.ts`):
  *
- *   1. Find the session bus: `DBUS_SESSION_BUS_ADDRESS`, else `/run/user/<uid>/bus`.
- *   2. `OpenSession('plain')`, then `SearchItems({ application })`.
+ *   1. Find the session bus: `DBUS_SESSION_BUS_ADDRESS` if it names a socket, else `/run/user/<uid>/bus`.
+ *   2. `SearchItems({ application })`.
  *   3. If every match is locked, `Unlock` them; a prompt path other than `/` is shown with
  *      `Prompt('')`, and the reader waits up to 60 s for `Completed`.
- *   4. `GetSecrets` and take the first non-empty secret.
+ *   4. `OpenSession` with an encrypted session (`secret-session.ts`); `plain` only when the keyring itself
+ *      answers that it cannot encrypt. Then `GetSecrets`, decrypt, and take the first non-empty secret.
  *
- * It never logs, and its results and errors never carry the secret: callers derive key bytes
+ * It logs one line, for a plain session, and its results and errors never carry the secret: callers derive key bytes
  * from it and drop it. The bus is disconnected on every path.
  *
  * PAN-6046 (D-3) adds `readLinuxSecretByAttributes` and `writeLinuxSecret`, which keep the saved-
@@ -21,13 +22,16 @@
  */
 import { access } from 'node:fs/promises';
 
+import { createSecretSession, PLAIN_ALGORITHM, plainCipher, SESSION_ALGORITHM, type SecretCipher } from './secret-session.js';
+import { sessionBusModule, SessionBusRefusal, socketPathOf } from './session-bus.js';
+
 export type LinuxSecretFailure = 'keychainItemMissing' | 'needsKeychainApproval' | 'keychainUnavailable';
 
 export type LinuxSecretResult =
   | { readonly ok: true; readonly secret: string }
   | { readonly ok: false; readonly reason: LinuxSecretFailure };
 
-/** The slice of a dbus-next interface proxy this reader calls. */
+/** The slice of a D-Bus interface proxy this reader calls. */
 interface DbusInterface {
   readonly [method: string]: unknown;
   on?: (signal: string, listener: (...args: unknown[]) => void) => void;
@@ -45,7 +49,7 @@ export interface DbusBus {
   on?: (event: 'error', listener: (cause: unknown) => void) => void;
 }
 
-/** The slice of the `dbus-next` module this reader uses. */
+/** The slice of `session-bus.ts` this reader uses. */
 export interface DbusModule {
   sessionBus(options: { readonly busAddress: string }): DbusBus;
   readonly Variant: new (signature: string, value: unknown) => unknown;
@@ -59,6 +63,8 @@ export interface LinuxSecretDeps {
 }
 
 export const SECRET_SERVICE_PROMPT_TIMEOUT_MS = 60_000;
+/** One session in 256 has a shared number that keyrings count differently. The next one is another session with another key. */
+const SESSION_TRIES = 4;
 
 const SECRETS_NAME = 'org.freedesktop.secrets';
 const SECRETS_PATH = '/org/freedesktop/secrets';
@@ -71,15 +77,12 @@ const defaultExists = (path: string) =>
     () => false,
   );
 
-const defaultLoadDbus = async (): Promise<DbusModule> => {
-  const loaded = (await import('dbus-next')) as unknown as { default?: DbusModule } & DbusModule;
-  return loaded.default ?? loaded;
-};
+const defaultLoadDbus = async (): Promise<DbusModule> => sessionBusModule;
 
 /** The session bus address, or null when there is none. */
 export async function sessionBusAddress(deps: LinuxSecretDeps = {}): Promise<string | null> {
   const env = deps.env ?? process.env;
-  if (env.DBUS_SESSION_BUS_ADDRESS) return env.DBUS_SESSION_BUS_ADDRESS;
+  if (env.DBUS_SESSION_BUS_ADDRESS && socketPathOf(env.DBUS_SESSION_BUS_ADDRESS)) return env.DBUS_SESSION_BUS_ADDRESS;
   const uid = deps.uid ?? process.getuid?.();
   if (uid === undefined) return null;
   const socket = `/run/user/${uid}/bus`;
@@ -91,6 +94,10 @@ class SecretServiceFailure extends Error {
     super(reason);
   }
 }
+
+class UnusableSession extends SecretServiceFailure {}
+/** The keyring answered that it cannot open an encrypted session. */
+class EncryptionUnsupported extends SecretServiceFailure {}
 
 const method = (iface: DbusInterface, name: string) => {
   const fn = iface[name];
@@ -126,12 +133,15 @@ async function completePrompt(bus: DbusBus, promptPath: string): Promise<boolean
   });
 }
 
-const secretBytes = (value: unknown): string | null => {
+const secretText = (value: unknown, cipher: SecretCipher): string | null => {
   // GetSecrets → { [item]: [session, parameters, value, contentType] }.
   if (!Array.isArray(value)) return null;
-  const bytes: unknown = value[2];
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return null;
-  return Buffer.from(bytes).toString('utf8');
+  const [, parameters, encrypted] = value as unknown[];
+  if (!(encrypted instanceof Uint8Array) || encrypted.length === 0) return null;
+  const secret = parameters instanceof Uint8Array ? cipher.decrypt(parameters, encrypted) : null;
+  // There is a secret and it cannot be read, which is not the same as none.
+  if (secret === null) throw new UnusableSession('keychainUnavailable');
+  return secret.length > 0 ? secret.toString('utf8') : null;
 };
 
 /** One lookup's outcome before a caller maps it to its own reasons. */
@@ -139,17 +149,48 @@ type Lookup =
   | { readonly ok: true; readonly secret: string }
   | { readonly ok: false; readonly reason: 'absent' | 'locked' | 'empty' | 'unavailable' };
 
-async function openSession(service: DbusInterface, dbus: DbusModule): Promise<string | null> {
-  const opened = await method(service, 'OpenSession')('plain', new dbus.Variant('s', ''));
-  const session = Array.isArray(opened) ? opened[1] : undefined;
-  return typeof session === 'string' ? session : null;
+interface OpenedSession { readonly path: string; readonly cipher: SecretCipher }
+
+/**
+ * Runs `use` in an encrypted session. When that session is refused or cannot be used, in a new one. In a plain one only
+ * when the keyring itself still answers that it cannot encrypt: no answer and a broken one never lead there.
+ */
+async function inSession<A>(service: DbusInterface, dbus: DbusModule, use: (session: OpenedSession) => Promise<A>): Promise<A> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await use(await openSession(service, dbus));
+    } catch (error) {
+      const isWorthAnother = error instanceof SessionBusRefusal || error instanceof UnusableSession || error instanceof EncryptionUnsupported;
+      if (!isWorthAnother) throw error;
+      if (tries < SESSION_TRIES) continue;
+      if (!(error instanceof EncryptionUnsupported)) throw error;
+      console.log('[browser] The keyring cannot encrypt on the session bus, so its secrets are read and written there as they are.');
+      return use(await openPlainSession(service, dbus));
+    }
+  }
+}
+
+async function openSession(service: DbusInterface, dbus: DbusModule): Promise<OpenedSession> {
+  const ours = createSecretSession();
+  const opened = await method(service, 'OpenSession')(SESSION_ALGORITHM, new dbus.Variant('ay', ours.publicKey)).catch((error: unknown) => {
+    throw error instanceof SessionBusRefusal && error.isUnsupported ? new EncryptionUnsupported('keychainUnavailable') : error;
+  });
+  const [output, path] = Array.isArray(opened) ? (opened as unknown[]) : [];
+  const theirs = (output as { value?: unknown } | null | undefined)?.value;
+  const cipher = theirs instanceof Uint8Array ? ours.cipherWith(theirs) : null;
+  if (typeof path !== 'string' || !cipher) throw new UnusableSession('keychainUnavailable');
+  return { path, cipher };
+}
+
+async function openPlainSession(service: DbusInterface, dbus: DbusModule): Promise<OpenedSession> {
+  const opened = await method(service, 'OpenSession')(PLAIN_ALGORITHM, new dbus.Variant('s', ''));
+  const path = Array.isArray(opened) ? (opened[1] as unknown) : undefined;
+  if (typeof path !== 'string') throw new SecretServiceFailure('keychainUnavailable');
+  return { path, cipher: plainCipher };
 }
 
 async function lookupOnBus(bus: DbusBus, dbus: DbusModule, attributes: Readonly<Record<string, string>>): Promise<Lookup> {
   const service = (await bus.getProxyObject(SECRETS_NAME, SECRETS_PATH)).getInterface(SERVICE_INTERFACE);
-  const session = await openSession(service, dbus);
-  if (session === null) return { ok: false, reason: 'unavailable' };
-
   const found = await method(service, 'SearchItems')({ ...attributes });
   const unlocked = stringArray(Array.isArray(found) ? found[0] : undefined);
   const locked = stringArray(Array.isArray(found) ? found[1] : undefined);
@@ -166,19 +207,23 @@ async function lookupOnBus(bus: DbusBus, dbus: DbusModule, attributes: Readonly<
     }
   }
 
-  const secrets = await method(service, 'GetSecrets')(items, session);
-  if (typeof secrets !== 'object' || secrets === null) return { ok: false, reason: 'empty' };
-  for (const item of items) {
-    const secret = secretBytes((secrets as Record<string, unknown>)[item]);
-    if (secret !== null) return { ok: true, secret };
-  }
+  const secret = await inSession(service, dbus, async (session) => {
+    const secrets = await method(service, 'GetSecrets')(items, session.path);
+    if (typeof secrets !== 'object' || secrets === null) return null;
+    for (const item of items) {
+      const text = secretText((secrets as Record<string, unknown>)[item], session.cipher);
+      if (text !== null) return text;
+    }
+    return null;
+  });
+  if (secret !== null) return { ok: true, secret };
   // Unlocking succeeded but the items still came back locked or empty.
   return { ok: false, reason: locked.length > 0 && unlocked.length === 0 ? 'locked' : 'empty' };
 }
 
 /**
  * Opens the session bus, runs `work` on it and disconnects. Rejects with `SecretServiceFailure`
- * when there is no bus, `dbus-next` cannot load, or the connection fails.
+ * when there is no bus, its client cannot load, or the connection fails.
  */
 async function withSessionBus<A>(deps: LinuxSecretDeps, work: (bus: DbusBus, dbus: DbusModule) => Promise<A>): Promise<A> {
   const busAddress = await sessionBusAddress(deps);
@@ -260,8 +305,6 @@ async function createOnBus(
   secret: string,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: 'locked' | 'unavailable' }> {
   const service = (await bus.getProxyObject(SECRETS_NAME, SECRETS_PATH)).getInterface(SERVICE_INTERFACE);
-  const session = await openSession(service, dbus);
-  if (session === null) return { ok: false, reason: 'unavailable' };
   const collectionPath = await method(service, 'ReadAlias')('default');
   if (typeof collectionPath !== 'string' || collectionPath === '/') return { ok: false, reason: 'unavailable' };
 
@@ -279,12 +322,11 @@ async function createOnBus(
     [ITEM_LABEL]: new dbus.Variant('s', label),
     [ITEM_ATTRIBUTES]: new dbus.Variant('a{ss}', { ...attributes }),
   };
-  // Secret struct (oayays): session, parameters, value, content type.
-  const created = await method(collection, 'CreateItem')(
-    properties,
-    [session, Buffer.alloc(0), Buffer.from(secret, 'utf8'), 'text/plain'],
-    true,
-  );
+  const created = await inSession(service, dbus, (session) => {
+    const sealed = session.cipher.encrypt(Buffer.from(secret, 'utf8'));
+    // Secret struct (oayays): session, parameters, value, content type.
+    return method(collection, 'CreateItem')(properties, [session.path, sealed.parameters, sealed.value, 'text/plain'], true);
+  });
   const createPrompt = Array.isArray(created) ? created[1] : undefined;
   if (typeof createPrompt === 'string' && createPrompt !== '/' && !(await completePrompt(bus, createPrompt))) {
     return { ok: false, reason: 'locked' };

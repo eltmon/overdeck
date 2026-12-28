@@ -1,0 +1,212 @@
+{
+  "version": "1",
+  "issueId": "PAN-7803",
+  "created": "2026-12-28T16:58:25Z",
+  "updated": "2026-12-28T17:36:48.851Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T17:36Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T17:36:48.851Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A client of our own instead of @jellybrick/dbus-next: that fork has one maintainer, and the code handles the key of the saved passwords. busctl and gdbus are out: the session ends with the command, and a write would put the key on a command line.",
+      "recordedAt": "2026-12-28T16:58:25Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The session was plain until now. It is encrypted from here on. Plain is used only when the keyring itself answers four times that it cannot encrypt: NotSupported, or InvalidArgs, which is what KWallet says without its libqca-ossl plugin. Decided with the Flywheel: nobody may lose saved passwords over an update, and whoever can listen on this bus can ask the keyring.",
+      "recordedAt": "2026-12-28T16:58:25Z"
+    },
+    {
+      "id": "D3",
+      "summary": "An abstract socket is used when the address names no socket file. It has no owner to check, and Node gives no peer credentials. 0.102.0 reached one only where npm could compile usocket.",
+      "recordedAt": "2026-12-28T16:58:25Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Google speech is called directly instead of being fetched on demand: it is one call, and @grpc/grpc-js installs without a warning.",
+      "recordedAt": "2026-12-28T16:58:25Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The two findings that stay (effect and its toml) are on the list with a reason: our code calls neither.",
+      "recordedAt": "2026-12-28T16:58:25Z"
+    },
+    {
+      "id": "D6",
+      "summary": "KWallet was tried after all, in a throwaway container. It puts a zero byte before a public key whose first bit is set, and leaves out a zero byte at the start of the shared number, which GNOME Keyring counts. Both are handled.",
+      "recordedAt": "2026-12-28T17:25:00Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Of 1,217 sessions with a real KWallet 3 were refused, because Node leaves out a zero byte at the start of our public key; it is put back. 7 had a shared number that starts with a zero byte, and 2 could not be read for a reason not found. Such a session is opened again, at most 4 times. A lookup that still fails is unavailable, never absent.",
+      "recordedAt": "2026-12-28T17:25:00Z"
+    },
+    {
+      "id": "D8",
+      "summary": "The finding about makeCookie in effect is moderate by itself, so it is not on the list of the guard; the lint refuses the functions. The list has the four high findings of the toml under effect.",
+      "recordedAt": "2026-12-28T17:25:00Z"
+    },
+    {
+      "id": "D9",
+      "summary": "toml 5 throws on an integer above 2^53, which toml 4 read. The Herdr config is read with its bigint option, so such a file is edited as before.",
+      "recordedAt": "2026-12-28T17:25:00Z"
+    },
+    {
+      "id": "D10",
+      "summary": "The guard runs on CI only when package.json, the lock file, the script or its list changed, also on main. Otherwise an advisory of today would turn main and every pull request red.",
+      "recordedAt": "2026-12-28T17:25:00Z"
+    },
+    {
+      "id": "D11",
+      "summary": "A session with a key that does not fit passes the padding check of AES-CBC once in about 255. With a real KWallet that is about one read in 150,000. It is no valid key then, so it reads as unreadable, and nothing is overwritten.",
+      "recordedAt": "2026-12-28T17:50:00Z"
+    },
+    {
+      "id": "D12",
+      "summary": "The prime of group 2 is a constant, because Electron, which runs the server of the desktop app, does not know it by name. The desktop build makes such a session under Electron. Two old places of the spec stay as they are, since it cannot change after the push: the action of the item session says that plain is not used any more, but its second criterion counts; and the Herdr tests are in tests/unit/lib/herdr-setup/config.test.ts.",
+      "recordedAt": "2026-12-28T18:20:00Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A wrong reply could read as \"no key there\" and lead to a new key.",
+      "mitigation": "Each reply must have the expected signature; everything else is unavailable."
+    },
+    {
+      "id": "H2",
+      "summary": "KWallet cannot run on this desktop.",
+      "mitigation": "It ran in a container without network, with and without its plugin, and on a bus with only an abstract address."
+    }
+  ],
+  "items": {
+    "bus": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "bus.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "session": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "session.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "session.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "session.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "deps": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "deps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "deps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "deps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "speech": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "speech.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "speech.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "speech.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "guard": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:29:54.067Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T17:36:48Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7803\n\n# Review — PAN-7803\n## Verdict: CHANGES REQUESTED — the Linux desktop app can no longer read or write the keyring: Electron has no `modp2` group\n## Context\n- Run ID: agent-pan-7803-review-378c51b3\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7803/.pan/review/agent-pan-7803-review-378c51b3/context.json\n- Branch / workspace: feature/pan-7803, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7803 (PR #7809)\n- HEAD reviewed: 378c51b3868068091da12301f74aa55e633cc2a8\n- Base / prior cycle SHA: 81c29fcfeaf / none\n\n## Blocking Findings\n### [correctness] The encrypted keyring session cannot be created in the desktop app — `src/lib/browser/cookie-import/secret-session.ts:39`\n- Severity: !\n- Classification / requirement scope: implementation defect, regression; in_pr_scope. Fails the plan's NonGoal \"No loss of a feature: the import of sign-ins, saved passwords and Google voice stay\", and the changelog's \"Both features stay, and stored keys keep working\".\n- Trigger and changed-code connection: the desktop app starts the dashboard server with its own Electron binary (`apps/desktop/src/server.ts`, `spawnServer`: `process.execPath` with `ELECTRON_RUN_AS_NODE: \"1\"`). Linux ships as an AppImage. In that server, `inSession` → `openSession` → `createSecretSession()` calls `getDiffieHellman('modp2')`. Electron uses BoringSSL, which has no 768-bit or 1024-bit named groups, so the call throws `ERR_CRYPTO_UNKNOWN_DH_GROUP` before `OpenSession` is sent. That error is not a refusal, so there is no retry and no plain session; the callers map it to `unavailable`.\n- Expected: a stored key is read as before. Observed: each read of an existing item and each write is `unavailable`.\n- Impact: on the Linux desktop app, saved passwords (`passwords/os-seal.ts`) are unavailable, also for users who already have a vault, and imported Chromium cookies encrypted as `v11` cannot be decrypted. No stored key is lost: the answer is `unavailable`, never `absent`. On the base commit the reader used `dbus-next` with a plain session and needed no such group.\n- Evidence: runtime reproduction with Electron 43.8.13, the version pinned in `apps/desktop/package.json`, on a private D-Bus daemon and a throwaway GNOME Keyring:\n  - `getDiffieHellman`: Node 22.22.0 has modp1, 2, 5 and 14. Electron 43.8.13 has 5 and 14; modp1 and modp2 fail with `Unknown DH group`.\n  - Item written with `dbus-next`: Node with the new client reads it. Electron with `dbus-next` reads it. Electron with the new client: `{\"ok\":false,\"reason\":\"unavailable\"}`.\n  - Write with the new client under Electron: `{\"ok\":false,\"reason\":\"unavailable\"}`; nothing is stored.\n  - Limitation: I ran the bundled reader under Electron's binary, not the packaged AppImage.\n- Fix: do not use the named group. Pass the group 2 prime itself: `createDiffieHellman(PRIME, 2)`, with the prime as a constant. I checked this change in a bundle outside the repository: Electron then reads the `dbus-next` item, and what it writes is read under Node. `computeSecret` keeps 128 bytes with its leading zero in both runtimes (1000 shared numbers each), so the check `shared[0] === 0` stays right. Creating the object took 42 to 44 ms once per session, so consider one shared constant and no needless creation. The two tests that spy on or read `getDiffieHellman('modp2')` need the same change. Add a check that runs `createSecretSession` under Electron, for example beside the node-pty load check in `apps/desktop/scripts/prepare-server-resources.mjs`, because Vitest runs on Node and cannot see this.\n\n## Non-blocking Findings\n- `≉` The lint for effect's cookie functions matches only `HttpServerResponse.x`, `Cookies.x` and `HttpApiBuilder.x`. A named import such as `import { setCookie } from 'effect/unstable/http/HttpServerResponse'` passes. Nothing does that today.\n- `?` Google voice: when a turn stops without any audio, the new code half-closes a call that never got its settings; the old package sent the settings first. Against a local server both give the same error and close events. I did not test what Google itself answers.\n- `?` The plan's `session` action still says \"`plain` is not used any more\", while its AC 2 and the code allow plain for a keyring that cannot encrypt. The AC and the docs agree with the code; only that sentence is old.\n- `?` The plan's verify command for `deps` names `src/lib/herdr-setup/__tests__/config-edit.test.ts`, which does not exist. The tests are in `tests/unit/lib/herdr-setup/config.test.ts`.\n\n## Coverage\nChanged files:\n\n| File | Result |\n| --- | --- |\n| `cookie-import/session-bus.ts` | Reviewed: bounds, signatures, auth, timeouts, signal order, disconnect. No defect found. |\n| `cookie-import/secret-session.ts` | Blocking finding. The key derivation is right (read and written against GNOME Keyring). |\n| `cookie-import/linux-secret-service.ts` | Reviewed: retry and plain rules, locked and absent. Affected by the blocking finding. |\n| `voice/google-speech-stream.ts`, `voice/google-cloud-transcription.ts` | Reviewed; compared with the old package on a local server. |\n| `herdr-setup/config-edit.ts` | Reviewed: `bigint: true` turns all integers into BigInt; `canonical` handles them, and the callers read only a boolean. |\n| `dashboard/server/tsdown.config.ts`, `package.json`, `bun.lock` | Reviewed. No runtime use of the removed packages is left. |\n| `.eslintrc.cjs` | Reviewed, see the advisory. |\n| `scripts/clean-install-check.mjs`, `clean-install-exceptions.json`, `cli/commands/release.ts`, `.github/workflows/ci.yml` | Reviewed and the script was run. |\n| Docs, changelog | Reviewed. The changelog sentence \"Both features stay\" is false on the Linux desktop app until the fix. |\n| Tests and fixtures (8 files) | Reviewed. None runs under Electron. |\n| `.pan/specs`, `.pan/continues` | Spec read in full; the continue file is plan state, not product code. |\n\nDimensions: correctness (blocking finding), security (socket owner check, 1 MiB bound, no text of the other side in errors, plain only after an explicit answer, key removed from voice errors: no finding), performance (no blocking work on server paths, one bounded connection per lookup: no finding), requirements (table below).\n\n| Acceptance criterion | State | Evidence |\n| --- | --- | --- |\n| bus 1: works both ways with dbus-next | Met on Node, unmet on Electron | Own run on a throwaway GNOME Keyring |\n| bus 2: locked, never absent | Met | Own run on a locked keyring; unit tests |\n| bus 3, 4, 5, 6, 7 | Met | Code trace and `session-bus.test.ts` |\n| session 1, 2, 3 | Met on Node | Unit tests and code trace. KWallet not run by me; the PR reports it |\n| deps 1: no drizzle-kit, pan and the dashboard start | Partly verified | drizzle-kit is a devDependency only; the start is covered by the CI job \"Clean install + server smoke test\", pending when I looked |\n| deps 2, 3 | Met | `tests/unit/lib/herdr-setup/config.test.ts` (35 passed with toml 5.0.1), `effect-flaw-selectors.test.ts` |\n| speech 1 | Met | Settings and audio messages identical from both packages on one local server |\n| speech 2, 3 | Met | Same run, and unit tests |\n| guard 1 | Met | `--version 0.102.0`: exit 1, 37 refused, 4 listed |\n| guard 2 | Met | `--pack`: exit 0, 0 refused, 4 listed, 0 stale |\n| guard 3, 4 | Met | `clean-install-check.test.ts` |\n| docs 1, 2 | Met | Read |\n\n## Verification\n- Focused Vitest run of the 8 changed test files: 129 passed, 1 skipped, none failed. The Herdr config tests, run separately: 35 passed.\n- ESLint on the changed source folders: no output, so no error reported.\n- Clean-install guard on 0.102.0 and on this branch: results above.\n- Keyring, Electron and voice probes: run in a scratch folder with a private bus; no live keyring or operator state was used.\n- CI, looked at once at the start and once later: `dist`, `integrations` and `overdeck/test` passed; the other jobs were pending, so unverified. CodeRabbit was pending; the manifest has no finding of it.\n- `lint:effect-diagnostics` and the type-check: not run by me; CI job `lint-group (effect)` was pending. Unverified.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7803/.pan/review/agent-pan-7803-review-378c51b3/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7803 -m \"Fixed review issues\"`"
+    }
+  ]
+}

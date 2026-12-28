@@ -171,6 +171,11 @@ describe("scripts/prepare-server-resources.mjs", () => {
     expect(check(Path.join(desktopDir, "no-such-helper.mjs")).status).toBe(1);
   });
 
+  it("has a check that makes a keyring session (PAN-7803)", () => {
+    const { status, stdout } = spawnSync(process.execPath, [Path.join(desktopDir, "scripts/check-secret-session.mjs")], { encoding: "utf8" });
+    expect({ status, stdout }).toEqual({ status: 0, stdout: "" });
+  });
+
   it("stages and smoke-runs the packaged CLI runtime", () => {
     const script = FS.readFileSync(scriptPath, "utf8");
 
