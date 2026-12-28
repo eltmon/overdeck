@@ -55,6 +55,8 @@ export abstract class InstallHostBase {
   protected abstract readonly provider: IntegrationProvider;
   /** Dedupe keys of events being processed right now (D-6140-7). */
   protected readonly inFlight = new Set<string>();
+  /** The tail of the install and uninstall queue; it never rejects. */
+  protected changes: Promise<unknown> = Promise.resolve();
 
   constructor(
     protected readonly ctx: DurableObjectState,
@@ -62,6 +64,13 @@ export abstract class InstallHostBase {
     protected readonly deps: Deps,
   ) {
     for (const statement of INSTALL_SCHEMA) ctx.storage.sql.exec(statement);
+  }
+
+  /** Runs `change` after every earlier install and uninstall has finished. */
+  protected exclusive<T>(change: () => Promise<T>): Promise<T> {
+    const result = this.changes.then(change);
+    this.changes = result.catch(() => undefined);
+    return result;
   }
 
   /** Purges dedupe keys older than the event hold, then reports whether `key` was already handled. */
