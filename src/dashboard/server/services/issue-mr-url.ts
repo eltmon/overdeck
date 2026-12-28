@@ -15,7 +15,7 @@ import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { firstAnswer } from '../../../lib/network/first-answer.js';
-import { polledIssues } from './polled-issues.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
 
 /** How long it waits after a request that got no answer. */
 export const MR_URL_LOOK_MS = 30 * 60_000;
@@ -60,7 +60,8 @@ async function askGitHub(issueId: string, workspacePath: string): Promise<string
   }
 }
 
-const changedAtOf = (issueId: string): string | null => polledIssues([issueId]).get(issueId.toUpperCase())?.updatedAt || null;
+/** The ticket's `updatedAt`, also of an old one that no poll returns; null while it is not held. */
+export const changedAtOf = (issueId: string): string | null => getSharedIssueService().issueChangedAt(issueId);
 
 /** What GitHub said, while the ticket is as it was then. One that no list holds at the moment has not changed as far as anybody knows. */
 function standing(key: string, changedAt: string | null): Said | null {

@@ -1,0 +1,138 @@
+{
+  "version": "1",
+  "issueId": "PAN-7749",
+  "created": "2026-12-28T06:03:00Z",
+  "updated": "2026-12-28T08:07:37Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T08:05Z] review-agent \u2192 CHANGES-REQUESTED \u2014 seq 1",
+      "timestamp": "2026-12-28T08:05:45.540Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the Flywheel: not every merge into main ends the none, but a merge of this branch in this repository, or a gap in the list of merges. 99 pull requests merged into main in the 24 hours before this plan, one every 15 minutes. With each of them as a sign, nothing would be saved.",
+      "recordedAt": "2026-12-28T06:03:00Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The none in the process gets an end too. Today it has none.",
+      "recordedAt": "2026-12-28T06:03:00Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The end of the 24 hours counts only after the 5 minutes of a start. It says nothing new, and the fullest start, a day later with a merge in minute 1, has no place left for one more look.",
+      "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The rule is in its own file, no-merged-pull-request.ts, next to pr-listing.ts.",
+      "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A repository that the local state does not hold is asked about once in each process, as before.",
+      "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The date of a ticket comes from the row that the issue service holds, polled or read by itself. Only old tickets that no poll returns are asked about, and polledIssues never holds them (review of cabd6d52). The kept address of a pull request (PAN-7747) gets the same date.",
+      "recordedAt": "2026-12-28T08:07:37Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The list of finished pull requests holds 100 rows. After a long time without Overdeck it does not reach back.",
+      "mitigation": "Then GitHub is asked, as today."
+    },
+    {
+      "id": "H2",
+      "summary": "A merge that is pushed to main without a pull request is not in the list of finished pull requests, so it does not end the none.",
+      "mitigation": "The net for that case are the 24 hours, and the live question of whoever acts. What is shown can be a day old then."
+    }
+  ],
+  "items": {
+    "none-rule": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "none-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "none-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "none-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "none-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "merge-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "who-acts": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "who-acts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "who-acts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "start": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    },
+    "start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T08:05:45Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7749\n\n# Review \u2014 PAN-7749\n## Verdict: CHANGES REQUESTED \u2014 \"the ticket changes\" never ends a kept \"none\" in the dashboard, because its date lookup skips the only tickets that are asked about\n## Context\n- Run ID: agent-pan-7749-review-cabd6d52\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7749/.pan/review/agent-pan-7749-review-cabd6d52/context.json\n- Branch / workspace: feature/pan-7749, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7749 (PR #7754)\n- HEAD reviewed: cabd6d52a1bf930393c9a3370d966c68091e4b2c\n- Base / prior cycle SHA: merge base with origin/main / none (first cycle)\n- CodeRabbit: no findings. Semgrep: absent. Author replies: none.\n\n## Blocking Findings\n### [requirements] The ticket-change rule is not connected for backfilled tickets \u2014 `src/dashboard/server/services/kept-answers-start.ts:45`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (AC 2, `none-rule.ac2`: \"Given a none, when the ticket changes, \u2026 then GitHub is asked\").\n- Trigger and changed-code connection:\n  1. The only production caller that enables this read is `issue-data-service.ts:1056`. It passes `perIssuePrIds: new Set(this.backfilledIssues.keys())`. Both routes to `readMergedPullRequestForBranch` (`derived-issue-state.ts:945` and `github-member-prs.ts`, `mergedReadIds`) are limited to those ids.\n  2. This PR registers `changedAtOf` as the ticket date (`kept-answers-start.ts:45`). It calls `polledIssues()`, which reads `getCachedTrackerIssues()`. That list holds only the four trackers' `lastFetchedIssues`, not `backfilledIssues`.\n  3. `pruneBackfilledIssues()` removes a ticket from `backfilledIssues` once a poll returns it. So the two sets are disjoint after each update, and `changedAtOf` is null for every ticket that is asked about.\n  4. In `lookAtNoMerged`, `differ(none.ticket, now.ticket)` is false when either side is null. The rule cannot fire.\n- Expected: when the held row of an old ticket gets a new `updatedAt`, the next read asks GitHub.\n- Observed: the held row moves from 2026-07-10 to 2026-12-28 (a reread through `backfillIssue`). `changedAtOf` stays null, the kept entry has `ticket: null`, and GitHub is not asked, neither in the process nor after a restart. The other way for a ticket to change is that a poll returns it; then it leaves `perIssuePrIds` and this read is not called at all.\n- Impact: one of the end conditions is dead code in the dashboard. The changelog and `docs/GITHUB-STATE.md` both tell the user that the answer ends when the ticket changes. The harm is bounded: a merge in the local finished list, a new commit on a known branch and the 24 hours still end it, and whoever acts asks GitHub live.\n- Evidence: isolated probe with the real `IssueDataService`, `changedAtOf`, `readMergedPullRequestForBranch` and `lookAtNoMerged`; `gh`, the repository, the branch and the tracker answer were stubbed.\n  - Backfilled ticket: `gh` calls 1 before the change, 1 after it, 1 after a restart; `changedAtOf` null throughout.\n  - Control, the same ticket in a poll: `gh` calls 1, then 2.\n  - After a poll returns it: `perIssuePrIds` goes from `[\"PAN-2925\"]` to `[]`.\n  - The unit test passes because it injects `() => ticket` in place of `changedAtOf`; the integration test does not cover a changed ticket.\n- Fix: let the date lookup also see the backfilled row, for example with an accessor on `IssueDataService` that returns the held row's `updatedAt` (polled first, else backfilled). Add a test that uses the real lookup with a backfilled ticket whose `updatedAt` moves, and expects one more question. If the rule is not wanted, the plan is already pushed, so record that decision in `.pan/continues` and the PR text, and correct the changelog and the doc.\n\n## Non-blocking Findings\n### [correctness] A branch that first appears after the answer becomes the baseline \u2014 `src/lib/overdeck/no-merged-pull-request.ts:65`\n- Severity: ~ ; implementation defect, in_pr_scope.\n- With `none.head` null (no local branch at the time), a branch that appears later is adopted by `isMoreKnown` without a question, although it holds new commits. A failed branch listing also reads as null, so the two cannot be told apart here. The finished list and the 24 hours limit the effect. Static trace only.\n\n### [performance] Each repeated read now scans lists where it was a map hit \u2014 `src/lib/overdeck/no-merged-pull-request.ts:29`\n- Severity: ? ; in_pr_scope.\n- For every backfilled ticket without a pull request, each state refresh scans all polled tickets (`polledIssues`) and sorts the finished pull requests. The local view and the branch map are cached, so this is CPU work only and causes no requests. Not measured; a measurement with many backfilled tickets would establish impact.\n\n### [correctness] The same lookup gap exists in the pull request address \u2014 `src/dashboard/server/services/issue-mr-url.ts:64`\n- Severity: ~ ; pre_existing (PAN-7747).\n- `readIssueMrUrl` uses the same `changedAtOf`, and its kept \"there is none\" has no 24-hour limit. A fix in `changedAtOf` covers both. Static trace only.\n\n## Coverage\n### Changed files\n| File | Result |\n| --- | --- |\n| `src/lib/overdeck/no-merged-pull-request.ts` | Reviewed: order of the rules, null handling, reach of the list, first-answer wait |\n| `src/lib/overdeck/pr-listing.ts` | Reviewed: in-flight sharing, failures not kept, old entries, renewal |\n| `src/dashboard/server/services/kept-answers-start.ts` | Reviewed: blocking finding |\n| `src/dashboard/server/services/issue-mr-url.ts` | Reviewed: export only; see the pre-existing note |\n| `src/lib/overdeck/derived-issue-state.ts` | Reviewed: comment only; callers traced |\n| `docs/GITHUB-STATE.md`, `changelog.d/pan-7749.md` | Reviewed: the ticket-change statement is not true yet |\n| `issue-state-for-decision.test.ts`, `pr-listing-merged-branch.test.ts`, `github-start-open-tabs.test.ts` | Reviewed: all match the normal Vitest include patterns |\n| `.pan/specs/\u2026PAN-7749\u2026.json`, `.pan/continues/PAN-7749.xbrief.json` | Reviewed: requirements and decisions D1 to D5 |\n\n### Dimensions\n- Correctness: `reachesBackTo` compares the 30th newest change with the time of the answer, so a gap after a sleep leads to a question once the 30-row pulse is in. `aheadOfMain` does not move when only main moves.\n- Security: no new input, credential or sensitive operation. Repository and branch come from local configuration, as before.\n- Performance: no new request path; see the advisory.\n- Requirements: one of 13 criteria is unmet. No unrequested flag or setting. The other non-goals hold.\n\n### Acceptance criteria\n| # | Criterion | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | Restart, nothing changed: not asked | Met | unit and integration test |\n| 2 | Ticket change, new commit or 24 hours: asked | **Unmet** for the ticket change; the other two met | probe; unit test for the others. The delay of the 24 hours during a start is decision D3 |\n| 3 | No answer: nothing kept | Met | unit test |\n| 4 | Later merge shown without a restart | Met | unit test |\n| 5 | Finished list names the branch: merged one shown | Met | unit test |\n| 6 | 20 other merges: not asked | Met | unit test |\n| 7 | Fork or second repository: it stands | Met | unit test |\n| 8 | One answer for each repository | Met | unit test |\n| 9 | List does not reach back: asked | Met | unit test |\n| 10 | Decision, merge, deletion do not read it | Met | test; only `issue-data-service.ts:1056` passes `perIssuePrIds` |\n| 11 | Deletion asks live and learns of the merge | Met | test |\n| 12 | Second start: no look asks for it | Met | integration test |\n| 13 | Merge while down: shown after the start | Met | integration test |\n\n## Verification\n- `npx vitest run` on the three changed test files plus `pr-listing-repo.test.ts` and `github-member-prs.test.ts`: 5 files, 79 tests passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- Isolated probe in the session scratchpad with a separate `OVERDECK_HOME`: 3 cases ran, results above. No tracked file changed.\n- Overdeck's verification of this commit: `passed` in `.overdeck/verification-latest.json`.\n- CI on this head: no failed job when last read; the test shards and lint groups were pending, so they are unverified here.\n- Full suite not run, by rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7749/.pan/review/agent-pan-7749-review-cabd6d52/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7749 -m \"Fixed review issues\"`"
+    }
+  ]
+}
