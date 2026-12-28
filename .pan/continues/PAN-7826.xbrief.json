@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7826",
   "created": "2026-12-28T18:20:26.852Z",
-  "updated": "2026-12-28T18:40:02.877Z",
+  "updated": "2026-12-28T18:40:03.333Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "terminal-and-rule.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T18:40:02.877Z"
+    },
+    "pictures-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:40:03.333Z"
     }
   }
 }
