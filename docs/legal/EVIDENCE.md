@@ -38,29 +38,29 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P10 | code | `services/account/migrations/0001_init.sql` `users` | `services/account/src/deletion.ts` `runDeletionJob` deletes the row. |
 | P11 | code | `services/account/migrations/0001_init.sql` `devices`, `services/account/src/devices.ts` `revokeDevice` | Removing a device marks it; the hourly cleanup deletes it later (see "How long we keep it"). |
 | P12 | code | `services/account/src/device-flow.ts` `requestPlace`, `services/account/migrations/0005_device_grant_place.sql` `device_grants`, `services/account/migrations/0012_sign_in_confirmation.sql` `sign_in_confirmations` | Deleted when the sign-in finishes, or by the hourly cleanup after it expires. |
-| P13 | code | `services/account/migrations/0007_open_signup.sql` `grants`, `services/account/src/grants.ts` | `services/account/src/deletion.ts` `requestDeletion` deletes the row. |
+| P13 | code | `services/account/migrations/0007_open_signup.sql` `grants`, `services/account/src/grants.ts`, `addGrant` | `services/account/src/deletion.ts` `requestDeletion` deletes the row. |
 | P14 | code | `services/account/migrations/0001_init.sql` `pending_attempts` | Hourly cleanup, `services/account/src/maintenance.ts` `RETENTION.pendingAttemptsMs`. |
 | P15 | code | `services/account/migrations/0013_orgs.sql` `orgs`, `org_members`, `org_projects`, `org_access`, `org_invitations`, `org_events` | Account deletion removes membership and access; the rest stays ([#7698](https://github.com/eltmon/overdeck/issues/7698)). |
-| P16 | code | `services/account/src/rate-limit.ts` `clientKey`, `LIMITS`, `services/account/migrations/0001_init.sql` `rate_limits` | Hourly cleanup, `services/account/src/maintenance.ts` `purgeRateLimits`. |
+| P16 | code | `services/account/src/rate-limit.ts` `clientKey`, `LIMITS`, `services/account/migrations/0001_init.sql` `rate_limits`, `services/account/src/mcp-relay-api.ts` | Hourly cleanup, `services/account/src/maintenance.ts` `purgeRateLimits`. |
 | P17 | code | `services/account/src/github.ts` `GITHUB_SCOPE`, `exchangeCode`, `services/account/src/github-callback.ts` | Nothing stored. |
 | P18 | code | `services/account/src/routes.ts`, `services/account/src/entitlement.ts` `entitlementFor` | Nothing to remove. |
 | P19 | code | `services/account/src/crypto.ts` `sha256Hex`; the hash columns in `services/account/migrations/0001_init.sql`, `services/account/migrations/0002_account_page.sql` and `services/account/migrations/0011_gateway_codes.sql` | Nothing to remove. |
 | P20 | code | The rows of those sections. | See there. |
 | P21 | code | `services/connect/src/directory-store.ts` `machines` | `services/connect/src/directory-state.ts` `removeMachine` deletes the row. |
-| P22 | code | `services/connect/src/directory-store.ts` `clients`, `client_activities`, `activity_reports` | `services/connect/src/client-state.ts` `forget-client` deletes the rows; only the phone sends it ([#7699](https://github.com/eltmon/overdeck/issues/7699)). |
+| P22 | code | `services/connect/src/directory-store.ts` `clients`, `client_activities`, `activity_reports`, `services/connect/src/protocol.ts` `node`, `src/lib/push/live-activity-sender.ts` `push-activity` | `services/connect/src/client-state.ts` `forget-client` deletes the rows; only the phone sends it ([#7699](https://github.com/eltmon/overdeck/issues/7699)). |
 | P23 | code | `services/connect/src/relay-meter.ts`, `services/connect/src/directory-store.ts` `relay_usage`, `services/connect/src/turn-mints.ts` `TURN_MINT_WINDOW_MS`, table `turn_mints` | The byte counts are deleted with the account, the requests at a later request or with the account. |
-| P24 | code | `services/connect/src/prefs-state.ts`, `services/connect/src/directory-store.ts` `held_prefs` | Deleted when the machine confirms them, or when the phone or the machine is removed. |
+| P24 | code | `services/connect/src/prefs-state.ts`, `services/connect/src/directory-store.ts` `held_prefs` | Deleted when the machine confirms them, when the phone signs out online, or with the machine or the account. |
 | P25 | code | `services/connect/src/inbox.ts` `inbox_events`, `intake` | Deleted when the machine confirms them, or after the hold time. |
 | P26 | code | `services/connect/src/log.ts` `logFrame` | Not removed one by one. |
 | P27 | code | `docs/CONNECT-SERVICE.md` | Nothing to remove. |
-| P28 | code | `docs/ANYWHERE-ARCHITECTURE.md` `Server to server, over a secure channel`, `services/connect/src/turn.ts` | Nothing to remove. |
-| P29 | code | `services/connect/src/push/apns.ts` `sendApns`, `apnsActivityBody`, `services/connect/src/push/fcm.ts` `sendFcm` | Not stored after delivery. |
+| P28 | code | `docs/ANYWHERE-ARCHITECTURE.md` `Server to server, over a secure channel`, `services/connect/src/turn.ts`, `packages/contracts/src/sharing.ts` `SignalData`, `services/connect/src/directory-state.ts` `signal` | Nothing to remove. |
+| P29 | code | `services/connect/src/push/apns.ts` `sendApns`, `apnsActivityBody`, `services/connect/src/push/fcm.ts` `sendFcm`, `services/connect/src/push/fcm.ts` `fcmBody` | Not stored after delivery. |
 | P30 | code | `services/connect/src/inbox.ts` `intake`, `services/connect/src/seal.ts` `sealTo` | See above. |
-| P31 | code | `services/connect/src/directory-state.ts` `removeMachine`, `services/connect/src/client-state.ts` `forget-client`, `services/account/src/devices.ts` `revokeDevice`; [#7699](https://github.com/eltmon/overdeck/issues/7699) | See the text. |
+| P31 | code | `services/connect/src/directory-state.ts` `removeMachine`, `services/connect/src/client-state.ts` `forget-client`, `services/account/src/devices.ts` `revokeDevice`, `src/lib/mcp/connector/pair.ts` `forget-client`, `services/connect/src/turn-mints.ts` `reserveTurnMint`; [#7699](https://github.com/eltmon/overdeck/issues/7699) | See the text. |
 | P32 | code | `packages/contracts/src/connect.ts` `INBOX_HOLD_MS`, `services/connect/src/inbox.ts` `expire`, started by `services/connect/src/directory.ts` `alarm` | An alarm deletes them. |
 | P33 | code | `packages/contracts/src/connect.ts` `APPROVAL_TTL_MS`, `services/connect/src/directory-state.ts` `pruneApprovals` | Deleted at the next message. |
 | P34 | code | `services/connect/src/directory-state.ts` `toDirectoryMachines`, `services/connect/src/push/deliver.ts` `deliverPush` | Nothing to remove. |
-| P35 | code | `services/account/src/account-page/actions.ts`, `apps/mobile/src/shell/signOut.ts` `signOut` | Deletes the rows named above. |
+| P35 | code | `services/account/src/account-page/actions.ts`, `apps/mobile/src/shell/signOut.ts` `signOut`, `src/lib/mcp/connector/pair.ts` `forget-client` | Deletes the rows named above. |
 | P36 | code | `services/connect/src/integrations/install-base.ts` `install`, `allowlist`, `packages/contracts/src/connect.ts` `INTEGRATION_ALLOWLIST_MAX` | `services/connect/src/integrations/install.ts` `uninstall` deletes all of it. |
 | P37 | code | `services/connect/src/integrations/install.ts` `install`, `refresh` | Ended at Linear and deleted. |
 | P38 | code | `services/connect/src/integrations/account-store.ts` `integration_events`, `intake` | Deleted when the machine confirms them, or after the hold time. |
@@ -99,31 +99,31 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P71 | code | `services/connect/src/inbox.ts` `KEPT_HEADERS`, `intake`, `expire`, `configuration/triggers.mdx` `What the inbox can see` | An alarm deletes them. |
 | P72 | code | `configuration/github-app.mdx`, `configuration/triggers.mdx` `Removing the trigger`, `services/connect/src/inbox.ts` `inboxes` | Deletes the inbox and its events. |
 | P73 | code | `docs/MCP-RELAY.md` `What overdeck.ai can read`, `services/mcp-relay/src/gateway/mcp-forward.ts`, `services/mcp-relay/src/log.ts` `LogFields` | Never stored. |
-| P74 | code | `services/mcp-relay/src/relay.ts`, `docs/MCP-RELAY.md` `What overdeck.ai can read` | Never stored. |
+| P74 | code | `services/mcp-relay/src/relay.ts`, `docs/MCP-RELAY.md` `What overdeck.ai can read`, `services/mcp-relay/src/dispatch.ts`, `services/mcp-relay/src/control-tls.ts` | Never stored. |
 | P75 | code | `services/account/src/mcp-gateway.ts` `GATEWAY_CODE_TTL_MS`, `services/account/migrations/0011_gateway_codes.sql` `gateway_codes`, `services/account/src/maintenance.ts` `runMaintenance` | Deleted at use or by the cleanup. |
-| P76 | code | `services/mcp-relay/src/gateway/flows.ts`, `services/mcp-relay/src/gateway/token.ts`, `services/mcp-relay/src/gateway/id-token.ts` | Leaves memory after use or expiry; ask the assistant for its copy. |
+| P76 | code | `services/mcp-relay/src/gateway/flows.ts`, `services/mcp-relay/src/gateway/seal.ts` `wrapToken`, `services/mcp-relay/src/gateway/id-token.ts` | Leaves memory after use or expiry; ask the assistant for its copy. |
 | P77 | code | `services/account/migrations/0009_mcp_hostnames.sql` `mcp_hostnames`, `services/account/src/mcp-hostnames.ts` `releaseHostnamesForUser` | Marked as released; the row stays ([#7698](https://github.com/eltmon/overdeck/issues/7698)). |
 | P78 | code | `services/mcp-relay/src/log.ts` `LogFields`, `docs/MCP-RELAY.md` `Logs` | Not removed one by one. |
 | P79 | code | `services/mcp-relay/src/gateway/upstream.ts` `tls.connect`, `services/account/src/mcp-gateway.ts`, `services/account/migrations/0011_gateway_codes.sql` `code_hash` | Nothing to remove. |
 | P80 | code | `services/mcp-relay/src/gateway/flows.ts` `FLOW_TTL_MS`, `CODE_TTL_MS`, `SWEEP_INTERVAL_MS`, `services/account/src/mcp-hostnames.ts` `releaseHostnamesForUser`, `services/mcp-relay/fly.toml`; [#7698](https://github.com/eltmon/overdeck/issues/7698) | See the text. |
 | P81 | code | `services/mcp-relay/src/gateway/sign-in.ts`, `services/mcp-relay/src/gateway/limits.ts` | Nothing to remove. |
-| P82 | code | `services/mcp-relay/fly.toml`, `services/mcp-relay/src/gateway/mcp-forward.ts` | Nothing to remove. |
+| P82 | code | `services/mcp-relay/fly.toml`, `services/mcp-relay/src/gateway/mcp-forward.ts`, `services/account/wrangler.jsonc` | Nothing to remove. |
 | P83 | code | `configuration/mcp.mdx` `Sign-ins` | Ends the tokens; the hostname row stays ([#7698](https://github.com/eltmon/overdeck/issues/7698)). |
-| P84 | code | `services/share/src/room-state.ts` `RoomRecord`, `ParticipantRecord`, `services/share/src/room.ts` `STORAGE_KEY` | `services/share/src/room.ts` `deleteAll` empties the room. |
+| P84 | code | `services/share/src/room-state.ts` `RoomRecord`, `ParticipantRecord`, `services/share/src/room.ts` `STORAGE_KEY`, `src/dashboard/server/routes/shares.ts` `conversationId` | `services/share/src/room.ts` `deleteAll` empties the room. |
 | P85 | code | `docs/SHARED-SESSIONS.md` `Rooms and the lobby` | Nothing to remove. |
 | P86 | code | `docs/SHARED-SESSIONS.md` `What it is`, `services/share/src/turn.ts` | Never stored. |
 | P87 | code | `services/share/src/room-state.ts` `HOST_RECONNECT_WINDOW_MS`, `services/share/src/room.ts` `deleteAll`, started by an alarm | Deletes the room. |
-| P88 | code | `services/share/src/room-state.ts` `onViewerFrame`, `snapshot`, `docs/SHARED-SESSIONS.md` | Nothing to remove. |
+| P88 | code | `services/share/src/room-state.ts` `onViewerFrame`, `snapshot`, `docs/SHARED-SESSIONS.md`, `services/share/web/view.ts` `avatarUrlFor` | Nothing to remove. |
 | P89 | code | `services/share/src/room-state.ts` `endRoom` | Deletes the room. |
-| P90 | code | `services/account/src/billing/creem.ts`, `docs/ACCOUNT-SERVICE.md` `For billing it stores only Creem ids` | Ask Creem. |
+| P90 | code | `services/account/src/billing/creem.ts`, `docs/ACCOUNT-SERVICE.md` `For billing it stores only Creem ids`, `services/account/src/billing/actions.ts` `overdeck_user_id` | Ask Creem. |
 | P91 | code | `services/account/migrations/0004_billing.sql` `subscriptions`, `checkouts`, `billing_events`, `billing_unresolved` | `services/account/src/deletion.ts` `holderFor` cancels at Creem and deletes subscriptions and checkouts. |
 | P92 | code | `services/account/src/billing/access.ts`, `services/account/src/billing/cancel.ts` `cancelForUser` | Nothing to remove. |
 | P93 | code | overdeck-landing:src/home/partials/head.html, overdeck-landing:site/js/lib/chrome.js | Clear the site data in your browser. |
 | P94 | code | overdeck-landing:site/blog | Clear the cookies in your browser. |
-| P95 | code | `services/account/src/account-page/session.ts` `ACCOUNT_SESSION_TTL_MS`, `services/share/src/web-auth.ts` `SESSION_MAX_AGE_S`, `services/account/migrations/0002_account_page.sql` `user_sessions` | Sign out, or clear the cookies. |
+| P95 | code | `services/account/src/account-page/session.ts` `ACCOUNT_SESSION_TTL_MS`, `services/share/src/web-auth.ts` `SESSION_MAX_AGE_S`, `services/account/migrations/0002_account_page.sql` `user_sessions`, `services/share/src/web-auth.ts` `ENV_MAX_AGE_S` | Sign out, or clear the cookies. |
 | P96 | code | `docs/TELEMETRY.md`, `src/lib/telemetry/config.ts` `resolveTelemetryState` | Turn it off; events already sent stay at PostHog. |
 | P97 | code | `docs/TELEMETRY.md`, `packages/contracts/src/telemetry.ts` | Never sent. |
-| P98 | code | `apps/mobile/store/privacy-app.html`, `docs/TELEMETRY.md` | Turn it off on the machine. |
+| P98 | code | `apps/mobile/src/shell/telemetry.ts` `readCachedConfig`, `docs/TELEMETRY.md` | Turn it off on the machine. |
 | P99 | code | `docs/TELEMETRY.md` `Operator grouping (opt-in)`, `src/lib/telemetry/operator-hash.ts` | Turn it off. |
 | P100 | code | `configuration/telemetry.mdx`, `docs/TELEMETRY.md` `Disable telemetry` | Nothing to remove. |
 | P101 | code | No PostHog client in `services/account/package.json`, `services/connect/package.json`, `services/share/package.json` and `services/mcp-relay/package.json` | Nothing to remove. |
@@ -140,19 +140,19 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P112 | code | `services/account/src/admin/screen.ts`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
 | P113 | operator | Promise. | Nothing to remove. |
 | P114 | operator | Promise. Slack asks for it: https://docs.slack.dev/developer-policy | Nothing to remove. |
-| P115 | code | `services/account/src/deletion.ts` `requestDeletion`, `runDeletionJob` | Deleted by the deletion job. |
+| P115 | code | `services/account/src/deletion.ts` `requestDeletion`, `runDeletionJob`, `services/account/src/grants.ts` `addGrant` | Deleted by the deletion job. |
 | P116 | code | `services/account/src/maintenance.ts` `RETENTION.revokedDevicesMs` | Hourly cleanup. |
 | P117 | code | `services/account/src/maintenance.ts` `RETENTION.pendingAttemptsMs` | Hourly cleanup. |
-| P118 | code | `services/account/migrations/0007_open_signup.sql` `blocked_accounts`, `services/account/src/grants.ts` | Only the operator lifts a block ([#7698](https://github.com/eltmon/overdeck/issues/7698)). |
+| P118 | code | `services/account/migrations/0007_open_signup.sql` `blocked_accounts`, `services/account/src/grants.ts`, `blockAccount` | Only the operator lifts a block ([#7698](https://github.com/eltmon/overdeck/issues/7698)). |
 | P119 | code | `services/account/src/device-flow.ts` `DEVICE_GRANT_TTL_MS`, `services/account/src/maintenance.ts` `RETENTION.deviceGrantsAfterExpiryMs` | Hourly cleanup. |
 | P120 | code | `services/account/src/pkce.ts` `AUTH_CODE_TTL_MS`, `services/account/src/sign-in.ts` `AUTH_REQUEST_TTL_MS`, `services/account/src/connect-install.ts` `CONNECT_CODE_TTL_MS`, `services/account/src/account-page/session.ts` `ACCOUNT_SESSION_TTL_MS`, `services/account/src/maintenance.ts` `runMaintenance` | Hourly cleanup. |
 | P121 | code | `services/account/src/rate-limit.ts` `LIMITS`, `services/account/src/maintenance.ts` `purgeRateLimits` | Hourly cleanup. |
 | P122 | code | `services/account/src/maintenance.ts` `RETENTION.checkoutsAfterExpiryMs`, `RETENTION.billingEventsMs`, `RETENTION.billingUnresolvedMs`, `services/account/src/deletion.ts` `holderFor` | Hourly cleanup and account deletion. |
 | P123 | code | `services/account/src/factory-teams.ts` `removeAccountFromOrgs`; no DELETE for these tables; [#7698](https://github.com/eltmon/overdeck/issues/7698) | Nothing deletes them by itself. |
 | P124 | code | The rows of those sections. | See there. |
-| P125 | provider | https://developers.cloudflare.com/d1/reference/time-travel/ | Ends by itself. |
+| P125 | provider | https://developers.cloudflare.com/d1/reference/time-travel/, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/ (PITR API) | Ends by itself. |
 | P126 | code | `services/account/src/deletion.ts` `requestDeletion`, `runDeletionJob`, `services/connect/src/directory.ts` `deleteAccount`, `services/connect/src/account-view.ts` `ACCOUNT_TABLES` | As the text says. |
-| P127 | code | `services/account/src/deletion.ts` `runDeletionJob`, `services/account/src/maintenance.ts` `runMaintenance`; [#7698](https://github.com/eltmon/overdeck/issues/7698) | Hourly retry. |
+| P127 | code | `services/account/src/deletion.ts` `runDeletionJob`, `services/account/src/maintenance.ts` `runMaintenance`; [#7698](https://github.com/eltmon/overdeck/issues/7698), `services/connect/src/integrations/account-store.ts` `uninstallAllIntegrations` | Hourly retry. |
 | P128 | code | `services/account/src/maintenance.ts` `RETENTION.completedDeletionJobsMs`, `services/account/migrations/0001_init.sql` `deletion_jobs`, `services/account/src/mcp-hostnames.ts` `releaseHostnamesForUser`, `services/account/src/factory-teams.ts` `removeAccountFromOrgs`; [#7698](https://github.com/eltmon/overdeck/issues/7698) | As the text says. |
 | P129 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine` | Deletes the connection. |
 | P130 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAllIntegrations`; [#7695](https://github.com/eltmon/overdeck/issues/7695) | The record can stay; the operator deletes it. |
@@ -161,6 +161,12 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P133 | operator | Promise. | Nothing to remove. |
 | P134 | operator | Promise. Slack asks for it: https://docs.slack.dev/developer-policy | Nothing to remove. |
 | P135 | operator | Promise; the versions are in this repository. | Nothing to remove. |
+| P136 | code | `services/account/src/routes.ts` `unhandled error` | Not removed one by one. |
+| P137 | code | `services/mcp-relay/src/gateway/limits.ts`, `services/mcp-relay/src/gateway/server.ts` `client.ip` | Gone at the latest when the relay restarts. |
+| P138 | code | `configuration/github-app.mdx` `What smee.io can see` | Nothing to remove. |
+| P139 | code | overdeck-landing:site/blog | Nothing to remove. |
+| P140 | code | `src/lib/mcp/relay/acme.ts` `LETS_ENCRYPT_DIRECTORY`, `GOOGLE_TRUST_SERVICES_DIRECTORY`, `services/account/src/mcp-hostnames.ts` `labelFromBytes` | Public certificate logs cannot be changed. |
+| P141 | code | `services/links/web/main.ts` `localStorage`, `services/links/web/open-flow.ts` | Clear the site data in your browser. |
 
 ## Terms of service
 
@@ -255,4 +261,4 @@ The code does less here than a reader would expect. The text says what the code 
 - [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event.
 - [#7697](https://github.com/eltmon/overdeck/issues/7697): a Linear connection that must be renewed keeps its names when Overdeck is removed inside Linear.
 - [#7698](https://github.com/eltmon/overdeck/issues/7698): the account page and the phone app promise a deletion within 24 hours, and some rows stay after a deletion.
-- [#7699](https://github.com/eltmon/overdeck/issues/7699): a phone that is revoked or lost keeps its name and push token until the account is deleted.
+- [#7699](https://github.com/eltmon/overdeck/issues/7699): a phone or a bot that is revoked or lost keeps its record, with the push token of a phone, until the account is deleted.

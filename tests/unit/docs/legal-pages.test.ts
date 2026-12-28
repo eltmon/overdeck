@@ -24,9 +24,10 @@ import { INTEGRATION_SCHEMA, INTEGRATION_STATE_TTL_MS } from '../../../services/
 import { INSTALL_SCHEMA } from '../../../services/connect/src/integrations/install-base.ts';
 import { JIRA_META_SCHEMA } from '../../../services/connect/src/integrations/jira-install.ts';
 import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA, SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/slack-install.ts';
+import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts';
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
 import { HOST_RECONNECT_WINDOW_MS } from '../../../services/share/src/room-state.ts';
-import { SESSION_MAX_AGE_S } from '../../../services/share/src/web-auth.ts';
+import { ENV_MAX_AGE_S, SESSION_MAX_AGE_S } from '../../../services/share/src/web-auth.ts';
 
 const root = join(__dirname, '../../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -87,10 +88,12 @@ describe('docs/legal', () => {
       'RETENTION.revokedDevicesMs': `A device that you removed: ${days(RETENTION.revokedDevicesMs)} after its removal.`,
       'RETENTION.pendingAttemptsMs': `A refused sign-in: ${days(RETENTION.pendingAttemptsMs)} after the last attempt.`,
       DEVICE_GRANT_TTL_MS: `The sign-in of a new device: valid for ${minutes(DEVICE_GRANT_TTL_MS)}`,
-      'RETENTION.deviceGrantsAfterExpiryMs': `deleted ${RETENTION.deviceGrantsAfterExpiryMs / HOUR} hour after it expired`,
+      'RETENTION.deviceGrantsAfterExpiryMs': `it is deleted ${RETENTION.deviceGrantsAfterExpiryMs / HOUR} to ${RETENTION.deviceGrantsAfterExpiryMs / HOUR + 1} hours after it expired`,
       AUTH_CODE_TTL_MS: `valid for ${minutes(AUTH_CODE_TTL_MS)} to ${hours(ACCOUNT_SESSION_TTL_MS)}`,
       ACCOUNT_SESSION_TTL_MS: `The one of the account page works for ${hours(ACCOUNT_SESSION_TTL_MS)}.`,
-      LIMITS: `its time window, which is at most ${hours(longestWindow)} long`,
+      LIMITS: `at the latest about ${longestWindow / HOUR + 1} hours after the counting began`, // the cleanup runs hourly
+      TURN_MINT_WINDOW_MS: `at the next such request after ${minutes(TURN_MINT_WINDOW_MS)}`,
+      ENV_MAX_AGE_S: `which stays for ${days(ENV_MAX_AGE_S * 1000)}.`,
       'RETENTION.checkoutsAfterExpiryMs': `A checkout that was not paid: ${days(RETENTION.checkoutsAfterExpiryMs)} after it expired.`,
       'RETENTION.billingEventsMs': `The ids of messages from Creem: ${days(RETENTION.billingEventsMs)}.`,
       'RETENTION.completedDeletionJobsMs': `a record that the account was deleted, for ${days(RETENTION.completedDeletionJobsMs)};`,

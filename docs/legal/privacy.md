@@ -32,15 +32,17 @@ For each device you sign in: a name, its type, an id of that Overdeck installati
 
 While you sign in a new device: the names of the devices involved, and the city, region and country the request came from, so that you can recognize it. The IP address is not stored with it. <!-- P12 -->
 
-Your access rights: the kind of access, its dates, and a short note if the operator wrote one. <!-- P13 -->
+Your access rights: the kind of access, its dates, and a short note if the operator wrote one. The operator can also enter the GitHub id and login of a person before that person signs in. <!-- P13 -->
 
 If a sign-in is refused because accounts are by invitation: the GitHub id and login, the times and the number of attempts. <!-- P14 -->
 
 If you use teams: the name of the team, the names of its shared projects and their repositories, its members with their roles, its invitations, and a history of changes. <!-- P15 -->
 
-To limit abuse: a SHA-256 hash of the IP address with a counter. Such a hash can be traced back by trying out addresses, so we treat it as personal data. <!-- P16 -->
+To limit abuse: a SHA-256 hash of the IP address, or for some limits of the device id, with a counter. The hash of an IP address can be traced back by trying out addresses, so we treat it as personal data. <!-- P16 -->
 
 GitHub shows us your basic profile when you sign in. We read the id and login from it. We do not store the GitHub token. <!-- P17 -->
+
+If a request fails, the account service writes the path of the request and the error to a technical log. The path can contain the id of a device, a machine, a team, an invitation or an account, or a GitHub id. <!-- P136 -->
 
 **What for.** To sign you in, to show you your devices, to apply your plan, and to stop abuse. <!-- P18 -->
 
@@ -52,33 +54,33 @@ GitHub shows us your basic profile when you sign in. We read the id and login fr
 
 **What we keep.** For each machine you register: its name, its public key and fingerprint, its Overdeck version, its addresses in your local network and in Tailscale, and when it was last seen. <!-- P21 -->
 
-For each phone with the Overdeck app: its name, public key, platform, app version, when it was last seen, and the push token that Apple or Google gave the app. On an iPhone with a Live Activity also its token, and how many agents run and how many need you. <!-- P22 -->
+For each phone with the Overdeck app, and for each bot that connects to your machines: its name, public key, platform, app version, and when it was last seen. For a phone also the push token that Apple or Google gave the app, and how many agents run and how many need you. On an iPhone with a Live Activity also its token. <!-- P22 -->
 
 If you use the relay: the number of bytes sent through it in each month, and which device asked for it, with the time. <!-- P23 -->
 
-Notification settings that you change on the phone while a machine is offline. They are encrypted to the key of that machine. <!-- P24 -->
+Notification settings that you change on the phone, until the machine confirms them. They are encrypted to the key of that machine; the ids of the phone and the machine and the time are not. If the machine does not come back, they stay until you sign out in the phone app while it is online, remove the machine, or delete the account. <!-- P24 -->
 
-Events that wait for a machine that is offline, such as a webhook. They are encrypted to the key of that machine. <!-- P25 -->
+Events for a machine, such as a webhook, until the machine confirms them. Normally this takes a moment; if the machine is offline, they wait. They are encrypted to the key of that machine; the ids, times and size are not. <!-- P25 -->
 
 The directory and the connections write technical log lines: the kind of message, the id of the machine or phone, and the outcome. A line holds no name, address, key, token or message text. <!-- P26 -->
 
 **What for.** So that your devices find each other, to notify you, and to count the traffic of the relay. <!-- P27 -->
 
-**How it is protected.** What your phone and your machines say to each other is encrypted end to end. The services pass on the messages that set up a connection, and the relay passes on encrypted data. Neither can read the content. <!-- P28 -->
+**How it is protected.** What your phone and your machines say to each other is encrypted end to end. The relay passes on only the encrypted data and cannot read it. The directory passes on the messages that set up a connection. It can read those, including the IP addresses in them, and does not store them. <!-- P28 -->
 
-The text of a notification is encrypted to your phone. Apple or Google delivers it with a fixed placeholder text. The two numbers of an iPhone Live Activity are not encrypted to your phone, because iOS shows them itself. <!-- P29 -->
+The text of a notification is encrypted to your phone. Apple delivers it with a fixed placeholder text, Google delivers only the encrypted text. Both also receive an id that groups notifications, and the urgency. The two numbers of an iPhone Live Activity are not encrypted to your phone, because iOS shows them itself. <!-- P29 -->
 
 The inbox receives a webhook event in readable form, encrypts it to the key of your machine at once, and stores only the encrypted copy. <!-- P30 -->
 
-**How long.** A machine stays until you remove it. A phone stays until you sign out in the app while it is online. If you only revoke a phone on the account page, its name and push token stay until you delete the account. The byte counts stay until then too. <!-- P31 -->
+**How long.** A machine stays until you remove it. A phone stays until you sign out in the app while it is online. If you only revoke a phone on the account page, its name and push token stay until you delete the account. A bot stays until you run pan mcp connector logout on its computer while it is online. If you only press Disconnect in Overdeck, or revoke the bot on the account page, its name and key stay until you delete the account. The byte counts stay until then too. The record of who asked for the relay is deleted at the next such request after 10 minutes. <!-- P31 -->
 
 Webhook events for a machine that is offline are deleted after 24 hours at the latest. <!-- P32 -->
 
-Requests to link two machines are valid for 10 minutes and are deleted when the next message of one of your devices arrives. <!-- P33 -->
+Requests to link two machines are valid for 10 minutes and are deleted when the next message of one of your machines arrives after that. <!-- P33 -->
 
 **Who sees it.** Your own devices, the people who run overdeck.ai, and Cloudflare, which hosts these services. Apple or Google receives the push token. <!-- P34 -->
 
-**How to delete it.** Remove a machine on your account page, [account.overdeck.ai/account](https://account.overdeck.ai/account). For a phone, sign out in the app while it is online. <!-- P35 -->
+**How to delete it.** Remove a machine on your account page, [account.overdeck.ai/account](https://account.overdeck.ai/account). For a phone, sign out in the app while it is online. For a bot, run pan mcp connector logout on its computer. <!-- P35 -->
 
 ## Linear
 
@@ -86,7 +88,7 @@ Requests to link two machines are valid for 10 minutes and are deleted when the 
 
 The access token and the refresh token that Linear gives us. <!-- P37 -->
 
-Requests from Linear, with their text, if your machine is offline. They are encrypted to the key of your machine; the ids of the event, the workspace and the session are not. <!-- P38 -->
+Requests from Linear, with their text, until your machine confirms them. They are encrypted to the key of your machine; the ids of the event, the workspace and the session are not. <!-- P38 -->
 
 The ids of requests that were already handled, so that none runs twice. <!-- P39 -->
 
@@ -112,7 +114,7 @@ If you remove Overdeck only inside Linear, the names can stay with us. Uninstall
 
 The bot token that Slack gives us. <!-- P49 -->
 
-Messages to Overdeck, with their text, if your machine is offline. They are encrypted to the key of your machine; the ids of the event, the workspace, the channel and the thread are not. <!-- P50 -->
+Messages to Overdeck, with their text, until your machine confirms them. They are encrypted to the key of your machine; the ids of the event, the workspace, the channel and the thread are not. <!-- P50 -->
 
 Which threads Overdeck works in, as ids of the channel and the thread (at most 5,000), and the ids of messages that were already handled. <!-- P51 -->
 
@@ -148,11 +150,11 @@ You can also remove Overdeck in Slack. Slack then tells us, and we delete the re
 
 **Who sees it.** The machine you signed in on, the people who run overdeck.ai, and Cloudflare, which hosts the service. <!-- P66 -->
 
-**How to delete it.** Press Disconnect for the site in Overdeck. Atlassian offers no way for us to end the token, so also remove Overdeck under Connected apps in your Atlassian account. <!-- P67 -->
+**How to delete it.** In Overdeck, open Settings → Tracker Keys and press Disconnect for the site. Atlassian offers no way for us to end the token, so also remove Overdeck under Connected apps in your Atlassian account. <!-- P67 -->
 
 ## GitHub
 
-**What we keep.** For your sign-in only what "Your account" says. The GitHub App that works on your repositories belongs to you. Its private key and the access to your repositories stay on your computer. <!-- P68 -->
+**What we keep.** For your sign-in what "Your account" says, and your email address if you sign in through mcp.overdeck.ai. The GitHub App that works on your repositories belongs to you. Its private key and the access to your repositories stay on your computer. <!-- P68 -->
 
 **What for.** GitHub events tell your machine about pull requests, checks and comments. <!-- P69 -->
 
@@ -166,15 +168,17 @@ You can also remove Overdeck in Slack. Slack then tells us, and we delete the re
 
 **What we can read.** When an assistant such as ChatGPT connects through the shared address mcp.overdeck.ai, overdeck.ai can read everything in the MCP requests and responses that go through it. It reads them in transit only and does not store them. <!-- P73 -->
 
-overdeck.ai cannot read traffic to the own address of a machine (<label>.mcp.overdeck.ai). There the encryption ends on your computer, and the relay sees only the hostname, the connecting IP address, the timing and the byte counts. <!-- P74 -->
+overdeck.ai does not read traffic to the own address of a machine (<label>.mcp.overdeck.ai), and it cannot read it with what it has: the encryption ends on your computer, and only your computer holds the key. The relay sees the hostname, the account it belongs to, the connecting IP address, the start of the encrypted connection, the timing and the byte counts. <!-- P74 -->
 
-**What we keep.** Your email address, when you sign in through the shared address. We read it from GitHub at sign-in, and GitHub asks you first. The account service stores it with a one-time sign-in code. The code works for 5 minutes, and using it deletes both. If you do not finish the sign-in, an hourly cleanup deletes them after the code expires, normally within about an hour. <!-- P75 -->
+**What we keep.** Your email address and GitHub login, when you sign in through the shared address. We read them from GitHub at sign-in, and GitHub asks you first. The account service stores them with a one-time sign-in code. The code works for 5 minutes, and using it deletes the whole record. If you do not finish the sign-in, an hourly cleanup deletes them after the code expires, normally within about an hour. <!-- P75 -->
 
-The shared address also holds the email in memory, not on disk, to finish the sign-in. After that the email is inside the sealed tokens of the sign-in, which the assistant app holds, and it is passed to that app as the email of the sign-in. <!-- P76 -->
+The shared address also holds them in memory, not on disk, to finish the sign-in. After that your email address, GitHub login and account id are inside the tokens of the sign-in, which the assistant app holds. The tokens are signed, not encrypted, so that app can read them. They are also passed to it as the identity of the sign-in. <!-- P76 -->
 
 The hostname of your machine, with the ids of your account and the device. <!-- P77 -->
 
 Log lines of the relay: the route, the status, the duration, byte counts, the outcome, the hostname of the machine and the id of your account. A log line does not hold a request or response body, a token, an email address, an IP address, a query string or a header value. <!-- P78 -->
+
+To limit abuse, the shared address counts requests per IP address. These counts are kept in memory only. <!-- P137 -->
 
 **How it is protected.** The traffic is encrypted between the assistant and overdeck.ai, and again between overdeck.ai and your machine. The one-time code is stored only as a SHA-256 hash. <!-- P79 -->
 
@@ -182,13 +186,13 @@ Log lines of the relay: the route, the status, the duration, byte counts, the ou
 
 **What for.** To sign you in, to pass each request to the machine you chose, and to enforce limits. <!-- P81 -->
 
-**Who sees it.** The assistant app that you connect receives the data its requests ask for. Fly.io hosts the relay and the shared address. <!-- P82 -->
+**Who sees it.** The assistant app that you connect receives the data its requests ask for. Fly.io hosts the relay and the shared address, and Cloudflare hosts the account service. The people who run overdeck.ai can see the stored data and the log lines. <!-- P82 -->
 
 **How to delete it.** End a sign-in under Settings → Anywhere → Sign-ins. Turn off "Reachable through mcp.overdeck.ai" in Settings → Anywhere to take your machine off the shared address. <!-- P83 -->
 
 ## Shared sessions
 
-**What we keep.** While a shared session is open: its code, the id of what is shared, and the GitHub id and login of the host, the people who joined or wait, and the people the host blocked. <!-- P84 -->
+**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. <!-- P84 -->
 
 **What for.** To let the host decide who joins, and to connect the computers of the host and the viewers. <!-- P85 -->
 
@@ -196,13 +200,13 @@ Log lines of the relay: the route, the status, the duration, byte counts, the ou
 
 **How long.** The record is deleted when the session ends, or 5 minutes after the host is gone. <!-- P87 -->
 
-**Who sees it.** The host sees the login of everybody who asks to join. The people who run overdeck.ai and Cloudflare, which hosts the service, can see the record. An admitted viewer sees what the host shares and connects to the computer of the host, so both can learn the IP address of the other. <!-- P88 -->
+**Who sees it.** The host sees the login of everybody who asks to join. The people who run overdeck.ai and Cloudflare, which hosts the service, can see the record. An admitted viewer sees what the host shares and connects to the computer of the host, so both can learn the IP address of the other. Admitted viewers also see the logins and pictures of the host and the other participants. The pictures come from GitHub, which sees the IP address of the browser that loads them. <!-- P88 -->
 
 **How to delete it.** The host ends the session. <!-- P89 -->
 
 ## Payment
 
-Creem sells the paid plans and handles the payment. Creem receives your payment details and your email address; its own privacy policy applies. We do not receive your card data. <!-- P90 -->
+Creem sells the paid plans and handles the payment. Creem receives your payment details and your email address; its own privacy policy applies. We send Creem the id of your overdeck.ai account and of the checkout. We do not receive your card data. <!-- P90 -->
 
 **What we keep.** The ids that Creem gives your customer record, subscription and checkout, the plan, its state and dates, and the ids of the messages that Creem sent us. <!-- P91 -->
 
@@ -212,9 +216,11 @@ Creem sells the paid plans and handles the payment. Creem receives your payment 
 
 overdeck.ai has no analytics script. Your choice of a dark or light page is kept in your browser and is not sent to us. <!-- P93 -->
 
+The page links.overdeck.ai, which opens links in your dashboard, keeps the address of your dashboard in your browser and does not send it to us. <!-- P141 -->
+
 Some blog posts show a YouTube video. When the video loads, YouTube (Google) receives your IP address and can set cookies. <!-- P94 -->
 
-The sign-in pages of our services set cookies that the sign-in needs. The one of the account page works for 12 hours. The one for joining a shared session in the browser works for 30 days. <!-- P95 -->
+The sign-in pages of our services set cookies that the sign-in needs. The one of the account page works for 12 hours. The one for joining a shared session in the browser works for 30 days. Joining also sets a cookie with a random id of your browser, which stays for 400 days. Cookies that are used only during a sign-in last at most 15 minutes. <!-- P95 -->
 
 ## App telemetry
 
@@ -222,9 +228,9 @@ The Overdeck app on your computer sends product-usage and error data to PostHog,
 
 It does not send code, prompts, terminal content, names of issues or repositories, file paths, email addresses or credentials. <!-- P97 -->
 
-The phone app sends such data only when the machine you open has telemetry on. <!-- P98 -->
+The phone app sends such data only when the machine you open has telemetry on, or had it on when the phone last reached it. <!-- P98 -->
 
-If you turn on "Group my installs", the data also carries a hash made from your GitHub id. This is off by default. <!-- P99 -->
+If you turn on "Group my installs", the data also carries a hash made from your GitHub id. Such a hash can be traced back by trying out GitHub ids, so we treat it as personal data. This is off by default. <!-- P99 -->
 
 To turn telemetry off, open Settings → Telemetry. The full list of events is in [docs.overdeck.ai/configuration/telemetry](https://docs.overdeck.ai/configuration/telemetry) and in [github.com/eltmon/overdeck/blob/main/docs/TELEMETRY.md](https://github.com/eltmon/overdeck/blob/main/docs/TELEMETRY.md). <!-- P100 -->
 
@@ -241,12 +247,15 @@ The overdeck.ai services themselves send nothing to PostHog. <!-- P101 -->
 - PostHog receives the telemetry of the app. <!-- P108 -->
 - Linear, Slack or Atlassian, if you connect them, receive what is needed for the connection. <!-- P109 -->
 - An assistant app, if you connect one, receives the data its requests ask for. <!-- P110 -->
+- smee.io, if you use the guided GitHub setup, receives the events of your repositories. <!-- P138 -->
+- YouTube shows the videos in our blog. <!-- P139 -->
+- Let's Encrypt or Google Trust Services receives the hostname of your machine, if you turn on an address of its own, to issue its certificate. Such certificates are listed in public logs. The hostname is a random label. <!-- P140 -->
 
 Every company that hosts a service sees the IP address of the device that connects to it. <!-- P111 -->
 
 ## Who can see it
 
-The people who run overdeck.ai can see the stored data of your account: your GitHub login, your devices, machines and phones, your teams, the state of your plan, and the records of your connections. They cannot open requests that are encrypted to the key of your machine. <!-- P112 -->
+The people who run overdeck.ai can see everything that the sections above list as stored and that is not encrypted to the key of your machine or phone. That includes your GitHub login, your devices, machines and phones with their addresses in your network, your teams, the state of your plan, and the records of your connections. <!-- P112 -->
 
 We do not sell your data. <!-- P113 -->
 
@@ -254,25 +263,25 @@ We do not use your data, or data from Linear, Slack, Jira or GitHub, to train AI
 
 ## How long we keep it
 
-- Your account and its access rights: until you delete the account. <!-- P115 -->
+- Your account and its access rights: until you delete the account. If the operator entered you and you never signed in: until you ask us to delete the entry. <!-- P115 -->
 - A device that you removed: 90 days after its removal. <!-- P116 -->
 - A refused sign-in: 30 days after the last attempt. <!-- P117 -->
-- An account that was blocked for abuse: its GitHub id and login, until the block is lifted, also after the account is deleted. <!-- P118 -->
-- The sign-in of a new device: valid for 15 minutes, and deleted 1 hour after it expired if it was not finished. <!-- P119 -->
+- An account that the operator blocked or whose access the operator ended: its GitHub id and login, until the block is lifted, also after the account is deleted. <!-- P118 -->
+- The sign-in of a new device: valid for 15 minutes. If it was not finished, it is deleted 1 to 2 hours after it expired. <!-- P119 -->
 - Other sign-in codes and sessions: valid for 5 minutes to 12 hours, and deleted at use or by the hourly cleanup after they expire. <!-- P120 -->
-- The hash of an IP address: until the hourly cleanup after its time window, which is at most 24 hours long. <!-- P121 -->
+- The hash of an IP address or a device id: deleted by an hourly cleanup, for most limits within about 2 hours, and at the latest about 25 hours after the counting began. <!-- P121 -->
 - Payment records: until you delete the account. A checkout that was not paid: 7 days after it expired. The ids of messages from Creem: 30 days. <!-- P122 -->
 - Teams: until the operator deletes them. A team without members is closed, but its record stays. <!-- P123 -->
 - Connections, machines, phones, shared sessions: see their sections. <!-- P124 -->
-- Restore history: Cloudflare keeps a restore history of the account database, from which a deleted row can be recovered for up to 30 days. <!-- P125 -->
+- Restore history: Cloudflare keeps a restore history of our databases (account, directory, connections and shared sessions), from which a deleted row can be recovered for up to 30 days. <!-- P125 -->
 
 ## How to delete it
 
 **The whole account.** Open [account.overdeck.ai/account](https://account.overdeck.ai/account) and choose Delete account. This signs out every device at once. Then our services cancel your plan at Creem and delete your connections, machines, phones, payment records, devices and account. <!-- P126 -->
 
-This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. <!-- P127 -->
+This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. The removal of a connection to Linear, Slack or Jira is the exception: it is tried once, as described below. <!-- P127 -->
 
-After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, with the ids of the account and the device; in teams, the id of your account in the history and in what you created; a block, if there was one; and the restore history. <!-- P128 -->
+After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, with the ids of the account and the device; in teams, the id of your account in the history and in what you created, and your GitHub id in invitations; a block, if there was one; log lines with the id of your account; a sign-in that was not finished, for up to about 2 hours; a connection whose removal failed; and the restore history. <!-- P128 -->
 
 **One connection.** Remove it as its section says. Removing the machine that receives its requests removes the connection too. <!-- P129 -->
 
