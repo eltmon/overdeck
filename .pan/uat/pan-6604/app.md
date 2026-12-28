@@ -57,3 +57,42 @@ How it was created, because it differs from the plan:
 - Whether Slack refuses a manifest whose Request URLs do not answer was not tried.
 - Slack's dialog says about the owning workspace: "This can't be changed later. If you leave this workspace, you'll lose
   access to this app." That settles the open point in PRD D-2.
+
+## Secrets, URLs and manifest (2026-12-28 19:54 to 20:04 UTC)
+
+- `agent-pan-7721` deployed `overdeck-connect` first (main `af0349054be`, version
+  `b26254e9-e3e9-425e-bdfa-56a8f33189ba`) and gave its go-ahead. The Slack files have no diff since `d9ccbdc7f21`.
+- `SLACK_CLIENT_ID` was set at 19:54:59 (version `9d44b4b9-88c1-4fa7-b0e1-e60d93afcc9f`). `/healthz` still said
+  `slack: false`. The operator sent the client id as a message, because it is public; the value from the secret field
+  was the same.
+- Client secret and signing secret came through `request_secret`. Before they were set, Slack answered
+  `oauth.v2.access` with a made-up code with `invalid_code`, so the client id and the client secret belong together.
+- All three were set at 20:01:50, version `08053f30-84e6-4eb1-835e-1d088225b04e`. No deploy.
+- `slack-live-check.mjs health --signing-secret-file <file>` exited 0 at 20:02:08, on the third try, before the events
+  URL was saved: `healthz`, `install-without-state`, `events-bad-signature`, `interactivity-bad-signature`,
+  `events-stale` and `events-challenge` all `ok`.
+- The full manifest was saved after that. Slack first said that the events URL "isn't verified"; after **Click here to
+  verify**, the Event Subscriptions page shows **Verified**.
+- Export compared with `services/connect/slack-app-manifest.json`: all 17 settings are equal, with ten bot scopes, seven
+  events, the redirect URL and both Request URLs. `token_rotation_enabled`, `socket_mode_enabled` and
+  `org_deploy_enabled` are `false`. Slack leaves out `_metadata` and adds three flags, all `false`: `pkce_enabled`,
+  `is_mcp_enabled` and `app_level_token_rotation_enabled`.
+- `linear-live-check.mjs health`: the same three `ok` lines as before; `webhook-stale` still fails only because the run
+  has no webhook secret. `smoke-hosted.mjs` exits 0 and reports `slack: true`.
+- The files of the client id and the client secret are deleted. The file of the signing secret stays until the live
+  check ends.
+
+Outputs at 20:03 UTC:
+
+```
+$ curl https://connect.overdeck.ai/healthz
+{"ok":true,"configured":true,"turn":true,"apns":true,"fcm":true,"linear":true,"slack":true,"jira":false,"googleChat":false}
+$ node scripts/anywhere/slack-live-check.mjs health --signing-secret-file <file>
+ok   healthz
+ok   install-without-state
+ok   events-bad-signature
+ok   interactivity-bad-signature
+ok   events-stale
+ok   events-challenge
+exit 0
+```
