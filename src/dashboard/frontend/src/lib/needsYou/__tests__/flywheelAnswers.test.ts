@@ -38,7 +38,7 @@ describe('sendFlywheelAnswer (PAN-7710)', () => {
     await sendFlywheelAnswer(ROW, 'Yes, both');
     expect(send).toHaveBeenCalledWith(
       'conv-flywheel', 'Operator answered your needs-you item:\n\nItem: Start the two fixes\nAnswer: Yes, both',
-      undefined, undefined, undefined, { clientMessageId: expect.stringMatching(/^nya-\d+-[a-z0-9]+-0$/) },
+      undefined, undefined, undefined, { clientMessageId: expect.stringMatching(/^nya-\d+-[a-z0-9]+-0$/), replaceRefused: true },
     );
     expect(stateOf(ROW)).toMatchObject({ state: 'sent', text: 'Yes, both' });
     await sendFlywheelAnswer(ROW, 'again');
@@ -51,11 +51,11 @@ describe('sendFlywheelAnswer (PAN-7710)', () => {
     expect(newId).toBe(false);
   });
 
-  it('refused, as by a stopped Flywheel: says why and takes a new id', async () => {
+  it('refused, as by a stopped Flywheel: says why and keeps the id, so the item still has one answer', async () => {
     const reason = 'Session has ended — start a new run to interact';
     const { after, newId } = await failThenRetry(new MessageSendError('x', { status: 422, reason }));
     expect(after).toMatchObject({ state: 'open', text: 'Yes, both', error: `Not sent: ${reason}` });
-    expect(newId).toBe(true);
+    expect(newId).toBe(false);
   });
 
   it('the server does not know: says so and takes a new id', async () => {

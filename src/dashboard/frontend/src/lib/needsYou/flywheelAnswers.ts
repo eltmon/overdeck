@@ -3,6 +3,7 @@
  *
  * An answer is an ordinary message to the Flywheel conversation. Its id comes from the item, so
  * the message door's receipts deliver one answer per item, whichever tab or device sends it.
+ * An answer that the door refused does not count: the next one replaces it (`replaceRefused`).
  * Whether an item is answered is read from the transcript (`row.answer`); this store only covers
  * the time until then. UI state only: in memory, never persisted, never pipeline state.
  */
@@ -46,9 +47,9 @@ function failure(error: unknown): { error: string; newId: boolean } {
   }
   // No answer from the server: the receipt decides whether a second try delivers.
   if (!send || send.status === undefined) return { error: UNKNOWN, newId: false };
-  // The door keeps a refusal under the id that got it.
+  // The door keeps this answer under the id that got it.
   if (send.deliveryUnknown) return { error: UNKNOWN, newId: true };
-  return { error: `Not sent: ${send.reason ?? send.message}`, newId: true };
+  return { error: `Not sent: ${send.reason ?? send.message}`, newId: false };
 }
 
 export async function sendFlywheelAnswer(row: AnswerableRow, text: string): Promise<void> {
@@ -60,7 +61,7 @@ export async function sendFlywheelAnswer(row: AnswerableRow, text: string): Prom
   put({ state: 'sending', text });
   try {
     await sendConversationMessage(FLYWHEEL_CONVERSATION_NAME, needsYouAnswerMessage(row.text, text), undefined, undefined, undefined, {
-      clientMessageId: `${id}-${attempt}`,
+      clientMessageId: `${id}-${attempt}`, replaceRefused: true,
     });
     put({ state: 'sent', text });
   } catch (error) {
