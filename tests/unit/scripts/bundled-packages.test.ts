@@ -78,19 +78,22 @@ describe('writeLicenses', () => {
     if (license) write(`node_modules/.bun/${folder}/node_modules/${name}/LICENSE.md`, license);
   };
 
-  it('writes name, version, licence and text of each package, and says when a package has no text', () => {
+  it('writes name, version, licence and text of each package, with the standard text when it brings none', () => {
+    write('licenses/Apache-2.0.txt', 'Apache License, the whole text');
     pack('effect@4.0.0-beta.73', 'effect', { license: 'MIT' }, 'MIT License, Copyright the authors');
     pack('@octokit+core@7.0.8+0e8b80e5', '@octokit/core', { license: 'Apache-2.0', author: { name: 'Somebody' } });
     expect(writeLicenses(root, dist)).toBe(2);
     const text = readFileSync(join(dist, LICENSES), 'utf8');
     expect(text).toContain('effect 4.0.0-beta.73\nLicence: MIT\n\nMIT License, Copyright the authors');
-    expect(text).toContain('@octokit/core 7.0.8\nLicence: Apache-2.0\n\nThe package has no licence text of its own. Author: Somebody');
+    expect(text).toContain('@octokit/core 7.0.8\nLicence: Apache-2.0\n\nThe package brings no licence file, so this is the text of the licence that it names.\nCopyright (c) Somebody\n\nApache License, the whole text');
   });
 
-  it('refuses a package that names no licence at all', () => {
+  it('refuses a package without a text, whether it names a licence or not', () => {
+    pack('@octokit+core@7.0.8+0e8b80e5', '@octokit/core', { license: 'MIT' }, 'MIT License');
     pack('effect@4.0.0-beta.73', 'effect', {});
-    pack('@octokit+core@7.0.8+0e8b80e5', '@octokit/core', { license: 'MIT' });
-    expect(() => writeLicenses(root, dist)).toThrow('effect@4.0.0-beta.73 is built in and names no licence');
+    expect(() => writeLicenses(root, dist)).toThrow('effect@4.0.0-beta.73 is built in without a licence text (licence: none named)');
+    pack('effect@4.0.0-beta.73', 'effect', { license: 'BlueOak-1.0.0' });
+    expect(() => writeLicenses(root, dist)).toThrow('(licence: BlueOak-1.0.0)');
   });
 });
 

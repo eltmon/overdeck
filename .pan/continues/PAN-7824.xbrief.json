@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7824",
   "created": "2026-12-28T18:04:13Z",
-  "updated": "2026-12-28T18:04:13Z",
+  "updated": "2026-12-28T18:30:41Z",
   "gitState": {
     "branch": "feature/pan-7824",
     "sha": "0c100e7",
@@ -35,6 +35,16 @@
       "id": "D5",
       "summary": "PostHog calls its higher minimum a chore (changelog of 5.22.0). Holding it at 5.21.2 would take one warning away and leave it without repairs.",
       "recordedAt": "2026-12-28T18:04:13Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Deviation from the plan: scripts/lint-dist-externals.mjs does not stay as it is. The first build with our bundler (hazard H1) took effect in, and the check then read examples in effect's comments as imports. It reads with es-module-lexer now, as src/lib/bundle-imports.ts does, and so does the scan of the desktop app, which would have installed effect again.",
+      "recordedAt": "2026-12-28T18:30:41Z"
+    },
+    {
+      "id": "D7",
+      "summary": "A package without a licence file gets the standard text of the licence that it names (licenses/MIT.txt, licenses/Apache-2.0.txt), and without such a text the build fails. That is stricter than contents.ac3: the condition was that the texts ship.",
+      "recordedAt": "2026-12-28T18:30:41Z"
     }
   ],
   "hazards": [

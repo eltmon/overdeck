@@ -43,7 +43,7 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 The bundler writes a `//#region node_modules/.bun/<name>@<version>/…` line for each file that it takes in. `scripts/bundled-packages.mjs` reads these lines, so the packed files say what they hold. Three checks use it:
 
 - **One effect in each bundle.** Two copies in one process do not know each other's services. The server and its helpers load only from `dist/dashboard`, everything else only from the rest of `dist`. The build and the clean-install check fail when one of the two has another number of copies, or loads a file of the other.
-- **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in, and fails when one names no licence. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
+- **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in. For a package without a licence file it takes the text from `licenses/<licence>.txt`, and it fails when that is not there either. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
 - **Known flaws.** `scripts/bundle-audit.mjs`, part of the clean-install check: see [docs/RELEASING.md](RELEASING.md), "The clean install is refused".
 
 `scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect` or an `@effect/*` package in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.

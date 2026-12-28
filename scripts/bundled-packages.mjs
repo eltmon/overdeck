@@ -99,10 +99,14 @@ export function writeLicenses(root, dist) {
     const from = join(root, folder);
     const { license, author } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8'));
     const files = readdirSync(from).filter((file) => /^(licen[cs]e|copying|notice)([.-]|$)/i.test(file)).sort();
-    if (files.length === 0 && typeof license !== 'string') throw new Error(`${name}@${version} is built in and names no licence. Find it out before it ships.`);
     const by = typeof author === 'string' ? author : author?.name;
-    const text = files.map((file) => readFileSync(join(from, file), 'utf8').trim()).join('\n\n');
-    return `${name} ${version}\nLicence: ${typeof license === 'string' ? license : 'see below'}\n\n${text || `The package has no licence text of its own.${by ? ` Author: ${by}` : ''}`}`;
+    let text = files.map((file) => readFileSync(join(from, file), 'utf8').trim()).join('\n\n');
+    if (files.length === 0) {
+      const standard = join(root, 'licenses', `${license}.txt`);
+      if (typeof license !== 'string' || !existsSync(standard)) throw new Error(`${name}@${version} is built in without a licence text (licence: ${license ?? 'none named'}). Find it out, and put the text into licenses/<licence>.txt, before it ships.`);
+      text = `The package brings no licence file, so this is the text of the licence that it names.\nCopyright (c) ${by ?? `the authors of ${name}`}\n\n${readFileSync(standard, 'utf8').trim()}`;
+    }
+    return `${name} ${version}\nLicence: ${typeof license === 'string' ? license : 'see below'}\n\n${text}`;
   });
   writeFileSync(join(dist, LICENSES), `Overdeck contains parts of these packages.\n\n${parts.join(`\n\n${'='.repeat(80)}\n\n`)}\n`);
   return parts.length;
