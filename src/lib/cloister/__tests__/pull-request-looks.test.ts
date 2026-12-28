@@ -30,8 +30,9 @@ vi.mock('../stored-merge.js', () => ({ issuesStoredAsMerged: async (ids: string[
 
 import { resetDecisionReadsForTests } from '../../github-state/decision-read.js';
 import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
+import { notePrEvent, resetPrEventsForTests } from '../../github-state/pr-events.js';
 import { KeptAnswers } from '../../kept-answers.js';
-import { NetworkPausedError } from '../../network/network-call.js';
+import { isWaitedFor, NetworkPausedError } from '../../network/network-call.js';
 import { __resetBlockerWakeStateForTests, defaultIsMerged } from '../blocker-wake.js';
 import { evaluateIssueMergeGate, MERGEABILITY_REREAD_MS } from '../merge-gate.js';
 import { readPageCheckRuns } from '../page-check-runs.js';
@@ -88,6 +89,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   keepPullRequestAnswers(null);
+  resetPrEventsForTests();
   resetSecondTriesForTests();
   stop();
   rmSync(dir, { recursive: true, force: true });
@@ -220,6 +222,30 @@ describe('refused by the limit for looks (PAN-7668)', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await previewPrFacts('PAN-1')).toMatchObject({ open: true });
     expect(questions()).toBe(3);
+  });
+
+  it('the look at a pull request that GitHub calls approved passes, because the automatic merge schedules itself by it (PAN-7499)', async () => {
+    const waited: boolean[] = [];
+    mocks.graphql.mockImplementation(async (...args: unknown[]) => { waited.push(isWaitedFor()); return (world.graphql as (...all: unknown[]) => unknown)(...args); });
+    world.put(1, { reviewDecision: 'REVIEW_REQUIRED' });
+    await previewPrFacts('PAN-1');
+    world.put(1, { reviewDecision: 'APPROVED' });
+    await previewPrFacts('PAN-1');
+    world.put(1, { reviewDecision: 'CHANGES_REQUESTED' });
+    await previewPrFacts('PAN-1');
+    expect(waited).toEqual([false, true, false]);
+  });
+
+  it('and so does the one after an approval in a repository without required reviews, for this commit alone (PAN-7499)', async () => {
+    const waited: boolean[] = [];
+    mocks.graphql.mockImplementation(async (...args: unknown[]) => { waited.push(isWaitedFor()); return (world.graphql as (...all: unknown[]) => unknown)(...args); });
+    await previewPrFacts('PAN-1');
+    notePrEvent('O/R', 1, { updatedAt: '2026-12-26T12:00:00Z', touchesVerdict: true, approves: sha('a') });
+    world.put(1, { updatedAt: '2026-12-26T12:00:00Z' });
+    await previewPrFacts('PAN-1');
+    world.put(1, { head: sha('b'), updatedAt: '2026-12-26T12:01:00Z' });
+    await previewPrFacts('PAN-1');
+    expect(waited).toEqual([false, true, false]);
   });
 
   it('the Deacon hears from the server when to look again', async () => {

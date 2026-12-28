@@ -29,6 +29,8 @@ export type Tab =
   | 'awaiting-merge'
   | 'workspace-new'
   | 'workspaces'
+  | 'projects'
   | 'workspace'
   | 'epic'
-  | 'project-new';
+  | 'project-new'
+  | 'project-browse';

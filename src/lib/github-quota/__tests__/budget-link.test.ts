@@ -43,7 +43,7 @@ afterEach(() => {
 describe('the Deacon', () => {
   it('tells and does not wait in report mode', () => {
     const { channel, messages } = channelTo(null);
-    const door = deaconBudgetDoor(channel);
+    const door = deaconBudgetDoor(channel, { enforced: false });
     expect(door.enter(callOf('background'))).toBeNull();
     door.settle(callOf('background'), one);
     expect(messages).toEqual([

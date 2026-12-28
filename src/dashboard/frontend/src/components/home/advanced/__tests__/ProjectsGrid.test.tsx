@@ -48,6 +48,25 @@ function renderGrid(props: Partial<Parameters<typeof ProjectsGrid>[0]>) {
 const tileNames = () => screen.getAllByTestId(/^home-project-(?!active)/).filter((el) => el.tagName === 'BUTTON').map((el) => el.getAttribute('data-testid'));
 
 describe('ProjectsGrid', () => {
+  it('says on a tile what changed there, as links that open no project, and moves no tile (PAN-7685)', async () => {
+    const news = (key: string, count: number) => ({
+      key, repositories: ['o/r'], quietMain: false, since: { lookedAtMs: 1, seenToMs: 1 }, seenToMs: 9, unread: [],
+      merges: { count, atLeast: false, knownFromMs: null, href: 'https://github.com/o/r/pull/1' }, reviews: { count: 0, href: null },
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/registered-projects/news' ? { asOf: 10, projects: [news('alpha', 1), news('bravo', 0)] } : personal)));
+    const onSelectProject = vi.fn();
+    renderGrid({ projects: [project('alpha'), project('bravo', 4)], onSelectProject });
+    const before = tileNames();
+    const link = await screen.findByRole('link', { name: '1 merge since you were here' });
+    expect(tileNames()).toEqual(before);
+    fireEvent.click(link);
+    expect(onSelectProject).not.toHaveBeenCalled();
+    expect(link).toHaveAttribute('href', 'https://github.com/o/r/pull/1');
+    expect(link.closest('button')).toBeNull();
+    expect(screen.getAllByTestId('project-news-links')).toHaveLength(1);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/news'))).toHaveLength(1);
+  });
+
   it('orders projects busiest first, then by name', () => {
     renderGrid({ projects: [project('alpha', 1), project('bravo', 23), project('charlie', 3)] });
     expect(tileNames()).toEqual(['home-project-bravo', 'home-project-charlie', 'home-project-alpha']);
@@ -84,6 +103,7 @@ describe('ProjectsGrid', () => {
     const onNewProject = vi.fn();
     renderGrid({ onNewProject });
     expect(screen.getByTestId('home-projects-empty')).toHaveTextContent('No projects yet.');
+    expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('home-new-project-empty'));
     expect(onNewProject).toHaveBeenCalled();
   });

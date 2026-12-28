@@ -64,7 +64,7 @@ export interface GitHubStartReport {
   endedAt: number | null
   /** The most looks a start should send. */
   limit: number
-  /** False: the limit only reports. */
+  /** False in a record from before PAN-7499: the limit only counted. */
   enforced: boolean
   /** The looks: what nobody asked for and no piece of work needed. Without `work`, from an older server, it is all automatic requests. */
   automatic: number
@@ -74,7 +74,7 @@ export interface GitHubStartReport {
   /** Requests for what a person or an agent did. */
   deliberate: number
   connections: number
-  /** Looks the limit refused, or would have refused. */
+  /** Looks the limit refused at first. */
   refused: number
   /** Requests that did not pass the door. */
   outsideDoor: number
@@ -88,8 +88,8 @@ export interface GitHubStartReport {
 }
 
 /**
- * PAN-7648: the looks of the start, or of one hour after it. While the limit only counts, `made` and the gaps are what it
- * would do: a refused look is tried once more at the time it was told.
+ * PAN-7648: the looks of the start, or of one hour after it. In a record from before PAN-7499 the limit only counted, and
+ * `made` and the gaps are what it would have done.
  */
 export interface GitHubLooks {
   startedAt: number

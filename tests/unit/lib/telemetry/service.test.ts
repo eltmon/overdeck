@@ -7,6 +7,7 @@ import {
 } from '../../../../src/lib/telemetry/service.js';
 import { CliTelemetryLifecycle } from '../../../../src/cli/telemetry.js';
 import { capturePipelineStage } from '../../../../src/lib/telemetry/pipeline.js';
+import { ReadySetUnavailableError } from '../../../../src/lib/overdeck/ready-set.js';
 import { resolveTelemetryEnabled } from '../../../../src/lib/telemetry/config.js';
 
 const captureMock = vi.hoisted(() => vi.fn());
@@ -205,6 +206,17 @@ describe('AnalyticsService', () => {
     expect(JSON.stringify([sanitized, properties])).not.toContain('PAN-2599');
     expect(JSON.stringify([sanitized, properties])).not.toContain('/home/alice');
     expect(JSON.stringify([sanitized, properties])).not.toContain('ghp_secret');
+  });
+
+  it('sends a ready set that cannot be read without the project path or name (PAN-7746)', () => {
+    const analytics = new AnalyticsService('server');
+
+    analytics.captureException(new ReadySetUnavailableError('/home/alice/secret-project', 'the GitHub PR listing could not be read'), { action: 'pipeline_transition' });
+
+    const [sanitized, , properties] = captureExceptionMock.mock.calls[0]!;
+    expect(sanitized).toMatchObject({ message: 'Overdeck pipeline_transition operation failed', stack: undefined });
+    expect(JSON.stringify([sanitized, properties])).not.toContain('secret-project');
+    expect(JSON.stringify([sanitized, properties])).not.toContain('/home/alice');
   });
 
   it.each([

@@ -4,15 +4,19 @@
  * The pulse says in one request which repositories changed while Overdeck was
  * down, so a gather before it would only fail as "not known yet". Local rows
  * wait for nothing: the list of live agents loads at once (PAN-7251). Then the
- * projects with live agents are gathered together, and the others one at a
- * time, each when the queue is idle, so an event never waits behind all of them.
+ * projects with live agents are gathered together, and of the others those that
+ * need it (PAN-7681) one at a time, each when the queue is idle, so an event never
+ * waits behind all of them. The rest gets its turn from the rotation when it is due.
  *
  * A project whose repository the pulse did not confirm yet is gathered too, and
  * shows "could not be checked". It is gathered once more when its repository is
  * confirmed, instead of at the next convergence, minutes later.
+ *
+ * A project that rests is not gathered (PAN-7684).
  */
 import type { GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import { liveProjectsFirst } from './resource-first-list.js';
 
 /** How long the gathers wait for the first pulse. */
@@ -21,9 +25,11 @@ export const FIRST_PULSE_WAIT_MS = 10_000;
 export interface ResourceWarmUpDeps {
   /** Lists the issues with live agents; resolves with the paths of their projects. */
   loadFirstList: () => Promise<ReadonlySet<string>>;
-  listProjects: () => ProjectConfig[];
+  listProjects: () => Array<{ key: string; config: ProjectConfig }>;
   /** Null in a process without the GitHub state: a peer, or with `github_reader.mode: off`. */
   localState: () => Pick<GitHubLocalState, 'refresh' | 'openPullRequests' | 'onChange'> | null;
+  /** Whether a project without a live agent is gathered now. Asked right before its turn, because the answer changes in the first seconds. */
+  isWanted: (project: ProjectConfig) => Promise<boolean>;
   enqueue: (projects: ProjectConfig[], reason: string) => void;
   whenIdle: () => Promise<void>;
   lastError: () => string | null;
@@ -86,18 +92,22 @@ export function startResourceWarmUp(deps: ResourceWarmUpDeps): { done: Promise<v
     if (stopped) return;
 
     stopListening = deps.localState()?.onChange(onChange) ?? stopListening;
-    const projects = liveProjectsFirst(deps.listProjects(), live);
+    const projects = liveProjectsFirst(withoutResting(deps.listProjects()).map(({ config }) => config), live);
     const first = projects.filter((project) => live.has(project.path));
     if (first.length > 0) await gather(first);
+    let left = 0;
     for (const project of projects.slice(first.length)) {
+      const isWanted = await deps.isWanted(project);
       if (stopped) return;
-      await gather([project]);
+      if (isWanted) await gather([project]);
+      else left += 1;
     }
     if (stopped) return;
     if (unconfirmed.size === 0) stopListening();
     const failure = deps.lastError();
-    if (failure) console.warn('[overdeck] Boot cache warm completed with errors:', failure);
-    else console.log(`[overdeck] Boot cache warm complete in ${Math.round((Date.now() - startedAt) / 1000)}s`);
+    const rest = left === 0 ? '' : `; ${left} of ${projects.length} projects were left to their turn`;
+    if (failure) console.warn(`[overdeck] Boot cache warm completed with errors${rest}:`, failure);
+    else console.log(`[overdeck] Boot cache warm complete in ${Math.round((Date.now() - startedAt) / 1000)}s${rest}`);
   };
 
   return {

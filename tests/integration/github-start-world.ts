@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { setTimeout as realPause } from 'node:timers/promises';
+import { Worker } from 'node:worker_threads';
 
 import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 import { vi } from 'vitest';
@@ -41,7 +42,7 @@ const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
 export const FIRST = 'acme/r1';
 export const WEBHOOK_SECRET = 'simulated';
-const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+export const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
 /** The App has selected repositories, and not these. */
 const WITHOUT_APP: ReadonlySet<string> = new Set(['acme/r9', 'acme/r10', 'acme/r11']);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
@@ -116,6 +117,8 @@ export class StartWorld {
   readonly #callOf = new Map<WireTally, NamedCall>();
   readonly #tally = new AsyncLocalStorage<WireTally>();
   readonly #children = new Map<ChildProcess, Sender>();
+  /** Jobs that a worker thread has not answered yet, by their id. */
+  readonly #jobs = new Map<unknown, Worker>();
   readonly #undo: Array<() => void> = [];
   #fetches = 0;
   readonly #asked: Sender[] = [];
@@ -133,7 +136,8 @@ export class StartWorld {
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
-  constructor(readonly root: string) {
+  /** `projects`: how many of the 11 repositories of GitHub are projects here. */
+  constructor(readonly root: string, readonly projects = REPOSITORIES.length) {
     // As on a real computer: the App's folder lies in it, so its tokens are kept (PAN-7439).
     this.home = join(root, 'home', '.overdeck');
     this.repositories = join(root, 'projects');
@@ -146,6 +150,7 @@ export class StartWorld {
     this.#writeHome();
     await this.#installPrograms();
     this.#watchChildren();
+    this.#watchWorkers();
     this.#watchLocalDoor();
     this.#refuseOtherHosts();
     this.#keepContextInTimers();
@@ -215,7 +220,7 @@ export class StartWorld {
     }
   }
 
-  /** Waits until no request, door, child process, file read or `import()` is under way, and for a few turns nothing new began. */
+  /** Waits until no request, door, child process, worker job, file read or `import()` is under way, and for a few turns nothing new began. */
   async settle(load: () => number): Promise<void> {
     let quiet = 0;
     const since = performance.now();
@@ -224,9 +229,9 @@ export class StartWorld {
       // A wait that never ends would only show as a timeout, so it says what it waits for.
       if (performance.now() - since > STUCK_AFTER_MS) { // wall-clock-ok: names what hangs; the verdict is the hang
         const children = [...this.#children.keys()].map((child) => child.spawnargs.join(' ').slice(0, 200));
-        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${this.#atLocalDoor} at the local door, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
+        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${this.#atLocalDoor} at the local door, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${this.#jobs.size} worker jobs, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
       }
-      quiet = this.#fetches + this.#atLocalDoor + this.#children.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
+      quiet = this.#fetches + this.#atLocalDoor + this.#children.size + this.#jobs.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
     }
   }
 
@@ -358,10 +363,12 @@ export class StartWorld {
     }
     if (rest === '') return ok({ id: 1, name: name.split('/')[1], full_name: name, default_branch: 'main', private: false, permissions: { push: true } });
     if (rest === '/issues') {
-      const { state = 'open', labels, since } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
+      const { state = 'open', labels, since, sort, direction, per_page: size = '30', page = '1' } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
+      const order = (issue: Issue) => (sort === 'updated' ? Date.parse(issue.updatedAt) : issue.number) * (direction === 'asc' ? 1 : -1);
       return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b))
+        .slice((Number(page) - 1) * Number(size), Number(page) * Number(size)).map((issue) => this.restIssue(name, issue)));
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {
@@ -615,6 +622,7 @@ export class StartWorld {
     try {
       return done(this.gh.answer(args), ['graphql']);
     } catch (error) {
+      if (args[0] === 'pr' && args[1] === 'view' && !/^\d+$/.test(args[2] ?? '')) return { stdout: '', stderr: `no pull requests found for branch "${args[2]}"\n`, code: 1, urls: ['graphql'] };
       this.#dontKnow(error instanceof Error ? error.message : String(error));
       return { stdout: '', stderr: 'GraphQL: not simulated\n', code: 1, urls: ['graphql'] };
     }
@@ -697,6 +705,24 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     this.#undo.push(() => { unsubscribe('child_process', onSpawn); });
   }
 
+  /** The database worker of the server answers each `{ id }` with the same id, and before that with its progress. */
+  #watchWorkers(): void {
+    const post = Worker.prototype.postMessage;
+    const jobs = this.#jobs;
+    const watched = new WeakSet<Worker>();
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<typeof post>) {
+      const { id, ack } = (args[0] ?? {}) as { id?: unknown; ack?: unknown };
+      if (id !== undefined && ack === undefined) jobs.set(id, this);
+      if (!watched.has(this)) {
+        watched.add(this);
+        this.on('message', (answer: { id?: unknown; progress?: unknown } | null) => { if (answer?.progress === undefined) jobs.delete(answer?.id); });
+        this.once('exit', () => { for (const [job, worker] of jobs) if (worker === this) jobs.delete(job); });
+      }
+      return post.apply(this, args);
+    };
+    this.#undo.push(() => { Worker.prototype.postMessage = post; });
+  }
+
   #refuseOtherHosts(): void {
     const connect = Socket.prototype.connect;
     const strays = this.strays;
@@ -741,7 +767,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     writeFileSync(join(template, 'README.md'), 'A repository of the start test.\n');
     git(template, 'add', '.');
     git(template, 'commit', '--quiet', '-m', 'first');
-    const projects = REPOSITORIES.map((name, i) => {
+    const projects = REPOSITORIES.slice(0, this.projects).map((name, i) => {
       const path = join(this.repositories, `r${i + 1}`);
       cpSync(template, path, { recursive: true });
       git(path, 'remote', 'add', 'origin', `git@github.com:${name}.git`);
@@ -837,23 +863,12 @@ export async function startServer(world: StartWorld, places?: number): Promise<L
   stops.push(() => { sync.stopPullRequestSyncService(); });
   void (await import('../../src/dashboard/server/services/delivery-timeline-builder.js')).startDeliveryTimelines(false);
 
-  const queue = await import('../../src/dashboard/server/services/project-resource-refresh-queue.js');
-  const { startResourceRefreshTriggers } = await import('../../src/dashboard/server/services/resource-refresh-triggers.js');
-  stops.push(startResourceRefreshTriggers(), queue.startProjectResourceConvergence(), () => { queue.stopProjectResourceRefreshQueue(); });
-  const { listProjectsSync } = await import('../../src/lib/projects.js');
-  const { loadFirstResourceList } = await import('../../src/dashboard/server/services/resource-discovery.js');
-  const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
-  const { startResourceWarmUp } = await import('../../src/dashboard/server/services/resource-warm-up.js');
-  const warmUp = startResourceWarmUp({
-    loadFirstList: loadFirstResourceList, listProjects: () => listProjectsSync().map(({ config }) => config), localState: gitHubLocalState,
-    enqueue: queue.enqueueProjectsResourceRefresh, whenIdle: queue.whenProjectResourceRefreshIdle, lastError: () => queue.getProjectResourceRefreshQueueState().lastError,
-  });
-  stops.push(() => { warmUp.stop(); });
+  stops.push((await import('../../src/dashboard/server/services/project-details.js')).startProjectDetails({ isPeerDashboard: false }).stop);
 
   const refill = await import('../../src/dashboard/server/services/project-ci-refill-startup.js');
   refill.markEventStoreProjectionReady();
-  const refillTimer = await refill.startProjectCiRefillAfterProjectionReady(15 * MINUTE);
-  stops.push(() => { if (refillTimer) clearInterval(refillTimer); });
+  const ciRefill = await refill.startProjectCiRefillAfterProjectionReady(15 * MINUTE);
+  stops.push(() => { ciRefill?.stop(); });
   const merges = await import('../../src/dashboard/server/services/merge-queue-service.js');
   await merges.startMergeQueueTick();
   stops.push(() => { merges.stopMergeQueueTick(); });
@@ -881,7 +896,7 @@ export async function startServer(world: StartWorld, places?: number): Promise<L
 }
 
 /** Starts what `deacon-main.ts` starts that can ask GitHub. The channel copies each message, as IPC does. */
-export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>, enforced = false): Promise<Life> {
+export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>): Promise<Life> {
   const { networkLoad } = await import('../../src/lib/network/network-call.js');
   const budget = await import('../../src/lib/github-quota/budget.js');
   const { startDeaconGitHubBudget } = await import('../../src/lib/github-quota/budget-link.js');
@@ -889,7 +904,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
   startDeaconGitHubBudget({
     send: (message) => { server.answerDeacon(structuredClone(message), (answer) => { listener(structuredClone(answer)); }); },
     onMessage: (next) => { listener = next; },
-  }, { enforced });
+  });
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
   const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
   const closeLocalDoor = useLocalGitHubDoor('deacon');
@@ -940,7 +955,7 @@ export async function runLife(world: StartWorld, openTabs: () => Promise<() => v
   const [one, two] = [new SimulatedProcess('server'), new SimulatedProcess('deacon')];
   await assertSeparateModules(one, two);
   const server = await runAs(one, () => startServer(world, places));
-  const deacon = await runAs(two, () => startDeacon(world, server, places !== undefined));
+  const deacon = await runAs(two, () => startDeacon(world, server));
   const closeTabs = await runAs(one, openTabs);
   await world.pass(minutes * MINUTE, () => server.load() + deacon.load());
   closeTabs();
@@ -954,10 +969,10 @@ export async function runLife(world: StartWorld, openTabs: () => Promise<() => v
 }
 
 /** Everything a test needs around `runLife`: the faked clock, the world on disk, and the counter that both processes share. */
-export async function openWorld(root: string): Promise<StartWorld> {
+export async function openWorld(root: string, projects?: number): Promise<StartWorld> {
   for (const name of ['log', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-  const world = new StartWorld(root);
+  const world = new StartWorld(root, projects);
   await world.build();
   const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
   vi.doMock('../../src/lib/network/wire-count.js', () => shared);

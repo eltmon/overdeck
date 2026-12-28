@@ -43,7 +43,7 @@ export function BacklogFacts({ lanes, scan, keptAt, rows, slots, onJump }: Backl
   const laneWords = ([[building, 'building'], [review, 'in review'], [ready, 'to merge'], [stalled, 'stalled']] as const)
     .filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`).join(' · ');
   const laneCaption = !lanes
-    ? scan === 'failed' ? 'What is running is not known' : 'Reading what is running'
+    ? scan === 'failed' || scan === 'asleep' ? 'What is running is not known' : 'Reading what is running'
     : `${laneWords || 'No issue is in flight'}${scan ? keptAt ? ` ${keptWords(scan, keptAt)}` : ' so far' : ''}`;
   const next = rows.filter((row) => row.group === 'next');
   const waiting = rows.filter((row) => row.group === 'waiting');

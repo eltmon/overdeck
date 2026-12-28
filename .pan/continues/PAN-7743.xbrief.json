@@ -1,0 +1,149 @@
+{
+  "version": "1",
+  "issueId": "PAN-7743",
+  "created": "2026-12-28T04:24:08Z",
+  "updated": "2026-12-28T04:55:12.083Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:38Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T04:38:16.765Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:41Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-28T04:41:00.361Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:55Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-28T04:55:12.082Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The count cannot know when a caller would have come back, so it names when a place was free, and the docs say so. A replay of the ledger answers the rest.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The name comes with the regular question, because that one asks about every repository of a project already: no request more. Checked on GitHub: the old name of a renamed repository is answered with the new one.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A no needs no new time limit: it holds until the lists of the App change, which is longer than a day, and it is on disk.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Changed from name.ac1: a question about the App is named github-app only when nobody else named it. The callers agent and cli count as deliberate by their name (classOfGitHubCall), so under another name the limit could refuse them.",
+      "recordedAt": "2026-12-28T04:49:18Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Changed from the item lists-answer after the review: a no is no longer worked out from the present name for anybody who acts, because the name can be older than the lists. Only the hint whether events arrive uses the lists alone (appSeemsToCover). Its no is stored nowhere. The present name can only find the App, and comes before every kept no.",
+      "recordedAt": "2026-12-28T04:49:18Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub could answer a renamed repository with its old name for a moment.",
+      "mitigation": "The same single question of today would lag as well. The lists are read again every 6 hours and at each event about the App."
+    },
+    {
+      "id": "H2",
+      "summary": "Pull request 7689 changes budget.ts too.",
+      "mitigation": "This one goes first, because the next hour is still counted without the limit. 7689 takes it over with the merge of main."
+    }
+  ],
+  "items": {
+    "count": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "name": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "present-name": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "present-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "present-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "lists-answer": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "lists-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "lists-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "lists-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    },
+    "lists-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T04:38:16Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7743\n\n# Review — PAN-7743\n## Verdict: CHANGES REQUESTED — a stale or already-noted name makes a renamed repository \"App not installed\" for as long as the App's lists stay the same\n## Context\n- Run ID: agent-pan-7743-review-45021dd4\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743/.pan/review/agent-pan-7743-review-45021dd4/context.json\n- Branch / workspace: feature/pan-7743, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743 (PR #7744)\n- HEAD reviewed: 45021dd45806f8e5595fa07cdef79c317fbb2e49\n- Base / prior cycle SHA: 028b66730b61708aa11b54ed4a2a4a79ae6b9a64 / none\n\n## Blocking Findings\n### [correctness] A \"no\" worked out from the local name is stored as if GitHub had said it, and outlives the name — `src/lib/github-app-installations.ts:181`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (`lists-answer.ac2`, and docs/GITHUB-STATE.md line 365)\n- Trigger and changed-code connection: `lookUpInstallationId` now trusts `defaultBranch(...).value.nameOnGitHub` without looking at its `confirmedAt`. When that name is in neither list it calls `markAppNotInstalled(..., { lists: lists.mark, until })` and returns null, without the single question. The name is only as new as the last pulse: 5 minutes, 15 while webhooks arrive or in low-data mode, 30 unattended (`reader.ts:47-52`), and older while that repository's pulse fails, because `#apply` keeps the old value. The check `wasNotInstalledUnder(owner, repo, lists.mark)` stands before the new name branch. So once the note exists, the right name that the next pulse brings is never looked at while the mark stays the same.\n- Two sequences, both for a repository that moves to an account that gave the App all repositories. Those lists name accounts only, so their mark does not change with the move:\n  1. **Regression.** The lists are read between the rename and the next pulse (the 6-hour read, or an `installation*` event, which makes Overdeck ask again at once). The old name is still in the local state, so the answer is \"no\". The base asked `/repos/old/app/installation`, which GitHub answers for the renamed repository.\n  2. **The usual order, no race.** The old name was noted \"no\" before the move, which this branch does for every repository without the App. After the move the present name is known and the lists cover it, and the answer is still \"no\". The base has this too, but `lists-answer.ac2` and the changed docs promise the opposite.\n- Expected / observed / impact: expected installation 9; observed null at once, after the pulse brought the new name, after 6 hours with the lists read again, and after 30 more hours. While it lasts, `getRepoInstallationToken` gives null: `postVerificationCheckRun` returns false and posts nothing, verdicts are posted as the gh user and not as the App's bot, `reconcileGitHubMergeStatus` returns false, and GitHub delegation answers `cross_install`. No log line says so, because `markAppNotInstalled` does not warn when `until` is given. `pan doctor`, an App event or changed lists end it.\n- Evidence: isolated probe against this HEAD, with injected `fetch` and clock and its own OVERDECK_HOME:\n  ```\n  A1 stale name                               => null  /app/installations\n  A2 pulse now has the new name               => null  (no request)\n  A3 6 h later, lists read again              => null  /app/installations\n  A4 30 h later                               => null  /app/installations\n  A5 control: name unknown (= base code path) => 9     /app/installations /repos/old/app/installation\n  A6 control: fresh name, no note             => 9     /app/installations\n  B1 before the transfer                      => null  /app/installations\n  B2 after it, name known, lists read again   => null  /app/installations\n  ```\n  Limits: GitHub's answers are stubbed. Whether a transfer by itself makes GitHub send `installation_repositories` was not checked. Sequence 1 also happens without that event, at the 6-hour read, but then the window is one pulse. The existing test only covers a fresh name with no earlier note (A6).\n- Hazard H1 of the plan does not cover this. It is about GitHub answering late, and it relies on the lists being read again; here that does not help, because the mark is unchanged.\n- Fix: look at the present name before the `wasNotInstalledUnder` check, and use it for a \"no\" only when it was confirmed after the lists were read. Otherwise ask the single question as before. A \"no\" that comes from the name costs nothing to work out again, so it should not carry `lists: lists.mark`. A lookup under a changed name must also get past a note that has not run out (`isAppMarkedNotInstalled` in `resolveRepoInstallationId`), or the \"no\" stays for up to 6 hours. Add tests for A1→A2 and B1→B2 with a `repository_selection: 'all'` installation.\n\n## Non-blocking Findings\n### [requirements] `name.ac1` is not met as written — `src/lib/github-app-installations.ts:238`\n- Severity: ~\n- Classification: specification defect and undocumented deviation; in_pr_scope\n- The criterion says \"from **any** caller ... the ledger and the budget name it github-app\", and the plan says \"whoever asks\". `withDefaultGitHubCaller` names it only when nobody else did, and the new test asserts that a question inside a merge stays `merge`. Questions from `pr-facts`, `github-state` and so on keep those names too. The checklist marks the criterion as done.\n- The deviation is sensible: `classOfGitHubCall` treats the callers `agent` and `cli` as deliberate, so renaming those would turn them into looks that the limit can refuse. The effect is only on reports, and the PR text states it. Please record it as a decision in the continue file. The stated reason is not exact: `classOfGitHubCall` has no exemption for the caller `merge`; what exempts merge work is its event.\n\n### [ux] The Network page has no words for the new caller — `src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx:56`\n- Severity: ~\n- `LOOKED_FOR` has no `github-app`, so a late question still reads \"Something in the background\". The issue asks that these questions have their own name. One row fixes it.\n\n### [correctness] A repository that has just been given the App can read as \"no\" until the lists are due\n- Severity: ? (hypothesis)\n- If it is first asked about after the App was added, no webhook arrives, and its name is known, the older lists now decide for up to 6 hours. The base would have asked. An earlier question would have left a 6-hour note in the base as well, so the difference is small. Using the name only with lists that are newer than the change is not possible here; a webhook or `pan doctor` ends it.\n\n### CodeRabbit\n- Its check was pending and no finding of it was available. `pan review discussion` left out one text of an account that Overdeck does not trust.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| packages/contracts/src/github-quota.ts | Reviewed. Not in `NON_ESSENTIAL_GITHUB_CALLERS`, as `other` and `app-rest` were not |\n| packages/contracts/src/telemetry.ts | Reviewed, in step with the list and docs |\n| src/lib/github-app-installations.ts | Reviewed; blocker, and `name.ac1` |\n| src/lib/github-quota/budget.ts | Reviewed. `#refusedUntil` always gives a time after `now` for a refused look, in the start and after it, so the timer cannot spin. `tryAt` stays null while the limit acts, so `due` gives nothing |\n| src/lib/github-quota/look-periods.ts | Reviewed, comments only |\n| src/lib/github-state/local-state.ts, pulse.ts, reader.ts | Reviewed. One field in a fragment, no extra request; an answer without a name leaves the field out; restored answers are filtered by `gitHubLocalState()` |\n| budget.test.ts, pulse.test.ts, github-app-installations.test.ts | Reviewed and run; the cases of the blocker are missing |\n| changelog.d/pan-7743.md, docs/ARCHITECTURE-CACHING.md, docs/TELEMETRY.md | Reviewed |\n| docs/GITHUB-STATE.md | Reviewed; the App row promises what sequence 2 does not do |\n| .pan/specs, .pan/continues | Reviewed as requirements |\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| count.ac1 | met | budget.test.ts, 16 questions at once: gap at most 90 s |\n| count.ac2 | met | budget.test.ts, refused twice: made 17 of 17 |\n| count.ac3 | met | budget.test.ts, limit that acts; `tryAt` null |\n| name.ac1 | not met as written | see the non-blocking finding |\n| name.ac2 | met | contract and telemetry tests pass |\n| present-name.ac1 | met | pulse.test.ts for the answer; `reader.ts:693` by reading |\n| present-name.ac2 | met | pulse.test.ts; conditional spread in `reader.ts:693` |\n| lists-answer.ac1 | met | 500 repositories, 2 requests, also after the lists changed |\n| lists-answer.ac2 | **unmet** | met only with a fresh name and no earlier note; probe A1–A4 and B2 |\n| lists-answer.ac3 | met | test, with the notes read from disk again |\n| lists-answer.ac4 | met | test with a list that answers 500; `mark` is absent, so `lists` is null |\n\n- Security: no new input reaches a sensitive operation. The name comes from GitHub and is only a key for a lookup; it is not put into a path. No finding.\n- Performance: no extra request, one more field per repository. The retries use one timer and walk the few missing looks. No finding.\n- Non-goals: the limit, its places and times are unchanged; no new store, setting, flag or environment variable.\n\n## Verification\n- `npx vitest run` budget, github-app-installations, pulse: 3 files, 96 tests passed.\n- `npx vitest run` for the reader and start-open-tabs tests where present, and the tests that name the caller lists or TELEMETRY.md: 7 files, 135 tests passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- Probe: output above; run in the session scratchpad, no tracked file touched.\n- CI looked at once: `overdeck/test` (install and typecheck), dist and integrations passed. Test shards, frontend, e2e, lint and build were pending, so they are unverified here. No job had failed.\n- Full test suite not run, by rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743/.pan/review/agent-pan-7743-review-45021dd4/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7743 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-28T04:41:00Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7743 (PR #7744)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5070403504 · .pan/specs/2026-12-27-PAN-7743-the-count-of-gaps-and-the-questions-about-the-app.xbrief.json:19 [Minor]: Replace both malformed references with HTTPS issue URLs.\n  https://github.com/eltmon/overdeck/pull/7744#discussion_r5070403504\n- Thread 5070403507 · src/lib/github-app-installations.ts:192 [Major]: Recheck current-name matches before reusing negative notes.\n  https://github.com/eltmon/overdeck/pull/7744#discussion_r5070403507\n- Thread 5070403511 · src/lib/github-quota/budget.ts:254 [Minor]: Remove provisional gaps when a retried look settles with zero requests.\n  https://github.com/eltmon/overdeck/pull/7744#discussion_r5070403511\n- Thread 5070403517 · src/lib/github-state/reader.ts:693 [Minor]: Store the repository name independently of default-branch checks.\n  https://github.com/eltmon/overdeck/pull/7744#discussion_r5070403517\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7744/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7743 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7744 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T04:55:12Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7743\n\n# Review — PAN-7743\n## Verdict: CHANGES REQUESTED — an open dashboard page still asks GitHub once for each repository without the App whenever the App's lists change (500 questions for 500 projects)\n## Context\n- Run ID: agent-pan-7743-review-c97cba5e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743/.pan/review/agent-pan-7743-review-c97cba5e/context.json\n- Branch / workspace: feature/pan-7743, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743 (PR #7744)\n- HEAD reviewed: c97cba5e091790e00f5725e0f1ddca72d431a21b\n- Base / prior cycle SHA: 028b66730b61708aa11b54ed4a2a4a79ae6b9a64 / 45021dd45806f8e5595fa07cdef79c317fbb2e49\n\n## The blocker of the last round is fixed\nThe same sequences, probed again on this HEAD (stubbed GitHub, own OVERDECK_HOME). `null` was the answer in all of them before:\n```\nA1 stale name                        => 9     /app/installations /repos/old/app/installation\nA2 new name / A3 +6 h                => 9     (no request)\nA4 +30 h                             => 9     /app/installations\nB1 noted \"no\" before the transfer    => null  /app/installations /repos/old/app/installation\nB2 new name, note still live         => 9     (no request)\nB3 +6 h                              => 9     (no request)\nB5 \"no\" renewed under the same lists => null  /app/installations\nB6 then the new name                 => 9     (no request)\n```\nThe present name can only find the App, and `knownAnswer` looks at it before every kept \"no\". New tests cover both sequences.\n\n## Blocking Findings\n### [requirements] The per-repository questions were taken away from one caller only; the dashboard's own page still sends them — `src/lib/github-app-installations.ts:237`, reached from `src/lib/github-repo-identity.ts:99`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (`lists-answer.ac1`, and the third point of the issue)\n- Requirement: \"Given 500 repositories without the App and lists that changed, when **all** are asked about, then only the requests for the lists leave\". The issue: \"No question for a single repository where GitHub already said its present name.\"\n- Trigger and changed-code connection: this round removed the \"no\" that came from lists and name out of `resolveRepoInstallationId`, and gave the lists-only answer to one caller, `eventsArrive`, through the new `appSeemsToCover`. A second caller also covers every project: `GET /api/github/identities` → `collectGitHubIdentities` → `resolveRepoIdentity` → `appCoversRepo` for each registered project, all at once. `useGitHubIdentities` sends it from ordinary pages, not only Settings: the facts line in the Issues sidebar (`IssuesSection.tsx:123`), the project switcher (`ProjectSwitcher.tsx:221`) and project home (`ProjectHome.tsx:234`). It is stale after 60 seconds, so opening a page or coming back to the window asks again.\n- Expected / observed / impact: expected only the requests for the lists. Observed with 500 projects and every present name known:\n  ```\n  page open, nothing noted      => 500 single questions, 1 list\n  page open again               => 0 single questions, 0 list\n  6 h later, same lists         => 0 single questions, 1 list\n  the App got another account   => 500 single questions, 1 list\n  ```\n  This is the case that the issue describes: each time the App gets or loses a repository, one question for each repository without it. Because the hint no longer leaves a note, this page is now the one that asks first. The base sends the same number, so it is no regression against main. But the purpose of the item is not reached, and the changelog (\"Now two questions answer for all of them\") and the PR text (\"They came from one place\") are not true for a user with a page open.\n- Evidence: probe with the real `collectGitHubIdentities` and `appCoversRepo`, injected `fetch`, clock and project list. The frontend path was read, not run. In the first 10 minutes of the server kept answers count, so it shows after them.\n- Why the earlier review did not name it: 45021dd met this criterion for every caller, because the \"no\" was worked out inside the resolver. It went away together with the wrong part of that code.\n- Fix, one of:\n  1. Keep the free \"no\" in the resolver, with the condition from the last review: the present name was confirmed after the lists were read, and the \"no\" is not stored. Then all callers gain, and those that act stay correct.\n  2. Use `appSeemsToCover` for the snapshot of `GET /api/github/identities`, which only shows something. The `fresh` path of `pan doctor` and of the App activation must go on asking GitHub. Then the page can show \"gh user\" for a while where the App is; say so where the function says for whom it is meant.\n  Add a test that goes through `collectGitHubIdentities` with many projects and changed lists, and make the changelog say what is true.\n\n## Non-blocking Findings\n### [requirements] `name.ac1` differs from its text — `src/lib/github-app-installations.ts:250`\n- Severity: ~; specification defect, now documented as decision D4. The reason holds: `classOfGitHubCall` counts `agent` and `cli` as deliberate by name. No change needed.\n\n### [correctness] A reused name can give the App of another repository for one pulse — `src/lib/github-app-installations.ts:176`\n- Severity: ?\n- CodeRabbit named it too. When `old/app` was renamed and a new repository took that name, the present name points to the first one until the next pulse, and longer while that repository's pulse fails. The id is not stored under the old name, so it ends with the pulse. Rare and short; no change asked for.\n\n### CodeRabbit, each checked against this HEAD\n- Recheck the present name before negative notes (Major): was right, fixed; see the probe.\n- A list miss is not confirmed absence (architecture): was right, fixed for all who act. `appSeemsToCover` can still say a wrong \"no\", which costs only more checks.\n- Remove the gap when a retried look sent nothing: was right, fixed in `look-periods.ts` with a test. The gaps are now kept for each look, for at most 4 periods.\n- Keep the repository name apart from the default branch: not taken over. The plan says that a repository without commits has no known name, and without a name GitHub is asked.\n- Malformed references in the spec: true but cosmetic. The spec is not to be changed after the first push.\n- `#tryDue` can place a look that another placement has just closed: true, and in the base as well. It only affects an estimate.\n- Docs lacked the unreadable list: the row was rewritten and no longer says \"only\".\n\n## Coverage\n| File | Result |\n| --- | --- |\n| src/lib/github-app-installations.ts | Reviewed; blocker. The rest is right: order in `knownAnswer`, a shared read of the lists, a token that GitHub no longer knows leads to a new read of the lists |\n| src/dashboard/server/services/repository-facts.ts | Reviewed. A rejected hint becomes `false` at its caller, as before |\n| src/lib/github-quota/look-periods.ts | Reviewed; gaps are added up in the report only |\n| src/lib/github-quota/budget.ts | Unchanged since the last round, where it was reviewed |\n| NetworkSection.tsx | Reviewed; the words for `github-app` were added |\n| contracts github-quota.ts, telemetry.ts | Unchanged since the last round |\n| github-state local-state.ts, pulse.ts, reader.ts | Unchanged since the last round |\n| docs/GITHUB-STATE.md | Reviewed; says rightly that a repository in neither list is asked about once |\n| changelog.d/pan-7743.md | Reviewed; too broad, see the blocker |\n| docs/ARCHITECTURE-CACHING.md, docs/TELEMETRY.md | Unchanged since the last round |\n| tests: budget, pulse, repository-facts, github-app-installations | Reviewed and run |\n| .pan/specs, .pan/continues | Spec unchanged; D4 and D5 added |\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| count.ac1, ac2, ac3 | met | budget.test.ts |\n| name.ac1 | not as written, documented (D4) | see above |\n| name.ac2 | met | contract and telemetry tests |\n| present-name.ac1, ac2 | met | pulse.test.ts; `reader.ts:693` read |\n| lists-answer.ac1 | **unmet** | met for `appSeemsToCover` (500 → 1 request in the probe); 500 single questions through the identities page. D5 narrows the criterion to the hint |\n| lists-answer.ac2 | met | probe A2–A4, B2, B3, B6; new tests |\n| lists-answer.ac3 | met | test, notes read from disk again |\n| lists-answer.ac4 | met | by reading: without a mark `installationLists` is null and the single question leaves. The test for the resolver was replaced by one for the hint |\n\n- Security: no new input reaches a sensitive operation. No finding.\n- Performance: the blocker. The hint itself takes one read of the lists for 500 repositories.\n- Non-goals: kept.\n\n## Verification\n- `npx vitest run` budget, github-app-installations, pulse, repository-facts: 4 files, 128 tests passed.\n- `npx vitest run` reader and start-open-tabs where present, and the tests that name the caller lists or TELEMETRY.md: 7 files, 135 tests passed.\n- `npx vitest run` NetworkSection (frontend): 11 tests passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- Probes: output above, run in the session scratchpad; no tracked file touched.\n- CI looked at: dist and integrations pending, no job failed; unverified here. Full test suite not run, by rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7743/.pan/review/agent-pan-7743-review-c97cba5e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7743 -m \"Fixed review issues\"`"
+    }
+  ]
+}

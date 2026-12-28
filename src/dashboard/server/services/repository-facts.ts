@@ -8,7 +8,8 @@
  */
 import type { CheckPlan } from '@overdeck/contracts';
 
-import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
+import { appSeemsToCover } from '../../../lib/github-app-installations.js';
+import { waitsForFirstLists } from '../../../lib/github-quota/first-start.js';
 import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { decideRepository, highestPlan, type RepositoryFacts, type WorkReason } from '../../../lib/github-state/repository-priority.js';
@@ -50,11 +51,16 @@ export function projectPlan({ projects, repositories }: RepositoryDecisions, key
   }));
 }
 
-/** The projects with a running agent. A conversation that waits for its next message is not running. */
-async function projectsWithAgents(): Promise<string[]> {
+/** A conversation that waits for its next message is not running. */
+async function runningAgents() {
   return (await getLiveAgentDirectory()).entries.filter(({ kind, state }) => (
     kind === 'conversation' || kind === 'subagent' ? state === 'working' || state === 'blocked' || state === 'unknown' : state !== 'stopped'
-  )).map((entry) => entry.projectKey);
+  ));
+}
+
+/** The projects with a running agent. */
+async function projectsWithAgents(): Promise<string[]> {
+  return (await runningAgents()).map((entry) => entry.projectKey);
 }
 
 function projectsWithMerges(): string[] {
@@ -65,44 +71,66 @@ function projectsWithMerges(): string[] {
   ];
 }
 
+/** The tickets with a running agent, and those whose merge is promised or runs (PAN-7684). */
+export async function issuesAtWork(): Promise<{ agent: string[]; merge: string[] }> {
+  return {
+    agent: (await runningAgents()).flatMap((entry) => entry.issueId ?? []),
+    merge: [
+      ...listActiveAutoMerges(ALL_AUTO_MERGES).map((merge) => merge.issueId),
+      ...getAllActiveQueues().flatMap(({ current, queue }) => [...(current ? [current] : []), ...queue]),
+      ...listMergeRuns().filter(mergeRunInFlight).map((run) => run.issueId),
+    ],
+  };
+}
+
 function projectsWithBatches(): string[] {
   return listUatGenerations({ statuses: ['assembling', 'ready'] }).flatMap((batch) => findProjectKeyByPath(batch.projectRoot) ?? []);
 }
 
 async function eventsArrive(repository: string): Promise<boolean> {
-  if (!webhooksHealthy()) return false;
+  // Without the answer it is checked more often, never less.
+  if (!webhooksHealthy() || waitsForFirstLists()) return false;
   const [owner = '', name = ''] = repository.split('/');
-  return await resolveRepoInstallationId(owner, name) !== null;
+  return appSeemsToCover(owner, name);
 }
 
 type Read<T> = () => T | Promise<T>;
 
-export interface RepositoryFactsDeps {
-  projectRepositories: Read<ReadonlyMap<string, readonly string[]>>;
+/** Where it is read whether work goes on. */
+export interface WorkSources {
   /** Registry keys, also of projects that are no longer registered: those count for nothing. */
   projectsWithAgents: Read<readonly string[]>;
   projectsWithMerges: Read<readonly string[]>;
   projectsWithBatches: Read<readonly string[]>;
   watchedRepositories: Read<readonly string[]>;
   repositoriesWaitedOn: Read<readonly string[]>;
+  openProjects: (nowMs: number) => readonly string[];
+}
+
+export interface RepositoryFactsDeps extends WorkSources {
+  projectRepositories: Read<ReadonlyMap<string, readonly string[]>>;
   followedRepositories: Read<readonly string[]>;
   eventsArrive: (repository: string) => Promise<boolean>;
-  openProjects: (nowMs: number) => readonly string[];
   personal: Read<readonly ProjectPersonalRow[]>;
   localState: () => Pick<GitHubLocalState, 'openPullRequests' | 'issuesChangedAt'> | null;
   lowData: () => boolean;
 }
 
-const defaultDeps: RepositoryFactsDeps = {
+/** The sources that `project-sleep.ts` uses too. */
+export const repositoryFactsSources: WorkSources & Pick<RepositoryFactsDeps, 'projectRepositories'> = {
   projectRepositories,
   projectsWithAgents,
   projectsWithMerges,
   projectsWithBatches,
   watchedRepositories: async () => (await listPullRequestWatches()).filter((watch) => watch.host === 'github.com').map((watch) => watch.repository),
   repositoriesWaitedOn: gitHubRepositoriesWaitedOn,
+  openProjects: (nowMs) => listOpenProjects(nowMs).map((project) => project.key),
+};
+
+const defaultDeps: RepositoryFactsDeps = {
+  ...repositoryFactsSources,
   followedRepositories: () => followedOpenPullRequests().map((key) => key.repository),
   eventsArrive,
-  openProjects: (nowMs) => listOpenProjects(nowMs).map((project) => project.key),
   personal: listProjectPersonal,
   localState: gitHubLocalStateForDisplay,
   lowData: isLowData,
@@ -112,7 +140,7 @@ const defaultDeps: RepositoryFactsDeps = {
 const failing = new Map<string, string>();
 
 /** Null when the source could not be read. */
-async function read<T>(source: string, from: Read<T>): Promise<T | null> {
+export async function readSource<T>(source: string, from: Read<T>): Promise<T | null> {
   try {
     const value = await from();
     failing.delete(source);
@@ -125,23 +153,44 @@ async function read<T>(source: string, from: Read<T>): Promise<T | null> {
   }
 }
 
+export interface Work {
+  /** Registry keys; null when they could not be read. */
+  agents: readonly string[] | null;
+  merges: readonly string[] | null;
+  batches: readonly string[] | null;
+  onScreen: readonly string[] | null;
+  /** `owner/name`; null when they could not be read. */
+  watched: readonly string[] | null;
+  waitedOn: readonly string[] | null;
+  /** One of them could not be read, `onScreen` aside. */
+  isUnknown: boolean;
+}
+
+/** What goes on in the projects now. Each source is read once. */
+export async function readWork(nowMs: number, deps: WorkSources): Promise<Work> {
+  const [agents, merges, batches, watched, waitedOn, onScreen] = await Promise.all([
+    readSource('the agents', deps.projectsWithAgents),
+    readSource('the promised merges', deps.projectsWithMerges),
+    readSource('the merge batches', deps.projectsWithBatches),
+    readSource('the watched pull requests', deps.watchedRepositories),
+    readSource('what is waited on', deps.repositoriesWaitedOn),
+    readSource('the open projects', () => deps.openProjects(nowMs)),
+  ]);
+  return { agents, merges, batches, watched, waitedOn, onScreen, isUnknown: [agents, merges, batches, watched, waitedOn].includes(null) };
+}
+
 /** The facts and the decision of every repository of a project, and of those whose pull request somebody follows. */
 export async function readRepositoryDecisions(nowMs: number, over: Partial<RepositoryFactsDeps> = {}): Promise<RepositoryDecisions> {
   const deps: RepositoryFactsDeps = { ...defaultDeps, ...over };
   const lower = (names: readonly string[] | null) => new Set(names?.map((name) => name.toLowerCase()));
-  const [projects, agents, merges, batches, watchedNames, waitedOnNames, followedNames, onScreen, personalRows] = await Promise.all([
+  const [projects, { agents, merges, batches, onScreen, ...atWork }, followedNames, personalRows] = await Promise.all([
     deps.projectRepositories(),
-    read('the agents', deps.projectsWithAgents),
-    read('the promised merges', deps.projectsWithMerges),
-    read('the merge batches', deps.projectsWithBatches),
-    read('the watched pull requests', deps.watchedRepositories),
-    read('what is waited on', deps.repositoriesWaitedOn),
-    read('the followed pull requests', deps.followedRepositories),
-    read('the open projects', () => deps.openProjects(nowMs)),
-    read('the stars', deps.personal),
+    readWork(nowMs, deps),
+    readSource('the followed pull requests', deps.followedRepositories),
+    readSource('the stars', deps.personal),
   ]);
-  const workNotKnown = [agents, merges, batches, watchedNames, waitedOnNames, followedNames].includes(null);
-  const [watched, waitedOn, followed] = [lower(watchedNames), lower(waitedOnNames), lower(followedNames)];
+  const workNotKnown = atWork.isUnknown || followedNames === null;
+  const [watched, waitedOn, followed] = [lower(atWork.watched), lower(atWork.waitedOn), lower(followedNames)];
   const personal = new Map(personalRows?.map((row) => [row.key, row]));
   const local = deps.localState();
   const lowData = deps.lowData();

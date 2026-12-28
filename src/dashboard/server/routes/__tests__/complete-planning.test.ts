@@ -29,7 +29,7 @@ import {
   resolveCompletePlanningTerminalStatus,
 } from '../../../../lib/overdeck/planning-promotion.js';
 import { readPipelineJournal } from '../../../../lib/cloister/pipeline-journal.js';
-import { journalHandoffStoodDown } from '../../../../lib/overdeck/planning-handoff-journal.js';
+import { journalHandoffFailed, journalHandoffStoodDown } from '../../../../lib/overdeck/planning-handoff-journal.js';
 import { deriveWorkStart } from '../../../../lib/overdeck/work-start-state.js';
 import { applyCritiqueGateForPromotion } from '../../../../lib/planning/plan-critique-io.js';
 import { planDigest } from '../../../../lib/xbrief/plan-digest.js';
@@ -950,6 +950,22 @@ describe('completePlanningArtifacts', () => {
       const [entry] = readPipelineJournal(workspace);
       expect(entry).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
       expect(deriveWorkStart({ lastHandoff: entry!, workAgentStartedAt: null }, Date.now())).toBeUndefined();
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it('journals a final refusal as handoff.abandoned outcome=failed, which reads as not-started', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-7729-failed-'));
+    try {
+      journalHandoffFailed(workspace, 'PAN-7729', {
+        workAgentSpawned: false,
+        workAgentSkipReason: 'spawn-failed',
+        workAgentError: 'The workspace has uncommitted files.',
+      });
+      const [entry] = readPipelineJournal(workspace);
+      expect(deriveWorkStart({ lastHandoff: entry!, workAgentStartedAt: null }, Date.now()))
+        .toEqual({ status: 'not-started', at: entry!.at, error: 'The workspace has uncommitted files.' });
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }

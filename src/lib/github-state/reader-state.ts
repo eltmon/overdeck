@@ -5,7 +5,7 @@ import type { CheckRow } from '../ci/checks-rule.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
-import type { PulseBranch, PulseGraphql, Rollup } from './pulse.js';
+import { FIRST_FINISHED_PAGE, type PulseBranch, type PulseGraphql, type Rollup } from './pulse.js';
 import type { SavedState } from './saved.js';
 import type { GitHubStateStore } from './store.js';
 
@@ -102,7 +102,17 @@ export interface RepoState {
   view: RepositoryView | null;
 }
 
+/** Nothing is known of it yet. */
+export const newRepoState = (repository: string): RepoState => ({
+  repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null,
+  gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, approvedAt: null, tasks: new Map(), failures: new Map(),
+  checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
+});
+
 const MINUTE = 60_000;
+/** The CI branch's runs are kept current this long after somebody last asked for them. */
+const CI_WANTED_MS = 60 * MINUTE;
+export const isCiWanted = ({ ciWantedAt }: RepoState): boolean => ciWantedAt !== null && Date.now() - ciWantedAt < CI_WANTED_MS;
 /** After so many failures in a row: 30 seconds, doubled each time, at most 15 minutes. */
 export const backoff = (count: number): number => Math.min(30_000 * 2 ** (count - 1), 15 * MINUTE);
 /** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */

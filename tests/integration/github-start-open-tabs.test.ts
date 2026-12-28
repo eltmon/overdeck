@@ -16,15 +16,19 @@ import type { MergeTrainBoard } from '../../src/dashboard/server/services/merge-
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APPROVED_PR, LABELLED_TICKET, MERGED_PR, NEW_HEAD, PUSHED_PR, sendMessages, TESTED_PR, type SentMessage } from './github-start-events.js';
+import { namesAsker } from '../../src/lib/call-site.js';
 import { START_CAUSES } from './github-start-causes.js';
 import { closeWorld, FIRST, MINUTE, OLD_TICKETS, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const CLOSED_TICKETS = 210;
 const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
+const THREADS = /nodes\{number reviewThread/;
 
 let world: StartWorld;
 let start: MeasuredLife;
 /** The same start while GitHub has nothing to tell. */
+/** It learns everything. */
+let first: MeasuredLife;
 let withoutMessages: MeasuredLife;
 let startedAt: number;
 /** The computer was off for a day, so everything that counts by time is due. */
@@ -32,8 +36,11 @@ let allDue: MeasuredLife;
 let allDueAt: number;
 /** The same with the messages and the merge in minute 1. */
 let allDueWithMerge: MeasuredLife;
+let allDueEnd: { after: unknown; messages: SentMessage[]; boards: MergeTrainBoard[]; told: string[] };
 let mergeAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
+/** An open ticket without a pull request, and nothing about it changes. */
+const WITHOUT_PR = 950;
 let addresses: Array<string | null>;
 let ticketsAt: string[];
 let boards: MergeTrainBoard[];
@@ -79,6 +86,9 @@ async function openTabs(): Promise<() => void> {
   const rows = async () => { addresses.push(...await Promise.all(OPEN_PRS.map((number) => readIssueMrUrl(`STA-${number}`, join(project, 'workspaces', `feature-sta-${number}`))))); };
   const flywheel = async () => { ticketsAt.push((await computeSubstrateStats({ projectPath: project })).issuesAt ?? 'unknown'); };
   void rows();
+  // The open page of a ticket without a pull request asks for one every few seconds (PAN-7747).
+  const withoutPr = () => { void readIssueMrUrl(`STA-${WITHOUT_PR}`, project); };
+  withoutPr();
   void flywheel();
   const board = async () => { boards.push(await getMergeTrainBoard()); };
   void board();
@@ -86,7 +96,7 @@ async function openTabs(): Promise<() => void> {
   void (await import('../../src/lib/github-repo-identity.js')).collectGitHubIdentities();
   // The page of an order book asks for the tickets that the list does not hold.
   void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
-  const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
+  const timers = [setInterval(withoutPr, 5_000), setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
   timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
   // The health strip of the Flywheel page shows the CI of main.
@@ -101,8 +111,10 @@ async function openTabs(): Promise<() => void> {
 beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-tabs-')));
   world.addClosedTickets(CLOSED_TICKETS);
+  world.issues.get(FIRST)!.push({ number: WITHOUT_PR, state: 'open', labels: [], updatedAt: new Date(Date.now() - 24 * 60 * MINUTE).toISOString() }); // wall-clock-ok: the faked clock
   world.relayRuns = true;
-  await runLife(world, openTabs);
+  // It learns everything, as a home does in its first hours (`github-start-new-user.test.ts`).
+  first = await runLife(world, openTabs, { places: 1_000 });
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
@@ -112,7 +124,7 @@ beforeAll(async () => {
   allDue = await runLife(world, openTabs);
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
-  const withMessages = (limits?: { minutes: number; places: number }) => runLife(world, async () => {
+  const withMessages = (limits?: { minutes: number; places?: number }) => runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
     const closeTabs = await openTabs();
@@ -133,7 +145,9 @@ beforeAll(async () => {
   const putBack = world.snapshot();
   vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
   mergeAt = Date.now();
-  allDueWithMerge = await withMessages();
+  // Longer than the 5 minutes: what is refused in them comes after them.
+  allDueWithMerge = await withMessages({ minutes: 7 });
+  allDueEnd = { after, messages, boards, told };
   putBack();
   scarceAt = Date.now();
   scarce = await withMessages({ minutes: 7, places: 13 });
@@ -142,7 +156,7 @@ beforeAll(async () => {
   startedAt = Date.now();
   start = await withMessages();
   failedDispatches = vi.mocked(console.error).mock.calls.map((args) => args.map(String).join(' ')).filter((text) => text.includes('[webhook]'));
-}, 120_000);
+}, 240_000);
 
 afterAll(() => closeWorld(world));
 
@@ -187,7 +201,18 @@ describe('a start with open tabs', () => {
 
   it('gives each row the address of its pull request, and asks GitHub for none', () => {
     expect(addresses.slice(0, OPEN_PRS.length)).toEqual(OPEN_PRS.map((number) => `https://github.com/acme/r1/pull/${number}`));
-    expect(start.received.filter(({ call, what }) => call?.caller === 'ui' && !STATISTICS.test(what)).map(({ what }) => what)).toEqual([]);
+    expect(start.received.filter(({ call, what }) => call?.caller === 'ui' && !STATISTICS.test(what) && !THREADS.test(what)).map(({ what }) => what)).toEqual([]);
+  });
+
+  it('asks for the pull request of a ticket without one in the first start only, though its page is open in each (PAN-7747)', () => {
+    const asked = (life: MeasuredLife) => life.received.filter(({ what }) => what.includes(`feature/sta-${WITHOUT_PR}`)).length;
+    expect(asked(first)).toBe(1);
+    expect([withoutMessages, allDue, start].map(asked)).toEqual([0, 0, 0]);
+  });
+
+  it('every look of every start says who asked (PAN-7747)', () => {
+    const unnamed = [first, withoutMessages, allDue, allDueWithMerge, start].flatMap((life) => looks(life).filter(({ by }) => !namesAsker(by)));
+    expect(unnamed.length, `these names say nothing: the callers are lost at a timer or a shared question (withCallersOf)\n${unnamed.map(({ call, by }) => `${call!.caller}: ${by}`).join('\n')}`).toBe(0);
   });
 
   it('asks at most one question for the statistics, and shows them', () => {
@@ -198,7 +223,7 @@ describe('a start with open tabs', () => {
     expect(Date.parse(ticketsAt.at(-1)!) - Date.parse(ticketsAt[0]!)).toBeGreaterThan(24 * 60 * MINUTE);
   });
 
-  it('has at most 20 looks while GitHub has nothing to tell, and the budget would refuse none', () => {
+  it('has at most 20 looks while GitHub has nothing to tell, and the limit refuses none', () => {
     expect(withoutMessages.report.automatic).toBeLessThanOrEqual(20);
     expect(withoutMessages.report.refused).toBe(0);
   });
@@ -241,11 +266,9 @@ describe('a start with open tabs', () => {
     it('nobody is refused twice: each comes back at its own time, and finds a place', () => {
       const named = namedLooks(scarce, scarceAt);
       expect(scarce.afterStart, named).toMatchObject({ refused: 0 });
-      // The review threads and the facts about the approved pull request. Events said the CI of main meanwhile.
-      const late = looks(scarce).filter(({ at, call }) => at - scarceAt > 5 * MINUTE && call!.class === 'background');
-      for (const by of ['askGitHub', 'askPullRequests']) {
-        expect(late.filter((look) => look.by.split('<').includes(by)).map(({ at }) => at - scarceAt <= 5 * MINUTE + 35_000), `${by}\n${named}`).toEqual([true]);
-      }
+      // The review threads. Events said the CI of main meanwhile.
+      const late = looks(scarce).filter(({ at, by }) => at - scarceAt > 5 * MINUTE && by.split('<').includes('askGitHub'));
+      expect(late.map(({ at }) => at - scarceAt <= 5 * MINUTE + 35_000), named).toEqual([true]);
     });
   });
 
@@ -267,14 +290,28 @@ describe('a start with open tabs', () => {
     });
 
     /**
-     * The one start that is known to have more: off for a day, and then a merge in minute 1. It was agreed to on 2026-12-27
-     * as an exception. Whoever makes these numbers grow has to ask again.
+     * Off for a day, and then a merge in minute 1: the start with the most to ask. It may have one look more than the
+     * others, which was agreed to on 2026-12-27. Whoever makes that number grow has to ask again.
      */
-    it('KNOWN EXCEPTION: with a merge in minute 1 it has up to 21 looks, and one is missing for up to 105 seconds', () => {
-      expect(allDueWithMerge.report.automatic, namedLooks(allDueWithMerge, mergeAt)).toBeLessThanOrEqual(21);
-      expect(allDueWithMerge.report.looks!.longestGapMs, JSON.stringify(allDueWithMerge.report.looks)).toBeLessThanOrEqual(105_000);
-      // The facts about one pull request wait. The state of CI does not.
-      expect(allDueWithMerge.report.looks!.callers.filter(({ longestGapMs }) => longestGapMs > 60_000).map(({ caller }) => caller)).toEqual(['pr-facts']);
+    it('with a merge in minute 1 it has up to 21 looks, and nothing is missing for more than 60 seconds', () => {
+      const looksThen = allDueWithMerge.report.looks!;
+      const named = `${JSON.stringify(looksThen)}\n${namedLooks(allDueWithMerge, mergeAt)}`;
+      expect(allDueWithMerge.report.automatic, named).toBeLessThanOrEqual(21);
+      expect(looksThen.longestGapMs, named).toBeLessThanOrEqual(60_000);
+      expect(allDueWithMerge.afterStart, named).toMatchObject({ refused: 0 });
+    });
+
+    it('takes over everything all the same, has the approved pull request in the merge train within 60 seconds, and says how old the number is', () => {
+      expectEverythingTakenOver(allDueEnd);
+      expectTrainAndMessage(allDueEnd);
+      const own = allDueEnd.boards.map(({ projects }) => projects.find(({ projectKey }) => projectKey === 'r1')!);
+      // One board every 15 seconds. The approval comes at 2:30.
+      const approvedAt = own.findIndex(({ cars }) => cars.some(({ issueId }) => issueId === `STA-${APPROVED_PR}`)) * 15;
+      expect(approvedAt).toBeGreaterThanOrEqual(150);
+      expect(approvedAt).toBeLessThanOrEqual(210);
+      const notices = own.flatMap((project) => project.notices).filter((notice) => notice.includes('review threads'));
+      expect(notices[0]).toMatch(/^The number of open review threads is \d minutes? old\. Overdeck asks GitHub again in \d minutes?\. No merge waits for it\.$/);
+      expect(own.at(-1)!.notices).toEqual([]);
     });
 
     it('reads no list of tickets from the beginning', () => {

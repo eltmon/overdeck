@@ -62,7 +62,7 @@ for (const width of [1280, 390]) {
     await expect(line.getByText('Issues checked 2 days ago')).toBeVisible();
     await expect(line.getByText('Pull requests checked 2 minutes ago')).toBeVisible();
     await expect(line.getByText('main changed 35 minutes ago')).toBeVisible();
-    await expect(line).toHaveAttribute('title', /Repositories: eltmon\/overdeck, eltmon\/overdeck-knowledge\nPlanned pace: every 30 minutes, because you starred it\. Overdeck does not use this pace yet\./);
+    await expect(line).toHaveAttribute('title', /Repositories: eltmon\/overdeck, eltmon\/overdeck-knowledge\nDetails are read every 30 minutes, because you starred it\. Opening the project reads them at once\./);
     await testInfo.attach(`ages-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
 
     const problems = await page.evaluate((selector) => {
@@ -87,6 +87,42 @@ for (const width of [1280, 390]) {
     finish();
     await expect(line.getByText('Issues and pull requests checked just now')).toBeVisible();
     await expect(line.getByRole('button', { name: 'Refresh now' })).toBeEnabled();
+  });
+
+  test(`says at ${width} px why a project could not be checked, below the ages`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    const stuck: ProjectFreshness = {
+      ...project({ issues: 2 * DAY, pullRequests: 2 * DAY }, FAILURE),
+      gap: 'failed',
+      problem: { kind: 'too-many-pull-requests', reason: 'more than 1000 open pull requests; not tracked', about: 'eltmon/overdeck-knowledge' },
+    };
+    // The fault comes with Refresh now: with it from the start, the facts band says so too, and the seed expects its counts.
+    await serveAges(page, project({ issues: 2 * DAY, pullRequests: 2 * DAY }), async () => ({ project: stuck, refreshed: false }));
+    await openSeededHome(page, dashboard.baseUrl, { theme: 'light' });
+    await page.getByRole('button', { name: 'Refresh now' }).click();
+
+    const problem = page.getByTestId('project-problem');
+    await expect(problem).toContainText('eltmon/overdeck-knowledge has more than 1000 open pull requests, too many to track.');
+    await expect(problem.getByRole('button', { name: 'Put to sleep' })).toBeVisible();
+    await testInfo.attach(`problem-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
+
+    const problems = await page.evaluate((selector) => {
+      const home = document.querySelector<HTMLElement>(selector)!;
+      const ages = home.querySelector('[data-testid="project-freshness"]')!;
+      const reason = home.querySelector('[data-testid="project-problem"]')!.getBoundingClientRect();
+      const facts = home.querySelector('[aria-label="Project facts"]')!.getBoundingClientRect();
+      const box = ages.getBoundingClientRect();
+      const found: string[] = [];
+      for (const el of ages.querySelectorAll(':scope > :not([data-testid="project-problem"])')) {
+        const part = el.getBoundingClientRect();
+        if (part.height > 0 && part.bottom > reason.top + 0.5) found.push(`covers "${el.textContent}": ${reason.top} < ${part.bottom}`);
+      }
+      if (reason.right > box.right + 0.5) found.push(`ends outside the line by ${reason.right - box.right} px`);
+      if (facts.top < box.bottom - 0.5) found.push(`covers the facts: ${facts.top} < ${box.bottom}`);
+      if (home.scrollWidth > home.clientWidth) found.push(`Home scrolls sideways by ${home.scrollWidth - home.clientWidth} px`);
+      return found;
+    }, HOME);
+    expect(problems).toEqual([]);
   });
 
   test(`says at ${width} px that GitHub could not be reached`, async ({ page }, testInfo) => {

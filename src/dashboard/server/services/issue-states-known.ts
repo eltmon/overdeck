@@ -11,7 +11,11 @@
  * PAN-7680: it also holds which projects were not checked lately, for the same
  * readers. `check-plan-log.ts` tells it each minute. Only keys, never a time:
  * the readers compare these lists every 5 s and announce a change.
+ *
+ * PAN-7684: a project that rests is in no list. Nothing would check it, so the mark would stay for ever.
  */
+import { withoutResting } from '../../../lib/projects/resting.js';
+
 type State = { kind: 'known' | 'failed' } | { kind: 'waiting'; /** When its own read started; null while it waits its turn. */ sinceMs: number | null };
 /** By project key. */
 const states = new Map<string, State>();
@@ -76,7 +80,7 @@ export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [], ol
 
 export function issueStateGaps(projects: ReadonlyArray<{ key: string; config: { name?: string } }>, nowMs = Date.now()): IssueStateGaps {
   const gaps: IssueStateGaps = { waiting: [], failed: [], old: [], unreadable: [] };
-  for (const { key, config } of [...projects].sort((a, b) => (a.key < b.key ? -1 : 1))) {
+  for (const { key, config } of withoutResting(projects).sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const state = states.get(key);
     const project = { key, name: config.name ?? key };
     if (!state || state.kind === 'known') {

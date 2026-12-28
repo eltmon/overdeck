@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { matchQuestions, type ConversationFact, type MatchOptions } from '../match.js';
 import { readAnswer } from '../text.js';
+import { BEFORE_REPLIES, BUTTON, FIRST_REPORT, LONG_CONVERSATION, NOTICE, SECOND_REPORT, SHORT_QUESTION } from './longConversation.js';
 import realDay from './real-day.json' with { type: 'json' };
 
 type Entry = { kind: string; id: string; at: string; text: string; from?: string };
@@ -45,13 +46,14 @@ describe('the real day', () => {
     expect(parts[0]!.answer?.sentence).toBe('Forty small repairs were merged since yesterday.');
   });
 
-  it('15:18:47 waits from 15:38 for A, B or C, until 16:24:42', () => {
-    expect(rowsAt('15:18:47', '15:38:00').some((row) => row.waits)).toBe(false);
-    expect(rowsAt('15:18:47', '16:24:41').map((row) => row.waits?.question)).toEqual([
-      undefined, undefined, 'Which kind of row do you want for the issue times, A, B or C?',
-    ]);
-    expect(rowsAt('15:18:47', '16:24:41').at(-1)!.waits?.messageId).toBe('a-15:38:15');
-    expect(rowsAt('15:18:47', '16:24:42').some((row) => row.waits)).toBe(false);
+  it('the report of 15:38:15 waits for A, B or C, until 16:24:42', () => {
+    expect(rowsAt('15:38:15', '15:38:00')).toEqual([]);
+    expect(rowsAt('15:18:47', '16:24:41').some((row) => row.waits)).toBe(false);
+    expect(rowsAt('15:38:15', '16:24:41')).toEqual([expect.objectContaining({
+      id: 'a-15:38:15', messageId: 'a-15:38:15', label: 'The next repair is approved.', answer: null, asks: true,
+      waits: expect.objectContaining({ question: 'Which kind of row do you want for the issue times, A, B or C?', messageId: 'a-15:38:15' }),
+    })]);
+    expect(rowsAt('15:38:15', '16:24:42')).toEqual([]);
   });
 
   it('16:24:42 and 16:39:54 are replies and not listed', () => {
@@ -88,9 +90,10 @@ describe('the real day', () => {
     expect(rowsAt('22:20:58', '22:43:00')[0]!.later).toBeUndefined();
   });
 
-  it('22:20:58 waits for A or B until the notice of 22:43:25', () => {
-    expect(rowsAt('22:20:58', '22:43:00').map((row) => Boolean(row.waits))).toEqual([false, false, false, true]);
-    expect(rowsAt('22:20:58', '22:43:25').some((row) => row.waits)).toBe(false);
+  it('the report of 22:25:14 waits for A or B until the notice of 22:43:25', () => {
+    expect(rowsAt('22:20:58', '22:43:00').some((row) => row.waits)).toBe(false);
+    expect(rowsAt('22:25:14', '22:43:00')).toEqual([expect.objectContaining({ asks: true, waits: expect.objectContaining({ messageId: 'a-22:25:14' }) })]);
+    expect(rowsAt('22:25:14', '22:43:25')).toEqual([]);
   });
 
   it('22:25:34 closes the Slack question and is listed too', () => {
@@ -212,26 +215,68 @@ describe('a question back', () => {
     expect(matchQuestions(list)[0]!.waits).toBeUndefined();
   });
 
-  it('in a report belongs to the last question, also when that one was asked something before', () => {
+  it('in a report has a row of its own at the report, only while it waits', () => {
     const report = '- The build is green. May I start the release today?';
-    expect(rows(['+ Is it slow?', '- No, it is fast enough.', report])[0]!.waits?.messageId).toBe('m2');
-    expect(rows([...ASK, '+ sure', report])).toEqual([expect.objectContaining({ waits: expect.objectContaining({ messageId: 'm3', question: 'May I start the release today?' }) })]);
+    const asked = expect.objectContaining({
+      id: 'm3', label: 'The build is green. May I start the release today?', answer: null, isNew: false, asks: true,
+      waits: expect.objectContaining({ messageId: 'm3', question: 'May I start the release today?' }),
+    });
+    const [message, ...more] = rows([...ASK, '+ sure', report]);
+    expect(message!.waits).toBeUndefined();
+    expect(more).toEqual([asked]);
+    expect(labels(...ASK, '+ sure', report, '+ yes')).toEqual(['Is the export ready?']);
+    // Nobody asked anything yet.
     expect(rows([report])).toEqual([]);
   });
 
-  it('shows the newest that is open, and an older one again when the newest was answered', () => {
+  it('gets no answer, promise or later text in the row of a report', () => {
+    const [, report] = rows(['+ Is it slow?', '- No, it is fast enough.', '- I check the build of the release, and I\'ll tell you. May I start the release today?', '- The build of the release is green.', '- The release of the build is green too.']);
+    expect(report).toMatchObject({ messageId: 'm2', answer: null });
+    expect(report).not.toHaveProperty('promise');
+    expect(report).not.toHaveProperty('later');
+  });
+
+  it('is one row when three reports ask it in other words, and one answer ends it', () => {
+    const lines = [
+      '+ Is it slow?', '- No, it is fast enough.',
+      '- The new page for the export is written.\n\nThe pictures are in it.\n\nPublish now?',
+      '- The build is green.\n\nShall I publish the export page with its pictures now?',
+      '- Nothing is new since then. May I publish the new export page tonight?',
+    ];
+    expect(rows(lines).filter((row) => row.waits).map((row) => row.waits!.messageId)).toEqual(['m2']);
+    const notice = 'Operator answered your question (q-1):\n\nQ: Publish the export page?\nA: Publish it';
+    expect(rows([...lines, `+ ${notice}`]).filter((row) => row.waits)).toEqual([]);
+  });
+
+  it('ends with one notice in every place where it waits', () => {
+    const list = rows([
+      '+ Is it slow?', '- No. Shall I move the backup to the cellar?', '- The key fits. May I paint the cellar and move the shelf there?',
+      '+ Operator answered your question (q-1):\n\nQ: Move the backup to the cellar, and paint it?\nA: Yes, all of it',
+    ]);
+    expect(list.filter((row) => row.waits)).toEqual([]);
+  });
+
+  it('is not answered by the words that every notice starts with', () => {
+    const lines = ['+ Is it slow?', '- No. Did the operator answer the question of the museum?'];
+    expect(rows([...lines, '+ Operator answered your question (q-1):\n\nQ: Paint the garage?\nA: Green'])[0]!.waits).toBeDefined();
+  });
+
+  it('waits beside an older one, and a bare reply answers the newest first', () => {
     const both = [...ASK, '- The build is green. May I start the release today?'];
-    expect(rows(both).map((row) => row.waits?.messageId)).toEqual(['m2']);
+    expect(rows(both).map((row) => row.waits?.messageId)).toEqual(['m1', 'm2']);
     expect(rows([...both, '+ sure']).map((row) => row.waits?.messageId)).toEqual(['m1']);
-    expect(rows([...both, '+ sure', '+ yes'])[0]!.waits).toBeUndefined();
+    expect(rows([...both, '+ sure', '+ yes']).map((row) => row.waits)).toEqual([undefined]);
   });
 
   it('is one when AskUserQuestion repeats what a text asked, and two when it asks something else', () => {
     const ask = (question: string): ConversationFact => ({ messageId: 'q', position: 200, at: '2026-12-01T01:00:00.000Z', kind: 'ask', question, toolId: 't1' });
     expect(matchQuestions([...talk(...ASK), ask('Should I delete the old folder first?')])[0]!.waits?.messageId).toBe('m1');
     const other = [...talk(...ASK), ask('Which color?')];
-    expect(matchQuestions(other)[0]!.waits?.messageId).toBe('q');
-    expect(matchQuestions([...other, { messageId: 'r', position: 300, at: '2026-12-01T01:01:00.000Z', kind: 'settled', toolId: 't1' }])[0]!.waits?.messageId).toBe('m1');
+    expect(matchQuestions(other).map((row) => [row.label, row.waits?.messageId])).toEqual([['Is the export ready?', 'm1'], ['The agent asked in a dialog', 'q']]);
+    const settled: ConversationFact = { messageId: 'r', position: 300, at: '2026-12-01T01:01:00.000Z', kind: 'settled', toolId: 't1' };
+    expect(matchQuestions([...other, settled]).map((row) => row.waits?.messageId)).toEqual(['m1']);
+    // The dialog that repeats a text also ends the waiting of the text.
+    expect(matchQuestions([...talk(...ASK), ask('Should I delete the old folder first?'), settled])[0]!.waits).toBeUndefined();
   });
 
   it('that was answered in a dialog waits again when a text repeats it, also after another dialog', () => {
@@ -258,6 +303,65 @@ describe('a question back', () => {
   });
 });
 
+describe('a question back that was marked Done (PAN-7734)', () => {
+  const HOUR = 3_600_000;
+  const START = Date.UTC(2026, 11, 1);
+  const ASK = ['+ Is the export ready?', '- Almost. Should I delete the old folder first?'];
+  const AGAIN = 'Nothing is new. Should I delete that old folder first?';
+  /** The rows that wait when `done` was marked `doneAfter` hours after the start. The later texts come at their hour. */
+  const waiting = (lines: string[], done: string[], doneAfter = 1, later: Array<[hour: number, line: string]> = []) => {
+    const list = talk(...lines, ...later.map(([, line]) => line));
+    later.forEach(([hour], index) => { list[lines.length + index] = { ...list[lines.length + index]!, at: new Date(START + hour * HOUR).toISOString() }; });
+    return matchQuestions(list, { done: new Map(done.map((id) => [id, START + doneAfter * HOUR])) }).filter((row) => row.waits).map((row) => row.waits!.messageId);
+  };
+
+  it('waits no more, and the message keeps its answer', () => {
+    expect(waiting(ASK, [])).toEqual(['m1']);
+    expect(waiting(ASK, ['m1'])).toEqual([]);
+    expect(rows(ASK, { done: new Map([['m1', START]]) })).toEqual([expect.objectContaining({ id: 'm0', answer: expect.objectContaining({ messageId: 'm1' }) })]);
+  });
+
+  it('does not wait again when the agent repeats it within 24 hours, in a report or in an answer', () => {
+    expect(waiting(ASK, ['m1'], 1, [[20, `- ${AGAIN}`]])).toEqual([]);
+    expect(waiting(ASK, ['m1'], 1, [[20, '+ What is new?'], [20.1, `- ${AGAIN}`]])).toEqual([]);
+  });
+
+  it('waits again when a new message gets it as an answer after more than 24 hours', () => {
+    expect(waiting(ASK, ['m1'], 1, [[25, '+ What is new?'], [25.1, `- ${AGAIN}`]])).toEqual(['m3']);
+  });
+
+  it('covers every repeat until the click, also after days, and 24 hours from the last one', () => {
+    const daily: Array<[number, string]> = [[20, `- ${AGAIN}`], [40, `- ${AGAIN}`], [60, `- ${AGAIN}`]];
+    expect(waiting(ASK, [], 0, daily)).toEqual(['m1']);
+    expect(waiting(ASK, ['m1'], 61, [...daily, [70, '+ What is new?'], [70.1, `- ${AGAIN}`]])).toEqual([]);
+    expect(waiting(ASK, ['m1'], 61, [...daily, [90, '+ What is new?'], [90.1, `- ${AGAIN}`]])).toEqual(['m6']);
+  });
+
+  it('waits again in a report too, after more than 24 hours', () => {
+    expect(waiting(ASK, ['m1'], 1, [[48, `- ${AGAIN}`]])).toEqual(['m2']);
+  });
+
+  const BOTH = [...ASK, '- The build is green. May I start the release today?'];
+  it('leaves an older one waiting, which a yes after the click ends', () => {
+    expect(waiting(BOTH, ['m2'])).toEqual(['m1']);
+    expect(waiting(BOTH, ['m2'], 1, [[2, '+ yes']])).toEqual([]);
+    expect(waiting(BOTH, ['m1', 'm2'])).toEqual([]);
+  });
+
+  it('leaves an older one waiting when the newer one was answered before the click and asked again', () => {
+    const again = [...BOTH, '+ yes', '- The tests are green. May I start the release today?'];
+    expect(waiting(again, [])).toEqual(['m1', 'm2']);
+    expect(waiting(again, ['m2'])).toEqual(['m1']);
+    expect(waiting(again, ['m2'], 1, [[2, '- The tests are green. May I start the release today?']])).toEqual(['m1']);
+  });
+
+  it('does not list the reply that ended it before the click', () => {
+    const lines = [...ASK, '+ yes please do that', `- ${AGAIN}`];
+    expect(waiting(lines, [])).toEqual(['m1']);
+    expect(rows(lines, { done: new Map([['m1', START + HOUR]]) }).map((row) => [row.id, row.waits])).toEqual([['m0', undefined]]);
+  });
+});
+
 describe('new answers', () => {
   it('marks what the caller says is new, and counts rows', () => {
     const list = facts(realDay.filter((entry) => entry.at <= at('22:25:14')));
@@ -274,6 +378,44 @@ describe('new answers', () => {
   });
 });
 
+describe('the long conversation (PAN-7734)', () => {
+  const until = (time: string) => LONG_CONVERSATION.filter((fact) => fact.at <= time);
+  const waiting = (list: readonly ConversationFact[]) => matchQuestions(list).filter((row) => row.waits);
+  const later = (text: string, extra: object = {}): ConversationFact[] => [
+    ...until(BEFORE_REPLIES), { messageId: 'later', position: 1e9, at: '2026-12-28T00:50:00.000Z', kind: 'message', from: 'typed', text, ...extra },
+  ];
+
+  it('has the size of the real one', () => {
+    expect(LONG_CONVERSATION.filter((fact) => fact.kind === 'message').length).toBeGreaterThan(590);
+    expect(LONG_CONVERSATION.filter((fact) => fact.kind === 'answer').length).toBeGreaterThan(1180);
+  });
+
+  it.each([['the first report', FIRST_REPORT], ['the second one, in full words', SECOND_REPORT], ['a message about the browser', '2026-12-28T00:39:00.000Z'], ['the notice about the browser tabs', '2026-12-28T00:40:00.000Z']])('one question waits at the first report after %s', (_name, time) => {
+    expect(waiting(until(time))).toEqual([expect.objectContaining({ at: FIRST_REPORT, asks: true, waits: expect.objectContaining({ question: SHORT_QUESTION, at: FIRST_REPORT }) })]);
+  });
+
+  it('nothing waits after the button, also when only the first report asked', () => {
+    expect(waiting(until(BUTTON))).toEqual([]);
+    expect(waiting([...until(FIRST_REPORT), LONG_CONVERSATION.at(-1)!])).toEqual([]);
+    expect(LONG_CONVERSATION.at(-1)).toMatchObject({ text: NOTICE });
+  });
+
+  it('a typed reply about the two mistakes ends it, and a message that shares a word does not', () => {
+    expect(waiting(later('yes, fix the deletion of accounts and the lost phone'))).toEqual([]);
+    expect(waiting(later('My phone shows the wrong picture on the start page today'))).toHaveLength(1);
+  });
+
+  it('a new question that only resembles one of last week waits', () => {
+    const old = 'Shall I order another heating for the harbor this week?';
+    const resembles = 'May I order the heating oil?';
+    const report = (text: string): ConversationFact => ({ messageId: 'new', position: 1e9, at: '2026-12-28T00:50:00.000Z', kind: 'answer', answer: readAnswer(text)! });
+    const asked: ConversationFact = { ...report(`The cellar is dry. ${old}`), messageId: 'old', position: 1, at: '2026-12-14T00:05:00.000Z' } as ConversationFact;
+    const list = [LONG_CONVERSATION[0]!, asked, ...LONG_CONVERSATION.slice(1)];
+    expect(waiting(list)).toEqual([]);
+    expect(waiting([...list, report(`The tank is empty. ${resembles}`)]).map((row) => row.waits!.question)).toEqual([resembles]);
+  });
+});
+
 // Comparing each message with every other one would run into the timeout of the test.
 it('reads 20,000 messages without comparing each with all others', () => {
   const list = talk(...Array.from({ length: 10_000 }, (_, index) => [`+ Is topic ${index} of the export ready?`, `- Topic ${index} is ready. Should I send number ${index}?`]).flat());
@@ -282,5 +424,5 @@ it('reads 20,000 messages without comparing each with all others', () => {
 
 it('reads 10,000 reports that each ask something else without comparing each with all others', () => {
   const list = talk('+ Is the export ready?', '- It is.', ...Array.from({ length: 10_000 }, (_, index) => `- Topic ${index} is ready. Should I send artifact${index} to customer${index}?`));
-  expect(matchQuestions(list)[0]!.waits?.question).toBe('Should I send artifact9999 to customer9999?');
+  expect(matchQuestions(list).at(-1)!.waits?.question).toBe('Should I send artifact9999 to customer9999?');
 });

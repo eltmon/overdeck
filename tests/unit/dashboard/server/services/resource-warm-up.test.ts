@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectResourceRefreshQueue, PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS } from '../../../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 import { FIRST_PULSE_WAIT_MS, startResourceWarmUp, type ResourceWarmUpDeps } from '../../../../../src/dashboard/server/services/resource-warm-up.js';
 import type { ProjectConfig } from '../../../../../src/lib/projects.js';
+import { NOTHING_RESTS, setResting } from '../../../../../src/lib/projects/resting.js';
 
 const GATHER_MS = 3_000;
 const project = (name: string): ProjectConfig => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase(), github_repo: `Acme/${name}` });
@@ -20,12 +21,13 @@ const loadFirstList = vi.fn(async (): Promise<ReadonlySet<string>> => new Set(['
 const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
   const answered = new Promise<void>((resolve) => { pulse = resolve; });
   return startResourceWarmUp({
-    loadFirstList, listProjects: () => projects,
+    loadFirstList, listProjects: () => projects.map((config) => ({ key: config.name, config })),
     localState: () => (withState ? {
       refresh: () => answered,
       openPullRequests: (repository) => (confirmed.has(repository.toLowerCase()) ? { value: [], confirmedAt: 1, restored: false } : null),
       onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     } : null),
+    isWanted: async () => true,
     enqueue: (list, reason) => queue.enqueueProjects(list, reason), whenIdle: () => queue.whenIdle(), lastError: () => queue.getState().lastError,
     ...over,
   });
@@ -49,7 +51,7 @@ beforeEach(() => {
     await new Promise((resolve) => { setTimeout(resolve, GATHER_MS); }); // wall-clock-ok: fake timers
   } });
 });
-afterEach(() => { queue.stop(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { queue.stop(); setResting(NOTHING_RESTS, 0); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('startResourceWarmUp', () => {
   it('gathers nothing before the first pulse', async () => {
@@ -68,6 +70,15 @@ describe('startResourceWarmUp', () => {
     expect(gathered).toEqual([['b+c', FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS]]);
   });
 
+  it('leaves out the projects that rest when the pulse has come (PAN-7684)', async () => {
+    const { done } = start();
+    setResting({ projects: ['a', 'd'], repositories: [], linear: false }, 60_000);
+    pulse();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+    expect(names()).toEqual(['b+c']);
+  });
+
   it('live projects first, then one by one', async () => {
     const { done } = start();
     pulse();
@@ -76,6 +87,18 @@ describe('startResourceWarmUp', () => {
     const step = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + GATHER_MS;
     expect(gathered).toEqual([['b+c', 1_000], ['a', 1_000 + step], ['d', 1_000 + 2 * step]]);
     expect(listeners.size).toBe(0);
+  });
+
+  it('of the projects without a live agent it gathers only those that are wanted, asks right before each, and says how many it left (PAN-7681)', async () => {
+    const asked: Array<[string, number]> = [];
+    const { done } = start({ isWanted: async ({ name }) => { asked.push([name, Date.now()]); return name === 'd'; } });
+    pulse();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    const step = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + GATHER_MS;
+    expect(gathered).toEqual([['b+c', 1_000], ['d', 1_000 + step]]);
+    expect(asked).toEqual([['a', step], ['d', step]]);
+    expect(vi.mocked(console.log).mock.lastCall![0]).toMatch(/complete in 8s; 1 of 4 projects were left to their turn$/);
   });
 
   it('a project that was unknown is gathered once when its repository is confirmed', async () => {

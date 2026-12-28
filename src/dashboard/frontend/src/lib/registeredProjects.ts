@@ -7,6 +7,8 @@ export interface RegisteredProject {
   path: string;
   /** Every issue prefix of the project, upper-case (PAN-6887). */
   issuePrefixes?: string[];
+  /** `owner/repo` on GitHub. */
+  githubRepo?: string | null;
 }
 
 export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {

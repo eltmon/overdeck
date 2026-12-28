@@ -45,13 +45,15 @@ const PARAGRAPHS = [
 ];
 const DETAILS = [...PARAGRAPHS, ...PARAGRAPHS].join('\n\n');
 
+const REPEAT = 'Shall I repeat it every month?';
+
 const messages = (): Message[] => [
   ask(1, 'typed', 'Why does the nightly backup take so long?'),
   answer(2, `It copies the whole disk every night.\n\n${DETAILS}\n\nShall I switch it to copies of the changes only?`),
   ask(3, 'typed', 'What does a larger disk cost, and can the old one stay as a spare?'),
   answer(4, `I looked at both.\n\n## Larger disk\n\nIt costs 180 euros.\n\n${DETAILS}\n\n## Old one as a spare\n\nYes, it has no errors.\n\n${DETAILS}`),
   ask(5, 'agent', 'The restore test is green', 'Checks'),
-  answer(6, 'Noted.'),
+  answer(6, `The restore test worked on the spare machine.\n\n${REPEAT}`),
   ask(7, 'typed', 'Does a restore work without the network?'),
   answer(8, `Yes, the last copy is on the machine itself.\n\n${DETAILS}`),
   ask(9, 'typed', 'Thanks, please write that into the handbook'),
@@ -69,6 +71,7 @@ const rowsOf = (all: readonly Message[]): QuestionRow[] => {
     row(1, 2, 'It copies the whole disk every night.', { waits: { question: 'Shall I switch it to copies of the changes only?', ...place(2) } }),
     row(3, 4, 'It costs 180 euros.', { id: 'm3#0', part: { heading: 'Larger disk' }, isNew: true }),
     row(3, 4, 'Yes, it has no errors.', { id: 'm3#1', part: { heading: 'Old one as a spare' }, isNew: true }),
+    { ...row(6, null, ''), label: 'The restore test worked on the spare machine.', asks: true, waits: { question: REPEAT, ...place(6) } },
     row(7, 8, 'Yes, the last copy is on the machine itself.', { isNew: true }),
     row(9, 10, 'It is in the handbook now.'),
     row(11, null, ''),
@@ -78,7 +81,7 @@ const rowsOf = (all: readonly Message[]): QuestionRow[] => {
 const button = (page: Page) => page.getByRole('button', { name: /^My questions/ });
 const list = (page: Page) => page.getByRole('dialog', { name: 'My questions' });
 const bar = (page: Page, name: string) => page.getByRole('navigation', { name: 'Messages in this conversation' }).getByRole('button', { name });
-const awayLine = (page: Page) => page.getByText('While you were away: 3 new answers, and 1 question waits for you.');
+const awayLine = (page: Page) => page.getByText('While you were away: 3 new answers, and 2 questions wait for you.');
 const timeline = (page: Page) => page.getByTestId('messages-timeline-scroll');
 const messageIsOnScreen = (page: Page, id: string) => expect(page.locator(`[data-message-id="${id}"]`)).toBeInViewport({ timeout: 15_000 });
 
@@ -101,7 +104,7 @@ async function headingIsAtTheTop(page: Page, name: string): Promise<void> {
 
 test('the button, the list, and the jump to the part of an answer', async ({ page }) => {
   await open(page);
-  await expect(button(page)).toHaveText('My questions3 new, 1 waits for you');
+  await expect(button(page)).toHaveText('My questions3 new, 2 wait for you');
   const left = () => page.locator('[class*="messagesTimelineInner"]').first().evaluate((el) => el.getBoundingClientRect().left);
   const before = await left();
   // Nothing of the header is cut off, also not beside the default side columns.
@@ -112,7 +115,7 @@ test('the button, the list, and the jump to the part of an answer', async ({ pag
   await button(page).click();
   await expect(list(page)).toBeVisible();
   expect(await left()).toBe(before);
-  await expect(list(page).getByTestId('question-row')).toHaveCount(6);
+  await expect(list(page).getByTestId('question-row')).toHaveCount(7);
 
   await list(page).getByRole('button', { name: /Old one as a spare/ }).click();
   await expect(list(page)).toHaveCount(0);
@@ -156,10 +159,39 @@ test('the bars of a new answer and of a question that waits', async ({ page }) =
     return { width, height, color: color === colorOf('--primary') ? 'primary' : color === colorOf('--warning') ? 'warning' : 'other' };
   });
   await expect(bar(page, 'Jump to message: Does a restore work without the network?. It has a new answer')).toBeVisible();
-  // The colour fades in.
-  await expect.poll(() => line('It waits for you')).toEqual({ width: 16, height: 4, color: 'warning' });
-  expect(await line('Does a restore work without the network?. It has a new answer')).toEqual({ width: 16, height: 4, color: 'primary' });
+  // The colours fade in, each bar on its own.
+  await expect.poll(() => line('Why does the nightly backup take so long?. It waits for you')).toEqual({ width: 16, height: 4, color: 'warning' });
+  await expect.poll(() => line('Does a restore work without the network?. It has a new answer')).toEqual({ width: 16, height: 4, color: 'primary' });
   expect(await line('Which machines have no backup yet?')).toEqual({ width: 16, height: 2, color: 'other' });
+});
+
+test('a report that waits has a row and a bar at its place, and Done ends it', async ({ page }) => {
+  const routed = await open(page);
+  const reportBar = bar(page, `Jump to question: ${REPEAT}. It waits for you`);
+  await expect(reportBar).toHaveAttribute('data-answer', 'waits');
+  await reportBar.click();
+  await messageIsOnScreen(page, 'm6');
+
+  await button(page).click();
+  const row = list(page).getByTestId('question-row').filter({ hasText: 'The restore test worked' });
+  await expect(row).toContainText(`Waits for you: ${REPEAT}`);
+  await expect(row).not.toContainText('No answer yet');
+  await row.getByRole('button', { name: /^The restore test worked/ }).click();
+  await expect(list(page)).toHaveCount(0);
+  await messageIsOnScreen(page, 'm6');
+
+  await button(page).click();
+  const done = list(page).getByRole('button', { name: `Done: ${REPEAT}` });
+  expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await done.click();
+  await expect(row).toHaveCount(0);
+  await expect(list(page)).toBeFocused();
+  await expect(button(page)).toHaveText(/1 waits for you/);
+  await expect(list(page).getByRole('button', { name: 'Waits for me 1' })).toBeVisible();
+  await expect(reportBar).toHaveCount(0);
+  await expect.poll(() => routed.doneReports).toEqual([['m6']]);
+  await page.reload();
+  await expect(button(page)).toHaveText(/1 waits for you/, { timeout: 30_000 });
 });
 
 test('an answer on screen for a second is reported once, and its marks go', async ({ page }) => {
@@ -167,7 +199,7 @@ test('an answer on screen for a second is reported once, and its marks go', asyn
   await button(page).click();
   await list(page).getByRole('button', { name: /Does a restore work/ }).click();
   await expect.poll(() => routed.seenReports).toEqual([['m8']]);
-  await expect(button(page)).toHaveText('My questions2 new, 1 waits for you');
+  await expect(button(page)).toHaveText('My questions2 new, 2 wait for you');
   await expect(page.locator('[data-bar="m7"]')).not.toHaveAttribute('data-answer');
   await page.waitForTimeout(1500);
   expect(routed.seenReports).toEqual([['m8']]);
@@ -192,7 +224,7 @@ test('in the Flywheel', async ({ page }) => {
   const all = messages();
   await routeConversation(page, all, [], undefined, { questions: rowsOf(all), name: 'conv-flywheel' });
   await page.goto(`${dashboard.baseUrl}/flywheel`, { waitUntil: 'domcontentloaded' });
-  await expect(button(page)).toHaveText('My questions3 new, 1 waits for you', { timeout: 30_000 });
+  await expect(button(page)).toHaveText('My questions3 new, 2 wait for you', { timeout: 30_000 });
   await expect(awayLine(page)).toBeVisible();
   await button(page).click();
   await list(page).getByRole('button', { name: /Larger disk/ }).click();
@@ -208,7 +240,7 @@ test.describe('on the phone', () => {
     await routeConversation(page, all, [], undefined, { questions: rowsOf(all) });
     await page.goto(`${dashboard.baseUrl}/m?conversation=${CONVERSATION_ID}`, { waitUntil: 'domcontentloaded' });
     await expect(button(page)).toBeInViewport({ timeout: 30_000 });
-    await expect(button(page)).toHaveText('My questions3 new, 1 waits for you');
+    await expect(button(page)).toHaveText('My questions3 new, 2 wait for you');
     await expect(awayLine(page)).toBeInViewport();
     if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-line.png') });
 
@@ -218,6 +250,10 @@ test.describe('on the phone', () => {
     expect(inner!.x - outer!.x).toBeCloseTo(6, 0);
     expect(outer!.x + outer!.width - inner!.x - inner!.width).toBeCloseTo(6, 0);
     if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-list.png') });
+    const done = list(page).getByRole('button', { name: `Done: ${REPEAT}` });
+    await done.scrollIntoViewIfNeeded();
+    await expect(done).toBeInViewport({ ratio: 1 });
+    expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await page.keyboard.press('Escape');
     await expect(list(page)).toHaveCount(0);
     await expect(button(page)).toBeFocused();

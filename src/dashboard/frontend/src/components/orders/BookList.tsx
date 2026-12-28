@@ -1,7 +1,7 @@
 /**
  * The order-book list (PAN-5597 WI-5): the left column of the Order books
- * page, grouped by the server-derived phase — Active, Queued, Drafts, and a
- * collapsed Archived group. The page owns whether the new-book form is open,
+ * page, grouped by the server-derived phase — Active, Queued, Drafts,
+ * Finished, and a collapsed Archived group. The page owns whether the new-book form is open,
  * so its empty state can open the same form.
  *
  * In All projects (PAN-7687) each row names its project, and a new book asks for one.
@@ -12,7 +12,7 @@ import { X } from 'lucide-react';
 import type { BookWork } from '../../../../../lib/orders/book-work.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import { useDashboardStore } from '../../lib/store';
-import { groupRows, projectNameOf, rowKey } from './bookRows';
+import { finishedRule, groupRows, isFinishedBook, projectNameOf, rowKey } from './bookRows';
 import { bookWorkOf } from './itemStatus';
 import { errorMessage } from './orderBookApi';
 import { OrderBookProjectPicker } from './OrderBookProjectPicker';
@@ -41,9 +41,9 @@ export function bookMetaLine(book: BookListRow, work: BookWork): string {
   const { total, remaining } = work;
   const landed = `${work.landed} of ${total} landed`;
   const finished = `Finished · ${work.landed === total ? `all ${total} landed` : landed}`;
+  if (isFinishedBook(book, work)) return finished;
   if (book.phase === 'draft') {
     const fix = book.validation?.blocks.length ?? 0;
-    if (total > 0 && remaining === 0 && fix === 0) return finished;
     const left = remaining === total ? plural(total, 'issue') : remaining === 0 ? landed : `${remaining} of ${total} still to do`;
     // Without a validation nobody has checked the draft, so the line claims nothing.
     const ready = remaining > 0 && book.validation !== undefined && fix === 0;
@@ -91,7 +91,7 @@ export function BookList({ books, selectedKey, onSelect, onCreate, creating, onC
   );
   const inProgressOf = (book: BookListRow) => book.items.filter((item) => inFlight.has(item.issue.toUpperCase())).length;
 
-  const { active, queued, drafts, archived } = groupRows(books, allProjects);
+  const { active, queued, drafts, finished, archived } = groupRows(books, allProjects, finishedRule(derivedById));
   const canCreate = name.trim() !== '' && !submitting && (!allProjects || newBookProject !== null);
 
   const submit = async () => {
@@ -186,13 +186,14 @@ export function BookList({ books, selectedKey, onSelect, onCreate, creating, onC
       {active.length > 0
         ? active.map(row)
         : <p className="px-1 text-[11px] text-muted-foreground">
-            {allProjects ? 'No book is active in any project.' : queued.length > 0
+            {allProjects ? 'No book is active in any project.' : finished.some((book) => book.phase === 'queued')
               ? 'Every queued book has finished, so the Flywheel follows the backlog.'
               : 'No book is queued, so the Flywheel follows the backlog.'}
           </p>}
 
       {queued.length > 0 && <><h3 className={eyebrow}>Queued</h3>{queued.map(row)}</>}
       {drafts.length > 0 && <><h3 className={eyebrow}>Drafts</h3>{drafts.map(row)}</>}
+      {finished.length > 0 && <><h3 className={eyebrow}>Finished</h3>{finished.map(row)}</>}
       {archived.length > 0 && (
         <>
           <h3 className={eyebrow}>

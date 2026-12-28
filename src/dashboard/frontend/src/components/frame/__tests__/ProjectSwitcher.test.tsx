@@ -228,6 +228,15 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(document.activeElement).toBe(filter);
   });
 
+  it('Browse an organization opens the page, and GitHub is not asked before (PAN-7686)', () => {
+    renderSwitcher([project('Overdeck')], 'Overdeck');
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith('/api/github/organizations'))).toBe(false);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browse an organization' }));
+    expect(window.location.pathname).toBe('/projects/browse');
+    expect(screen.queryByTestId('project-switcher-menu')).not.toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('Add a project and New workspace call their callbacks', () => {
     renderSwitcher([project('Overdeck')], 'Overdeck');
     fireEvent.click(screen.getByTestId('project-switcher-add-project'));
@@ -439,4 +448,18 @@ describe('ProjectSwitcher helpers', () => {
     expect(tildeHomePath('/Users/u')).toBe('~');
     expect(tildeHomePath('/srv/x')).toBe('/srv/x');
   });
+});
+
+it('opens the page Projects from "Manage projects", below "Add a project" (PAN-7684)', () => {
+  renderSwitcher([project('Alpha')]);
+  const manage = screen.getByTestId('project-switcher-manage-projects');
+  expect(screen.getByTestId('project-switcher-add-project').nextElementSibling).toBe(manage);
+  const heard = vi.fn();
+  window.addEventListener('popstate', heard);
+  fireEvent.click(manage);
+  window.removeEventListener('popstate', heard);
+  expect(window.location.pathname).toBe('/projects');
+  expect(heard).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('project-switcher-menu')).toBeNull();
+  window.history.replaceState(null, '', '/');
 });

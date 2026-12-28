@@ -445,10 +445,17 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   stored only sealed to its key, for at most 24 hours.
 - **Google Chat connections:** if you connect Google Chat, overdeck.ai keeps your Google id and
   name, the Google ids and names of the people you allow, which machine receives the messages,
-  and which spaces and colleagues your connection serves. It keeps no Google token: the sign-in
-  only tells it who you are. Google sends overdeck.ai the messages that mention Overdeck, direct
-  messages to it and clicks on its cards. Messages for your machine are stored only sealed to its
-  key, for at most 24 hours. All of this is deleted when you remove the connection, remove that
+  and which spaces and colleagues your connection serves. It also keeps the names of those spaces
+  and the Google ids of the people who have written to your connection. It keeps no Google token:
+  the sign-in only tells it who you are. Google sends overdeck.ai the messages that mention Overdeck, direct
+  messages to it and clicks on its cards. If a message quotes another one, the text of the quoted
+  message is passed on to your machine with it. Messages for your machine are stored only sealed to its
+  key, for at most 24 hours. Your machine's answers pass through overdeck.ai to Google and are not
+  stored there. If the work has a question or asks for permission, the question or the command
+  passes through overdeck.ai to Google too, as a card for the person who started the work, and their
+  answer passes back. overdeck.ai stores none of it, except an answer that waits for your machine,
+  sealed to its key like any other message. Your machine can ask for the list of people in the spaces your connection serves,
+  also in a space where you are not a member yourself. All of this is deleted when you remove the connection, remove that
   machine from your account or delete the account.
 - **Jira sign-ins:** if you use **Connect Jira**, overdeck.ai keeps your Atlassian access and
   refresh tokens for that site, encrypted, plus the site's address and Atlassian id, and the

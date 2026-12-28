@@ -84,6 +84,13 @@ describe('LoopQueueColumn', () => {
     expect(screen.getByRole('heading', { name: /Queue/ })).toHaveTextContent('0+');
   });
 
+  it('makes the name of a project that could not be checked a button (PAN-7746)', () => {
+    renderColumn({ gaps: { waiting: [], failed: [], old: [], unreadable: [{ key: 'orca', name: 'orca' }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'orca' }));
+    expect(window.location.pathname).toBe('/command-deck/orca');
+    window.history.pushState({}, '', '/');
+  });
+
   it('renders a question with its options and answer form', () => {
     renderColumn({ items: [questionItem()] });
 

@@ -2,6 +2,8 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
+import type { DetailsPlan } from './details-plan.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import { refreshResourceAllocatedProjects } from './resource-discovery.js';
 import { keptProjectList } from './resource-kept-list.js';
@@ -38,6 +40,9 @@ export interface ProjectResourceRefreshQueue {
   stop(): void;
 }
 
+/** `details-due` stands beside `periodic-convergence` for a project that has turns only when it is due (PAN-7681). */
+const PERIODIC_REASONS: ReadonlySet<string> = new Set(['periodic-convergence', 'details-due']);
+
 export function createProjectResourceRefreshQueue(
   deps: ProjectResourceRefreshQueueDeps,
 ): ProjectResourceRefreshQueue {
@@ -57,10 +62,8 @@ export function createProjectResourceRefreshQueue(
   const isIdle = () => !running && timer === null && pending.size === 0;
 
   /** An event waits for no periodic refresh of another project (PAN-7678). */
-  const onlyPeriodic = (project: ProjectConfig): number => {
-    const projectReasons = reasons.get(project.path);
-    return projectReasons?.size === 1 && projectReasons.has('periodic-convergence') ? 1 : 0;
-  };
+  const onlyPeriodic = (project: ProjectConfig): number =>
+    [...reasons.get(project.path) ?? []].every((reason) => PERIODIC_REASONS.has(reason)) ? 1 : 0;
 
   const resolveIdleWaiters = () => {
     if (!isIdle()) return;
@@ -151,6 +154,7 @@ export function createProjectResourceRefreshQueue(
 const MEMBERSHIP_REFRESH_REASONS = new Set([
   'boot-warm',
   'periodic-convergence',
+  'details-due',
   'issue.statusChanged:closed-out',
   'pull_request:opened',
   'pull_request:closed',
@@ -159,6 +163,7 @@ const MEMBERSHIP_REFRESH_REASONS = new Set([
   'merge.completed',
   'tracker:issues-changed',
   'operator-refresh',
+  'project-opened',
 ]);
 
 export function shouldRefreshMembershipForResourceRefresh(
@@ -221,17 +226,23 @@ export function stopProjectResourceRefreshQueue(): void {
  * last good scan first, then the one whose turn is longest ago. A step is 5 minutes / projects, at
  * least the debounce + 1 s, so with many projects a round gets longer. An event refresh is not a
  * turn. At most one periodic turn waits in the queue. The first turn comes 5 minutes after the start.
- * `onTurn` hears of each turn (PAN-7680).
+ * A project that rests has no turn (PAN-7684).
+ *
+ * PAN-7681: with a `plan`, only a project that is due gets a turn, and a step without one enqueues
+ * nothing. When a project with a turn in each round and one with a pace are both due, they alternate,
+ * so neither group waits for all of the other. A turn by pace also carries `details-due`: with
+ * `periodic-convergence` alone the read of its pipeline data could be skipped as too young.
  */
 export function startProjectResourceConvergence(
   queue: Pick<ProjectResourceRefreshQueue, 'enqueueProject' | 'hasPending'> = projectResourceRefreshQueue,
-  listProjects: () => ProjectConfig[] = () => listProjectsSync().map((entry) => entry.config),
+  listProjects: () => ProjectConfig[] = () => withoutResting(listProjectsSync()).map((entry) => entry.config),
   lastScanAt: (projectPath: string) => string | null = (path) => keptProjectList(path)?.at ?? null,
-  onTurn: (project: ProjectConfig) => void = () => {},
+  plan: Pick<DetailsPlan, 'groupOf' | 'isDue' | 'noteTurn' | 'noteNothingDue'> | null = null,
 ): () => void {
   const shortestStepMs = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + 1_000;
   /** In the order of the last turns, not by clock times: the clock can be set back. */
   const turns = new Set<string>();
+  let lastGroup: ReturnType<DetailsPlan['groupOf']> = 'pace';
   let timer: ReturnType<typeof setTimeout>;
 
   const longestWaiting = (projects: ProjectConfig[]): ProjectConfig => {
@@ -251,6 +262,18 @@ export function startProjectResourceConvergence(
     return projects[0]!;
   };
 
+  /** Without a plan every project is always due. */
+  const nextTurn = (projects: ProjectConfig[]): { project: ProjectConfig; group: typeof lastGroup } | null => {
+    if (!plan) return { project: longestWaiting(projects), group: 'round' };
+    const due = projects.filter((project) => plan.isDue(project));
+    const other = lastGroup === 'round' ? 'pace' : 'round';
+    for (const group of [other, lastGroup] as const) {
+      const waiting = due.filter((project) => plan.groupOf(project) === group);
+      if (waiting.length > 0) return { project: longestWaiting(waiting), group };
+    }
+    return null;
+  };
+
   /** Gives at most one turn and returns the time until the next step. */
   const step = (): number => {
     let projects: ProjectConfig[];
@@ -265,12 +288,20 @@ export function startProjectResourceConvergence(
     }
     if (projects.length === 0) return PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS;
     if (queue.hasPending('periodic-convergence')) return shortestStepMs;
-    const project = longestWaiting(projects);
+    const stepMs = Math.max(shortestStepMs, Math.ceil(PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS / projects.length));
+    const next = nextTurn(projects);
+    if (!next) {
+      plan?.noteNothingDue();
+      return stepMs;
+    }
+    const { project, group } = next;
+    lastGroup = group;
     turns.delete(project.path);
     turns.add(project.path);
     queue.enqueueProject(project, 'periodic-convergence');
-    onTurn(project);
-    return Math.max(shortestStepMs, Math.ceil(PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS / projects.length));
+    if (group === 'pace') queue.enqueueProject(project, 'details-due');
+    plan?.noteTurn(project);
+    return stepMs;
   };
 
   const schedule = (delayMs: number): void => {

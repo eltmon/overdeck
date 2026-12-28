@@ -49,6 +49,7 @@ import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { setGitHubMirror } from './factory-github.js';
+import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
 import { startSlackDelegation } from './factory-slack.js';
 import { GitHubDelegationStore, setGitHubDelegations } from './github-delegations.js';
@@ -95,6 +96,7 @@ let linearMirror: LinearMirror | null = null;
 let rallyDelegation: RallyDelegationService | null = null;
 let linearRelay: LinearConversationRelay | null = null;
 let stopSlackDelegation: (() => void) | null = null;
+let stopGoogleChatDelegation: (() => void) | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -198,6 +200,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
   // PAN-6601: the Slack handler and its thread relay, registered before the intake starts.
   stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers, installs: integrationInstalls });
+  // PAN-7718: the same for Google Chat; its posts go through the directory.
+  stopGoogleChatDelegation = startGoogleChatDelegation({ directory, handlers: integrationHandlers, installs: integrationInstalls });
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);
@@ -369,6 +373,8 @@ export function stopAnywhere(): void {
   linearRelay = null;
   stopSlackDelegation?.();
   stopSlackDelegation = null;
+  stopGoogleChatDelegation?.();
+  stopGoogleChatDelegation = null;
   unregisterLinearHandler?.();
   unregisterLinearHandler = null;
   linearSessions = null;

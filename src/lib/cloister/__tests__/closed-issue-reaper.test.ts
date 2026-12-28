@@ -55,6 +55,7 @@ vi.mock('../../paths.js', async (importOriginal) => ({
 
 vi.mock('../../projects.js', () => ({
   listProjectsSync: mocks.listProjectsSync,
+  resolveProjectFromIssueSync: (issueId: string) => ({ projectKey: issueId.startsWith('PAN-') ? 'overdeck' : 'other' }),
 }));
 
 vi.mock('../../overdeck/issue-projects.js', () => ({
@@ -107,6 +108,7 @@ vi.mock('../pr-facts.js', () => ({
 import { setGitHubLocalState } from '../../github-state/local-state.js';
 import { localStateFrom } from '../../github-state/local-view.js';
 import { KeptAnswers } from '../../kept-answers.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import {
   clearReapedResidueMemo,
   handleIssueStatusChangedClosed,
@@ -413,6 +415,35 @@ describe('reconcileClosedIssueAgents', () => {
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
     expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'US100', expect.objectContaining({ silentWhenNothingDone: true }));
     rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('asks nothing about what a closed ticket of a resting project left, and reaps it after the project woke up (PAN-7684)', async () => {
+    const [resting, awake] = ['a', 'b'].map((name) => mkdtempSync(join(tmpdir(), `closed-project-${name}-`))) as [string, string];
+    mkdirSync(join(resting, 'workspaces', 'feature-pan-5555'), { recursive: true });
+    mkdirSync(join(awake, 'workspaces', 'feature-min-1'), { recursive: true });
+    mkdirSync(join(overdeckHome, 'agents', 'agent-pan-5556'), { recursive: true });
+    mocks.exec.mockImplementation((command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
+      const stdout = command.includes('docker network ls') ? 'overdeck-feature-pan-5558_devnet\n' : '';
+      (typeof opts === 'function' ? opts as typeof callback : callback)?.(null, { stdout, stderr: '' });
+      return { on: vi.fn() };
+    });
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { path: resting } }, { key: 'other', config: { path: awake } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ path: resting });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    const asked = () => mocks.isIssueClosed.mock.calls.map(([issueId]) => issueId).sort();
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    try {
+      await reconcileClosedIssueAgents();
+      expect(asked()).toEqual(['MIN-1']);
+      expect(mocks.readIssueStates.mock.calls.flat(2).filter(Boolean)).toEqual(['MIN-1']);
+      expect(mocks.reapIssueResidue.mock.calls.map(([, issueId]) => issueId)).toEqual(['MIN-1']);
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+    }
+    await reconcileClosedIssueAgents();
+    expect(asked()).toEqual(['MIN-1', 'PAN-5555', 'PAN-5556', 'PAN-5558']);
+    rmSync(resting, { recursive: true, force: true });
+    rmSync(awake, { recursive: true, force: true });
   });
 
   it('reaps closed pure-disk residue discovered from agent state directories', async () => {

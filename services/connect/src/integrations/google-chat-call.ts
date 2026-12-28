@@ -1,0 +1,108 @@
+/**
+ * Decoding of an `integration-chat` call (PAN-7717 WI-2). Input is untrusted: a call is rebuilt from its
+ * known keys only, and anything malformed or over its limit is null, which fails the whole frame.
+ *
+ * Text a person reads is cleaned instead of refused, so that an answer with a terminal colour code is
+ * not lost. Ids, cursors and button values are never changed: they must arrive exactly as sent.
+ */
+import type { IntegrationChatCall, IntegrationChatCard, IntegrationChatMessage } from '../../../../packages/contracts/src/connect.ts';
+import { INTEGRATION_CHAT_LIMITS as LIMITS } from '../../../../packages/contracts/src/connect.ts';
+import { googleChatThreadKey } from '../../../../packages/contracts/src/google-chat.ts';
+import { isObject } from './install-base.ts';
+
+const POST_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+const PERSON_RE = /^\d{1,64}$/;
+const PAGE_RE = /^[\x21-\x7e]{1,2048}$/;
+/** Every control character but the tab and the line feed. */
+// eslint-disable-next-line no-control-regex -- text must not carry control characters
+const TEXT_CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+// eslint-disable-next-line no-control-regex -- a title and a label are one line
+const LINE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
+/** `readGoogleChatEvent` drops a click whose value has a line break, U+2028 and U+2029 included. */
+// eslint-disable-next-line no-control-regex -- a value must not carry control characters
+const VALUE_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
+
+/** The call in a frame's `call`, or null when it is not one of the five calls. */
+export function chatCallOf(value: unknown): IntegrationChatCall | null {
+  if (!isObject(value)) return null;
+  switch (value['op']) {
+    case 'post': {
+      const target = messageTarget(value);
+      const { thread, viewer } = value;
+      if (target === null || (viewer !== null && !matches(PERSON_RE, viewer))) return null;
+      if (thread !== null && (typeof thread !== 'string' || googleChatThreadKey(target.space, thread) === null)) return null;
+      return { op: 'post', ...target, thread, viewer };
+    }
+    case 'update': {
+      const target = messageTarget(value);
+      return target === null ? null : { op: 'update', ...target };
+    }
+    case 'people': {
+      const { space, page } = value;
+      if (!isSpace(space) || (page !== null && !matches(PAGE_RE, page))) return null;
+      return { op: 'people', space, page };
+    }
+    case 'spaces':
+      return { op: 'spaces' };
+    case 'direct':
+      return matches(PERSON_RE, value['person']) ? { op: 'direct', person: value['person'] } : null;
+    default:
+      return null;
+  }
+}
+
+/** What a post and an update share. */
+function messageTarget(call: Record<string, unknown>): { postId: string; space: string; message: IntegrationChatMessage } | null {
+  const { postId, space } = call;
+  const message = messageOf(call['message']);
+  return matches(POST_ID_RE, postId) && isSpace(space) && message !== null ? { postId, space, message } : null;
+}
+
+function messageOf(value: unknown): IntegrationChatMessage | null {
+  if (!isObject(value)) return null;
+  if (value['kind'] === 'text') {
+    const text = textOf(value['text']);
+    return text === null ? null : { kind: 'text', text };
+  }
+  if (value['kind'] !== 'card') return null;
+  const card = cardOf(value['card']);
+  return card === null ? null : { kind: 'card', card };
+}
+
+function cardOf(value: unknown): IntegrationChatCard | null {
+  if (!isObject(value) || !Array.isArray(value['buttons']) || value['buttons'].length > LIMITS.buttons) return null;
+  const title = lineOf(value['title'], LIMITS.titleChars);
+  const text = textOf(value['text']);
+  if (title === null || text === null) return null;
+  const buttons: Array<IntegrationChatCard['buttons'][number]> = [];
+  for (const entry of value['buttons'] as unknown[]) {
+    const label = isObject(entry) ? lineOf(entry['label'], LIMITS.labelChars) : null;
+    const buttonValue = isObject(entry) ? entry['value'] : null;
+    if (label === null || !matches(VALUE_RE, buttonValue) || buttonValue.length > LIMITS.valueChars) return null;
+    buttons.push({ label, value: buttonValue });
+  }
+  if (value['input'] === null) return { title, text, buttons, input: null };
+  // What a person types travels with a click, so an input without a button could never be sent.
+  const label = isObject(value['input']) ? lineOf(value['input']['label'], LIMITS.labelChars) : null;
+  return label === null || buttons.length === 0 ? null : { title, text, buttons, input: { label } };
+}
+
+function textOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/\r\n/g, '\n').replace(TEXT_CONTROL_RE, '');
+  return text.trim() === '' || text.length > LIMITS.textChars ? null : text;
+}
+
+function lineOf(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const line = value.replace(LINE_CONTROL_RE, ' ').trim();
+  return line === '' || line.length > max ? null : line;
+}
+
+function isSpace(value: unknown): value is string {
+  return typeof value === 'string' && googleChatThreadKey(value, null) !== null;
+}
+
+function matches(pattern: RegExp, value: unknown): value is string {
+  return typeof value === 'string' && pattern.test(value);
+}
