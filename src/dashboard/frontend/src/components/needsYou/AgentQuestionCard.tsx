@@ -123,7 +123,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
               if (event.key === 'Enter' && free) void post('answer', free);
             }}
             placeholder="Or type your own answer"
-            className={inDialog ? form.input : cn('h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-11', FOCUS_RING)}
+            className={inDialog ? cn(form.input, 'max-sm:min-h-11') : cn('h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-11', FOCUS_RING)}
           />
           {inDialog ? (
             <button type="button" className={form.primaryButton} disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</button>

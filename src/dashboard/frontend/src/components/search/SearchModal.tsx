@@ -4,6 +4,7 @@ import { X, Search, Github } from 'lucide-react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Issue, IssueSource } from '../../types';
 import { useSearch, SearchFilters } from '../../hooks/useSearch';
+import form from '../shared/ModalForm.module.css';
 import modal from '../shared/Modal.module.css';
 import { SearchResults } from './SearchResults';
 
@@ -168,13 +169,13 @@ export function SearchModal({
                 <div className="flex items-center rounded bg-popover p-0.5 text-xs">
                   <button
                     onClick={() => setScopeToProject(true)}
-                    className={`rounded px-2 py-0.5 transition-colors ${scopeToProject ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`rounded px-2 py-0.5 transition-colors ${scopeToProject ? form.primaryFill : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     {projectPrefix}
                   </button>
                   <button
                     onClick={() => setScopeToProject(false)}
-                    className={`rounded px-2 py-0.5 transition-colors ${!scopeToProject ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`rounded px-2 py-0.5 transition-colors ${!scopeToProject ? form.primaryFill : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     All
                   </button>
@@ -192,7 +193,7 @@ export function SearchModal({
                 onClick={() => toggleSource(source)}
                 className={`px-2 py-1 text-xs rounded transition-colors ${
                   filters.sources.size === 0 || filters.sources.has(source)
-                    ? 'bg-primary text-primary-foreground'
+                    ? form.primaryFill
                     : 'bg-popover text-muted-foreground hover:text-foreground'
                 }`}
               >

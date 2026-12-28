@@ -4,8 +4,9 @@ import { toast } from 'sonner';
 import { DEFAULT_EFFORT, KNOWN_HARNESSES, type EffortLevel } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, Loader2, CheckCircle2, AlertCircle, Sparkles, Play, Terminal, Square, List, RefreshCw } from 'lucide-react';
-import modal from './shared/Modal.module.css';
 import { Rnd } from 'react-rnd';
+import modal from './shared/Modal.module.css';
+import form from './shared/ModalForm.module.css';
 import { useDashboardStore } from '../lib/store';
 import { Issue } from '../types';
 import { XTerminal } from './XTerminal';
@@ -545,11 +546,22 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       .catch(() => {});
   }, [isOpen, step, issue.identifier, storeSequence]);
 
+  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  useEffect(() => {
+    if (!isOpen) return;
+    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  // Calculate centered position on first render
-  const centeredX = position.x === -1 ? (window.innerWidth - size.width) / 2 : position.x;
-  const centeredY = position.y === -1 ? (window.innerHeight - size.height) / 2 : position.y;
+  // Fit the available space without losing the desktop size or dragged position on rotation.
+  const width = Math.min(size.width, viewport.width);
+  const height = Math.min(size.height, viewport.height);
+  const x = position.x === -1 ? (viewport.width - width) / 2 : Math.max(0, Math.min(position.x, viewport.width - width));
+  const y = position.y === -1 ? (viewport.height - height) / 2 : Math.max(0, Math.min(position.y, viewport.height - height));
 
   // When minimized, only render the floating bar (no full-screen wrapper)
   if (minimized) {
@@ -591,41 +603,35 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
 
       {/* Dialog with Rnd for drag/resize */}
       <Rnd
-        position={{ x: centeredX, y: centeredY }}
-          size={size}
+          position={{ x, y }}
+          size={{ width, height }}
           onDragStop={(_e, d) => setPosition({ x: d.x, y: d.y })}
           onResizeStop={(_e, _direction, ref, _delta, pos) => {
             setSize({ width: ref.offsetWidth, height: ref.offsetHeight });
             setPosition({ x: pos.x, y: pos.y });
           }}
-          minWidth={600}
-          minHeight={400}
+          minWidth={Math.min(600, viewport.width)}
+          minHeight={Math.min(400, viewport.height)}
+          maxWidth={viewport.width}
+          maxHeight={viewport.height}
+          disableDragging={viewport.width < 600}
           bounds="window"
           dragHandleClassName="drag-handle"
-          enableResizing={{
-            top: true,
-            right: true,
-            bottom: true,
-            left: true,
-            topRight: true,
-            bottomRight: true,
-            bottomLeft: true,
-            topLeft: true,
-          }}
+          enableResizing={viewport.width >= 600}
         >
           <div className={`${modal.surface} w-full h-full overflow-hidden flex flex-col`}>
             {/* Header - drag handle */}
-            <div className="drag-handle flex items-center justify-between gap-2 bg-chrome px-6 py-4 border-b border-chrome-border cursor-move">
-              <div className="chrome-control flex min-w-0 items-center gap-3">
+            <div className="drag-handle flex shrink-0 flex-wrap items-center justify-between gap-2 bg-chrome px-4 py-2 sm:px-6 sm:py-4 border-b border-chrome-border sm:cursor-move">
+              <div className="chrome-control flex min-w-0 flex-1 basis-44 items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent">
                   <Sparkles className="h-5 w-5 text-primary" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg font-semibold text-foreground">Plan: {issue.identifier}</h2>
+                  <h2 className="truncate font-display text-lg font-semibold text-foreground">Plan: {issue.identifier}</h2>
                   <p className="text-sm text-muted-foreground line-clamp-1">{issue.title}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex flex-wrap justify-end items-center gap-2">
                 {step === 'planning' && (
                   <>
                     <span className="chrome-control flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-[color:var(--chrome-live-foreground)]">
@@ -637,14 +643,14 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         Remote
                       </span>
                     ) : (
-                      <span className="chrome-control rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                      <span className="chrome-control rounded-md bg-muted px-2 py-1 text-xs text-foreground">
                         Local
                       </span>
                     )}
                     <button
                       onClick={handleStopPlanning}
                       disabled={stopPlanningMutation.isPending}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-destructive hover:bg-destructive/90 text-destructive-foreground text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+                      className={`${form.destructiveButton} chrome-control`}
                       title="Stop the planning agent"
                     >
                       <Square className="w-4 h-4" />
@@ -663,7 +669,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
             </div>
 
             {/* Content */}
-            <div className={`flex-1 flex flex-col ${step === 'planning' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {/* Checking step - loading state while checking for active session */}
               {step === 'checking' && (
                 <div className="flex-1 flex flex-col items-center justify-center p-8">
@@ -725,11 +731,11 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         </label>
                       </div>
 
-                      <div className="flex gap-3">
+                      <div className="flex flex-wrap justify-center gap-3">
                         <button
                           onClick={handleAbortPlanning}
                           disabled={abortPlanningMutation.isPending}
-                          className="flex items-center gap-2 px-5 py-3 badge-bg-warning hover:bg-warning/20 text-warning-foreground rounded-lg transition-colors font-medium disabled:opacity-50"
+                          className="flex items-center gap-2 px-5 py-3 badge-bg-warning hover:bg-warning/20 text-state-needs-you rounded-lg transition-colors font-medium disabled:opacity-50"
                         >
                           <X className="w-5 h-5" />
                           {abortPlanningMutation.isPending ? 'Aborting...' : 'Abort Planning'}
@@ -864,7 +870,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         <PlanEffortPicker effort={effort} onChange={setEffort} />
                       </div>
 
-                      <div className="flex gap-3">
+                      <div className="flex flex-wrap justify-center gap-3">
                         <button
                           onClick={() => handleStartPlanning()}
                           className="flex items-center gap-2 px-6 py-3 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors font-medium"
@@ -874,7 +880,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         </button>
                         <button
                           onClick={() => handleStartPlanning(true)}
-                          className="flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors font-medium"
+                          className={`${form.primaryFill} flex items-center gap-2 px-6 py-3 rounded-lg transition-colors font-medium`}
                           title="Run planning without interactive questions"
                         >
                           <Sparkles className="w-5 h-5" />
@@ -909,7 +915,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
               {step === 'planning' && (
                 <>
                   {/* Toggle between terminal and tasks panel */}
-                  <div className="flex-1 bg-black relative overflow-hidden" style={{ minHeight: '400px' }}>
+                  <div className="relative min-h-40 flex-1 overflow-hidden bg-card">
                     {showTasksPanel ? (
                       <div className="h-full overflow-auto bg-card">
                         <TasksPanel issueId={issue.identifier} />
@@ -947,10 +953,10 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       directly in the planning dialog instead of forcing the user to find the
                       Generate Tasks chip on the kanban card. */}
                   {tasksNeedGeneration && (
-                    <div className="border-t border-warning/40 bg-warning/10 px-4 py-3 flex items-start gap-3">
+                    <div className="border-t border-border px-4 py-3 flex flex-wrap items-start gap-3">
                       <AlertCircle className="w-5 h-5 text-warning-foreground mt-0.5 shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-warning-foreground">Tasks not yet generated</p>
+                      <div className="flex-1 basis-56 min-w-0">
+                        <p className="text-sm font-medium text-state-needs-you">Tasks not yet generated</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           An xBRIEF plan exists but no tasks have been created. Generate tasks to finish planning so the Done button unlocks.
                         </p>
@@ -958,7 +964,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       <button
                         onClick={() => generateTasksMutation.mutate()}
                         disabled={generateTasksMutation.isPending}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-warning hover:bg-warning/90 text-warning-foreground text-sm font-medium rounded transition-colors disabled:opacity-50 shrink-0"
+                        className="flex items-center gap-1 px-3 py-1.5 ml-auto border badge-border-warning badge-bg-warning text-state-needs-you hover:border-warning text-sm font-medium rounded transition-colors disabled:opacity-50 shrink-0"
                       >
                         {generateTasksMutation.isPending
                           ? <Loader2 className="w-4 h-4 animate-spin" />
@@ -969,8 +975,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                   )}
 
                   {/* Footer with controls */}
-                  <div className="border-t border-border px-4 py-2 flex items-center justify-between bg-card">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <div className="border-t border-border px-4 py-2 flex items-center justify-end sm:justify-between bg-card">
+                    <div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground">
                       <Terminal className="w-4 h-4" />
                       Interactive planning session
                     </div>
@@ -990,7 +996,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       <button
                         onClick={handleAbortPlanning}
                         disabled={abortPlanningMutation.isPending}
-                        className="flex items-center gap-1 px-3 py-1 badge-bg-warning hover:bg-warning/20 text-warning-foreground text-sm rounded transition-colors disabled:opacity-50"
+                        className="flex items-center gap-1 px-3 py-1 badge-bg-warning hover:bg-warning/20 text-state-needs-you text-sm rounded transition-colors disabled:opacity-50"
                         title="Stop planning and return to Todo"
                       >
                         <Square className="w-4 h-4" />
@@ -1028,7 +1034,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                     The planning agent could not start. You can retry or abort to return the issue to Todo.
                   </p>
 
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap justify-center gap-3">
                     <button
                       onClick={onClose}
                       className="px-4 py-2 bg-popover hover:bg-card text-foreground rounded-lg transition-colors"
@@ -1038,7 +1044,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                     <button
                       onClick={handleAbortPlanning}
                       disabled={abortPlanningMutation.isPending}
-                      className="flex items-center gap-2 px-4 py-2 badge-bg-warning hover:bg-warning/20 text-warning-foreground rounded-lg transition-colors disabled:opacity-50"
+                      className="flex items-center gap-2 px-4 py-2 badge-bg-warning hover:bg-warning/20 text-state-needs-you rounded-lg transition-colors disabled:opacity-50"
                     >
                       <X className="w-4 h-4" />
                       {abortPlanningMutation.isPending ? 'Aborting...' : 'Abort'}

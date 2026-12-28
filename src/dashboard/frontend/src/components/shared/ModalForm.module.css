@@ -205,13 +205,17 @@
   background: var(--accent);
 }
 
+.primaryButton { border: 1px solid transparent; }
+
+/* Compact primary actions use the same contrast pair without the button sizing. */
+.primaryFill,
 .primaryButton {
   color: var(--primary-foreground);
   /* Preserve white label contrast on the two legacy dark blue palettes. */
   background: color-mix(in srgb, var(--primary) 95%, black);
-  border: 1px solid transparent;
 }
 
+.primaryFill:hover:not(:disabled),
 .primaryButton:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 88%, black);
 }
@@ -238,4 +242,8 @@
 .destructiveButton:focus-visible {
   outline: 2px solid var(--primary-ink);
   outline-offset: 2px;
+}
+
+.destructiveButton:global(.chrome-control):focus-visible {
+  outline-color: var(--chrome-ring);
 }

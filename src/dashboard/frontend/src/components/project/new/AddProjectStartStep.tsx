@@ -46,7 +46,7 @@ const OTHER_ACTIONS: ReadonlyArray<{ mode: AddProjectMode; label: string; descri
 
 const rowClass =
   'block w-full rounded border border-border px-4 py-3 text-left hover:bg-surface-hover ' +
-  'focus:outline-none focus:ring-2 focus:ring-accent';
+  'focus:outline-none focus:ring-2 focus:ring-primary-ink';
 
 export function AddProjectStartStep({ titleId, showGuide, onChoose, onCreated, onCancel }: AddProjectStartStepProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
