@@ -1,7 +1,7 @@
 {
   "id": "2026-12-28-dependencies-up-to-date",
   "name": "Dependencies up to date",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 1,
     "posture": "open"
@@ -41,5 +41,5 @@
     }
   ],
   "createdAt": "2026-12-28T17:16:25.655Z",
-  "updatedAt": "2026-12-28T17:16:33.915Z"
+  "updatedAt": "2026-12-28T17:17:18.257Z"
 }
