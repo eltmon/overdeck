@@ -358,10 +358,17 @@ describe('runConnectorServe', () => {
       waitForShutdown: () => new Promise<void>((resolve) => { shutdown = resolve; }),
     };
     const io = recordingIo();
+    let listening: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => { listening = resolve; });
+    const record = io.err;
+    io.err = (line) => {
+      record(line);
+      if (line.includes('listening')) listening();
+    };
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       const done = runConnectorServe(options(0), io, deps);
-      await vi.waitFor(() => expect(io.lines.join('\n')).toContain('listening'));
+      await ready;
       await vi.advanceTimersByTimeAsync(4 * 60_000);
       expect(send).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(10 * 60_000);
