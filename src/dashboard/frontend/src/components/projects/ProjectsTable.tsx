@@ -36,7 +36,7 @@ function GoingOn({ project, state }: { project: ProjectData; state: ProjectState
     ...(state.mainFailing ? [{ text: 'main fails', tone: 'text-destructive-foreground' }] : []),
     ...(state.working > 0 ? [{ text: `${state.working} working`, tone: '' }] : []),
     ...(inReview > 0 ? [{ text: `${inReview} in review`, tone: '' }] : []),
-    ...(state.isNew ? [{ text: 'new commits', tone: '' }] : []),
+    ...(state.isNew ? [{ text: 'new merges', tone: '' }] : []),
   ];
   // "Nothing" is a claim: only for a project whose issues were read, and that is not asleep.
   const quiet = state.asleep ? 'asleep' : project.scan ? SCAN_WORDS[project.scan].short : 'nothing';
@@ -53,7 +53,7 @@ function Checked({ freshness, asleep, nowMs }: { freshness: ProjectFreshness | u
   const line = checkedLine(freshness, asleep, nowMs);
   return (
     <span title={freshness && freshnessTooltip(freshness)} className={cn('block truncate', line?.failed ? 'text-destructive-foreground' : 'text-muted-foreground')}>
-      {line?.text ?? 'not known'}
+      {line?.text ?? 'last check not known'}
     </span>
   );
 }

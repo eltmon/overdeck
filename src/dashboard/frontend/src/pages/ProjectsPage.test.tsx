@@ -1,7 +1,7 @@
 /** PAN-7684: the page Projects. The rows, the store and the filters are real; only the server and the two counts are not. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ProjectFreshness, SavedProjectFilter } from '@overdeck/contracts';
+import type { ProjectCiSnapshot, ProjectFreshness, ProjectNews, SavedProjectFilter } from '@overdeck/contracts';
 import { toast, Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,7 @@ vi.mock('../lib/selectors/agentsWorking', () => ({ useAgentsWorking: () => ({ ro
 import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { useOpenClaims } from '../lib/openProjects';
 import type { ProjectPersonalBody } from '../lib/projectPersonal';
+import { useDashboardStore } from '../lib/store';
 import { ProjectsPage } from './ProjectsPage';
 
 const HOUR = 60 * 60_000;
@@ -27,12 +28,14 @@ let requests: Array<{ url: string; body: unknown }>;
 let client: QueryClient;
 const onOpenProject = vi.fn();
 
+let news: ProjectNews[];
 /** Keys of sleeping projects in which something runs. */
 let stillRuns: string[];
 let refuses = false;
 
 function respond(url: string, body: Record<string, any> | undefined): Response {
   if (refuses) return Response.json({ error: 'Only a person can do this' }, { status: 500 });
+  if (url === '/api/registered-projects/news') return Response.json({ asOf: NOW, projects: news });
   if (url === '/api/registered-projects/freshness') {
     return Response.json({ asOf: NOW, projects: Object.keys(server.asleep).map((key) => fresh(key, { sleep: { sinceMs: 5, stillRuns: stillRuns.includes(key) ? ['agent'] : [] } })) });
   }
@@ -77,6 +80,8 @@ beforeEach(() => {
   server = { stars: [], lastUsed: {}, open: [], asleep: {}, tags: {}, filters: [] };
   requests = [];
   stillRuns = [];
+  news = [];
+  useDashboardStore.setState({ ciByProjectKey: {} });
   refuses = false;
   onOpenProject.mockClear();
   // The virtualizer asks for the size of the window; happy-dom lays nothing out.
@@ -186,6 +191,23 @@ describe('the page Projects (PAN-7684)', () => {
     press(/^Asleep/);
     expect(rows()).toEqual(['busy', 'quiet']);
     expect(screen.getByText(/Automatic merges, reviews and close-outs wait there until you wake them/)).toBeInTheDocument();
+  });
+
+  it('filters by a failing main branch and by merges since the last look, from the news of the projects', async () => {
+    const newsOf = (key: string, count: number): ProjectNews => ({
+      key, repositories: [`acme/${key}`], quietMain: false, since: { lookedAtMs: NOW - HOUR, seenToMs: NOW - HOUR }, seenToMs: NOW, unread: [],
+      merges: { count, atLeast: false, knownFromMs: null, href: null }, reviews: { count: 0, href: null },
+    });
+    news = [newsOf('red', 0), newsOf('merged', 2), newsOf('same', 0)];
+    const failed = { repo: 'acme/red', branch: 'main', headSha: 'a', suites: { 1: { status: 'completed', conclusion: 'failure' } } } as unknown as ProjectCiSnapshot;
+    useDashboardStore.setState({ ciByProjectKey: { red: failed } });
+    show([project('red'), project('merged'), project('same')]);
+    expect(await row('red').findByText('main fails')).toBeInTheDocument();
+    expect(row('merged').getByText('new merges')).toBeInTheDocument();
+    press(/^Main failing/);
+    expect(rows()).toEqual(['red']);
+    press(/^New since last visit/);
+    expect(rows()).toEqual(['merged']);
   });
 
   it('keeps the order while the pointer is in the table, and opens a project by its name', () => {

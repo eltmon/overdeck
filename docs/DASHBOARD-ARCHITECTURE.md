@@ -4945,8 +4945,9 @@ that calls a method it does not know.
 ## The page Projects, and projects that sleep (PAN-7684)
 
 `/projects` (`pages/ProjectsPage.tsx`, `components/projects/`) lists every project of the deck. It joins what
-the page has anyway: the read model, the personal body and `GET /api/registered-projects/freshness`. It adds no
-request and no open claim, so 500 projects on it cost nothing. `lib/projectFilter.ts` holds the filters, their
+the dashboard knows anyway: the read model, the personal body, `GET /api/registered-projects/freshness` and
+`GET /api/registered-projects/news`. Each is one request for all projects, asks no other host, and is not sent
+again for a filter. The page makes no open claim, so 500 projects on it cause no check. `lib/projectFilter.ts` holds the filters, their
 order and their form in the address (`?show=needs-me&tag=payments&q=…`). The table mounts only the rows near
 the window, and keeps its order while the pointer or the focus is in it.
 

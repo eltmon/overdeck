@@ -1,11 +1,11 @@
 import type { ProjectFreshness } from '@overdeck/contracts';
 
-import { isMainFailing, isNewSince, type ProjectStates } from '../../lib/projectFilter';
+import type { ProjectStates } from '../../lib/projectFilter';
 import { useProjectsFreshness } from '../../lib/projectFreshness';
+import { useFailingMains, useProjectNews } from '../../lib/projectNews';
 import type { ProjectPersonal } from '../../lib/projectPersonal';
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
-import { useDashboardStore } from '../../lib/store';
 import type { ProjectData } from '../CommandDeck/projectsData';
 
 export interface KnownProjects {
@@ -25,18 +25,22 @@ const countByProject = (rows: ReadonlyArray<{ projectKey?: string }>): Map<strin
 export function useProjectStates(projects: readonly ProjectData[], { stars, lastUsed, asleep, tags }: ProjectPersonal): KnownProjects {
   const needsMe = countByProject(useNeedsYouItems());
   const working = countByProject(useAgentsWorking().rows);
-  const ci = useDashboardStore((state) => state.ciByProjectKey);
+  const { byKey: news } = useProjectNews(projects.length > 0);
+  const failingMain = useFailingMains();
   const { projects: checked, nowMs } = useProjectsFreshness(projects.length > 0);
   const freshness = new Map(checked.map((project) => [project.key, project]));
-  const states = new Map(projects.map(({ key }) => [key, {
-    needsMe: needsMe.get(key) ?? 0,
-    working: working.get(key) ?? 0,
-    mainFailing: isMainFailing(ci[key]),
-    isNew: isNewSince(freshness.get(key), lastUsed[key] ?? 0),
-    starred: stars.has(key),
-    asleep: asleep[key] !== undefined,
-    tags: tags[key] ?? [],
-    lastUsedAt: lastUsed[key] ?? 0,
-  }]));
+  const states = new Map(projects.map(({ key }) => {
+    const known = news.get(key);
+    return [key, {
+      needsMe: needsMe.get(key) ?? 0,
+      working: working.get(key) ?? 0,
+      mainFailing: known !== undefined && failingMain(known) !== null,
+      isNew: (known?.merges?.count ?? 0) > 0,
+      starred: stars.has(key),
+      asleep: asleep[key] !== undefined,
+      tags: tags[key] ?? [],
+      lastUsedAt: lastUsed[key] ?? 0,
+    }];
+  }));
   return { states, freshness, nowMs };
 }

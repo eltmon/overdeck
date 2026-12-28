@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PROJECT_FILTER_CONDITIONS, type ProjectCiSnapshot, type ProjectFilter, type ProjectFreshness } from '@overdeck/contracts';
+import { PROJECT_FILTER_CONDITIONS, type ProjectFilter } from '@overdeck/contracts';
 
 import type { ProjectData } from '../../components/CommandDeck/projectsData';
 import {
-  countCondition, filterProjects, filterSearch, isMainFailing, isNewSince, isSameFilter, NO_FILTER, readFilter, sortProjects, type ProjectState,
+  countCondition, filterProjects, filterSearch, isSameFilter, NO_FILTER, readFilter, sortProjects, type ProjectState,
 } from '../projectFilter';
 
 const QUIET: ProjectState = { needsMe: 0, working: 0, mainFailing: false, isNew: false, starred: false, asleep: false, tags: [], lastUsedAt: 0 };
@@ -59,18 +59,5 @@ describe('the filters of the page Projects (PAN-7684)', () => {
     expect(filterSearch({ condition: 'needs-me', tags: ['payments'], text: '' })).toBe('?show=needs-me&tag=payments');
     expect(readFilter('?show=toString&tag=')).toEqual(NO_FILTER);
     expect(isSameFilter({ ...NO_FILTER, tags: ['b', 'A'] }, { ...NO_FILTER, tags: ['a', 'B'] })).toBe(true);
-  });
-});
-
-describe('what the page knows of a project (PAN-7684)', () => {
-  const ci = (conclusion: string) => ({ headSha: 'a', suites: { 1: { status: 'completed', conclusion } } }) as unknown as ProjectCiSnapshot;
-  const main = (changedAt: number | null) => ({ facts: { main: { at: 9, failure: null, branch: 'main', changedAt } } }) as ProjectFreshness;
-
-  it('main fails only by a failed run', () => {
-    expect([ci('failure'), ci('success'), { headSha: 'a', suites: {} } as unknown as ProjectCiSnapshot, undefined].map(isMainFailing)).toEqual([true, false, false, false]);
-  });
-
-  it('new is a commit after the last visit, so nothing is new in a project that was never visited', () => {
-    expect([isNewSince(main(7), 6), isNewSince(main(6), 6), isNewSince(main(7), 0), isNewSince(main(null), 6), isNewSince(undefined, 6)]).toEqual([true, false, false, false, false]);
   });
 });

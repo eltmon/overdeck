@@ -2,9 +2,7 @@
  * PAN-7684: the filters and the order of the page Projects. Pure: the page
  * gives it what it knows of each project, so a filter asks no server.
  */
-import {
-  deriveProjectCi, PROJECT_FILTER_CONDITIONS, type ProjectCiSnapshot, type ProjectFilter, type ProjectFilterCondition, type ProjectFreshness,
-} from '@overdeck/contracts';
+import { PROJECT_FILTER_CONDITIONS, type ProjectFilter, type ProjectFilterCondition } from '@overdeck/contracts';
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { searchProjects, type ProjectSearchResult } from './projectSearch';
@@ -15,7 +13,7 @@ export interface ProjectState {
   needsMe: number;
   working: number;
   mainFailing: boolean;
-  /** Its main branch has a commit from after the last visit. */
+  /** Something merged since the person last looked at it. */
   isNew: boolean;
   starred: boolean;
   asleep: boolean;
@@ -26,15 +24,6 @@ export interface ProjectState {
 export type ProjectStates = ReadonlyMap<string, ProjectState>;
 
 export const NO_FILTER: ProjectFilter = { condition: null, tags: [], text: '' };
-
-// PAN-7685 brings `useFailingMains` and `useProjectNews` in `projectNews.ts`. Once they are here, they replace these two.
-export function isMainFailing(ci: ProjectCiSnapshot | undefined): boolean {
-  return ci !== undefined && Object.keys(ci.suites).length > 0 && deriveProjectCi(ci).state === 'failure';
-}
-/** False for a project that was never visited: nothing can be new since then. */
-export function isNewSince(freshness: ProjectFreshness | undefined, lastUsedAt: number): boolean {
-  return lastUsedAt > 0 && (freshness?.facts.main?.changedAt ?? 0) > lastUsedAt;
-}
 
 const CONDITIONS: Record<ProjectFilterCondition, (state: ProjectState) => boolean> = {
   'needs-me': (state) => state.needsMe > 0,

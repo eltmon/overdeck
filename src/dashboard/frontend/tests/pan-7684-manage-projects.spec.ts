@@ -14,6 +14,8 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
 test.setTimeout(120_000);
 // One server holds the tags, the filters and the sleep of every test here.
 test.describe.configure({ mode: 'serial' });
+// Wide enough for the columns beside the left column and the feed.
+test.use({ screenshot: 'only-on-failure', viewport: { width: 1680, height: 1000 } });
 
 /** The server has to scan before the first list shows. */
 const SOON = { timeout: 30_000 };
@@ -87,7 +89,7 @@ test('tags three projects and keeps a filter over a reload', async ({ page }, te
   await page.getByLabel('Name of the filter').fill('Money');
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await personal()).filters.map(({ name }) => name)).toEqual(['Money']);
-  await testInfo.attach('filtered', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.screenshot({ path: testInfo.outputPath('filtered.png') });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(rows(page)).toHaveCount(3, SOON);
@@ -109,7 +111,7 @@ test('puts projects to sleep, takes it back for those only, and wakes one', asyn
   await expect(page.getByText('2 projects put to sleep. 1 was asleep already.')).toBeVisible();
   await expect(page.getByText('Automatic merges, reviews and close-outs wait there until you wake them.').first()).toBeVisible();
   expect(await asleepNow()).toEqual(['alpha-key', 'delta-key', 'lima-key']);
-  await testInfo.attach('asleep', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.screenshot({ path: testInfo.outputPath('asleep.png') });
   await page.getByRole('listitem').filter({ hasText: '2 projects put to sleep.' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(asleepNow).toEqual(['lima-key']);
   await expect(page.getByText('2 projects woken up.')).toBeVisible();
@@ -175,12 +177,19 @@ test.describe('390 px', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('nothing scrolls sideways, and the tags and the check time stand below the name', async ({ page }, testInfo) => {
+    // The server here never reaches GitHub, so it knows no check time.
+    const now = Date.now();
+    const facts = { issues: { at: now - 2 * 24 * 60 * 60_000, failure: null } };
+    await page.route('**/api/registered-projects/freshness', (route) => route.fulfill({
+      json: { asOf: now, projects: NAMES.map((name) => ({ key: keyOf(name), repositories: [], gap: null, plan: null, facts })) },
+    }));
     await openProjects(page, '?tag=payments');
     await expect(rows(page)).toHaveCount(3);
+    await expect(row(page, 'Alpha')).toContainText('checked 2 days ago');
     await page.getByRole('checkbox', { name: 'Select Alpha' }).tap();
     await expect(bar(page)).toBeVisible();
     await bar(page).getByRole('button', { name: 'More' }).tap();
-    await testInfo.attach('phone', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.screenshot({ path: testInfo.outputPath('phone.png') });
 
     const problems = await page.evaluate(() => {
       const found: string[] = [];
