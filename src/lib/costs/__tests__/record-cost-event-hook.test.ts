@@ -4,7 +4,7 @@
  * line it appends (PAN-6056).
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -84,6 +84,29 @@ function archiveLines(): Array<Record<string, unknown>> {
     .split('\n')
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+function initOverdeckDb(): string {
+  const dbPath = join(home, '.overdeck', 'overdeck.db');
+  mkdirSync(join(home, '.overdeck'), { recursive: true });
+  const db = openDatabase(dbPath);
+  try {
+    for (const statement of readFileSync(join(REPO_ROOT, 'drizzle/overdeck/0000_overdeck_init.sql'), 'utf8').split('--> statement-breakpoint')) {
+      if (statement.trim()) db.exec(statement);
+    }
+  } finally {
+    db.close();
+  }
+  return dbPath;
+}
+
+function query(dbPath: string, sql: string): Array<Record<string, unknown>> {
+  const db = openDatabase(dbPath, { readOnly: true });
+  try {
+    return db.prepare(sql).all() as Array<Record<string, unknown>>;
+  } finally {
+    db.close();
+  }
 }
 
 describe('record-cost-event hook accountKey (PAN-6056)', () => {
@@ -166,29 +189,6 @@ describe('record-cost-event hook and a transcript that is being written (PAN-717
 describe('record-cost-event hook and advisor calls (PAN-7459)', () => {
   const ADVISED = 'req_011CiJNn9kQK6mdZNonQxiGV';
 
-  function initOverdeckDb(): string {
-    const dbPath = join(home, '.overdeck', 'overdeck.db');
-    mkdirSync(join(home, '.overdeck'), { recursive: true });
-    const db = openDatabase(dbPath);
-    try {
-      for (const statement of readFileSync(join(REPO_ROOT, 'drizzle/overdeck/0000_overdeck_init.sql'), 'utf8').split('--> statement-breakpoint')) {
-        if (statement.trim()) db.exec(statement);
-      }
-    } finally {
-      db.close();
-    }
-    return dbPath;
-  }
-
-  function query(dbPath: string, sql: string): Array<Record<string, unknown>> {
-    const db = openDatabase(dbPath, { readOnly: true });
-    try {
-      return db.prepare(sql).all() as Array<Record<string, unknown>>;
-    } finally {
-      db.close();
-    }
-  }
-
   function writeAdvisedRequest(): string {
     const lines = readFileSync(join(__dirname, 'fixtures/claude/advisor-session.jsonl'), 'utf-8').split('\n');
     const path = join(home, 'transcript.jsonl');
@@ -223,5 +223,67 @@ describe('record-cost-event hook and advisor calls (PAN-7459)', () => {
     await runHook(writeTranscript('claude-opus-5-6', 'req-known'), hookEnv({}));
     expect(archiveLines()).toEqual([]);
     expect(query(dbPath, 'SELECT request_id FROM cost_events')).toEqual([{ request_id: 'req-known' }]);
+  }, 60_000);
+});
+
+describe('record-cost-event hook that reads a session from its beginning (PAN-7828)', () => {
+  /** One line of a reply; a reply of a model of another provider has several, and no request id. */
+  const line = (id: string, timestamp: string | undefined, over: Record<string, unknown> = {}) => `${JSON.stringify({
+    type: 'assistant', requestId: id, ...(timestamp ? { timestamp } : {}), ...over,
+    message: { id: `msg-${id}`, model: over.model ?? 'claude-opus-5-6', usage: { input_tokens: 100, output_tokens: 50 } },
+  })}\n`;
+  const write = (...lines: string[]) => {
+    const path = join(home, 'transcript.jsonl');
+    writeFileSync(path, lines.join(''));
+    return path;
+  };
+  const DAYS = ['2026-12-20T10:00:00.000Z', '2026-12-22T10:00:00.000Z', '2026-12-27T10:00:00.000Z'] as const;
+
+  it('stores each request with its own time in both stores, and not with the time of the reading', async () => {
+    const dbPath = initOverdeckDb();
+    await runHook(write(...DAYS.map((day, index) => line(`r${index}`, day))), hookEnv({}));
+    expect(archiveLines().map((event) => event.ts)).toEqual(DAYS);
+    expect(query(dbPath, 'SELECT ts FROM cost_events ORDER BY id').map((row) => new Date(row.ts as number).toISOString())).toEqual(DAYS);
+  }, 60_000);
+
+  it('gives a request without a time that of the line before it, else that of the start of the transcript', async () => {
+    const path = write(line('r0', undefined), `${JSON.stringify({ type: 'user', timestamp: DAYS[0] })}\n`, line('r1', undefined));
+    const start = statSync(path).birthtime.toISOString();
+    await new Promise((done) => { setTimeout(done, 30); });
+    appendFileSync(path, line('r2', DAYS[2]));
+    await runHook(path, hookEnv({}));
+    expect(archiveLines().map((event) => event.ts)).toEqual([start, DAYS[0], DAYS[2]]);
+  }, 60_000);
+
+  it('counts nothing twice that is stored already, also a reply without a request id', async () => {
+    const dbPath = initOverdeckDb();
+    const other = { requestId: undefined, model: 'k3' };
+    const lines = [line('r0', DAYS[0]), line('r1', DAYS[1], other), line('r1', DAYS[1].replace('00.000', '01.000'), other), line('r2', DAYS[2], other)];
+    // As `pan cost backfill` stores the last one: no id, and the time of its line.
+    const db = openDatabase(dbPath);
+    db.prepare("INSERT INTO cost_events (ts, session_id, model, cost) VALUES (?, 's1', 'k3', 1)").run(Date.parse(DAYS[2]));
+    db.close();
+    for (const _run of [1, 2]) {
+      await runHook(write(...lines), hookEnv({}));
+      rmSync(join(home, '.overdeck', 'costs', 'state'), { recursive: true });
+    }
+    expect(archiveLines().map((event) => event.requestId)).toEqual(['r0', 'msg-r1']);
+    expect(archiveLines()[1]).toHaveProperty('contextTokens', 100);
+    expect(query(dbPath, 'SELECT request_id FROM cost_events ORDER BY id').map((row) => row.request_id)).toEqual([null, 'r0', 'msg-r1']);
+  }, 60_000);
+
+  it('adds no line when another writer stores the request between its look and its write', async () => {
+    const dbPath = initOverdeckDb();
+    const db = openDatabase(dbPath);
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare('INSERT INTO cost_events (ts, request_id) VALUES (?, ?)').run(Date.parse(DAYS[0]), 'r0');
+    // The recorder does not see the row yet and waits for the lock. When it starts late it sees the row: right as well.
+    const hook = runHook(write(line('r0', DAYS[0])), hookEnv({}));
+    await new Promise((done) => { setTimeout(done, 2500); });
+    db.exec('COMMIT');
+    db.close();
+    await hook;
+    expect(archiveLines()).toEqual([]);
+    expect(query(dbPath, 'SELECT COUNT(*) AS n FROM cost_events')).toEqual([{ n: 1 }]);
   }, 60_000);
 });

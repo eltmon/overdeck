@@ -34,8 +34,13 @@ export interface ClaudeLineContext {
   sessionType: string;
   sessionId: string;
   launchEffort?: EffortLevel;
-  /** FR-15: when the line has no requestId, use message.id. Set only for subagent transcripts. */
-  messageIdFallback?: boolean;
+  /**
+   * FR-15: when the line has no requestId, use message.id. For subagent transcripts, and in the recorder also for the
+   * main one ('main', PAN-7828): models of other providers send no request id, and one reply has several lines.
+   */
+  messageIdFallback?: boolean | 'main';
+  /** The time of a request whose line has none (PAN-7828). */
+  timeWithout?: string;
 }
 
 /**
@@ -53,7 +58,7 @@ export function extractCostEventsFromLine(line: string, ctx: ClaudeLineContext):
 
     const messageId = entry.message.id;
     const requestId: string | undefined = entry.requestId ?? (ctx.messageIdFallback ? messageId : undefined);
-    const timestamp = entry.timestamp || entry.ts || entry.created_at || new Date().toISOString();
+    const timestamp = entry.timestamp || entry.ts || entry.created_at || ctx.timeWithout || new Date().toISOString();
     const effort = observedEffortFromRecord(entry) ?? ctx.launchEffort;
 
     const events: CostEvent[] = [];
@@ -91,7 +96,7 @@ export function extractCostEventsFromLine(line: string, ctx: ClaudeLineContext):
         accountKey: 'unknown',
         ...(part.cacheWrite1h === null ? {} : { cacheWrite1h: part.cacheWrite1h }),
         // Only main transcripts: subagents and advisor calls would distort a role's context size.
-        ...(part.advisor || ctx.messageIdFallback ? {} : { contextTokens: part.contextTokens }),
+        ...(part.advisor || ctx.messageIdFallback === true ? {} : { contextTokens: part.contextTokens }),
         ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
       });
     }
