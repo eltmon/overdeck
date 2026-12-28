@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer, Server as NetServer } from 'node:net';
+import { createServer, Server as NetServer, type Socket } from 'node:net';
 
 let tmpHome: string;
 let stateDir: string;
@@ -69,6 +69,7 @@ import { PTY_TOKEN_HEADER, writePtyToken } from '../pty-token.js';
 import { deliverAgentMessage, deliverAgentPermissionDecision, deliverInitialPromptWithRetry, deliverResumeMessageWithTranscriptConfirmation, getAgentDir, type AgentState } from '../agents.js';
 import { capturePane, sendKeys } from '../tmux.js';
 import { readySignalTimeoutFailure } from '../agents/ready-timeout-failure.js';
+import { eventually } from '../../../tests/helpers/eventually.js';
 import {
   SUPERVISOR_CLIENT_MARGIN_MS,
   supervisorInjectionBudgetMs,
@@ -111,7 +112,10 @@ function readDeliveryLog(agentId: string): Array<Record<string, unknown>> {
 
 function startFakeBridge(socketPath: string, opts: FakeBridgeOptions): Promise<NetServer> {
   return new Promise((resolveServer) => {
+    const open = new Set<Socket>();
     const server = createServer((sock) => {
+      open.add(sock);
+      sock.on('close', () => open.delete(sock));
       let buf = Buffer.alloc(0);
       sock.on('data', (chunk) => {
         buf = Buffer.concat([buf, chunk]);
@@ -153,8 +157,21 @@ function startFakeBridge(socketPath: string, opts: FakeBridgeOptions): Promise<N
         }
       });
     });
+    // Closing ends the connections too: the timer that would answer can belong to a faked clock that is gone.
+    const close = server.close.bind(server);
+    server.close = (done) => {
+      for (const sock of open) sock.destroy();
+      return close(done);
+    };
     server.listen(socketPath, () => resolveServer(server));
   });
+}
+
+/** The end of a test with a faked clock, also of a failed one: nothing of its delivery is left for the next test. */
+async function endDelivery(delivered: Promise<unknown> | undefined, ...bridges: NetServer[]): Promise<void> {
+  vi.useRealTimers();
+  await Promise.all(bridges.map((bridge) => new Promise<void>((r) => { bridge.close(() => r()); })));
+  await delivered?.catch(() => undefined);
 }
 
 describe('resume auto-continue transcript confirmation', () => {
@@ -904,19 +921,16 @@ describe('channel bridge delivery', () => {
       status: 200,
       body: 'channel should not be used',
     });
+    let delivered: ReturnType<typeof deliverAgentMessage> | undefined;
     try {
-      const delivered = deliverAgentMessage(agentId, 'confirmed within budget', 'caller-budget');
-      await vi.waitFor(() => expect(capture.lastBody).toBeDefined());
+      delivered = deliverAgentMessage(agentId, 'confirmed within budget', 'caller-budget');
+      await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(2_500);
       await expect(delivered).resolves.toEqual({ ok: true, path: 'supervisor' });
       expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
       expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'supervisor' });
     } finally {
-      vi.useRealTimers();
-      await Promise.all([
-        new Promise<void>((r) => supervisor.close(() => r())),
-        new Promise<void>((r) => channel.close(() => r())),
-      ]);
+      await endDelivery(delivered, supervisor, channel);
     }
   });
 
@@ -999,16 +1013,16 @@ describe('channel bridge delivery', () => {
       capture,
     });
 
+    let delivered: ReturnType<typeof deliverAgentMessage> | undefined;
     try {
-      const delivered = deliverAgentMessage(agentId, message, 'large-delayed-test');
-      await vi.waitFor(() => expect(capture.lastBody).toBeDefined());
+      delivered = deliverAgentMessage(agentId, message, 'large-delayed-test');
+      await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(supervisorBudget - 1);
 
       await expect(delivered).resolves.toEqual({ ok: true, path: 'supervisor' });
       expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
     } finally {
-      vi.useRealTimers();
-      await new Promise<void>((r) => server.close(() => r()));
+      await endDelivery(delivered, server);
     }
   });
 
@@ -1131,20 +1145,17 @@ describe('channel bridge delivery', () => {
       body: 'ok',
     });
     vi.useFakeTimers();
+    let delivered: ReturnType<typeof deliverAgentMessage> | undefined;
     try {
-      const delivered = deliverAgentMessage(agentId, message, 'caller-timeout');
-      await vi.waitFor(() => expect(capture.lastBody).toBeDefined());
+      delivered = deliverAgentMessage(agentId, message, 'caller-timeout');
+      await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(clientTimeout + 100);
       await expect(delivered).resolves.toEqual({ ok: true, path: 'channels' });
       expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
       expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'channel' });
       expect(readDeliveryLog(agentId).at(-1)?.['pty-supervisor']).toMatch(/^socket-post-failed:/);
     } finally {
-      vi.useRealTimers();
-      await Promise.all([
-        new Promise<void>((r) => supervisor.close(() => r())),
-        new Promise<void>((r) => channel.close(() => r())),
-      ]);
+      await endDelivery(delivered, supervisor, channel);
     }
   });
 
@@ -1212,15 +1223,15 @@ describe('channel bridge delivery', () => {
     // Bridge that delays its response longer than the deliver timeout.
     const server = await startFakeBridge(socketPath, { status: 200, body: 'ok', delayMs: 3500, capture });
     vi.useFakeTimers();
+    let delivered: ReturnType<typeof deliverAgentMessage> | undefined;
     try {
-      const delivered = deliverAgentMessage(agentId, 'timeout hi', 'caller-z');
-      await vi.waitFor(() => expect(capture.lastBody).toBeDefined());
+      delivered = deliverAgentMessage(agentId, 'timeout hi', 'caller-z');
+      await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(2_500);
       await expect(delivered).resolves.toMatchObject({ ok: true, path: 'tmux' });
       expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
     } finally {
-      vi.useRealTimers();
-      await new Promise<void>((r) => server.close(() => r()));
+      await endDelivery(delivered, server);
     }
   });
 

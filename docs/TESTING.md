@@ -355,6 +355,12 @@ keeps running; its later `vi.useRealTimers()` turns off the retry's fake timers,
 retry fails with `A function to advance timers was called but the timers APIs are not mocked`
 (PAN-5953).
 
+A real connection under a faked clock (PAN-7763) needs both halves. Wait for the request with
+`eventually(…, { advanceFakeTimers: false })`: `vi.waitFor` gives up after one second, and moves the faked clock meanwhile.
+In the clean-up, end the open connections before `server.close()`, and await the call under test. A `close()` that waits
+for an answer which a faked timer was to send hangs until the limit of the test and hides the first error, and a call that
+is left over reaches the mocks of the next test. Example: `endDelivery` in `src/lib/__tests__/deliver-agent-message.test.ts`.
+
 A unit test of a function that takes a deps object passes every field. A missed field falls
 back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
 read the file's test home. Guard the file with the spawn ledger and an `afterEach` that
