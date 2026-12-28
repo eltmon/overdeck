@@ -85,9 +85,13 @@ describe('createWorktree fetches the feature branch (PAN-4605)', () => {
     git(cloneA, 'push', 'origin', 'main');
     const ws = join(tempDir, 'ws-locked');
 
-    const released = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/main', 500);
-    await createWorktree(cloneB, ws, 'feature/pan-3', 'main');
-    await released;
+    const lock = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/main');
+    try {
+      await createWorktree(cloneB, ws, 'feature/pan-3', 'main');
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
 
     expect(git(ws, 'rev-parse', 'HEAD')).toBe(git(cloneA, 'rev-parse', 'main'));
     expect(git(cloneB, 'rev-parse', 'main')).not.toBe(git(cloneA, 'rev-parse', 'main'));
@@ -96,9 +100,13 @@ describe('createWorktree fetches the feature branch (PAN-4605)', () => {
   it('checks out the branch of the remote although another fetch holds its lock, and does not cut it anew (PAN-7775)', async () => {
     const ws = join(tempDir, 'ws-locked');
 
-    const released = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/feature/pan-1', 500);
-    await createWorktree(cloneB, ws, 'feature/pan-1', 'main');
-    await released;
+    const lock = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/feature/pan-1');
+    try {
+      await createWorktree(cloneB, ws, 'feature/pan-1', 'main');
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
 
     expect(git(ws, 'rev-parse', 'HEAD')).toBe(git(cloneA, 'rev-parse', 'feature/pan-1'));
   });

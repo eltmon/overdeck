@@ -7,7 +7,7 @@
 const WAITS_MS = [100, 200, 400, 800];
 
 /** git ends with the same exit code for every failure of a fetch, so only its text says which one it was. */
-const LOCKED = /cannot lock ref '[^']+': (?:is at [0-9a-f]+ but expected|reference already exists)|Unable to create '[^']+\.lock': File exists/;
+const LOCKED = /cannot lock ref '.+': (?:is at [0-9a-f]+ but expected|reference already exists)|Unable to create '.+\.lock': File exists/;
 
 function isLocked(error: unknown): boolean {
   const { message, stderr } = (error ?? {}) as { message?: unknown; stderr?: unknown };
