@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { requestDeletion } from '../../../../services/account/src/deletion.ts';
 import type { AccountDataHolder } from '../../../../services/account/src/env.ts';
 import { RETENTION, runMaintenance } from '../../../../services/account/src/maintenance.ts';
@@ -35,6 +35,29 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
 
     deps.clock.advance(HOUR);
     expect((await runMaintenance(env, deps)).deletionJobsRun).toBe(0);
+  });
+
+  it('a job that throws does not stop the next job or the purges', async () => {
+    const env = makeEnv();
+    const deps = makeDeps({ now: Date.UTC(2026, 9, 1, 12) });
+    const rc = makeRc({ env, deps });
+    const db = dbOf(env);
+    await db.prepare("INSERT INTO users (user_id, github_id, github_login, created_at) VALUES ('u1', 100, 'alice', 1), ('u2', 200, 'bob', 1)").run();
+    await requestDeletion(rc, 'u1');
+    deps.clock.advance(HOUR);
+    await requestDeletion(rc, 'u2');
+    await db.prepare("CREATE TRIGGER fail_u1 BEFORE DELETE ON users WHEN OLD.user_id = 'u1' BEGIN SELECT RAISE(ABORT, 'broken'); END").run();
+    await db.prepare("INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES ('retired-bucket', 'old', 0, 1)").run();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const report = await runMaintenance(env, deps);
+
+    expect(report.deletionJobsRun).toBe(2);
+    expect((await db.prepare('SELECT user_id FROM users').all()).results).toEqual([{ user_id: 'u1' }]);
+    expect((await db.prepare('SELECT user_id FROM deletion_jobs WHERE completed_at IS NULL').all()).results).toEqual([{ user_id: 'u1' }]);
+    expect(report.purged.rate_limits).toBe(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it('keeps a signup window for 24 hours and purges it after (PAN-5455)', async () => {
