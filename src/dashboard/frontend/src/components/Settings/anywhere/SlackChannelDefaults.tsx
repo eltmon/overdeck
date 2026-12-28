@@ -1,20 +1,16 @@
 /** The default project of each channel of one Slack install (PAN-6603 WI-3, FR-4). */
-import { isOk } from './anywhereApi';
 import { fetchSlackChannels, setSlackChannelProject, type IntegrationInstallRow } from './integrationsApi';
-import { type PlaceKind, ProjectDefaults } from './ProjectDefaults';
+import { bodyOf, type PlaceKind, ProjectDefaults } from './ProjectDefaults';
 
 const SLACK_CHANNELS: PlaceKind = {
   queryKey: 'anywhere-slack-channels',
   async load(workspaceId) {
-    const result = await fetchSlackChannels(workspaceId);
-    if (!isOk(result)) return result;
-    const { channels, truncated, channelProjects: stored, projects } = result.body;
+    const { channels, truncated, channelProjects: stored, projects } = bodyOf(await fetchSlackChannels(workspaceId));
     const places = channels.map((channel) => ({ id: channel.id, label: `#${channel.name}`, note: channel.isPrivate ? 'private' : null }));
-    return { status: result.status, body: { places, truncated, stored, projects } };
+    return { places, truncated, stored, projects };
   },
   async save(workspaceId, id, projectKey) {
-    const result = await setSlackChannelProject(workspaceId, id, projectKey);
-    return isOk(result) ? { status: result.status, body: { stored: result.body.channelProjects } } : result;
+    return bodyOf(await setSlackChannelProject(workspaceId, id, projectKey)).channelProjects;
   },
   testIds: { root: 'slack-channel-defaults', editor: 'slack-channel-editor', elsewhere: 'slack-channels-elsewhere' },
   rowAttribute: 'data-channel-id',

@@ -1,20 +1,16 @@
 /** The default project of each space of one Google Chat connection (PAN-7720 WI-4, FR-4). */
-import { isOk } from './anywhereApi';
 import { fetchGoogleChatSpaces, setGoogleChatSpaceProject, type IntegrationInstallRow } from './integrationsApi';
-import { type PlaceKind, ProjectDefaults } from './ProjectDefaults';
+import { bodyOf, type PlaceKind, ProjectDefaults } from './ProjectDefaults';
 
 const GOOGLE_CHAT_SPACES: PlaceKind = {
   queryKey: 'anywhere-google-chat-spaces',
   async load(workspaceId) {
-    const result = await fetchGoogleChatSpaces(workspaceId);
-    if (!isOk(result)) return result;
-    const { spaces, truncated, spaceProjects: stored, projects } = result.body;
+    const { spaces, truncated, spaceProjects: stored, projects } = bodyOf(await fetchGoogleChatSpaces(workspaceId));
     const places = spaces.map(({ id, name }) => ({ id, label: name ?? `Space without a name (${id})`, note: null }));
-    return { status: result.status, body: { places, truncated, stored, projects } };
+    return { places, truncated, stored, projects };
   },
   async save(workspaceId, id, projectKey) {
-    const result = await setGoogleChatSpaceProject(workspaceId, id, projectKey);
-    return isOk(result) ? { status: result.status, body: { stored: result.body.spaceProjects } } : result;
+    return bodyOf(await setGoogleChatSpaceProject(workspaceId, id, projectKey)).spaceProjects;
   },
   testIds: { root: 'google-chat-space-defaults', editor: 'google-chat-space-editor', elsewhere: 'google-chat-spaces-elsewhere' },
   rowAttribute: 'data-space-id',

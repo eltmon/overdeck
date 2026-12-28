@@ -42,9 +42,10 @@ export interface PlaceDefaults {
 /** What tells one kind of place from another. */
 export interface PlaceKind {
   readonly queryKey: string;
-  readonly load: (workspaceId: string) => Promise<ApiResult<PlaceDefaults>>;
-  /** Null clears the default. The answer holds the whole map after the write. */
-  readonly save: (workspaceId: string, id: string, projectKey: string | null) => Promise<ApiResult<{ readonly stored: StoredProjects }>>;
+  /** Throws with the server's text, as `save` does. */
+  readonly load: (workspaceId: string) => Promise<PlaceDefaults>;
+  /** Null clears the default. Answers the whole map after the write. */
+  readonly save: (workspaceId: string, id: string, projectKey: string | null) => Promise<StoredProjects>;
   readonly testIds: { readonly root: string; readonly editor: string; readonly elsewhere: string };
   /** The attribute of a row that holds the place's id. */
   readonly rowAttribute: `data-${string}`;
@@ -69,8 +70,8 @@ interface EditorProps {
   readonly workspaceId: string;
 }
 
-async function loadDefaults({ kind, workspaceId }: EditorProps): Promise<PlaceDefaults> {
-  const result = await kind.load(workspaceId);
+/** The body of a good answer; any other answer throws with the server's text. */
+export function bodyOf<T>(result: ApiResult<T>): T {
   if (isOk(result)) return result.body;
   throw new Error(apiError(result));
 }
@@ -111,16 +112,11 @@ function PlaceList({ kind, workspaceId, data }: EditorProps & { data: PlaceDefau
   const save = async (id: string, value: string) => {
     setPending({ id, value });
     try {
-      const result = await kind.save(workspaceId, id, value === '' ? null : value);
-      if (isOk(result)) {
-        const { stored } = result.body;
-        // A read that began before the change would bring the old map back.
-        await queryClient.cancelQueries({ queryKey: [kind.queryKey] });
-        // The map belongs to the machine, so every open install shows the same one.
-        queryClient.setQueriesData<PlaceDefaults>({ queryKey: [kind.queryKey] }, (old) => (old ? { ...old, stored } : old));
-      } else {
-        toast.error(apiError(result));
-      }
+      const stored = await kind.save(workspaceId, id, value === '' ? null : value);
+      // A read that began before the change would bring the old map back.
+      await queryClient.cancelQueries({ queryKey: [kind.queryKey] });
+      // The map belongs to the machine, so every open install shows the same one.
+      queryClient.setQueriesData<PlaceDefaults>({ queryKey: [kind.queryKey] }, (old) => (old ? { ...old, stored } : old));
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -167,7 +163,7 @@ function PlaceList({ kind, workspaceId, data }: EditorProps & { data: PlaceDefau
 function PlaceEditor({ kind, workspaceId }: EditorProps) {
   const { data, error, isLoading } = useQuery({
     queryKey: [kind.queryKey, workspaceId],
-    queryFn: () => loadDefaults({ kind, workspaceId }),
+    queryFn: () => kind.load(workspaceId),
     // An empty list is read again when it opens again: its text asks the person to do just that.
     staleTime: (query) => (query.state.data?.places.length === 0 ? 0 : DEFAULT_QUERY_CLIENT_OPTIONS.queries.staleTime),
   });
