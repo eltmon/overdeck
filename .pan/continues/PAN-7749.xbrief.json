@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7749",
   "created": "2026-12-28T06:03:00Z",
-  "updated": "2026-12-28T06:03:00Z",
+  "updated": "2026-12-28T07:53:26Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -16,6 +16,21 @@
       "id": "D2",
       "summary": "The none in the process gets an end too. Today it has none.",
       "recordedAt": "2026-12-28T06:03:00Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The end of the 24 hours counts only after the 5 minutes of a start. It says nothing new, and the fullest start, a day later with a merge in minute 1, has no place left for one more look.",
+      "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The rule is in its own file, no-merged-pull-request.ts, next to pr-listing.ts.",
+      "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A repository that the local state does not hold is asked about once in each process, as before.",
+      "recordedAt": "2026-12-28T07:53:26Z"
     }
   ],
   "hazards": [

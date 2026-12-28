@@ -14,7 +14,7 @@ import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/p
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
 import { detailsPlan } from './current-details-plan.js';
-import { keepIssueMrUrls } from './issue-mr-url.js';
+import { changedAtOf, keepIssueMrUrls } from './issue-mr-url.js';
 import { keepLookedUpIssues } from './issue-title-fallback.js';
 import { setKeptStarts } from './kept-starts.js';
 import { keepLastProjectCi } from './github-wait/project-ci-view.js';
@@ -42,7 +42,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
   keepFinishedPullRequests(pullRequests);
-  keepMergedPullRequestsOfBranches(pullRequests);
+  keepMergedPullRequestsOfBranches(pullRequests, changedAtOf);
   const pages = new KeptAnswers<unknown>('pages');
   keepThreadCounts(pages);
   keepSubstrateIssues(pages);

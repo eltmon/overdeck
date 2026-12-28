@@ -60,7 +60,8 @@ async function askGitHub(issueId: string, workspacePath: string): Promise<string
   }
 }
 
-const changedAtOf = (issueId: string): string | null => polledIssues([issueId]).get(issueId.toUpperCase())?.updatedAt || null;
+/** The ticket's `updatedAt`; null while no list holds it. */
+export const changedAtOf = (issueId: string): string | null => polledIssues([issueId]).get(issueId.toUpperCase())?.updatedAt || null;
 
 /** What GitHub said, while the ticket is as it was then. One that no list holds at the moment has not changed as far as anybody knows. */
 function standing(key: string, changedAt: string | null): Said | null {

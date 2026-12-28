@@ -838,7 +838,7 @@ export async function loadIssueStatesForProject(
     readonly issues?: Readonly<Record<string, TrackerIssueFacts | null>>;
     /** The repo's PR listing, null when it could not be read; `readRepoPullRequests` when omitted. */
     readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
-    /** PAN-5310: ids (upper-case) whose merged PR is read one at a time when the listing has none — backfilled issues. */
+    /** PAN-5310: ids (upper-case) whose merged PR is read one at a time when the listing has none — backfilled issues. For showing only: that there is none can be a day old (PAN-7749). */
     readonly perIssuePrIds?: ReadonlySet<string>;
     /** The per-issue merged-PR read; `readMergedPrForIssue` when omitted. */
     readonly readMergedPr?: (issueId: string, projectPath: string) => Promise<LoadedPr | null>;
