@@ -1,0 +1,153 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T14:08:15Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7790: pan release check starts the desktop builds, and no version is tagged without them"
+  },
+  "plan": {
+    "id": "pan-7790",
+    "title": "pan release check starts the desktop builds, and no version is tagged without them",
+    "status": "running",
+    "uid": "44be2995-0fb0-48ec-868d-52b065954b90",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T14:08:15Z",
+    "updated": "2026-12-28T14:08:15Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7790",
+        "label": "PAN-7790",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "build"
+    ],
+    "narratives": {
+      "Problem": "The release of v0.102.0 stopped after its tag was pushed, because the desktop app did not build on macOS and Windows. CI on main builds it only on Linux, and pan release check does not look at it.",
+      "Proposal": "The release commands look for a green desktop-build run of the files that are about to be released, and start one on main when there is none.",
+      "NonGoals": "- No option to skip it.\n- No desktop build in the CI of main or of each pull request.\n- No signing or notarizing before the release: the workflow is started without the secrets.\n- The command does not wait for the 30 minutes of the build."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "check",
+        "title": "The release commands need a green desktop build",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T14:08:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7790",
+          "files_scope": [
+            "src/lib/release/desktop-build-check.ts",
+            "src/lib/release/__tests__/desktop-build-check.test.ts",
+            "src/cli/commands/release.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/desktop-build-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/release/desktop-build-check.ts reads the runs of desktop-build that were started by hand, newest first, and takes the first whose commit has the same files as HEAD, apart from .pan, changelog.d and changelog.mdx. Green passes. Running, failed or missing does not, with the link of the run. When it is missing and HEAD is the main of GitHub, the workflow is started on main. src/cli/commands/release.ts: pan release check asks before its build and tests, and again after them when the run was not finished; stable and canary ask before them and stop."
+        },
+        "items": [
+          {
+            "id": "check.ac1",
+            "title": "Given no run of these files and HEAD is the main of GitHub, when the check runs, then it starts the workflow on main once and is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac2",
+            "title": "Given HEAD is not the main of GitHub, when no run is found, then nothing is started and the check says to push main first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac3",
+            "title": "Given a green run whose commit differs only in the changelog or in plans, when the check runs, then it passes; one that differs in another file does not count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac4",
+            "title": "Given a run that is not finished or failed, when the check runs, then it is red, names the run and starts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac5",
+            "title": "Given GitHub does not answer, when the check runs, then it is red and says why",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The release guide says it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T14:08:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7790",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/RELEASING.md and sync-sources/skills/pan-release/SKILL.md: the desktop builds are part of the check, how long they take, and what to do when they are red."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md or the release skill, when a reader looks for the steps before a tag, then the green desktop build is one of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "check",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

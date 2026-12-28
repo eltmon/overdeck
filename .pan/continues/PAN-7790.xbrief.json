@@ -1,0 +1,64 @@
+{
+  "version": "1",
+  "issueId": "PAN-7790",
+  "created": "2026-12-28T14:08:15Z",
+  "updated": "2026-12-28T14:08:15Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Only runs that were started by hand count. The run of a pull request builds a merge commit, not the commit that it names.",
+      "recordedAt": "2026-12-28T14:08:15Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The wording of the changelog is often changed on the day of a release and is not in the installer, so it does not ask for another 30 minutes.",
+      "recordedAt": "2026-12-28T14:08:15Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A red run is not started again by the command: somebody has to look at it first.",
+      "recordedAt": "2026-12-28T14:08:15Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub Actions is down on the day of a release.",
+      "mitigation": "Then the release workflow itself cannot run either, so nothing is lost by waiting."
+    },
+    {
+      "id": "H2",
+      "summary": "A run that was just started is not in the list for a few seconds.",
+      "mitigation": "A second check in those seconds could start a second run. It costs a build and does no harm."
+    }
+  ],
+  "items": {
+    "check": {
+      "status": "pending"
+    },
+    "check.ac1": {
+      "status": "pending"
+    },
+    "check.ac2": {
+      "status": "pending"
+    },
+    "check.ac3": {
+      "status": "pending"
+    },
+    "check.ac4": {
+      "status": "pending"
+    },
+    "check.ac5": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    }
+  }
+}
