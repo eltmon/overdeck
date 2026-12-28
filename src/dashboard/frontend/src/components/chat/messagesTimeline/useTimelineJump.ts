@@ -12,7 +12,7 @@ export interface TimelineJumpRequest {
   /** A new number for each jump, so that the same target can be asked for again. */
   nonce: number;
   key?: TimelineKey;
-  kind?: 'typed' | 'agent' | 'handoff' | 'compaction' | 'bookmark';
+  kind?: 'typed' | 'agent' | 'handoff' | 'compaction' | 'bookmark' | 'question';
   /** The message may have no row of its own, such as a tool call: then the row at the place of `key` will do (PAN-7670). */
   isPlace?: boolean;
 }

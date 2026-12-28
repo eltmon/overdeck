@@ -20,6 +20,7 @@ import {
   PipelineMembershipUnavailableError,
   PIPELINE_PROJECT_CONCURRENCY,
 } from '../../../src/lib/pipeline-membership-gather.js';
+import { NOTHING_RESTS, setResting } from '../../../src/lib/projects/resting.js';
 import { resetSecondTriesForTests } from '../../../src/lib/github-quota/second-try.js';
 import { asAsked, NetworkPausedError } from '../../../src/lib/network/network-call.js';
 import { shouldRefreshMembershipForResourceRefresh } from '../../../src/dashboard/server/services/project-resource-refresh-queue.js';
@@ -426,6 +427,21 @@ describe('refused by the limit for looks (PAN-7668)', () => {
     await refreshMembershipSnapshotsForProjects([project], service(gather));
     expect(arrived.mock.calls).toEqual([[project.path]]);
     setFirstListsListener(null);
+  });
+
+  it('a project that was put to sleep meanwhile is not asked about again, and names no time (PAN-7684)', async () => {
+    const [sleeping, awake] = [gitHub('/refused-g'), gitHub('/refused-h')];
+    const gather = vi.fn(async (_project: unknown): Promise<[]> => []).mockRejectedValueOnce(refusal()).mockRejectedValueOnce(refusal());
+    getPipelineMembershipSnapshotsForProjects([sleeping, awake], service(gather as never));
+    await vi.advanceTimersByTimeAsync(1);
+    setResting({ projects: ['g'], repositories: [sleeping.github_repo], linear: false }, 10 * 60_000);
+    try {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(gather.mock.calls.map(([project]) => (project as { path: string }).path)).toEqual([sleeping.path, awake.path, awake.path]);
+      expect(firstListsTryAt(sleeping.path)).toBeNull();
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+    }
   });
 
   it('an error that is no refusal names no time, also after a refusal', async () => {

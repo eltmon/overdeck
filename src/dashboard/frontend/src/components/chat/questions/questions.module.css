@@ -182,6 +182,26 @@
   color: var(--state-needs-you-foreground);
 }
 
+.waitsLine {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.done {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 9px;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.done:hover {
+  background: var(--selection, var(--accent));
+}
+
 .later:hover,
 .waits:hover {
   text-decoration: underline;
@@ -203,6 +223,7 @@
 .main:focus-visible,
 .later:focus-visible,
 .waits:focus-visible,
+.done:focus-visible,
 .more:focus-visible,
 .showThem:focus-visible,
 .dismiss:focus-visible,

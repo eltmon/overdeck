@@ -20,7 +20,7 @@ import { BookHeader } from '../components/orders/BookHeader';
 import { BookIssueList } from '../components/orders/BookIssueList';
 import { usePrereqReasoner } from '../components/orders/usePrereqReasons';
 import { BookList } from '../components/orders/BookList';
-import { bookKey } from '../components/orders/bookRows';
+import { bookKey, finishedRule } from '../components/orders/bookRows';
 import { bookWorkOf, itemStatus, orderBookContext } from '../components/orders/itemStatus';
 import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
@@ -47,9 +47,9 @@ function plural(count: number, one: string, many: string): string {
 const LIST_ID = 'order-book-list';
 
 /** "4 books, 2 drafts": every book that is not archived, and how many of them wait to be queued. */
-function liveBooksLine(books: BookListRow[]): string {
+function liveBooksLine(books: BookListRow[], isFinished: (book: BookListRow) => boolean): string {
   const live = books.filter((book) => book.phase !== 'archived');
-  const drafts = live.filter((book) => book.phase === 'draft').length;
+  const drafts = live.filter((book) => book.phase === 'draft' && !isFinished(book)).length;
   return `${plural(live.length, 'book', 'books')}${drafts > 0 ? `, ${plural(drafts, 'draft', 'drafts')}` : ''}`;
 }
 
@@ -160,7 +160,7 @@ export function OrderBookPage() {
                 onClick={() => setListUnfolded((open) => !open)}
                 className={`w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent @[1280px]/orders:hidden ${listUnfolded ? 'mb-3' : ''}`}
               >
-                {listUnfolded ? '▾' : '▸'} {liveBooksLine(orders.rows)}
+                {listUnfolded ? '▾' : '▸'} {liveBooksLine(orders.rows, finishedRule(derivedById))}
               </button>
             )}
             {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}

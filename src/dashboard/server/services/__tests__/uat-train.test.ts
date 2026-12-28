@@ -20,6 +20,7 @@ import { recordGitHubRefusal } from '../../../../lib/github-quota/pause-gate.js'
 import type { UatReconcilerDeps } from '../../../../lib/cloister/uat-reconciler.js';
 import type { UatGeneration } from '../../../../lib/overdeck/merge-types.js';
 import type { PromoteResult } from '../../../../lib/cloister/uat-promote.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 
 const mocks = vi.hoisted(() => ({
   findProjectByPath: vi.fn(),
@@ -1623,5 +1624,18 @@ describe('runUatTrainReconcile — ref-refresh outage preserves the live generat
 
     const deps = mocks.reconcileUatGenerations.mock.calls.at(-1)![1] as UatReconcilerDeps;
     await expect(deps.getReadySet()).resolves.toBeNull();
+  });
+});
+
+describe('runUatTrainReconcileAllProjects and projects that rest (PAN-7684)', () => {
+  afterEach(() => setResting(NOTHING_RESTS, 0));
+
+  it('leaves them out of the tick, and takes them when a person asked', async () => {
+    mocks.listProjectsSync.mockReturnValue(['resting', 'awake'].map((key) => ({ key, config: { name: key, path: `/repos/${key}` } })));
+    mocks.findProjectByPath.mockImplementation((path: string) => ({ name: path, path }));
+    mocks.listUatGenerations.mockReturnValue([]);
+    setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    expect((await runUatTrainReconcileAllProjects()).map(({ projectKey }) => projectKey)).toEqual(['awake']);
+    expect((await runUatTrainReconcileAllProjects({ force: true })).map(({ projectKey }) => projectKey)).toEqual(['resting', 'awake']);
   });
 });

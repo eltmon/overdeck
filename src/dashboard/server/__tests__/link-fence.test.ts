@@ -520,9 +520,11 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
   'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
-  // PAN-7679: stars and use are a person's; no agent writes them.
+  // PAN-7679, PAN-7684: stars, use, tags, sleep and saved filters are a person's; no agent writes them.
   'POST /api/registered-projects/personal/star': 'refused',
   'POST /api/registered-projects/personal/open': 'refused',
+  'POST /api/registered-projects/personal/change': 'refused',
+  'POST /api/registered-projects/personal/filters': 'refused',
   // PAN-7686: a star of a repository on GitHub is a person's too.
   'POST /api/github/organizations/star': 'refused',
   // PAN-7685: a look at a project page is a person's.

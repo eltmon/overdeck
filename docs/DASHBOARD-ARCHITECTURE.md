@@ -1358,6 +1358,21 @@ door that does not exist; a real record read door would be a separate change.
     facts from the parsed messages, the turn ends of the file (`turn-ends.ts`), and the
     messages before the window of a long Codex rollout. The rules are pure, in
     `src/lib/overdeck/conversation-questions/` (`text.ts`, `match.ts`), and call no model.
+    A question back with fewer than 3 content words ("Should I start them?") carries
+    `about`, the content words of the last blocks up to it (PAN-7734). An open question that
+    is asked again in other words stays one, at the text that asked first, and the words of
+    the new wording join its `about`. A notice of an answer by button closes every open
+    question it fits; a typed reply closes the newest one. A question in a text that answers
+    no message is a row with `asks: true` at that text: it has no answer, is listed only
+    while it waits, and has a bar of the kind `question`.
+    **Done** on a row posts `done` (1 to 200 ids of the texts that asked) to
+    `POST /api/conversations/:name/read-state`, which stores them in
+    `conversation_done_questions` (`src/lib/overdeck/conversation-done-questions.ts`), a
+    table of its own because **Mark as read** deletes seen answers. The matcher closes
+    the question at `done_at`, not at its first text, so a reply from before the click keeps
+    the question it answered. A repeat within 24 hours of the last text that asked before the
+    click does not wait; a later one is a new question, also in a report. Two questions that
+    name different numbers (`PAN-7111`, `PAN-7222`) are never a repeat. An agent session has no conversation row, so it has no **Done**.
     `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
     new user message, for a question in a dialog and its answer, after a finished turn and
     when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
@@ -4902,17 +4917,22 @@ overlap or a name cut to a few letters: check those in the spec itself.
 The server knows which projects the visible dashboard pages name, and when a person last used each
 project. `src/dashboard/server/services/open-projects.ts` holds the open projects in memory
 (`listOpenProjects(nowMs)` answers `{ key, sinceMs }[]`); `project_personal` in `overdeck.db` holds the
-stars and the last use (`src/lib/overdeck/project-personal.ts`, the only door to the table). Everything
-is keyed by registry key. Nothing here asks another host for anything.
+stars, the last use and the sleep, `project_tags` the tags and `project_filters` the saved filters
+(`src/lib/overdeck/project-personal.ts`, the only door to the three tables). Everything is keyed by registry
+key. Nothing here asks another host for anything, with one exception: a note that opens a resting project
+(see "The page Projects, and projects that sleep" below).
 
 | Route | Scope | Body |
 | --- | --- | --- |
 | `GET /api/registered-projects/personal` | `read:state` | none |
 | `POST /api/registered-projects/personal/star` | `approve` | `{ key, starred }` |
 | `POST /api/registered-projects/personal/open` | `approve` | `{ page, seq, projects, used }` |
+| `POST /api/registered-projects/personal/change` | `approve` | `{ keys, change }`, 1 to 1000 keys |
+| `POST /api/registered-projects/personal/filters` | `approve` | `{ save: { name, condition, tags, text } }` or `{ remove: id }` |
 
-All three answer `{ stars, lastUsed, open }` for registered projects. A conversation agent's token holds
-`approve` too, so both writes also ask for a person's credential (`isPersonCredential`): a dashboard
+All answer `{ stars, lastUsed, open, asleep, tags, filters }` for registered projects; `change` adds `changed`,
+the keys that it changed. A conversation agent's token holds
+`approve` too, so all writes also ask for a person's credential (`isPersonCredential`): a dashboard
 session, a paired device or a paired phone. Every other credential gets 403.
 
 **What a page names.** A surface adds a claim while it is mounted (`useOpenClaim`,
@@ -4943,6 +4963,30 @@ is ignored. After a 401, 403 or 404 the page stops reporting until it loads agai
 The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
 (`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
 that calls a method it does not know.
+
+## The page Projects, and projects that sleep (PAN-7684)
+
+`/projects` (`pages/ProjectsPage.tsx`, `components/projects/`) lists every project of the deck. It joins what
+the dashboard knows anyway: the read model, the personal body, `GET /api/registered-projects/freshness` and
+`GET /api/registered-projects/news`. Each is one request for all projects, asks no other host, and is not sent
+again for a filter. The page makes no open claim, so 500 projects on it cause no check. `lib/projectFilter.ts` holds the filters, their
+order and their form in the address (`?show=needs-me&tag=payments&q=…`). The table mounts only the rows near
+the window, and keeps its order while the pointer or the focus is in it.
+
+**Several at once.** `useChangeProjects` (`lib/projectPersonal.ts`) sends one `change` for all selected keys, in
+one transaction on the server. Undo sends the opposite for `changed` only. No action there merges, closes or
+deletes.
+
+**Sleep.** `asleep` in the personal body is what the person said. Whether the project **rests**, that is, is left
+out of all periodic checks, is worked out by `src/dashboard/server/services/project-sleep.ts` and asked through
+`src/lib/projects/resting.ts`. `sleep` in the freshness body says both: null for an awake project, else since when,
+and in `stillRuns` what keeps it checked. The rule, every loop that uses it, and how the Deacon gets the list are in
+[GITHUB-STATE.md](GITHUB-STATE.md), "Sleeping projects (PAN-7684)".
+
+**Opening a resting project checks it once.** The note that names it looks at the sleep again and then starts the
+same refresh as **Refresh now**, without waiting for it, unless its facts are younger than 60 seconds. This is the
+one case in which an open note asks another host. Later notes find the project awake (`on-screen`) and ask
+nothing. The project rests again after the page is gone.
 
 ## What changed since you were there (PAN-7685)
 
@@ -5813,8 +5857,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   then drop the rows and ask without `after`. The index holds only what the transcript
   says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). The same pass
   fills `transcript_facts` (PAN-7670): the user side's texts, the finished answers with
-  their first sentence, headings and question back, and the AskUserQuestion calls. Other
-  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
+  their first sentence, headings and question back with its `about`, and the AskUserQuestion
+  calls. Other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows
+  change; it is 5 since `about` (PAN-7734).
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once

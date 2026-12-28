@@ -18,6 +18,7 @@ import { ciWorkflowMissingAt, isFailedSuite, isFinishedSuite, isNotFoundAnswer, 
 import type { MainCiState, MainRepair } from '../../../lib/ci/red-main.js';
 import { gitHubLocalState, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 
 /** While a CI run of the branch is unfinished, and after a failed read, one read per this. */
 export const UNFINISHED_REREAD_MS = 5 * 60_000;
@@ -160,7 +161,8 @@ export async function watchCi(project: { key: string; repo: string }, record: Pr
       keep(project.key, last, branch);
     }
     const open = last.error !== undefined ? !isNotFoundAnswer(last.error) : last.state.unfinished === true;
-    if (!open || Date.now() - last.at < UNFINISHED_REREAD_MS) return last.state;
+    // Of a project that rests, only what the local state says counts (PAN-7684).
+    if (!open || isProjectResting(project.key) || Date.now() - last.at < UNFINISHED_REREAD_MS) return last.state;
   }
   const at = Date.now();
   const missing = ciWorkflowMissingAt(project.repo, workflowsMark(branch));

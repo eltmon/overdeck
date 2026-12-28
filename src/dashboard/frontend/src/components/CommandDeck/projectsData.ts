@@ -181,8 +181,9 @@ export interface ProjectData {
   /**
    * PAN-7251: set while `features` may miss issues, so "none" must not be shown.
    * `waiting`: the server has not scanned the project since its start. `deferred`:
-   * nor will it soon, because nothing is under way in it (PAN-7681). `failed`: its
-   * scans failed so far. Absent: scanned, or a server that does not say.
+   * nor will it soon, because nothing is under way in it (PAN-7681). `asleep`: nor
+   * will it while the project sleeps (PAN-7684). `failed`: its scans failed so far.
+   * Absent: scanned, or a server that does not say.
    */
   scan?: ProjectScanGap;
   /** With `scan`: `features` has rows of this earlier scan, marked `kept`. */
@@ -332,7 +333,7 @@ async function readMembershipError(
 }
 
 interface ResourceScanBody {
-  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string; deferred?: boolean; nextTryAt?: string }>;
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string; deferred?: boolean; asleep?: boolean; nextTryAt?: string }>;
 }
 
 /** The `queryFn` of `['command-deck-projects']`; TanStack passes `client`. */
@@ -360,8 +361,9 @@ export async function fetchProjects({ client }: { client: QueryClient }): Promis
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const { state, keptAt, deferred, nextTryAt } = scans?.[proj.key] ?? {};
-    const scan = state === 'waiting' || state === 'failed' ? { scan: state === 'waiting' && deferred ? 'deferred' as const : state, ...(keptAt ? { keptAt } : {}), ...(nextTryAt ? { nextTryAt } : {}) } : {};
+    const { state, keptAt, deferred, asleep, nextTryAt } = scans?.[proj.key] ?? {};
+    const waiting = asleep ? 'asleep' as const : deferred ? 'deferred' as const : 'waiting' as const;
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state === 'waiting' ? waiting : state, ...(keptAt ? { keptAt } : {}), ...(nextTryAt ? { nextTryAt } : {}) } : {};
     const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, issuePrefixes: issuePrefixesOf(proj), ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }

@@ -99,7 +99,7 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
   // PAN-7442: after the first pulse, the projects with live agents before the others.
   const warmUp = startResourceWarmUp({
     loadFirstList: loadFirstResourceList,
-    listProjects: () => listProjectsSync().map(({ config }) => config),
+    listProjects: listProjectsSync,
     localState: gitHubLocalState,
     isWanted: plan ? wantedBy(plan) : async () => true,
     enqueue: enqueueProjectsResourceRefresh,
