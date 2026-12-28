@@ -97,4 +97,11 @@ describe('searchProjects', () => {
   it('finds nothing for an empty text', () => {
     expect(search('  ')).toEqual([]);
   });
+
+  it('finds a tag, also with a word of the name, and says which tag it was (PAN-7684)', () => {
+    const personal = { ...NOTHING, tags: { od: ['payments', 'core'], myn: ['Payments'], knowledge: ['docs'] } };
+    expect(search('payments', personal)).toEqual(['Mind Your Now (Payments)', 'Overdeck (payments)']);
+    expect(search('over payments', personal)).toEqual(['Overdeck (payments)']);
+    expect(search('payments', NOTHING)).toEqual([]);
+  });
 });

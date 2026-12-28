@@ -9,7 +9,7 @@ vi.mock('sonner', () => ({ toast: { error: toastError } }));
 
 import { applyProjectPersonal, useProjectPersonal, useToggleProjectStar, type ProjectPersonalBody } from '../projectPersonal';
 
-const body = (stars: string[] = [], lastUsed: Record<string, number> = {}): ProjectPersonalBody => ({ stars, lastUsed, open: [] });
+const body = (stars: string[] = [], lastUsed: Record<string, number> = {}): ProjectPersonalBody => ({ stars, lastUsed, open: [], asleep: {}, tags: {}, filters: [] });
 
 let client: QueryClient;
 let readAnswer: () => Promise<Response>;
@@ -116,6 +116,13 @@ describe('stars', () => {
     expect(result.current.personal.stars.has('od')).toBe(true);
     expect(result.current.personal.canStar('od')).toBe(true);
   });
+});
+
+it('fills what an older server does not send (PAN-7684)', async () => {
+  readAnswer = async () => Response.json({ stars: ['od'], lastUsed: {}, open: [] });
+  const { result } = renderStars();
+  await waitFor(() => expect(result.current.personal.stars).toEqual(new Set(['od'])));
+  expect(result.current.personal).toMatchObject({ asleep: {}, tags: {}, filters: [] });
 });
 
 describe('canStar', () => {

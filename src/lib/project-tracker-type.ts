@@ -88,3 +88,9 @@ export function trackerConflictSentence(key: string, conflict: { tracker: 'linea
   const name = conflict.tracker === 'linear' ? 'Linear' : 'Rally';
   return `${key} names ${name} as its tracker, but Overdeck reads its issues from GitHub (${conflict.repo}): set \`tracker: github\` if the issues are on GitHub, or \`status_owner: tracker\` if the tickets are in ${name}.`;
 }
+
+/** Where the issues of a project are read, or null for a tracker that has no list here. */
+export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
+  const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
+  return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
+}

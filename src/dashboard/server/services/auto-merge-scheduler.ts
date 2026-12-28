@@ -70,6 +70,7 @@ import { resolve } from 'node:path';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { CHECKS_WAIT_OVER, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
@@ -481,7 +482,7 @@ const refusedReason = new Map<string, string>();
 const gitlabSkipsLogged = new Set<string>();
 
 /**
- * One scheduling pass over every tracked project. One project's or one issue's
+ * One scheduling pass over every tracked project that does not rest (PAN-7684). One project's or one issue's
  * failure is logged and skipped; it never stops the rest of the pass.
  */
 export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {}): Promise<AutoMergeScheduleOutcome[]> {
@@ -505,7 +506,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   const spanningDeps = await defaultSpanningDeps(deps);
 
   const outcomes: AutoMergeScheduleOutcome[] = [];
-  const projects = listProjects();
+  const projects = withoutResting(listProjects());
   for (const [index, { key, config }] of projects.entries()) {
     if (!isCurrent()) return outcomes;
     deps.onProject?.(projects.slice(index).map((project) => project.key));

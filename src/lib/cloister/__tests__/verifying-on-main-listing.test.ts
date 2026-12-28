@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KeptAnswers } from '../../kept-answers.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { UNKNOWN_CHANGES_WAIT_MS } from '../closed-by-reference.js';
 import { CLOSED_BY_MERGE_MAX_MS, knowsWaitingIssues, type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests, UNANNOUNCED_LISTING_MS } from '../verifying-on-main-listing.js';
 
@@ -41,6 +42,27 @@ describe('listVerifyingOnMainIssues (PAN-7396)', () => {
     await listVerifyingOnMainIssues(14 * MINUTE, deps);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]![0].match(/repository\(/g)).toHaveLength(1);
+  });
+
+  it.each([['known', 'b'], ['not announced', undefined]])('does not list a repository that rests, whose list stands, until it wakes up; its changes are %s (PAN-7684)', async (_, later) => {
+    const run = vi.fn(async (query: string) => answer(query));
+    let mark: string | undefined = later && 'a';
+    const deps = { repos: () => repos.slice(3, 5), run, changedAt: () => mark, kept };
+    await listVerifyingOnMainIssues(0, deps);
+    mark = later;
+    try {
+      setResting({ projects: [], repositories: ['O/r3'], linear: false }, 24 * 60 * 60_000);
+      for (let at = 20 * MINUTE; at < 120 * MINUTE; at += 20 * MINUTE) {
+        expect(await listVerifyingOnMainIssues(at, deps)).toEqual([{ issueId: 'R3-7', labels: ['verifying-on-main'] }]);
+      }
+      expect(run.mock.calls.slice(1).length).toBeGreaterThan(0);
+      expect(run.mock.calls.slice(1).join()).not.toContain('"r3"');
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+    }
+    run.mockClear();
+    await listVerifyingOnMainIssues(120 * MINUTE, deps);
+    expect(run.mock.calls.join()).toContain('"r3"');
   });
 
   it('lists at once and every 15 minutes where nobody will know what changed', async () => {

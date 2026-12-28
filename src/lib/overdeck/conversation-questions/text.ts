@@ -259,7 +259,7 @@ export interface ReadQuestion {
   question: string;
   words: Set<string>;
   /** What it points at, from the text above it. Empty when its own words say enough. */
-  about: ReadonlySet<string>;
+  about: Set<string>;
   /** The bare text after the lead-in. */
   core: string;
   /** The numbers of what it names: `7111` of `PAN-7111` or `#7111`. A count such as "3 repairs" names nothing. */

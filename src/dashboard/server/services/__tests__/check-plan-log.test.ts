@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../project-freshness.js', () => ({ sharedProjectLook: vi.fn() }));
 
 import type { GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { CheckComparison, LINE_MS, LOOK_MS, startCheckPlanLog } from '../check-plan-log.js';
 import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import type { ProjectLook } from '../project-freshness.js';
@@ -158,6 +159,23 @@ describe('startCheckPlanLog (PAN-7680)', () => {
     lookAtProjects.mockImplementation(async () => ({ decisions, projects }) as unknown as ProjectLook);
     await vi.advanceTimersByTimeAsync(LINE_MS);
     expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves resting projects out of the counts and the totals, and says how many there are (PAN-7684)', async () => {
+    const line = new CheckComparison();
+    expect(line.takeLine([], { ...NONE, turns: 1 }, 1)).toMatch(/quiet 0\. 1 project is asleep and was not checked\.$/);
+    projects = [{ key: 'r', gap: 'old' }, { key: 'other', gap: 'old' }];
+    setResting({ projects: ['r', 's'], repositories: ['O/R'], linear: false }, 2 * HOUR);
+    details.takeCounts.mockReturnValue({ ...NONE, turns: 1 });
+    start();
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    expect(issueStateGaps(['r', 'other'].map((key) => ({ key, config: {} })))).toMatchObject({ old: [{ key: 'other' }] });
+    await vi.advanceTimersByTimeAsync(LINE_MS);
+    expect(log.mock.calls[0]![0]).toContain('the pulse asked 0 times');
+    expect(log.mock.calls[0]![0]).toContain('1 turns came round');
+    expect(log.mock.calls[0]![0]).toMatch(/quiet 0\. 2 projects are asleep and were not checked\.$/);
+    setResting(NOTHING_RESTS, 0);
+    resetIssueStatesKnownForTests();
   });
 
   it('does nothing after the stop', async () => {

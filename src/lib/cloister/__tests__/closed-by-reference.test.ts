@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS, UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate } from '../closed-by-reference.js';
 
 interface Ref { number: number; branch: string; state?: string; repository?: string }
@@ -98,6 +99,23 @@ describe('listClosedByReferenceIssues', () => {
       expect(gh).toHaveBeenCalledTimes(1);
       mark = 'b';
       await listClosedByReferenceIssues(20 * scan, d);
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('not while it rests, also when it changed, and again after it woke up (PAN-7684)', async () => {
+      let mark = 'a';
+      const gh = vi.fn(async (args: string[]) => (asksForChanges(args) ? changed([]) : page([issue(1, [PR_7230])])));
+      const d = deps(gh, { changeMark: () => mark });
+      await listClosedByReferenceIssues(0, d);
+      mark = 'b';
+      try {
+        setResting({ projects: [], repositories: ['Eltmon/overdeck'], linear: false }, 24 * 60 * 60_000);
+        for (let pass = 1; pass < 60; pass += 1) expect(await listClosedByReferenceIssues(pass * scan, d)).toHaveLength(1);
+        expect(gh).toHaveBeenCalledTimes(1);
+      } finally {
+        setResting(NOTHING_RESTS, 0);
+      }
+      await listClosedByReferenceIssues(60 * scan, d);
       expect(gh).toHaveBeenCalledTimes(2);
     });
 

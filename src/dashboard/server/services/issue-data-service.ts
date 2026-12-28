@@ -31,7 +31,8 @@ import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
-import { networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { isDeliberate, networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { isLinearResting } from '../../../lib/projects/resting.js';
 import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, ownRefusalUntil, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
@@ -39,7 +40,8 @@ import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js
 import { patRestPauseDelayMs } from '../../../lib/github-quota/rest-meter.js';
 import { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
-import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
+import { fetchRallyDashboardIssues } from './rally-issue-poller.js';
+import { computeDerivedFeatureStatus } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { rowsDiffer, withEventTicket } from './github-issue-changes.js';
@@ -59,6 +61,8 @@ const LOCAL_STATE_WAIT_MS = 15_000;
 /** A burst of webhooks is one look at the schedule. */
 const SOON_MS = 2_000;
 const PLANNING_REFRESH_CONCURRENCY = 4;
+/** In `cache.db`, beside the issues of Rally and Jira. */
+const LEFT_OUT_KEY = 'left-out';
 const DAY_MS = 86_400_000;
 
 interface TrackerState {
@@ -67,6 +71,8 @@ interface TrackerState {
   lastFetchedIssues: any[];
   lastError: string | null;
   lastFetchedAt: string | null;
+  /** Rally and Jira: the projects that the last polls left out, because they rest, and when each was last read (PAN-7684). */
+  leftOut: Record<string, string | null>;
   /** Consecutive unchanged scheduled polls (PAN-4507); GitHub has its own schedule and leaves it at 0. */
   unchangedStreak: number;
   intervalReason: PollIntervalReason;
@@ -202,6 +208,7 @@ export class IssueDataService {
         lastFetchedIssues: [],
         lastError: null,
         lastFetchedAt: null,
+        leftOut: {},
         unchangedStreak: 0,
         intervalReason: 'default',
         nextPollAt: null,
@@ -549,6 +556,7 @@ export class IssueDataService {
       this.cache.invalidate(tracker);
       state.lastFetchedIssues = [];
       state.lastFetchedAt = null;
+      state.leftOut = {};
     }
     const wanted = options.operator || options.drop || options.issueId === undefined;
     // Without the local state, one changed issue does not make every GitHub repository worth a request.
@@ -643,13 +651,18 @@ export class IssueDataService {
     return asOf === null ? null : new Date(asOf).toISOString();
   }
 
-  /** When the issues were last known to be right, for GitHub those of one repository, and why they are not read now (PAN-7680). */
-  issuesChecked(tracker: TrackerName, repository?: string): CheckedFact {
-    const { lastFetchedAt, failures, refused, lastError } = this.trackers[tracker];
+  /**
+   * When the issues were last known to be right, and why they are not read now (PAN-7680). `of` is a repository for
+   * GitHub, and else the key of a project, which the polls leave out while it rests.
+   */
+  issuesChecked(tracker: TrackerName, of?: string): CheckedFact {
+    const { lastFetchedAt, leftOut, failures, refused, lastError } = this.trackers[tracker];
+    const repository = tracker === 'github' ? of : undefined;
+    const readAt = of !== undefined && of in leftOut ? leftOut[of] : lastFetchedAt;
     // The tracker's own failure says nothing about a repository whose rows wait for no read.
     const waits = repository === undefined || this.githubSchedule.due([repository], gitHubIssuesChangedAt, { now: 0, lowData: false, force: 'unknown' }).length > 0;
     const reason = (repository && this.githubSchedule.failureOf(repository)) || (failures > 0 && !refused && waits ? lastError ?? 'The last read failed' : null);
-    const at = repository ? this.githubSchedule.asOf([repository], gitHubIssuesChangedAt) : lastFetchedAt && Date.parse(lastFetchedAt);
+    const at = repository ? this.githubSchedule.asOf([repository], gitHubIssuesChangedAt) : readAt && Date.parse(readAt);
     return { at: at || null, failure: reason ? { reason, since: null } : null };
   }
 
@@ -792,6 +805,7 @@ export class IssueDataService {
         }
         this.trackers[tracker].lastFetchedIssues = cached.data;
         this.trackers[tracker].lastFetchedAt = cached.lastFetchedAt;
+        this.trackers[tracker].leftOut = this.cache.getStale(tracker, LEFT_OUT_KEY)?.data ?? {};
       }
     }
     const cachedIssues = this.getCachedTrackerIssues();
@@ -1304,6 +1318,8 @@ export class IssueDataService {
       this.trackers.linear.lastFetchedIssues = [];
       return null;
     }
+    // PAN-7684: every project of Linear rests, and one request reads them all.
+    if (isLinearResting() && !isDeliberate()) return null;
 
     const now = Date.now();
     const needsFullRefresh = now - this.linearLastFullRefresh > LINEAR_FULL_REFRESH_MS;
@@ -1624,77 +1640,15 @@ export class IssueDataService {
     }
 
     try {
-      const { RallyTracker } = await import('../../../lib/tracker/rally.js');
-      const { findProjectsByRallyProject } = await import('../../../lib/tracker/tracker-projects.js');
-
-      const rallyProjects = findProjectsByRallyProject();
-      let allFormatted: any[] = [];
-      const failures: unknown[] = [];
-
-      if (rallyProjects.length > 0) {
-        // Per-project mode: create separate tracker per Rally project OID
-        const projectQueries = rallyProjects.map(async ({ key, config: projConfig }) => {
-          try {
-            const tracker = new RallyTracker({
-              apiKey: globalConfig.apiKey,
-              server: globalConfig.server,
-              workspace: globalConfig.workspace,
-              project: projConfig.rally_project,
-            });
-
-            const issues = await Effect.runPromise(tracker.listIssues({
-              includeClosed: false,
-              limit: 100,
-            }));
-
-            const projectInfo = {
-              id: `rally-${key}`,
-              name: projConfig.name,
-              color: '#00C7B1',
-              icon: 'rally',
-            };
-
-            return issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
-          } catch (err: any) {
-            console.error(`[IssueDataService] Rally poll error for project ${key}:`, err.message);
-            failures.push(err);
-            return this.trackers.rally.lastFetchedIssues.filter((row) => row.project?.id === `rally-${key}`);
-          }
-        });
-
-        const results = await Promise.all(projectQueries);
-        allFormatted = results.flat();
-      } else {
-        // Fallback: use global RALLY_PROJECT env (backward compat)
-        const tracker = new RallyTracker({
-          apiKey: globalConfig.apiKey,
-          server: globalConfig.server,
-          workspace: globalConfig.workspace,
-          project: globalConfig.project,
-        });
-
-        const issues = await Effect.runPromise(tracker.listIssues({
-          includeClosed: false,
-          limit: 100,
-        }));
-
-        const projectInfo = {
-          id: 'rally-project',
-          name: 'Rally',
-          color: '#00C7B1',
-          icon: 'rally',
-        };
-
-        allFormatted = issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
-      }
+      const { rows, failures, leftOut } = await fetchRallyDashboardIssues(globalConfig, this.trackers.rally.lastFetchedIssues);
 
       // Compute derived feature status from child stories
-      allFormatted = computeDerivedFeatureStatus(allFormatted);
+      const allFormatted: any[] = computeDerivedFeatureStatus(rows);
 
       const oldData = this.trackers.rally.lastFetchedIssues;
       const changed = issuesChanged(allFormatted, oldData);
 
-      this.takeRows('rally', allFormatted, failures);
+      this.takeRows('rally', allFormatted, failures, leftOut);
 
       if (changed) {
         console.log(`[IssueDataService] Rally: ${allFormatted.length} issues (changed)`);
@@ -1714,13 +1668,18 @@ export class IssueDataService {
   }
 
   /** The rows of a poll. Projects that failed kept theirs, so neither the age nor the cached copy is renewed then (PAN-7396). */
-  private takeRows(tracker: 'rally' | 'jira', rows: any[], failures: readonly unknown[]): void {
-    this.trackers[tracker].lastFetchedIssues = rows;
+  private takeRows(tracker: 'rally' | 'jira', rows: any[], failures: readonly unknown[], leftOut: readonly string[]): void {
+    const state = this.trackers[tracker];
+    state.lastFetchedIssues = rows;
     if (failures.length > 0) {
       this.notePollFailure(tracker, failures[0]);
       return;
     }
-    this.trackers[tracker].lastFetchedAt = new Date().toISOString();
+    // The time of the tracker is not that of a project it left out, which keeps the time of its own last read.
+    const leftOutBefore = state.leftOut;
+    state.leftOut = Object.fromEntries(leftOut.map((key) => [key, key in leftOutBefore ? leftOutBefore[key]! : state.lastFetchedAt]));
+    if (leftOut.length > 0 || Object.keys(leftOutBefore).length > 0) this.cache.set(tracker, LEFT_OUT_KEY, state.leftOut);
+    state.lastFetchedAt = new Date().toISOString();
     this.notePollSuccess(tracker);
     this.cache.set(tracker, 'issues', rows, { ttlSeconds: DEFAULT_TTLS[tracker] });
   }
@@ -1730,9 +1689,9 @@ export class IssueDataService {
     const known = this.trackers.jira.lastFetchedIssues;
     if (!options.force && !this.cache.isStale('jira', 'issues') && known.length > 0) return null;
     const { fetchJiraDashboardIssues } = await import('./jira-issue-poller.js');
-    const { rows, failures } = await fetchJiraDashboardIssues(known);
+    const { rows, failures, leftOut } = await fetchJiraDashboardIssues(known);
     const changed = issuesChanged(rows, this.trackers.jira.lastFetchedIssues);
-    this.takeRows('jira', rows, failures);
+    this.takeRows('jira', rows, failures, leftOut);
     if (changed) {
       this.pushUpdated();
       this.pushMeta();

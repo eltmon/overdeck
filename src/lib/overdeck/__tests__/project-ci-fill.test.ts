@@ -6,6 +6,7 @@ import { NetworkPausedError } from '../../network/network-call.js';
 import { ciWorkflowMissingAt, keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
 import type { ProjectConfig } from '../../projects.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import {
   createProjectCiFillState,
   fillAllProjectCi,
@@ -608,4 +609,27 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
     expect(ghApi).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledWith({ repository: 'eltmon/overdeck' });
   });
+});
+
+it('the refill leaves out the projects that rest (PAN-7684)', async () => {
+  vi.useFakeTimers();
+  setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+  try {
+    const asked = new Set<string>();
+    const ghApi = vi.fn(async (path: string) => {
+      asked.add(path.split('/').slice(1, 3).join('/'));
+      return { workflow_runs: [] };
+    });
+    const of = (key: string): Project => ({ key, config: { ...project.config, name: key, github_repo: `o/${key}` } });
+    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('resting'), of('awake')] });
+    await vi.advanceTimersByTimeAsync(31 * 60_000);
+    expect([...asked]).toEqual(['o/awake']);
+    setResting(NOTHING_RESTS, 0);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect([...asked]).toEqual(['o/awake', 'o/resting']);
+  } finally {
+    setResting(NOTHING_RESTS, 0);
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  }
 });

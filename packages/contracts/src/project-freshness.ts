@@ -22,6 +22,10 @@ export interface CheckedFact {
   failure: { reason: string; since: number | null } | null;
 }
 
+/** PAN-7684: what keeps a sleeping project checked, in the order in which it is shown. */
+export const SLEEP_BLOCKERS = ['agent', 'merge', 'batch', 'pipeline', 'watched', 'waited-on', 'on-screen', 'not-known'] as const;
+export type SleepBlocker = typeof SLEEP_BLOCKERS[number];
+
 export interface ProjectFreshness {
   /** Registry key. */
   key: string;
@@ -30,6 +34,8 @@ export interface ProjectFreshness {
   gap: 'old' | 'failed' | null;
   /** Null without a GitHub repository. Not used yet. */
   plan: CheckPlan | null;
+  /** Null: awake. A sleeping project with an empty `stillRuns` is not checked. Absent from an older server. */
+  sleep?: { sinceMs: number; stillRuns: SleepBlocker[] } | null;
   /** A fact that the server does not keep is absent, which differs from one that was never read. */
   facts: {
     issues?: CheckedFact;
