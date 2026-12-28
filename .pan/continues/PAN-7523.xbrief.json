@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7523",
+  "created": "2026-12-28T08:28:09Z",
+  "updated": "2026-12-28T08:28:09Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The three looks are not shared (see NonGoals).",
+      "recordedAt": "2026-12-28T08:28:09Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The comparison of one question with the three was made live on pull requests 7754, 7753, 7689, 7748, 7744 and 7709.",
+      "recordedAt": "2026-12-28T08:28:09Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "All authors carry their kind now, and before only those who needed it. A person whose membership ended between two reviews counted as two reviewers, and is one now.",
+      "mitigation": "The later review of the same person replaces the earlier one, as on GitHub. A test holds it."
+    },
+    {
+      "id": "H2",
+      "summary": "GraphQL could be behind REST for a moment after a review.",
+      "mitigation": "The reviews themselves came over GraphQL before as well (gh pr view). Only their numbers and the kinds of the authors came from elsewhere."
+    }
+  ],
+  "items": {
+    "one-question": {
+      "status": "pending"
+    },
+    "one-question.ac1": {
+      "status": "pending"
+    },
+    "one-question.ac2": {
+      "status": "pending"
+    },
+    "one-question.ac3": {
+      "status": "pending"
+    },
+    "one-question.ac4": {
+      "status": "pending"
+    },
+    "still-refuses": {
+      "status": "pending"
+    },
+    "still-refuses.ac1": {
+      "status": "pending"
+    },
+    "still-refuses.ac2": {
+      "status": "pending"
+    },
+    "still-refuses.ac3": {
+      "status": "pending"
+    },
+    "head-alone": {
+      "status": "pending"
+    },
+    "head-alone.ac1": {
+      "status": "pending"
+    },
+    "head-alone.ac2": {
+      "status": "pending"
+    },
+    "head-alone.ac3": {
+      "status": "pending"
+    },
+    "ceiling": {
+      "status": "pending"
+    },
+    "ceiling.ac1": {
+      "status": "pending"
+    },
+    "ceiling.ac2": {
+      "status": "pending"
+    }
+  }
+}
