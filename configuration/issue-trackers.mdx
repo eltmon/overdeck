@@ -103,7 +103,7 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 
 **Tried with the real service on 2026-12-28.** A mention started the agent, the question and its answer went through the issue, and Overdeck posted "is ready". `stop` stopped a second run, and a delivery that GitHub sent again started nothing.
 
-One limit was found: after you add a project, restart the dashboard with `pan restart`. Until then it refuses that repository's events, although `pan doctor` reports the delegation as ready ([#7792](https://github.com/eltmon/overdeck/issues/7792)). If something else does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
+The try showed one defect: a project added while the dashboard ran had its events refused until a restart ([#7792](https://github.com/eltmon/overdeck/issues/7792)). It is fixed since Overdeck 0.102.1. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
 
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
