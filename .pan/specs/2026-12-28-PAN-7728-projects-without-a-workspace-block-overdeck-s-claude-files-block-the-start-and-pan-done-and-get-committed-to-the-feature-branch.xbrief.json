@@ -4,17 +4,17 @@
     "created": "2026-12-28T03:00:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7728: Hide Overdeck's .claude/ files from git in every single-repository workspace",
-    "updated": "2026-12-28T03:01:33.553Z"
+    "updated": "2026-12-28T03:02:02.728Z"
   },
   "plan": {
     "id": "pan-7728",
     "title": "Projects without a workspace: block: Overdeck's .claude/ files block the start and pan done, and get committed to the feature branch",
-    "status": "proposed",
+    "status": "running",
     "uid": "c68b4c7d-298a-4190-8936-6c5c64a55d9a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T03:00:00.000Z",
-    "updated": "2026-12-28T03:01:33.553Z",
+    "updated": "2026-12-28T03:02:02.728Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7728",
@@ -213,5 +213,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
