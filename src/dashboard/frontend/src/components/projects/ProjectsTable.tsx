@@ -222,7 +222,7 @@ export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrol
               <span role="cell" className="min-w-0">
                 <button type="button" onClick={() => onOpen(project)} title={project.path} className="flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-left">
                   <ProjectMark size="sm" name={project.name} projectKey={project.key} />
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-baseline gap-2">
                       <span className="truncate font-medium text-foreground">{project.name}</span>
                       {owner && <span className="max-w-[45%] shrink-0 truncate text-[12px] text-muted-foreground">{owner}</span>}
