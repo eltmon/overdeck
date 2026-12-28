@@ -1,0 +1,85 @@
+{
+  "version": "1",
+  "issueId": "PAN-7743",
+  "created": "2026-12-28T04:24:08Z",
+  "updated": "2026-12-28T04:24:08Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The count cannot know when a caller would have come back, so it names when a place was free, and the docs say so. A replay of the ledger answers the rest.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The name comes with the regular question, because that one asks about every repository of a project already: no request more. Checked on GitHub: the old name of a renamed repository is answered with the new one.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A no needs no new time limit: it holds until the lists of the App change, which is longer than a day, and it is on disk.",
+      "recordedAt": "2026-12-28T04:24:08Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub could answer a renamed repository with its old name for a moment.",
+      "mitigation": "The same single question of today would lag as well. The lists are read again every 6 hours and at each event about the App."
+    },
+    {
+      "id": "H2",
+      "summary": "Pull request 7689 changes budget.ts too.",
+      "mitigation": "This one goes first, because the next hour is still counted without the limit. 7689 takes it over with the merge of main."
+    }
+  ],
+  "items": {
+    "count": {
+      "status": "pending"
+    },
+    "count.ac1": {
+      "status": "pending"
+    },
+    "count.ac2": {
+      "status": "pending"
+    },
+    "count.ac3": {
+      "status": "pending"
+    },
+    "name": {
+      "status": "pending"
+    },
+    "name.ac1": {
+      "status": "pending"
+    },
+    "name.ac2": {
+      "status": "pending"
+    },
+    "present-name": {
+      "status": "pending"
+    },
+    "present-name.ac1": {
+      "status": "pending"
+    },
+    "present-name.ac2": {
+      "status": "pending"
+    },
+    "lists-answer": {
+      "status": "pending"
+    },
+    "lists-answer.ac1": {
+      "status": "pending"
+    },
+    "lists-answer.ac2": {
+      "status": "pending"
+    },
+    "lists-answer.ac3": {
+      "status": "pending"
+    },
+    "lists-answer.ac4": {
+      "status": "pending"
+    }
+  }
+}
