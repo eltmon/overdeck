@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-7763",
+  "created": "2026-12-28T09:50:53Z",
+  "updated": "2026-12-28T09:50:53Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A longer limit for each test alone does not heal it: the clean-up would only hang longer.",
+      "recordedAt": "2026-12-28T09:50:53Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A wait without a deadline hangs when the request never comes.",
+      "mitigation": "The limit of the test ends it, and eventually() prints the last error then."
+    }
+  ],
+  "items": {
+    "wait": {
+      "status": "pending"
+    },
+    "wait.ac1": {
+      "status": "pending"
+    },
+    "wait.ac2": {
+      "status": "pending"
+    },
+    "wait.ac3": {
+      "status": "pending"
+    }
+  }
+}
