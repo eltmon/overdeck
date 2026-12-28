@@ -1,6 +1,6 @@
 # Software factory live check
 
-How to try each part of the software factory once with the real service, and what each try found ([PAN-7673](https://github.com/eltmon/overdeck/issues/7673)). The automated tests of these parts use made-up answers; the [factory pilot](PIPELINE-GATES.md) does too. The evidence files are in `.pan/uat/pan-7673/`.
+How to try each part of the software factory once with the real service, and what each try found ([PAN-7673](https://github.com/eltmon/overdeck/issues/7673)). The automated tests of these parts use made-up answers; the [factory pilot](PIPELINE-GATES.md) does too. The evidence files are in `.pan/uat/pan-7673/` (first try) and `.pan/uat/pan-7779/` (second try).
 
 ## Results
 
@@ -10,10 +10,10 @@ A part is either tried, with a day and a result, or not tried with the real serv
 | --- | --- | --- | --- | --- |
 | [GitHub Issues](#github-issues) | no | | Not tried with the real service: the operator had not answered whether the GitHub App may write to issues | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Jira Cloud](#jira-cloud) | no | | Not tried with the real service: it needs an Atlassian sign-in, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
+| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed and tried again with a real Jira the same day; each repair holds: a project without a `workspace:` block refused the first start and committed Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira said "working" when no agent ran ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links used port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [First try](../.pan/uat/pan-7673/jira-data-center.md), [repairs](../.pan/uat/pan-7779/jira-repairs.md) |
 | [Rally](#rally) | no | | Not tried with the real service: Rally has no free test access, and no Rally outside an employer or customer is known. Starts are no longer refused since [PAN-6605](https://github.com/eltmon/overdeck/issues/6605) | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
-| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service: it needs a second account, and the operator had not answered | [Record](../.pan/uat/pan-7673/not-tried.md) |
+| [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service: the operator chose on 2026-12-28 to leave it untested. It needs a second account | [PAN-7779](https://github.com/eltmon/overdeck/issues/7779) |
+| [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service: the operator chose on 2026-12-28 to leave it untested. It needs a second account | [PAN-7779](https://github.com/eltmon/overdeck/issues/7779) |
 | Linear | yes | 2026-12-14 and 2026-12-15 | All 15 checks passed | [Runbook](LINEAR-AGENT-LIVE-CHECK.md), [PAN-6150](https://github.com/eltmon/overdeck/issues/6150), [evidence](../.pan/uat/pan-6150/README.md) |
 
 ## Rules
@@ -26,6 +26,8 @@ A part is either tried, with a day and a result, or not tried with the real serv
   node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673
   node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673
   ```
+
+  Scan the folder of the run you write, for example `.pan/uat/pan-7779`.
 
 - Never print `~/.overdeck/config.yaml` and never search it for a key name. Compare SHA-256 digests to prove that it did not change.
 - Every run uses the same test issue: "Add one line to NOTES.md with a word. First ask the operator with the AskUserQuestion tool: which word, alpha or beta?" It names AskUserQuestion because Overdeck never posts `pan ask` decisions to GitHub or Jira.
@@ -51,6 +53,13 @@ Two extra dashboards run on the same computer, each with its own home. They are 
 
 This part needs nobody else. Prepare machine F first, because the test license runs for 3 hours.
 
+**Before a second run on the same machine F:**
+
+- Point F's `server.js` link and the path in its `bin/pan` at the build under test, while F is stopped. Remove F's old trigger.
+- Rename `delegation-ledger.json` and `jira-delegations.json` in F's `integrations/`. A new Jira repeats the old event numbers, and F would drop them as already handled.
+- Read `.git/info/exclude` of the test clone. It must not hide `.claude/`: an agent of an earlier run may have added that line, and then a run cannot show [#7728](https://github.com/eltmon/overdeck/issues/7728).
+- After step 3, create as many filler issues as F has old test issues. A new Jira counts from ODF-1 again, and F still holds branches and records of those keys.
+
 1. Start Jira and a database. The image offers no built-in database, so it needs PostgreSQL:
 
    ```bash
@@ -65,12 +74,12 @@ This part needs nobody else. Prepare machine F first, because the test license r
 3. Paste Atlassian's [10 user Jira Software Data Center license, expires in 3 hours](https://developer.atlassian.com/platform/marketplace/timebomb-licenses-for-testing-server-apps/). Never commit it. Create project `ODF` and two users; the second stays off the list.
 4. Create a personal access token. Put it and `http://127.0.0.1:8095` in F's `config.yaml` as `tracker_keys.jira` and `tracker_keys.jira_base_url`, not in `~/.overdeck.env`, which every dashboard reads. Restart F.
 5. Give the test repository a CI job. Without a green pipeline Overdeck never posts "ready to merge".
-6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist.
+6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist. An agent can make both rules and the allowlist entry through Jira's REST interfaces (`/rest/cb-automation/latest/project/<id>/rule`, `/rest/whitelist/latest/`).
 7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge`; the "done" comment arrives. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
 
 **Cleanup.** Stop F by the pid that listens on 3413. Remove both containers and the network `odf-net`. Keep F's home, `~/Projects/overdeck-factory-check` and the GitLab repository for the next run.
 
-**Status (2026-12-28): tried, works.** The table above links the three defects it showed. They are fixed on `main`; the fixes were not tried again with a real Jira. [Evidence](../.pan/uat/pan-7673/jira-data-center.md).
+**Status (2026-12-28): tried, works.** The table above links the three defects the first try showed. A second try with a real Jira confirmed each repair. Evidence: [first try](../.pan/uat/pan-7673/jira-data-center.md), [repairs](../.pan/uat/pan-7779/jira-repairs.md).
 
 ## GitHub Issues
 
@@ -121,4 +130,4 @@ Runs on machines F and S: two accounts, two dashboards on one computer. Never wr
 
 **Cleanup.** Remove the member, end the grant, and stop F and S by the pids that listen on 3413 and 3414.
 
-**Status (2026-12-28): not tried with the real service.** The operator was asked for a second account and had not answered.
+**Status (2026-12-28): not tried with the real service.** The operator chose on 2026-12-28 to leave it untested.
