@@ -33,6 +33,8 @@ vi.mock('../../../../lib/telemetry/github-quota-telemetry.js', () => ({
 vi.mock('../github-state-service.js', () => ({
   startGitHubStateService: starts.state.mockImplementation(() => stops.state),
 }));
+const lookAtSleep = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../project-sleep.js', () => ({ lookAtSleep }));
 vi.mock('../pr-state-freshness.js', () => ({
   startPrStateFreshness: starts.stateFreshness.mockImplementation(() => stops.stateFreshness),
 }));
@@ -57,7 +59,10 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     const stop = startGitHubQuotaServices({ isPeerDashboard: false });
     for (const start of Object.values(starts)) expect(start).toHaveBeenCalledTimes(1);
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: false });
-    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: false });
+    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: false }, { beforeStart: expect.any(Function) });
+    // PAN-7684: what rests is known before the first pulse.
+    await (starts.state.mock.calls[0]![1] as { beforeStart: () => Promise<void> }).beforeStart();
+    expect(lookAtSleep).toHaveBeenCalledTimes(1);
     expect(connection.start).toHaveBeenCalledTimes(1);
     expect(connection.stop).not.toHaveBeenCalled();
     stop();
@@ -75,7 +80,7 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     expect(socket.start).not.toHaveBeenCalled();
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: true });
     expect(starts.rateLimited).toHaveBeenCalledTimes(1);
-    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: true });
+    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: true }, { beforeStart: expect.any(Function) });
     stop();
     expect(stops.freshness).toHaveBeenCalledTimes(1);
     expect(stops.rateLimited).toHaveBeenCalledTimes(1);

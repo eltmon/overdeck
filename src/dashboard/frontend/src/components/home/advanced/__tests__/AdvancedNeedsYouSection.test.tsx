@@ -1,10 +1,11 @@
 /** PAN-6033 WI-12 — Advanced Needs you: agent and waiting columns, never truncated. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
 import { makeActions } from './fixtures';
 import { AdvancedNeedsYouSection } from '../AdvancedNeedsYouSection';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../../lib/needsYouPush';
 
 vi.mock('../../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
 
@@ -39,6 +40,15 @@ describe('AdvancedNeedsYouSection', () => {
     const row = screen.getByTestId('advanced-needs-you-row');
     expect(row).toHaveTextContent('work · claude-code · fable-5');
     expect(row).toHaveTextContent('8m ago');
+  });
+
+  it('makes the name of a project that could not be checked a button (PAN-7746)', () => {
+    useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'orca', name: 'orca' }] } });
+    render(<AdvancedNeedsYouSection cards={[]} agentsById={agents} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: 'orca' }));
+    expect(window.location.pathname).toBe('/command-deck/orca');
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    window.history.pushState({}, '', '/');
   });
 
   it('renders every card with no Show more', () => {

@@ -15,17 +15,20 @@
  * Jira (PAN-6508) never passes through the Worker either: a Jira automation rule posts ids to a
  * trigger, and `factory-jira.ts` builds its command on the machine from what it reads back from
  * Jira, so a `jira` envelope is unrecognized.
+ * Google Chat (PAN-7672) events reach the Worker, which forwards a body rebuilt without Google's
+ * tokens; ./google-chat holds the one reader of that body.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
- * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
+ * imports nothing but ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
  * frames module (which imports DelegationProvider from here instead).
  */
 
-import { parseTrackerIssueUrl } from "./tracker-issue-ref"
+import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
+import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
-export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally", "jira"] as const
+export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally", "jira", "google-chat"] as const
 export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
 export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
 export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
@@ -52,6 +55,8 @@ export type DelegationReplyAddress =
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
   | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
+  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message. */
+  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -104,7 +109,8 @@ export interface DelegationEnvelopeV2 {
   readonly actorId: string
   /**
    * The verified webhook body as UTF-8 JSON text. For a Slack button click it is the JSON of the
-   * form's `payload` field (PAN-6141 D-7).
+   * form's `payload` field (PAN-6141 D-7). For Google Chat it is the body googleChatForwardBody
+   * built from the verified one, without Google's tokens (PAN-7672 D-6).
    */
   readonly body: string
 }
@@ -168,6 +174,9 @@ function trimmedText(value: unknown): string | null {
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
 }
+
+/** A whole message that asks to stop, in GitHub and Google Chat. */
+const STOP_WORD = /^stop[.!]?$/i
 
 /** What a provider adapter reads from a verified body. */
 type DelegationFacts = {
@@ -237,12 +246,15 @@ function slackSubject(text: string): DelegationSubject | null {
   for (const match of text.matchAll(SLACK_LINK)) {
     const url = match[1]!
     const ref = parseTrackerIssueUrl(url)
-    if (ref === null) continue
-    return ref.tracker === "github"
-      ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
-      : { tracker: "linear", ref: ref.identifier, url }
+    if (ref !== null) return trackerSubject(ref, url)
   }
   return null
+}
+
+function trackerSubject(ref: TrackerIssueUrlRef, url: string): DelegationSubject {
+  return ref.tracker === "github"
+    ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
+    : { tracker: "linear", ref: ref.identifier, url }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -393,6 +405,43 @@ function slackFacts(body: Obj): DelegationFacts | null {
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
   return { ...common, action: starts ? "start" : "steer", text: inbound.text }
+}
+
+/** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
+function googleChatSubject(text: string): DelegationSubject | null {
+  for (const url of googleChatWords(text)) {
+    const ref = parseTrackerIssueUrl(url)
+    if (ref !== null) return trackerSubject(ref, url)
+  }
+  return null
+}
+
+/**
+ * Google Chat adapter (PAN-7672), a map over readGoogleChatEvent. A mention starts work, also inside
+ * a thread: only the machine knows whether work already runs there (D-12). A reply in a direct
+ * message's thread steers, any other direct message starts, and a click on a card is an answer. A
+ * message that is only "stop" stops (PAN-7718 D-3). A start carries the text it quotes as `context`; a
+ * reply in a thread can only quote its own thread, so its quote is dropped.
+ *
+ * A message names no connection, so there is nothing to compare with the envelope's; a click carries
+ * the connection its card belongs to.
+ */
+function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts | null {
+  const inbound = readGoogleChatEvent(body)
+  if (inbound === null) return null
+  const common = {
+    installationId: inbound.install ?? install.installationId,
+    actorId: inbound.actorId,
+    eventId: inbound.eventId,
+    subject: inbound.source === "action" ? null : googleChatSubject(inbound.text),
+    sessionId: googleChatThreadKey(inbound.space, inbound.thread),
+    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
+    text: inbound.text,
+  } as const
+  if (inbound.source === "action") return { ...common, action: "answer" }
+  if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
+  if (inbound.direct && inbound.threadReply) return { ...common, action: "steer" }
+  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -578,7 +627,7 @@ function githubFacts(body: Obj, install: DelegationInstall): DelegationFacts | n
     const text = githubRequest(comment["body"], github.mention)
     if (commentId === null || actorId === null || text === null) return null
     const facts = { ...common, actorId, eventId: `comment:${commentId}` }
-    if (/^stop[.!]?$/i.test(text)) return { ...facts, action: "stop" }
+    if (STOP_WORD.test(text)) return { ...facts, action: "stop" }
     return { ...facts, action: "start", ...(text !== "" ? { text } : {}) }
   }
   if (action === "opened") {
@@ -647,6 +696,8 @@ function factsOf(body: Obj, install: DelegationInstall, kind: "created" | "promp
       return githubFacts(body, install)
     case "rally":
       return rallyFacts(body)
+    case "google-chat":
+      return googleChatFacts(body, install)
     case "jira":
       // Jira events arrive through a trigger; factory-jira.ts builds the command itself (PAN-6508).
       return null
@@ -813,6 +864,12 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
     const site = nonEmpty(value["site"])
     const issueKey = nonEmpty(value["issueKey"])
     return site === null || issueKey === null ? undefined : { kind: "jira-issue", site, issueKey }
+  }
+  if (value["kind"] === "google-chat-thread") {
+    const space = nonEmpty(value["space"])
+    const { thread, direct } = value
+    if (space === null || !stringOrNull(thread) || typeof direct !== "boolean" || googleChatThreadKey(space, thread) === null) return undefined
+    return { kind: "google-chat-thread", space, thread, direct }
   }
   return undefined
 }

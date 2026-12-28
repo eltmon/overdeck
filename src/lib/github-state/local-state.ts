@@ -45,6 +45,11 @@ export interface LocalDefaultBranch {
    * say, and when the project's CI runs on another branch.
    */
   workflows?: string | null;
+  /** The branch, and the date of its newest commit (PAN-7680). Both or none: left out when GitHub did not say the date, and in what an older version saved. */
+  name?: string;
+  committedAt?: string;
+  /** The repository as GitHub calls it now: another name than the one that was asked about after a rename (PAN-7743). */
+  nameOnGitHub?: string;
 }
 
 export interface RefreshOptions {

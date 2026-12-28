@@ -1,5 +1,6 @@
 import { openDatabase, type SqliteDatabase } from '../../database/driver.js';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'fs/promises';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'os';
 import { dirname, join, sep } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,6 +144,14 @@ describe('docs index builder', { timeout: 30_000 }, () => {
     } finally {
       db.close();
     }
+  });
+
+  it('removes what a killed build left, before it builds (PAN-7770)', async () => {
+    const left = `.pan-docs-index-tmp/docs-index.${spawnSync(process.execPath, ['-e', '']).pid}.1.tmp.sqlite`;
+    await writeFixture(left, 'x');
+    await writeFixture('docs/guide.md', '# First\n\nAlpha docs.\n');
+    await buildDocsIndex({ outputPath: join(rootDir, 'dist', 'docs-index.sqlite'), rootDir, syncSourcesRoot, config: docsConfig(), embeddingFn: testEmbeddingFn() });
+    await expect(stat(join(rootDir, left))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('survives output directory cleanup while embeddings are being generated', async () => {

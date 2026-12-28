@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import { deleteLocalBranch } from '../git/branch-delete.js';
-import { verifyBranchMergedImpl } from '../lifecycle/verify-merged.js';
+import { verifyBranchMergedImpl, type VerifyBranchMergedOptions } from '../lifecycle/verify-merged.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
@@ -35,6 +35,8 @@ export interface ReapIssueResidueOptions {
   dockerResidue?: IssueDockerResidue | null;
   /** PAN-6066: return no lines when the call did nothing (patrol path only). */
   silentWhenNothingDone?: boolean;
+  /** PAN-7527: the merged pull request, when the close-out of the issue has just read it. */
+  readPullRequest?: VerifyBranchMergedOptions['readPullRequest'];
 }
 
 export async function reapIssueResidue(
@@ -97,7 +99,7 @@ export async function reapIssueResidue(
   let reapDisk: boolean;
   let spanning = false;
   try {
-    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true });
+    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true, ...(options.readPullRequest ? { readPullRequest: options.readPullRequest } : {}) });
     reapDisk = verdict.success && !verdict.skipped;
     spanning = verdict.spanning === true;
     mergeProof = verdict.success
@@ -118,6 +120,7 @@ export async function reapIssueResidue(
   // PAN-6944: a spanning issue also needs every member's own merge proof, clean
   // member worktrees and no commit outside each merged PR, or every worktree stays.
   let dirtyReason: string | null = null;
+  let mayBeOpen = false;
   let members: IssueMemberRoot[] = [];
   if (reapDisk) {
     dirtyReason = await workLostByRemoval(workspacePath, issueId.toUpperCase(), 'merged');
@@ -136,6 +139,7 @@ export async function reapIssueResidue(
       if (notClosed) {
         dirtyReason = notClosed;
         reapDisk = false;
+        mayBeOpen = true;
       }
     }
   }
@@ -148,7 +152,8 @@ export async function reapIssueResidue(
   // there is anything to tear down; `undefined`/`null` (reactive close path,
   // or Docker unreadable) tears down unconditionally as before.
   const docker = options.dockerResidue;
-  const runTeardown = !docker || docker.stack || (docker.volumes && reapDisk);
+  // PAN-7527: opened again a moment ago, or nobody knows: then its stack goes on running.
+  const runTeardown = !mayBeOpen && (!docker || docker.stack || (docker.volumes && reapDisk));
   if (runTeardown) {
     didWork = true;
     try {

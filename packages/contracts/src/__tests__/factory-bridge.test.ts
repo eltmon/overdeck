@@ -21,6 +21,7 @@ import {
   type DelegationInstall,
   githubOwnWords,
 } from "../factory-bridge"
+import { googleChatForwardBody } from "../google-chat"
 
 const BASE_INSTALL: DelegationInstall = { provider: "linear", installationId: "org-1" }
 
@@ -123,8 +124,8 @@ describe("factory-bridge contract", () => {
     expect(DELEGATION_DEDUPE_MS).toBe(2 * INTEGRATION_HOLD_MS)
   })
 
-  it("lists linear, slack, github, rally and jira as delegation providers", () => {
-    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira"])
+  it("lists linear, slack, github, rally, jira and google-chat as delegation providers", () => {
+    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira", "google-chat"])
   })
 
   it("treats capabilities as unavailable unless explicitly true", () => {
@@ -1027,6 +1028,135 @@ describe("jira delegations (PAN-6508)", () => {
       { kind: "jira-issue", site: "https://acme.atlassian.net" },
     ]) {
       expect(parseDelegationCommand(JSON.stringify({ ...JIRA_START, replyTo }))).toEqual({ ok: false, code: "malformed" })
+    }
+  })
+})
+
+describe("google chat delegations (PAN-7672)", () => {
+  const PERSON = "1234567890"
+  const INSTALL: DelegationInstall = { provider: "google-chat", installationId: "42", capabilities: { start: true, stop: true, steer: true, answer: true } }
+  const user = { name: `users/${PERSON}`, displayName: "Ada", type: "HUMAN" }
+
+  function message(overrides: Record<string, unknown> = {}, spaceType = "SPACE"): Record<string, unknown> {
+    return {
+      chat: {
+        user,
+        messagePayload: {
+          space: { name: "spaces/S-1", spaceType },
+          message: { name: "spaces/S-1/messages/m1.m1", sender: user, argumentText: "fix the login", thread: { name: "spaces/S-1/threads/t_1" }, ...overrides },
+        },
+      },
+    }
+  }
+  function click(overdeckInstall = "42", overdeckValue = "tok_abc", spaceType = "SPACE"): Record<string, unknown> {
+    return {
+      commonEventObject: { parameters: { overdeckValue, overdeckInstall } },
+      chat: {
+        user,
+        eventTime: "2026-12-27T10:00:05Z",
+        buttonClickedPayload: { space: { name: "spaces/S-1", spaceType }, message: { name: "spaces/S-1/messages/c1", thread: { name: "spaces/S-1/threads/t_1" } } },
+      },
+    }
+  }
+  function envelope(body: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      v: 2,
+      eventId: DELIVERY_ID,
+      provider: "google-chat",
+      installationId: "42",
+      receivedAt: 1_700_000_000_000,
+      actorId: PERSON,
+      body: JSON.stringify(body),
+      ...overrides,
+    }
+  }
+
+  it("decodes a mention, a direct message, a threaded direct message and a click", () => {
+    const clicked = `act:S-1:c1:2026-12-27T10:00:05Z:${PERSON}`
+    const cases = [
+      { body: message(), action: "start", id: "msg:S-1:m1.m1", direct: false },
+      { body: message({ threadReply: true }), action: "start", id: "msg:S-1:m1.m1", direct: false },
+      { body: message({}, "DIRECT_MESSAGE"), action: "start", id: "msg:S-1:m1.m1", direct: true },
+      { body: message({ threadReply: true }, "DIRECT_MESSAGE"), action: "steer", id: "msg:S-1:m1.m1", direct: true },
+      { body: click(), action: "answer", id: clicked, direct: false },
+      { body: click("42", "tok_abc", "DIRECT_MESSAGE"), action: "answer", id: clicked, direct: true },
+    ]
+    for (const { body, action, id, direct } of cases) {
+      const replyTo = { kind: "google-chat-thread", space: "S-1", thread: "t_1", direct }
+      const result = decodeDelegation(envelope(body), INSTALL)
+      expect(result).toMatchObject({
+        ok: true,
+        disposition: "run",
+        command: { provider: "google-chat", installationId: "42", actorId: PERSON, action, event: { id }, sessionId: "3-S-1-t_1", replyTo, text: action === "answer" ? "tok_abc" : "fix the login" },
+      })
+      if (!result.ok) throw new Error("expected a command")
+      expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+    }
+  })
+
+  it("decodes stop in a space and a direct message, and not in a longer text or a click", () => {
+    const actionOf = (body: unknown): string | null => {
+      const result = decodeDelegation(envelope(body), INSTALL)
+      return result.ok ? result.command.action : null
+    }
+    for (const argumentText of ["stop", "Stop.", " stop! "]) {
+      expect(actionOf(message({ argumentText }))).toBe("stop")
+      expect(actionOf(message({ argumentText }, "DIRECT_MESSAGE"))).toBe("stop")
+      expect(actionOf(message({ argumentText, threadReply: true }, "DIRECT_MESSAGE"))).toBe("stop")
+    }
+    for (const argumentText of ["stop the build", "stop?", "don't stop", "stop PAN-1"]) expect(actionOf(message({ argumentText }))).toBe("start")
+    expect(actionOf(click("42", "stop"))).toBe("answer")
+    const stop = decodeDelegation(envelope(message({ argumentText: "stop" })), INSTALL)
+    if (!stop.ok) throw new Error("expected a command")
+    expect(stop.command).not.toHaveProperty("text")
+    expect(parseDelegationCommand(encodeDelegationCommand(stop.command))).toEqual({ ok: true, command: stop.command })
+  })
+
+  it("carries the quote as context", () => {
+    const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "users/7" } }
+    const mention = message({ argumentText: "fix PAN-123", quotedMessageMetadata })
+    // As the Worker forwards it: the snapshot's other fields are gone, and the text is already cut.
+    const forwarded = googleChatForwardBody(mention)!
+    expect(forwarded).not.toContain("users/7")
+    const start = decodeDelegation({ ...envelope({}), body: forwarded }, INSTALL)
+    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", context: "x".repeat(8_000) } })
+    const reply = decodeDelegation(envelope(message({ threadReply: true, quotedMessageMetadata }, "DIRECT_MESSAGE")), INSTALL)
+    expect(reply).toMatchObject({ ok: true, command: { action: "steer" } })
+    if (reply.ok) expect(reply.command).not.toHaveProperty("context")
+    const plain = decodeDelegation(envelope(message()), INSTALL)
+    if (plain.ok) expect(plain.command).not.toHaveProperty("context")
+  })
+
+  it("reads the first issue link of a message, and none of a click", () => {
+    const subjectOf = (argumentText: string) => {
+      const result = decodeDelegation(envelope(message({ argumentText })), INSTALL)
+      return result.ok ? result.command.subject : undefined
+    }
+    expect(subjectOf("please (see https://github.com/Acme/web/issues/42), then https://github.com/acme/web/issues/43")).toEqual({
+      tracker: "github",
+      ref: "acme/web#42",
+      url: "https://github.com/Acme/web/issues/42",
+    })
+    expect(subjectOf(`fix <${ISSUE_URL}>.`)).toEqual({ tracker: "linear", ref: "ENG-12", url: ISSUE_URL })
+    expect(subjectOf("fix https://example.com/issues/1")).toBeNull()
+    expect(decodeDelegation(envelope(click()), INSTALL)).toMatchObject({ command: { subject: null } })
+  })
+
+  it("rejects a click of another connection, another actor and a body that is not work", () => {
+    expect(decodeDelegation(envelope(click("43")), INSTALL)).toMatchObject({ ok: false, code: "cross_install" })
+    expect(decodeDelegation(envelope(message()), { ...INSTALL, installationId: "43" })).toMatchObject({ ok: false, code: "cross_install" })
+    for (const body of [message(), click()]) expect(decodeDelegation(envelope(body, { actorId: "7" }), INSTALL)).toMatchObject({ ok: false, code: "spoofed_actor" })
+    expect(decodeDelegation(envelope({ chat: { user } }), INSTALL)).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("rejects a persisted reply address with a malformed space or thread, or without direct", () => {
+    const result = decodeDelegation(envelope(message({ thread: undefined })), INSTALL)
+    if (!result.ok) throw new Error("expected a command")
+    expect(result.command.replyTo).toEqual({ kind: "google-chat-thread", space: "S-1", thread: null, direct: false })
+    const direct = false
+    for (const replyTo of [{ space: "", thread: null, direct }, { space: "S-1", direct }, { space: "S/1", thread: null, direct }, { space: "S-1", thread: "", direct }, { space: "S-1", thread: null }, { space: "S-1", thread: null, direct: "yes" }]) {
+      const text = JSON.stringify({ ...result.command, replyTo: { kind: "google-chat-thread", ...replyTo } })
+      expect(parseDelegationCommand(text)).toEqual({ ok: false, code: "malformed" })
     }
   })
 })

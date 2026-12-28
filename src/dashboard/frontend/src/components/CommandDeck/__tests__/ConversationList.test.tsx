@@ -857,6 +857,58 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
     expect(rowByName('wakes-soon')).toBeInTheDocument();
   });
 
+  describe('a settled row under the mouse (PAN-7712)', () => {
+    const settled = (id: number, name: string, day: number, extra: Record<string, unknown> = {}) =>
+      triageConv(id, name, { settledAt: `2026-09-0${day}T00:00:00.000Z`, settleReason: 'merge', ...extra });
+    const rows = (wokenFields: Record<string, unknown> = {}) => [settled(1, 'newer', 3), settled(2, 'under-mouse', 2, wokenFields), settled(3, 'older', 1)];
+    const wake = { settledAt: null, settleReason: null };
+    const order = () => [...document.querySelectorAll('[data-conversation-name]')].map((el) => el.getAttribute('data-conversation-name'));
+    const enter = (name: string, pointerType: string) => fireEvent.pointerOver(rowByName(name), { pointerType });
+    const update = (client: QueryClient, next: unknown[]) => act(async () => {
+      client.setQueryData(['conversations'], next);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    beforeEach(() => {
+      localStorage.setItem('commandDeck.sections.expanded', JSON.stringify(['settled']));
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
+        url === '/api/conversations/triage' ? { conversations: [], notFound: [], rejected: [] } : url.startsWith('/api/conversations') ? rows(wake) : [])));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('keeps its place when the conversation wakes, and moves to Inbox when the mouse leaves', async () => {
+      const client = renderRows(rows());
+      enter('under-mouse', 'mouse');
+      await update(client, rows(wake));
+      expect(order()).toEqual(['newer', 'under-mouse', 'older']);
+
+      fireEvent.pointerLeave(document.querySelector('[data-component="conversation-list-rows"]')!, { pointerType: 'mouse' });
+      expect(order()).toEqual(['under-mouse', 'newer', 'older']);
+    });
+
+    it('moves when the mouse goes to another row', async () => {
+      const client = renderRows(rows());
+      enter('under-mouse', 'mouse');
+      await update(client, rows(wake));
+      enter('older', 'mouse');
+      expect(order()).toEqual(['under-mouse', 'newer', 'older']);
+    });
+
+    it('moves at once under a finger', async () => {
+      const client = renderRows(rows());
+      enter('under-mouse', 'touch');
+      await update(client, rows(wake));
+      expect(order()).toEqual(['under-mouse', 'newer', 'older']);
+    });
+
+    it('moves at once when the user unsettles it there', async () => {
+      renderRows(rows());
+      enter('under-mouse', 'mouse');
+      fireEvent.click(screen.getByRole('checkbox', { name: /Unsettle under-mouse/ }));
+      await waitFor(() => expect(order()).toEqual(['under-mouse', 'newer', 'older']));
+    });
+  });
+
   it('shows "Inbox clear" when only Snoozed/Settled have rows', () => {
     renderRows([triageConv(1, 'settled-1', { settledAt: '2026-09-01T00:00:00.000Z' })]);
     expect(screen.getByText('Inbox clear')).toBeInTheDocument();

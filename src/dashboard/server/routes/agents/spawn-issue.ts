@@ -34,8 +34,7 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
-import { readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
-import { ensureWorkspaceSyncExclude } from '../../../../lib/workspace-manager/sync-exclude.js';
+import { hideStartGateSyncOutput, readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../lib/remote/workspace-metadata.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
@@ -736,6 +735,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_git_refused', { issueId, workspacePath, reason: workspaceGit.reason }));
     }
 
+    let statusGit = workspaceGit; // PAN-7728: the hide below can change which environment reads the status.
     // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried Overdeck's sync output, so the gate below reads the
     // healed tree. PAN-6944: only a wrapper is a polyrepo project; a members home never is (member-attach refuses it), so it is single.
     const polyrepoWorkspace = projectConfig?.workspace?.type === 'polyrepo' ? projectConfig.workspace.repos : undefined;
@@ -745,8 +745,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.polyrepo_gitignore_heal', { issueId, workspacePath, ...heal }));
       }
     } else if (!polyrepoWorkspace && workspaceGit?.trusted) {
-      // PAN-5395: hide single-repo .claude/ sync output (worktree exclude) so workspaces made before the fix start.
-      const syncExclude = yield* Effect.promise(() => ensureWorkspaceSyncExclude(workspacePath));
+      const { git, syncExclude } = yield* Effect.promise(() => hideStartGateSyncOutput(issueId, workspacePath, workspaceGit));
+      statusGit = git;
       if (syncExclude.status === 'written' || syncExclude.warning) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_sync_exclude', { issueId, workspacePath, ...syncExclude }));
       }
@@ -761,9 +761,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // the user clicked one of the three modal buttons).
     const acknowledgeDirtyWorkspace = (body as any).acknowledgeDirtyWorkspace === true;
     // PAN-4683: uncommitted changes never reach a remote VM, so the check stays when the local workspace exists.
-    if (!acknowledgeDirtyWorkspace && (!remoteRequested || existsSync(workspacePath)) && workspaceGit?.trusted !== false) {
+    if (!acknowledgeDirtyWorkspace && (!remoteRequested || existsSync(workspacePath)) && statusGit?.trusted !== false) {
       try {
-        const gateGit = workspaceGit?.trusted ? workspaceGit : { trusted: true as const };
+        const gateGit = statusGit?.trusted ? statusGit : { trusted: true as const };
         const statusOut = yield* Effect.promise(() => readStartGateStatus(workspacePath, gateGit));
         if (statusOut.trim() && !isOnlyOverdeckRuntimeWorkspaceChanges(statusOut, { polyrepoWrapper: Boolean(polyrepoWorkspace) })) {
           const diffOut = yield* Effect.promise(() => readStartGateDiffStat(workspacePath, gateGit));

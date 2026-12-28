@@ -75,6 +75,7 @@
  * closed is no candidate, and who closed it is read again right before its close-out. What keeps it from being
  * finished is said in an entry of its own (`closed-ticket-entry.ts`), because the dashboard shows an outlook only for open issues.
  */
+import { waitsForFirstLists } from '../github-quota/first-start.js';
 import { existsSync } from 'node:fs';
 
 import { CLOSE_OUT_HOLD_ACTIVITY_PREFIX, type ActivityAudience } from '@overdeck/contracts';
@@ -383,7 +384,7 @@ async function tellClosedHolds(issueId: string, by: number, holds: readonly Clos
 }
 
 export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOutDeps): Promise<string[]> {
-  if (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS) return [];
+  if (waitsForFirstLists(now) || (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS)) return [];
   lastScanAt = now;
   firstScanAt ??= now;
 

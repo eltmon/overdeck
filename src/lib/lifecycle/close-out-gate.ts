@@ -90,6 +90,13 @@ export async function pullRequestOf(facts: CloseOutFacts, issueId: string): Prom
   return { issueId: id, pr: chooseAmongBranches(ofBranch.map((pr) => ({ pr, state: pr.state, mergedAt: pr.mergedAt ?? null })))?.pr ?? null };
 }
 
+/** The merged pull request of the issue, when the facts alone say it (PAN-7527). Asks nothing. */
+export async function mergedPullRequestIn(facts: CloseOutFacts, issueId: string): Promise<IssuePrEndpointResponse | null> {
+  if (adoptedHomePullRequest(issueId) !== null || [...facts.onBranch.values()].some((answer) => 'error' in answer)) return null;
+  const answer = await pullRequestOf(facts, issueId);
+  return answer.pr?.mergedAt ? answer : null;
+}
+
 /** The dependencies of `readCloseOutHolds`, reading from the facts. */
 export function holdDepsOf(facts: CloseOutFacts, { github }: { github: NonNullable<LifecycleContext['github']> }): Partial<CloseOutHoldDeps> {
   const slug = `${github.owner}/${github.repo}`.toLowerCase();

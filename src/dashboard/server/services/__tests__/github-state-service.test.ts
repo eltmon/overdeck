@@ -28,10 +28,11 @@ import { resetPrEventsForTests, verdictStands } from '../../../../lib/github-sta
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
-import { networkCall, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { networkCall, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { gitHubLocalStateSnapshot, gitHubReaderStatus, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
+import { gitHubLocalStateSnapshot, gitHubReaderStatus, gitHubRepositoriesWaitedOn, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 
 const MINUTE = 60_000;
 const SHA = 'a'.repeat(40);
@@ -68,6 +69,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   stop();
+  setResting(NOTHING_RESTS, 0);
   vi.useRealTimers();
   vi.restoreAllMocks();
   await flushLedgerWrites();
@@ -115,6 +117,23 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     release();
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('names the repositories somebody waits on: a hold here, one of the Deacon, and a wait for a pull request (PAN-7680)', async () => {
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
+    for (const name of ['o/held', 'o/deacon', 'o/waited']) github.add(name, { prs: [{ number: 7 }] });
+    await started({ listRepositories: async () => ['O/R', 'O/Held', 'O/Deacon', 'O/Waited'] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
+    const release = gitHubLocalState()!.hold('O/Held');
+    await gitHubLocalStateSnapshot({ hold: ['o/deacon'] });
+    const releaseWait = githubStateSource().holdInterest('pr:github.com/o/waited#7');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gitHubRepositoriesWaitedOn().sort()).toEqual(['o/deacon', 'o/held', 'o/waited']);
+    release();
+    releaseWait();
+    await vi.advanceTimersByTimeAsync(REMOTE_HOLD_MS);
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
   });
 
   it.each([
@@ -170,6 +189,92 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     const waiting = gitHubLocalState()!.refresh();
     stop();
     await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it('waits for beforeStart, but at most 5 seconds, and starts also when it fails (PAN-7684)', async () => {
+    let looked = (): void => undefined;
+    await started({ beforeStart: () => new Promise((resolve) => { looked = resolve; }) });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(0);
+    looked();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    stop();
+    await started({ beforeStart: () => new Promise(() => undefined) });
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(github.count(0, Infinity, 'graphql')).toBe(2);
+    stop();
+    await started({ beforeStart: async () => { throw new Error('no database'); } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('a lacking answer does not ask about a resting repository, a change and a person do (PAN-7684)', async () => {
+    github.add('o/awake');
+    setResting({ projects: ['r'], repositories: ['o/r'], linear: false }, 24 * 60 * MINUTE);
+    await started({ listRepositories: async () => ['O/R', 'o/awake'] });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const about = () => github.requests.filter((request) => request.repositories.some((name) => name.toLowerCase() === 'o/r')).length;
+    const local = gitHubLocalState()!;
+    await local.refresh({ repository: 'O/R' });
+    await gitHubLocalStateSnapshot({ refresh: 'O/R' });
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(about()).toBe(0);
+
+    const ask = async (refresh: () => Promise<unknown>) => {
+      const answered = refresh();
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      await answered;
+      return about();
+    };
+    expect(await ask(() => local.refresh({ repository: 'o/r', changed: true }))).toBe(1);
+    expect(await ask(() => local.refresh({ repository: 'o/r', soon: true }))).toBe(2);
+    expect(await ask(() => gitHubLocalStateSnapshot({ refresh: 'o/r', changed: true }))).toBe(3);
+    expect(await ask(() => withDeliberateLane(() => local.refresh({ repository: 'o/r' })))).toBe(4);
+    // It wakes up: one pulse, and nobody has to ask.
+    expect(await ask(async () => setResting(NOTHING_RESTS, 0))).toBeGreaterThan(4);
+  });
+
+  it('does not ask about a repository with a lasting failure, a change and a person do (PAN-7746)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    github.add('o/unreadable', { unreadable: 'Resource not accessible' });
+    // Unattended, so that a full pulse comes only every 30 minutes.
+    await started({ listRepositories: async () => ['o/r', 'o/unreadable'], attended: async () => false });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    // A full pulse asks about both, so only an ask about this one counts.
+    const about = () => github.requests.filter((request) => request.repositories.join() === 'o/unreadable').length;
+    const local = gitHubLocalState()!;
+    const ask = async (refresh: () => Promise<unknown>) => {
+      // The reader itself holds back a repeated ask about a failed repository for 5 minutes.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      const before = about();
+      const answered = refresh();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await answered;
+      return about() - before;
+    };
+    expect(await ask(() => local.refresh({ repository: 'O/Unreadable' }))).toBe(0);
+    expect(await ask(() => gitHubLocalStateSnapshot({ refresh: 'o/unreadable' }))).toBe(0);
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable', changed: true }))).toBe(1);
+    expect(await ask(() => withDeliberateLane(() => local.refresh({ repository: 'o/unreadable' })))).toBe(1);
+
+    // A check that works again ends it, so a later missing answer asks as before.
+    github.add('o/unreadable');
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable', changed: true }))).toBe(1);
+    expect(gitHubReaderStatus()!.repositories['o/unreadable']!.failure).toBeNull();
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable' }))).toBe(1);
+  });
+
+  it('a request about all is answered from a fresh pulse while one repository rests (PAN-7684)', async () => {
+    github.add('o/awake');
+    setResting({ projects: ['r'], repositories: ['o/r'], linear: false }, 24 * 60 * MINUTE);
+    await started({ listRepositories: async () => ['O/R', 'o/awake'] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    await gitHubLocalStateSnapshot({ refresh: true });
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
   });
 
   it('serves when the config cannot be read', async () => {

@@ -17,6 +17,7 @@ import { startGitHubQuotaPublisher } from './github-quota.js';
 import { startGitHubStateService } from './github-state-service.js';
 import { startPrStateFreshness } from './pr-state-freshness.js';
 import { startPrWebhookFreshness } from './pr-webhook-freshness.js';
+import { lookAtSleep } from './project-sleep.js';
 
 /** Starts the services; returns one stop for all of them. */
 export function startGitHubQuotaServices(options: { readonly isPeerDashboard: boolean }): () => void {
@@ -33,7 +34,7 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
     isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry(),
     isPeerDashboard ? () => undefined : startEventRecords(),
     registerGitHubRateLimitedTelemetry(),
-    startGitHubStateService({ isPeerDashboard }),
+    startGitHubStateService({ isPeerDashboard }, { beforeStart: () => lookAtSleep() }), // PAN-7684: the first pulse leaves out what rests
     startPrStateFreshness(),
   ];
   return () => {

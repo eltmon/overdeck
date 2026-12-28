@@ -1103,6 +1103,30 @@ read that fails makes the ready set unknown, never empty, so a live batch
 survives an outage. The batch window stays GitHub-only; see
 [MERGE-TRAIN.md](MERGE-TRAIN.md#the-ready-set).
 
+### What a merge asks GitHub (PAN-7523)
+
+One try of an automatic merge asks three times whether the pull request is ready, each time live, and no look takes
+anything from an earlier one. A push, a red check or a withdrawn approval in between stops it at the next look.
+
+| Step | Requests |
+|---|---:|
+| 1. May it merge by itself? (`isAutoMergeEligible`: facts 2, approval 1, labels 1) | 4 |
+| 2. Is it ready? (`askGate`: the facts of step 1, the approval again) | 1 |
+| Is main red, is the ticket closed | 2 |
+| 3. Is it ready? (`forgeMergeGate`, which every merge passes, also one by hand: facts 2, approval 1) | 3 |
+| The pull request of the branch | 1 |
+| 4. Its state, statuses and checks, and all check runs of its head | 4 |
+| Its head, right before the two status marks | 1 |
+| The two marks | 2 |
+| 5. Its state, statuses and checks again, and the merge, which names the head that was approved | 4 |
+
+- **The approval is one question** (`defaultReadGitHubReviews`): the head and every review with its number, its commit and
+  the kind of its author. Only a complete answer counts. A page that is cut off, a review without its state or an error
+  beside the data makes the approval unknown, and nothing merges. The scheduler plans the merge again once GitHub answers
+  in full, with a new window to cancel.
+- **When GitHub refuses the merge** (405, 409, 422), step 5 runs again: 3 or 4 requests more. The ceiling of
+  a merge is 25, so one refusal is not reported and a second one is.
+
 ## Review freshness
 
 A review verdict is a PR review against a specific commit. A push after
@@ -1791,6 +1815,19 @@ asks the question anew for its holds and hands the answer on when it is younger
 than 30 seconds. When the issue is due as soon as its merge is found, one answer
 serves both. The patrol finishes one issue before it starts the next.
 
+**The clean-up a minute later asks twice (PAN-7527).** The closed-issue reaper of
+the same process looks for agents, folders and branches that are left. A
+close-out that judged by the question and closed the issue leaves a note in
+memory for 10 minutes (`closed-out-lately.ts`): its merged pull request. A merge
+is final, so the reaper does not look for it again. The rule: a kept answer may
+start work, never end it. So the tracker is asked live whether the issue is
+closed, once before anything is stopped (`issueClosedNow`) and once more before
+anything is removed (`confirmClosedForRemoval`), and git judges at that moment
+whether the branches hold a commit from after the merge. When the second answer
+is not a clear "closed", the Docker stack goes on running too. Without a note, as
+after a restart, after `pan close` or when a person closed the issue, the reaper
+asks 4 or 5 times.
+
 `pan close <id>` reads the state of the issue, and then asks the question once
 for its warnings and for the close-out. When the person takes longer than
 30 seconds to confirm, the close-out asks it anew. `--abandon` and `--residue`
@@ -1887,6 +1924,8 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   `ignored-work.ts`): `.env*` and `.envrc`, a database, a dump or a database's
   data folder, a key, a secrets or credentials file, local configuration
   (`*.local.*`), Terraform state, and anything under `.tmp/`. A gitignored `.devcontainer/` is inspected too.
+  One exception, for the clean-up of a closed ticket only: a left-over file of a killed build of the documentation index
+  (`.pan-docs-index-tmp/docs-index.<pid>.<time>.tmp.sqlite`) that was not changed for a day (`docs/index-temp.ts`, PAN-7770).
 - A git checkout inside a gitignored folder (`vendor/x/`,
   `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
   output and is bounded at 20,000 folders and 16 levels; past a bound the

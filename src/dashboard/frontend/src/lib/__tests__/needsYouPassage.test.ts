@@ -2,15 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   NEEDS_YOU_PASSAGE_ATTR,
-  NEEDS_YOU_PASSAGE_FLASH_MS,
+  NEEDS_YOU_PASSAGE_MARK_MS,
   consumeNeedsYouPassage,
   findNeedsYouPassageElement,
-  pickNeedsYouBlock,
+  reportNeedsYouMessageMissing,
   requestNeedsYouPassage,
   revealNeedsYouPassage,
 } from '../needsYouPassage';
 
 const PAN_3290_ITEM = 'PAN-3290 has an empty leftover workspace, remove it or start the issue?';
+/** What the server sends to the card: the Markdown of the paragraph. */
+const PAN_3290_PASSAGE = '**PAN-3290** has an empty leftover workspace (`workspaces/feature-pan-3290`, no commits, no PR). Remove it, or start the issue?';
+
+function rowWith(html: string): HTMLElement {
+  const row = document.createElement('div');
+  row.setAttribute('data-search-row-id', 'm41');
+  row.innerHTML = html;
+  return row;
+}
 
 function buildRow(): HTMLElement {
   const row = document.createElement('div');
@@ -38,21 +47,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-});
-
-describe('pickNeedsYouBlock (PAN-6356, mirrors src/lib/flywheel/tick-marker.ts)', () => {
-  it('picks the block that names the item\'s ID over the bookmarks paragraph', () => {
-    const blocks = [
-      'PAN-3290 has an empty leftover workspace, remove it or start the issue?',
-      'PAN-6340 merged; the deploy ran clean.',
-      'Bookmarks: PAN-6351 shipped the hover affordance on messages.',
-    ];
-    expect(pickNeedsYouBlock(blocks, PAN_3290_ITEM)).toEqual({ index: 0, anchor: 0 });
-  });
-
-  it('returns null when no block qualifies', () => {
-    expect(pickNeedsYouBlock(['totally unrelated text'], 'PAN-9999 fix the widget')).toBeNull();
-  });
 });
 
 describe('findNeedsYouPassageElement (PAN-6356 FR-8)', () => {
@@ -103,81 +97,146 @@ describe('findNeedsYouPassageElement (PAN-6356 FR-8)', () => {
     expect(element?.tagName).toBe('P');
   });
 
+  it('finds a passage the server cut, in Markdown, and a table row', () => {
+    const long = `${'word one two three four five '.repeat(3)}Should I start <strong>both</strong> fixes in <code>src/lib/a.ts</code>?`;
+    const row = rowWith(`<p>Should we wait?</p><p>${long}</p><table><tbody><tr><td>PAN-7001</td><td>pause the rollout</td></tr></tbody></table>`);
+    expect(findNeedsYouPassageElement(row, '…three four five Should I start **both** fixes in `src/lib/a.ts`?')?.textContent).toContain('Should I start both');
+    expect(findNeedsYouPassageElement(row, 'PAN-7001 · pause the rollout')?.tagName).toBe('TR');
+  });
+
+  it('needs 60 % of the words', () => {
+    const passage = 'one two three four five six seven eight nine ten';
+    expect(findNeedsYouPassageElement(rowWith('<p>one two three four five</p>'), passage)).toBeNull();
+    expect(findNeedsYouPassageElement(rowWith('<p>one two three four five six</p>'), passage)?.tagName).toBe('P');
+  });
+
+  it('takes the shorter block on a tie', () => {
+    const row = rowWith('<p id="long">start both fixes today, or wait for the release</p><p id="short">start both fixes today</p>');
+    expect(findNeedsYouPassageElement(row, 'start both fixes today')?.id).toBe('short');
+  });
+
   it('returns null when the item matches nothing', () => {
     const row = buildRow();
     expect(findNeedsYouPassageElement(row, 'PAN-9999 totally unrelated item')).toBeNull();
   });
 });
 
-describe('revealNeedsYouPassage (PAN-6356 FR-6, FR-7, D7, D9)', () => {
-  it('marks the passage, scrolls it to centre, and clears it after the flash duration', async () => {
-    const root = document.createElement('div');
-    root.appendChild(buildRow());
+describe('revealNeedsYouPassage (PAN-7710)', () => {
+  let root: HTMLElement;
+  let outcomes: string[];
+  const reveal = (passage: string | null = PAN_3290_PASSAGE) =>
+    revealNeedsYouPassage(root, 'm41', passage, (outcome) => outcomes.push(outcome));
+  const marked = () => [...root.querySelectorAll(`[${NEEDS_YOU_PASSAGE_ATTR}]`)];
+
+  beforeEach(() => {
+    outcomes = [];
+    root = document.createElement('div');
     document.body.appendChild(root);
+  });
+  afterEach(() => root.remove());
 
-    revealNeedsYouPassage(root, 'm41', PAN_3290_ITEM);
+  it('scrolls to the passage once, marks it for 6 seconds and reports it', async () => {
+    root.appendChild(buildRow());
+    reveal();
     await vi.advanceTimersByTimeAsync(20);
-
     const li = root.querySelector('li')!;
-    const bookmarksP = root.querySelector('p')!;
-    expect(li).toHaveAttribute(NEEDS_YOU_PASSAGE_ATTR, 'true');
-    expect(li.classList.contains('bg-amber-300/40')).toBe(true);
-    expect(bookmarksP.hasAttribute(NEEDS_YOU_PASSAGE_ATTR)).toBe(false);
+    expect(marked()).toEqual([li]);
+    expect(li).toHaveClass('ring-warning');
+    expect(outcomes).toEqual(['marked']);
+
+    await vi.advanceTimersByTimeAsync(NEEDS_YOU_PASSAGE_MARK_MS - 200);
+    expect(marked()).toEqual([li]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(marked()).toEqual([]);
+    expect(li).not.toHaveClass('ring-warning');
+    expect(li.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(li.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
-
-    await vi.advanceTimersByTimeAsync(NEEDS_YOU_PASSAGE_FLASH_MS);
-    expect(li.hasAttribute(NEEDS_YOU_PASSAGE_ATTR)).toBe(false);
-    expect(li.classList.contains('bg-amber-300/40')).toBe(false);
-
-    document.body.removeChild(root);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('the cancel function removes the highlight early', async () => {
-    const root = document.createElement('div');
+  it('scrolls again only when the virtualizer moved the passage out of view', async () => {
     root.appendChild(buildRow());
-    document.body.appendChild(root);
-
-    const cancel = revealNeedsYouPassage(root, 'm41', PAN_3290_ITEM);
-    await vi.advanceTimersByTimeAsync(20);
     const li = root.querySelector('li')!;
-    expect(li.hasAttribute(NEEDS_YOU_PASSAGE_ATTR)).toBe(true);
-
-    cancel();
-    expect(li.hasAttribute(NEEDS_YOU_PASSAGE_ATTR)).toBe(false);
-
-    document.body.removeChild(root);
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 500 } as DOMRect);
+    vi.spyOn(li, 'getBoundingClientRect').mockReturnValue({ top: 900, bottom: 940 } as DOMRect);
+    reveal();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(li.scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up without error when the row never renders within 10 frames', async () => {
-    const root = document.createElement('div');
-    document.body.appendChild(root);
+  it('marks a passage that renders after its row', async () => {
+    const row = rowWith('');
+    root.appendChild(row);
+    reveal();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(outcomes).toEqual([]);
+    row.innerHTML = buildRow().innerHTML;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(marked()).toEqual([row.querySelector('li')]);
+    expect(outcomes).toEqual(['marked']);
+  });
 
-    expect(() => revealNeedsYouPassage(root, 'never-renders', PAN_3290_ITEM)).not.toThrow();
-    await vi.advanceTimersByTimeAsync(16 * 11);
-    expect(root.querySelector(`[${NEEDS_YOU_PASSAGE_ATTR}]`)).toBeNull();
+  it('marks the new element when React replaced the marked one, without a second scroll', async () => {
+    root.appendChild(buildRow());
+    reveal();
+    await vi.advanceTimersByTimeAsync(1_000);
+    root.replaceChildren(buildRow());
+    await vi.advanceTimersByTimeAsync(200);
+    expect(marked()).toEqual([root.querySelector('li')]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(NEEDS_YOU_PASSAGE_MARK_MS);
+    expect(marked()).toEqual([]);
+    expect(outcomes).toEqual(['marked']);
+  });
 
-    document.body.removeChild(root);
+  it('reports message-only after 2 seconds without a match, and at once without a passage', async () => {
+    root.appendChild(buildRow());
+    reveal('something entirely different');
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(outcomes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(outcomes).toEqual(['message-only']);
+    reveal(null);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(outcomes).toEqual(['message-only', 'message-only']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the cancel function takes the mark off early, and stops a search without a report', async () => {
+    root.appendChild(buildRow());
+    const cancel = reveal();
+    await vi.advanceTimersByTimeAsync(20);
+    cancel();
+    expect(marked()).toEqual([]);
+    reveal('something entirely different')();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(outcomes).toEqual(['marked']);
   });
 });
 
-describe('needs-you passage channel (PAN-6356 D8)', () => {
-  it('consumes a request once and returns null afterward', () => {
-    requestNeedsYouPassage('m41', PAN_3290_ITEM);
-    expect(consumeNeedsYouPassage('m41')).toBe(PAN_3290_ITEM);
+describe('needs-you passage channel (PAN-6356 D8, PAN-7710)', () => {
+  it('hands a request over once, only for its own message', () => {
+    requestNeedsYouPassage('m41', PAN_3290_PASSAGE, vi.fn());
+    expect(consumeNeedsYouPassage('m99')).toBeNull();
+    expect(consumeNeedsYouPassage('m41')?.passage).toBe(PAN_3290_PASSAGE);
     expect(consumeNeedsYouPassage('m41')).toBeNull();
   });
 
-  it('a mismatched id returns null and keeps the slot', () => {
-    requestNeedsYouPassage('m41', PAN_3290_ITEM);
-    expect(consumeNeedsYouPassage('m99')).toBeNull();
-    expect(consumeNeedsYouPassage('m41')).toBe(PAN_3290_ITEM);
-  });
-
-  it('expires after 60 seconds', () => {
+  it('expires after 10 minutes, because reading far back takes many pages', () => {
     const base = Date.now();
     vi.setSystemTime(base);
-    requestNeedsYouPassage('m41', PAN_3290_ITEM);
-    vi.setSystemTime(base + 60_001);
+    requestNeedsYouPassage('m41', null, vi.fn());
+    vi.setSystemTime(base + 600_001);
     expect(consumeNeedsYouPassage('m41')).toBeNull();
+  });
+
+  it('a missing message is reported and its request stays', () => {
+    const onOutcome = vi.fn();
+    requestNeedsYouPassage('m41', PAN_3290_PASSAGE, onOutcome);
+    reportNeedsYouMessageMissing('m99');
+    expect(onOutcome).not.toHaveBeenCalled();
+    reportNeedsYouMessageMissing('m41');
+    expect(onOutcome).toHaveBeenCalledWith('missing');
+    expect(consumeNeedsYouPassage('m41')?.passage).toBe(PAN_3290_PASSAGE);
   });
 });

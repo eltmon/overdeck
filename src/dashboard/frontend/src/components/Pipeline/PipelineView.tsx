@@ -44,6 +44,7 @@ import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
+import { NoTickets, TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 
 // 'todo' (raw backlog) is intentionally excluded from the rendered phases — only
 // Definition-of-Ready issues surface, in the 'ready' lane (PAN-1966). Backlog is
@@ -595,6 +596,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
             No PR
           </button>
         </div>
+        <TicketsBeingRead className="ml-auto" />
       </div>
       <div ref={scrollContainerRef} className="flex-1 overflow-auto">
         {visiblePhases.every((phase) => groupedIssues[phase].length === 0) ? (
@@ -602,7 +604,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
             data-component="pipeline-empty-state"
             className="mx-[22px] mt-[24px] rounded-[18px] border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground"
           >
-            No issues match the selected filters.
+            <NoTickets>No issues match the selected filters.</NoTickets>
           </div>
         ) : (
           <div className="relative w-full" style={{ height: list.totalSize }}>

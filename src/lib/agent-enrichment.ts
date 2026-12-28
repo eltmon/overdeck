@@ -783,12 +783,15 @@ export async function computeAgentEnrichment(
   // can mean between-items or complete; flagging those would flood the surface
   // and destroy the signal this exists to carry.
   const isInteractiveRole = isInteractiveRoleAgent(agentId, role)
+  // PAN-7710 — `idle` alone is no turn end: a session start and a compaction report
+  // it too, and an agent can think for minutes after either.
   // PAN-6144 — a planner rests at a live prompt after finalize (skipKill, PAN-3338).
   // That rest is not a question, so a planner that handed off raises no turn end.
   // Real questions (AskUserQuestion, pane modal, waiting-on-human, pan ask) are
   // detected above and are unaffected.
   const turnEndedWaiting = isInteractiveRole
     && runtimeState?.state === 'idle'
+    && runtimeState.turnEndedAt !== undefined
     && !(role === 'plan' && agentState != null
       && await plannerHasHandedOff(agentState, { getAgentState }))
   const turnEndedDetection: AwaitingInputDetection | null = turnEndedWaiting

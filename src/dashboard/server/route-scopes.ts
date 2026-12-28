@@ -108,10 +108,24 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7680: how old what is known about each project is.
+  { method: 'GET', path: '/api/registered-projects/freshness', scope: 'read:state' },
+  // Only a person checks a project now; the route refuses every other credential.
+  { method: 'POST', path: '/api/registered-projects/refresh', scope: 'approve' },
   // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
   { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
   { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
   { method: 'POST', path: '/api/registered-projects/personal/open', scope: 'approve' },
+  // PAN-7684: several projects at once, and the saved filters. A person only, as above.
+  { method: 'POST', path: '/api/registered-projects/personal/change', scope: 'approve' },
+  { method: 'POST', path: '/api/registered-projects/personal/filters', scope: 'approve' },
+  // PAN-7686: the organizations and repositories the gh account may see. The routes answer only a person.
+  { method: 'GET', path: '/api/github/organizations', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/organizations/repositories', scope: 'read:state' },
+  { method: 'POST', path: '/api/github/organizations/star', scope: 'approve' },
+  // PAN-7685: a person's last look at a project page. Only a person writes it; the route refuses every other credential.
+  { method: 'GET', path: '/api/registered-projects/news', scope: 'read:state' },
+  { method: 'POST', path: '/api/registered-projects/news/seen', scope: 'approve' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },
   // PAN-6896: the phone's Needs-you shows what the GitHub App lacks. POST /api/github/app/connect and
   // POST /api/github/app/check have no row (root credentials only).

@@ -1,0 +1,198 @@
+{
+  "version": "1",
+  "issueId": "PAN-7718",
+  "created": "2026-12-28T04:10:13.009Z",
+  "updated": "2026-12-28T04:54:12.526Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:54Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T04:54:12.526Z"
+    }
+  ],
+  "items": {
+    "chat-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:10:13.009Z",
+      "doneAt": "2026-12-28T04:16:25.369Z"
+    },
+    "chat-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:16:25.369Z"
+    },
+    "chat-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:16:25.369Z"
+    },
+    "chat-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:16:25.369Z"
+    },
+    "chat-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:16:25.369Z"
+    },
+    "chat-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:16:25.864Z",
+      "doneAt": "2026-12-28T04:18:29.830Z"
+    },
+    "chat-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:18:29.830Z"
+    },
+    "chat-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:18:29.830Z"
+    },
+    "chat-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:18:29.830Z"
+    },
+    "chat-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:18:29.830Z"
+    },
+    "chat-posting": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:18:30.387Z",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "chat-posting.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "chat-posting.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "chat-posting.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "chat-posting.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "chat-posting.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:21:01.986Z"
+    },
+    "google-handler": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:21:02.375Z",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-handler.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-handler.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-handler.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-handler.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-handler.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:28:37.613Z"
+    },
+    "google-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:28:38.213Z",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "google-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "google-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "google-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "google-relay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "google-relay.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:30:59.114Z"
+    },
+    "chat-stop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:30:59.817Z",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-stop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-stop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-stop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-stop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-stop.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:33:21.545Z"
+    },
+    "chat-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7718",
+      "claimedAt": "2026-12-28T04:33:22.164Z",
+      "doneAt": "2026-12-28T04:34:30.510Z"
+    },
+    "chat-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:34:30.510Z"
+    },
+    "chat-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:34:30.510Z"
+    },
+    "chat-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:34:30.510Z"
+    },
+    "chat-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T04:34:30.510Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T04:54:12Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7718\n\nPull request: https://github.com/eltmon/overdeck/pull/7745 (head `dfa482a3`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161502965324/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52225891346/job/161502965324  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/overdeck/conversation-questions/__tests__/match.test.ts\u001b[2m > \u001b[22mreads 20,000 messages without comparing each with all others\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/overdeck/conversation-questions/__tests__/match.test.ts\u001b[2m > \u001b[22mreads 20,000 messages without comparing each with all others\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/overdeck/conversation-questions/__tests__/match.test.ts:\u001b[2m420:1\u001b[22m\u001b[39m\n    \u001b[90m418|\u001b[39m\n    \u001b[90m419|\u001b[39m // Comparing each message with every other one would run into the time…\n    \u001b[90m420|\u001b[39m it('reads 20,000 messages without comparing each with all others', () …\n    \u001b[90m   |\u001b[39m \u001b[31m^\u001b[39m\n    \u001b[90m421|\u001b[39m   const list = talk(...Array.from({ length: 10_000 }, (_, index) => [`…\n    \u001b[90m422|\u001b[39m   \u001b[34mexpect\u001b[39m(\u001b[34mmatchQuestions\u001b[39m(list))\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m10_000\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1203 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1205)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

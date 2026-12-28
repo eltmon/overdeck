@@ -542,6 +542,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
 - `/api/github/local-state`
+- `/api/github/organizations`
+- `/api/github/organizations/repositories`
+- `/api/github/organizations/star`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`
 - `/api/github/pull-requests/by-issue/:issueId`
@@ -638,9 +641,15 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/questions/:id/dismiss`
 - `/api/questions/:id/resolve`
 - `/api/registered-projects`
+- `/api/registered-projects/freshness`
+- `/api/registered-projects/news`
+- `/api/registered-projects/news/seen`
 - `/api/registered-projects/personal`
+- `/api/registered-projects/personal/change`
+- `/api/registered-projects/personal/filters`
 - `/api/registered-projects/personal/open`
 - `/api/registered-projects/personal/star`
+- `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
 - `/api/self/cli`
@@ -868,7 +877,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `metrics`
 - `orders`
 - `pipeline`
+- `project-browse`
 - `project-new`
+- `projects`
 - `resources`
 - `sessions`
 - `settings`
@@ -886,6 +897,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `ci_repair`
 - `cli`
 - `close_out`
+- `github_app`
 - `github_state`
 - `issue_poller`
 - `lifecycle`

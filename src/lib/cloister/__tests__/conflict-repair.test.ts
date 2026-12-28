@@ -10,6 +10,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: () => undefined }));
+const resting = vi.hoisted(() => ({ issues: [] as string[] }));
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, resolveProjectFromIssueSync: (issueId: string) => (resting.issues.includes(issueId) ? { projectKey: 'resting', projectName: 'Resting', projectPath: '/resting' } : actual.resolveProjectFromIssueSync(issueId)) };
+});
 
 import {
   __resetConflictRepairStateForTests,
@@ -24,6 +29,7 @@ import { evaluateConflictRepairGate, type ConflictRepairGateResult } from '../me
 import type { GuardedReviewRequestOutcome } from '../request-review-pipeline.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from '../pipeline-journal.js';
 import { emptyPrFacts } from '../pr-facts.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 
 const ISSUE = 'PAN-1166';
 const HEAD_A = 'aaaa1111bbbb2222cccc3333dddd4444eeee5555';
@@ -152,6 +158,22 @@ describe('buildConflictRepairPrompt', () => {
 });
 
 describe('tickConflictRepair', () => {
+  it('asks nothing about an approved PR of a project that rests, and repairs it after the project woke up (PAN-7684)', async () => {
+    approve();
+    const { deps, evaluateGate, deliver } = makeDeps();
+    resting.issues = [ISSUE];
+    setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    try {
+      expect(await tickConflictRepair(deps)).toEqual([]);
+      expect(evaluateGate).not.toHaveBeenCalled();
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+      resting.issues = [];
+    }
+    await tickConflictRepair(deps);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
   it('sends one repair and journals it with the head for a merge-ready but conflicting PR', async () => {
     approve();
     const { deps, deliver, surfaceNeedsYou } = makeDeps();

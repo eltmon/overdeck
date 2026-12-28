@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7747",
+  "created": "2026-12-28T05:10:54Z",
+  "updated": "2026-12-28T05:22:09.038Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The updatedAt of the ticket is the sign that something about it changed. It moves with any change, so a busy ticket with an open page asks once for each change, and never without one.",
+      "recordedAt": "2026-12-28T05:10:54Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A found address is kept in the same way. A newer pull request of the ticket comes from the local state, which is looked at first.",
+      "recordedAt": "2026-12-28T05:10:54Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A pull request that is opened under another branch name would not be found by the question of the page.",
+      "mitigation": "That is so today too. The local state knows the adopted ones and the branches of the ticket."
+    },
+    {
+      "id": "H2",
+      "summary": "Pull request 7689 changes unresolved-threads.ts too, near the same lines.",
+      "mitigation": "This one goes first; 7689 takes it over with the merge of main."
+    }
+  ],
+  "items": {
+    "no-second-question": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "no-second-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "no-second-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "no-second-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "no-second-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "no-second-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "names": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "names.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "names.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "names.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "rule": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    },
+    "rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T05:22:09.038Z"
+    }
+  }
+}

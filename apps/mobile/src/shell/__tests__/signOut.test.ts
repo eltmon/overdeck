@@ -147,6 +147,8 @@ describe('signOut', () => {
     await signOut(deps(calls, { directory }));
     expect(directory.send).not.toHaveBeenCalled();
     expect(calls).not.toContain('push-unregister');
+    // PAN-7699: the revoke deletes the phone's record in the directory, so it must still run.
+    expect(calls).toContain('DELETE /v1/devices/dev-1');
     expect(calls).toContain('reset');
   });
 

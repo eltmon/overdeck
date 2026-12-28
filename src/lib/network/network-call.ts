@@ -90,6 +90,14 @@ export function asWaitedFor<T>(fn: () => T): T {
   return laneContext.run({ ...(lane ? { lane } : {}), waitedFor: true }, fn);
 }
 
+/**
+ * Overdeck's own work that a request only sets off, such as a page that names a project (PAN-7681): in the default lane,
+ * and nobody asked for it, although the request around it is a person's.
+ */
+export function asOwnWork<T>(fn: () => T): T {
+  return laneContext.run({}, fn);
+}
+
 export function isWaitedFor(): boolean {
   return laneContext.getStore()?.waitedFor === true;
 }

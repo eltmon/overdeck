@@ -166,7 +166,8 @@ describe('ProjectOpenSync', () => {
   it('puts the answer into the cache of the project lists', async () => {
     render(page({ deck: 'Alpha' }));
     await settle();
-    expect(client.getQueryData(['project-personal'])).toEqual({ stars: ['a-key'], lastUsed: { 'a-key': 9 }, open: ['a-key'] });
+    // An older server says nothing of the last three (PAN-7684).
+    expect(client.getQueryData(['project-personal'])).toEqual({ asleep: {}, tags: {}, filters: [], stars: ['a-key'], lastUsed: { 'a-key': 9 }, open: ['a-key'] });
   });
 
   it.each([401, 403, 404])('stops until the page loads again after a %i', async (status) => {

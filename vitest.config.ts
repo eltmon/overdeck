@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { readQuarantineList } from './src/lib/test-infra/quarantine.js';
+import { CI_LIMIT_MS, LIMIT_MS } from './tests/setup/time-limits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const includeBenchmarks = process.env['VITEST_INCLUDE_BENCH'] === '1';
@@ -84,11 +85,14 @@ export default defineConfig({
       ],
     },
     globalSetup: ['tests/vitest-cpu-admission.ts', 'tests/global-setup.ts'],
+    // PAN-7760: waits for the writes of a test before the test clears up.
+    runner: './tests/setup/runner.ts',
     setupFiles: ['tests/setup/overdeck-home.ts', 'tests/setup/no-real-home-writes.ts', 'tests/setup/no-worker-signals.ts', 'tests/setup/no-live-dashboard.ts', 'tests/setup.ts'],
     // 5s is enough for unit/integration tests; tests that legitimately need
     // more time should opt in via `test('...', { timeout: 20_000 }, ...)`.
     // Pre-PAN-1062: 10s blanket timeout masked slow tests.
-    testTimeout: 5000,
-    hookTimeout: 5000,
+    // PAN-7760: on CI 20s, because its machine can be 4 to 6 times slower. The list of slow tests still measures against 5s.
+    testTimeout: isCI ? CI_LIMIT_MS : LIMIT_MS,
+    hookTimeout: isCI ? CI_LIMIT_MS : LIMIT_MS,
   },
 });

@@ -955,14 +955,14 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     setStatus(issueId, { step: 'reporting-statuses' });
     let headMoved: string | null = null;
     try {
-      const { getPullRequestState, reportCommitStatus } = await import('../../../../lib/github-app.js');
+      const { getPullRequestHead, reportCommitStatus } = await import('../../../../lib/github-app.js');
       const { appCoversRepo } = await import('../../../../lib/github-app-installations.js');
       if (githubPrRef && await appCoversRepo(githubPrRef.owner, githubPrRef.repo)) {
-        const prState = await getPullRequestState(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
+        const liveHead = await getPullRequestHead(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
         // PAN-5773: stamp the verified target only while it is the PR head. An
         // unknown live head stamps nothing; the merge is pinned to the target.
-        headMoved = verifiedHeadMoved(targetSha, prState.headSha);
-        const sha = headMoved || !prState.headSha.trim() ? '' : targetSha;
+        headMoved = verifiedHeadMoved(targetSha, liveHead);
+        const sha = headMoved || !liveHead.trim() ? '' : targetSha;
         if (sha) {
           await reportCommitStatus(githubPrRef.owner, githubPrRef.repo, sha, 'success', 'overdeck/review', 'Review passed');
           // PAN-3847: the description states what backed the stamp — the merge

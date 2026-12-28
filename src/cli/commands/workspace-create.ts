@@ -25,6 +25,7 @@ import {
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
+import { ensureWorkspaceSyncExclude } from '../../lib/workspace-manager/sync-exclude.js';
 import { createWorktree } from '../../lib/worktree.js';
 import { MemberRequestError, printAttachReply, requestIssueMembers, type AttachReply } from './workspace-members-call.js';
 
@@ -44,6 +45,12 @@ export interface CreateOptions {
 
 function memberRequestFailure(error: unknown): string {
   return error instanceof MemberRequestError ? error.message : `Member request failed: ${(error as Error).message}`;
+}
+
+/** PAN-7728: keep Overdeck's .claude/ sync output out of the new workspace's git status. */
+async function hideSyncOutput(workspacePath: string, spinner: ReturnType<typeof ora>): Promise<void> {
+  const { warning } = await ensureWorkspaceSyncExclude(workspacePath);
+  if (warning) spinner.warn(`Could not hide Overdeck sync output from git: ${warning}`);
 }
 
 export async function createCommand(issueId: string, options: CreateOptions): Promise<void> {
@@ -252,6 +259,10 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
           console.log(stdout);
         }
 
+        // The script may build a folder of several repositories; hide only in a repository.
+        const scripted = join(projectConfig.path, 'workspaces', folderName);
+        if (existsSync(join(scripted, '.git'))) await hideSyncOutput(scripted, spinner);
+
         spinner.succeed('Workspace created via custom command!');
         return;
       } catch (error: any) {
@@ -316,6 +327,8 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     await Effect.runPromise(
       createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
     );
+    // Also with --no-skills: a later launch writes .claude/settings.json.
+    await hideSyncOutput(workspacePath, spinner);
 
     // Clear stale workspace-local runtime state inherited from main.
     // Keep canonical plan state (.pan/spec.vbrief.json); clear only mutable

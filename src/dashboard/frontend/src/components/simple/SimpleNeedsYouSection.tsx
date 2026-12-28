@@ -10,6 +10,7 @@ import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { NeedsYouRow } from '../home/sheet/NeedsYouRow';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
+import { GapLine } from '../needsYou/GapLine';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -23,7 +24,7 @@ export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNee
       count={cards.length > 0 ? needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps) : undefined}
       subtitle={cards.length > 0 ? S.needsYouSub : undefined}
     >
-      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}
+      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
       {cards.length === 0 ? (
         <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : S.nothingNeedsYou}</div>
       ) : (

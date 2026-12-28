@@ -16,6 +16,7 @@ import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-s
 import { askOnceMore } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
+import { withoutResting } from '../projects/resting.js';
 
 type Project = { key: string; config: ProjectConfig };
 type HeadObservation = ProjectCiHeadObservedEvent['payload'];
@@ -239,6 +240,10 @@ export async function fillAllProjectCi(
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
+    /** Whether GitHub may be asked about the project now (PAN-7681). If not, the next pass looks again. By default always. */
+    mayAsk?: (projectKey: string) => boolean;
+    /** GitHub was asked, and its answer is stored. Not for a read that failed or was refused, so that one stays allowed. */
+    onStored?: (projectKey: string) => void;
     onError?: (projectKey: string, error: unknown) => void;
   } = {},
 ): Promise<number> {
@@ -267,6 +272,7 @@ export async function fillAllProjectCi(
     const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) ?? (hasNoCi ? branch.sha : null) : null;
     const last = state.filled.get(project.key);
     const told = branch && !(last?.told && last.mark === mark) && deps.suitesFromEvents?.(project.config.github_repo, branchOf(project), branch.sha, branch.checks);
+    if (!told && deps.mayAsk?.(project.key) === false) continue;
     const observation = told ? {
       projectKey: project.key, repo: project.config.github_repo, branch: branchOf(project), headSha: branch.sha, observedAt: deps.now?.() ?? new Date().toISOString(),
       suites: Object.fromEntries(told.map(({ id, status, conclusion, htmlUrl, updatedAt }) => [id, { status, conclusion, ...(htmlUrl ? { htmlUrl } : {}), observedAt: updatedAt }])),
@@ -287,6 +293,7 @@ export async function fillAllProjectCi(
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
     state.filled.set(project.key, { mark, record, told: Boolean(told), open: !stored || Boolean(told) || !Object.values(observation!.suites).every(isFinishedSuite) });
+    if (stored && !told) deps.onStored?.(project.key);
     const keepAs = stored && branch && !told ? keepMark(observation, branch) : null;
     if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
     // An older answer must not come back for the same commit.
@@ -300,6 +307,14 @@ export async function fillAllProjectCi(
   return appended;
 }
 
+export interface ProjectCiRefill {
+  /** Fills one project now, or right after the pass that runs. */
+  fillSoon: (projectKey: string) => void;
+  /** The project was gathered for the first time. Before the first pass this does nothing: that pass takes it along. */
+  noteGathered: (projectKey: string) => void;
+  stop: () => void;
+}
+
 export function startProjectCiRefill(
   intervalMs: number,
   deps: {
@@ -309,6 +324,8 @@ export function startProjectCiRefill(
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
+    mayAsk?: (projectKey: string) => boolean;
+    onStored?: (projectKey: string) => void;
     kept?: ProjectCiFillState['kept'];
     warn?: (message: string) => void;
     setIntervalFn?: typeof setInterval;
@@ -318,19 +335,23 @@ export function startProjectCiRefill(
      */
     initialDelayMs?: number;
   } = {},
-): ReturnType<typeof setInterval> {
+): ProjectCiRefill {
   const state = createProjectCiFillState(deps.kept);
-  const listProjects = deps.projects ?? listProjectsSync;
+  const listProjects = () => withoutResting((deps.projects ?? listProjectsSync)()); // PAN-7684
   /** Those that the limit for looks refused. They are filled once more at the time that it named (PAN-7668). */
   const refused = new Set<string>();
+  const soon = new Set<string>();
   const onError = (projectKey: string, error: unknown): void => {
-    if (askOnceMore('the CI of main', error, fillRefused) !== null) refused.add(projectKey);
+    const untilThere = !state.fingerprints.has(projectKey) && !deps.knownCi?.(projectKey);
+    if (askOnceMore('the CI of main', error, () => fillThese(refused), { untilThere }) !== null) refused.add(projectKey);
   };
-  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}) }));
+  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<void> | null = null;
+  let hadFirstPass = false;
 
   const run = (projects?: Project[]): Promise<void> => {
+    hadFirstPass = true;
     running ??= fill(projects)
       .then(() => undefined)
       .catch((err: unknown) => {
@@ -342,19 +363,34 @@ export function startProjectCiRefill(
       });
     return running;
   };
-  async function fillRefused(): Promise<void> {
-    await running;
-    const projects = listProjects().filter(({ key }) => refused.has(key));
-    refused.clear();
+  /** A pass that runs would swallow them. Several may wait for it, so each looks again. */
+  async function fillThese(keys: Set<string>): Promise<void> {
+    while (running) await running;
+    if (keys.size === 0) return;
+    const projects = listProjects().filter(({ key }) => keys.has(key));
+    keys.clear();
     await run(projects);
   }
 
+  let first: ReturnType<typeof setTimeout> | undefined;
   if (deps.initialDelayMs && deps.initialDelayMs > 0) {
-    setTimeout(() => void run(), deps.initialDelayMs).unref?.();
+    first = setTimeout(() => void run(), deps.initialDelayMs);
+    first.unref?.();
   } else {
     void run();
   }
   const timer = (deps.setIntervalFn ?? setInterval)(() => void run(), intervalMs);
   timer.unref();
-  return timer;
+  const fillSoon = (projectKey: string): void => {
+    soon.add(projectKey);
+    fillThese(soon).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
+  };
+  return {
+    fillSoon,
+    noteGathered: (projectKey) => { if (hadFirstPass) fillSoon(projectKey); },
+    stop() {
+      clearTimeout(first);
+      clearInterval(timer);
+    },
+  };
 }

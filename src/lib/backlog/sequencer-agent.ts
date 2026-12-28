@@ -60,6 +60,14 @@ export class EmptyBacklogError extends Error {
   }
 }
 
+/** PAN-7682: a ranking of a part of the tickets would be wrong, and be kept. The regenerate route answers 409, the auto-trigger tries again. */
+export class TicketsNotReadError extends Error {
+  constructor(projectKey: string) {
+    super(`Overdeck still reads the tickets of ${projectKey} from GitHub.`);
+    this.name = 'TicketsNotReadError';
+  }
+}
+
 /** The registered project key whose checkout contains `projectRoot`; throws for an unregistered root. */
 export async function sequencerProjectKeyForRoot(projectRoot: string): Promise<string> {
   const key = await resolveProjectKeyForCwdAsync(projectRoot);
@@ -289,19 +297,19 @@ export async function spawnSequencerAgent(
         : pass;
 
   let rawIssues = opts.issues;
-  if (!rawIssues) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getSharedIssueService } = require('../../dashboard/server/services/issue-service-singleton.js') as
-        typeof import('../../dashboard/server/services/issue-service-singleton.js');
-      rawIssues = getSharedIssueService().getIssues() as Array<Record<string, unknown>>;
-    } catch (err) {
-      // Do not swallow the evidence — an unavailable issue read model here is
-      // the difference between "empty backlog" and "broken input" downstream.
-      console.warn('[sequencer] issue read model unavailable, falling back to empty issue list:', err);
-      rawIssues = [];
-    }
+  let isBeingRead = false;
+  try {
+    const { getSharedIssueService } = await import('../../dashboard/server/services/issue-service-singleton.js');
+    const service = getSharedIssueService();
+    isBeingRead = service.ticketReads.isBeingRead(projectKey);
+    rawIssues ??= service.getIssues() as Array<Record<string, unknown>>;
+  } catch (err) {
+    // Do not swallow the evidence — an unavailable issue read model here is
+    // the difference between "empty backlog" and "broken input" downstream.
+    console.warn('[sequencer] issue read model unavailable:', err);
+    rawIssues ??= [];
   }
+  if (isBeingRead) throw new TicketsNotReadError(projectKey);
   // Dashboard read-model issues key the human ref as `identifier` (not `ref`)
   // and carry canonical statuses; normalize to tracker `Issue` objects so the
   // backlog ranking pipeline can read `issue.ref`/`issue.state` (PAN-1866 fix).

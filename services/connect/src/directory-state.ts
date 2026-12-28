@@ -133,7 +133,7 @@ type HelloFrame = Extract<MachineToDirectoryFrame, { type: 'hello' }>;
 /** PAN-6140: the machine requests integrations/account-store.ts answers (WI-7). */
 export type IntegrationRequestFrame = Extract<
   MachineToDirectoryFrame,
-  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-uninstall' }
+  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-chat' | 'integration-uninstall' }
 >;
 type LaterFrame = Exclude<MachineToDirectoryFrame, { type: 'hello' }>;
 
@@ -639,6 +639,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
     case 'integration-list':
     case 'integration-allowlist':
     case 'integration-token':
+    case 'integration-chat':
     case 'integration-uninstall':
       return { state, effects: [{ kind: 'integration-request', frame: f }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
     case 'integration-ack':

@@ -21,10 +21,10 @@ vi.mock('../../../lib/tmux.js', async (importOriginal) => ({
   isPaneDead: () => Effect.succeed(false),
   sendKeys: (session: string, text: string) => Effect.sync(() => typed(session, text)),
 }));
-vi.mock('../services/conversation-idle-resurface.js', () => ({ resurfaceIdleSettleAfterMessage: () => [] }));
 
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { createConversation } from '../../../lib/overdeck/conversations.js';
+import { getConversationTriage, settleConversation } from '../../../lib/overdeck/conversation-triage-store.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { conversationsRouteLayer } from '../routes/conversations.js';
@@ -34,6 +34,7 @@ import { messageUpdates } from '../ws-rpc-message.js';
 
 const ORIGIN = 'http://localhost:3011';
 let home: string;
+let sends = 0;
 
 const resetAuth = () => {
   _resetInternalTokenCacheForTests();
@@ -65,7 +66,7 @@ const headers = () => ({ host: 'localhost:3011', origin: ORIGIN, cookie: dashboa
 
 async function overSocket(message: string): Promise<number> {
   const updates = [];
-  for await (const update of messageUpdates(headers(), { name: 'lead', body: { message, clientMessageId: 'socket-1' } })) updates.push(update);
+  for await (const update of messageUpdates(headers(), { name: 'lead', body: { message, clientMessageId: `socket-${++sends}` } })) updates.push(update);
   expect(updates.map(({ kind }) => kind)).toEqual(['received', 'answered']);
   return updates[1]!.status;
 }
@@ -74,7 +75,7 @@ async function overPost(message: string): Promise<number> {
   const request = HttpServerRequest.fromWeb(new Request(`${ORIGIN}/api/conversations/lead/message`, {
     method: 'POST',
     headers: { ...headers(), 'content-type': 'application/json' },
-    body: JSON.stringify({ message, clientMessageId: 'post-1' }),
+    body: JSON.stringify({ message, clientMessageId: `post-${++sends}` }),
   }));
   const app = Effect.flatMap(HttpRouter.toHttpEffect(conversationsRouteLayer as never), (handler) =>
     Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request));
@@ -88,5 +89,11 @@ describe('the sender of a message to a conversation', () => {
     expect(getOverdeckDatabase().prepare('SELECT session, preview, origin, sender FROM message_origins').all()).toEqual([
       { session: 'conv-lead', preview: 'please look at the plan', origin: 'typed', sender: senderFromEnv({}).id },
     ]);
+  });
+
+  it.each([['the socket of the phone app', overSocket], ['the POST route', overPost]])('PAN-7712: takes a merge-settled conversation out of Settled before the send over %s is answered', async (_way, send) => {
+    settleConversation('lead', 'merge', Date.now() - 60_000);
+    expect(await send('one more thing')).toBe(200);
+    expect(getConversationTriage('lead')).toMatchObject({ settledAt: null, settleReason: null });
   });
 });

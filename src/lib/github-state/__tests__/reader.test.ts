@@ -6,6 +6,7 @@ import { hostReachability, resetBreakersForTests } from '../../network/breaker.j
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
 import { firstAnswer, holdForFirstAnswer } from '../../network/first-answer.js';
 import { currentNetworkLane, networkCall, NetworkPausedError, resetNetworkCallsForTests, withNetworkLane } from '../../network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { localStateFrom } from '../local-view.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay, NO_ISSUES, setGitHubLocalState } from '../local-state.js';
 import {
@@ -67,6 +68,7 @@ beforeEach(() => {
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   resetDataModeForTests();
+  setResting(NOTHING_RESTS, 0);
   github = new SimulatedGitHub(committed);
 });
 afterEach(() => {
@@ -427,6 +429,20 @@ describe('what a pulse makes the reader read', () => {
     await pass(5 * MINUTE);
     expect(readCi).toHaveBeenCalledTimes(2);
     expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success', workflows: 'workflows-1' });
+  });
+
+  it('the date of the newest commit moves with it, and without a date there is no name either (PAN-7680)', async () => {
+    const repository = github.add(REPO, { head: { sha: 'main-1', rollup: 'SUCCESS', committedAt: '2026-12-25T10:00:00Z' } });
+    start();
+    await pass(1 * MINUTE);
+    const main = () => gitHubLocalState()!.defaultBranch(REPO)?.value;
+    expect(main()).toMatchObject({ sha: 'main-1', name: 'main', committedAt: '2026-12-25T10:00:00Z' });
+    repository.head = { sha: 'main-2', rollup: 'SUCCESS', committedAt: '2026-12-25T11:30:00Z' };
+    await pass(5 * MINUTE);
+    expect(main()).toMatchObject({ sha: 'main-2', name: 'main', committedAt: '2026-12-25T11:30:00Z' });
+    repository.head = { sha: 'main-3', rollup: 'SUCCESS' };
+    await pass(5 * MINUTE);
+    expect(main()).toEqual({ sha: 'main-3', checks: 'success', workflows: 'workflows-1' });
   });
 
   it.each([
@@ -860,5 +876,127 @@ describe('a failure that stays rolled up (PAN-7396)', () => {
     repository.checks['sha-1'] = [check(3, 'lint'), check(2, 'CodeRabbit', 'completed', 'failure')];
     await pass(70 * MINUTE);
     expect(store.getPrByNumber(REPO, 1)?.checks).toBe('green');
+  });
+});
+
+describe('repositories that rest (PAN-7684)', () => {
+  const rest = (...repositories: string[]) => setResting({ projects: [], repositories, linear: false }, 1_000 * HOUR);
+  const askedAbout = (repository: string, from = 0) => pulses().filter((request) => request.at >= from && request.repositories.some((name) => name.toLowerCase() === repository)).length;
+
+  it('a resting repository is not in the full pulse, and what was known of it stays readable', async () => {
+    github.add(REPO, { prs: [{ number: 7 }] });
+    github.add('o/awake');
+    start();
+    await seed();
+    rest('O/R');
+    const from = Date.now();
+    await pass(HOUR);
+    expect([askedAbout(REPO, from), askedAbout('o/awake', from)]).toEqual([0, 12]);
+    expect(gitHubLocalState()!.openPullRequests(REPO)).toMatchObject({ value: [{ key: { number: 7 } }], confirmedAt: START });
+  });
+
+  it('one that rests since the start is never asked about, and nothing is due because of it', async () => {
+    github.add(REPO);
+    github.add('o/awake');
+    rest(REPO);
+    start();
+    await pass(HALF_HOUR);
+    expect(askedAbout(REPO)).toBe(0);
+    expect(pulses()).toHaveLength(7);
+  });
+
+  it('all resting, with a read that failed: no request in 24 hours and the start does not wait', async () => {
+    github.add(REPO, { prs: [{ number: 7 }] });
+    start();
+    await seed();
+    // It left the open ones, and the read that says what became of it fails.
+    github.pr(REPO, 7).state = 'merged';
+    github.fail = (request) => (request.path.includes('/pulls/7') ? new Error('HTTP 502') : null);
+    github.repositories.get(REPO)!.prs = [];
+    await pass(6 * MINUTE);
+    expect(reads('/pulls/7')).toBeGreaterThan(0);
+    rest(REPO);
+    await pass(MINUTE);
+    const from = Date.now();
+    const lists = vi.spyOn(reader, 'wake');
+    await pass(24 * HOUR);
+    expect(github.count(from)).toBe(0);
+    expect(lists).not.toHaveBeenCalled();
+    expect(reader.status().nextPulseAt).toBeNull();
+    // The retry is still planned.
+    github.fail = null;
+    setResting(NOTHING_RESTS, 0);
+    await pass(2 * MINUTE);
+    expect(reads('/pulls/7')).toBeGreaterThan(1);
+    expect(gitHubLocalState()!.openPullRequests(REPO)?.value).toEqual([]);
+  });
+
+  it('a start with nothing awake lets the waiting reads go, and a refresh of all ends', async () => {
+    github.add(REPO);
+    rest(REPO);
+    holdForFirstAnswer('api.github.com');
+    start();
+    const settled = vi.fn();
+    void gitHubLocalState()!.refresh().then(settled);
+    await seed();
+    expect(firstAnswer('api.github.com')).toBeNull();
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(github.count()).toBe(0);
+  });
+
+  it('runs once a minute, not without a pause, while all rest', async () => {
+    github.add(REPO);
+    rest(REPO);
+    const attended = vi.fn(async () => true);
+    start({ attended });
+    await pass(HOUR);
+    expect(attended.mock.calls.length).toBeLessThanOrEqual(62);
+  });
+
+  it.each([['', false], [' in low-data mode', true]])('an event about a resting repository is followed up%s, once', async (_name, lowData) => {
+    github.add(REPO);
+    if (lowData) setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    rest(REPO);
+    start();
+    await pass(5 * MINUTE);
+    expect(github.count()).toBe(0);
+    reader.askSoon(REPO);
+    await pass(2 * MINUTE + 10 * SECOND);
+    expect(askedAbout(REPO)).toBe(1);
+    await pass(HOUR);
+    expect(askedAbout(REPO)).toBe(1);
+  });
+
+  it('a hold and a refresh that came through ask about it', async () => {
+    github.add(REPO);
+    rest(REPO);
+    start();
+    await pass(MINUTE);
+    void reader.refresh(REPO);
+    await pass(SECOND);
+    expect(askedAbout(REPO)).toBe(1);
+    const release = reader.hold(REPO);
+    await pass(5 * MINUTE);
+    expect(askedAbout(REPO)).toBeGreaterThanOrEqual(4);
+    release();
+    await pass(MINUTE);
+    const from = Date.now();
+    await pass(HOUR);
+    expect(askedAbout(REPO, from)).toBe(0);
+  });
+
+  it('200 that wake make one round', async () => {
+    const names = Array.from({ length: 200 }, (_, index) => `o/r${index}`);
+    for (const name of names) github.add(name);
+    rest(...names);
+    start();
+    await pass(HOUR);
+    expect(github.count()).toBe(0);
+    setResting(NOTHING_RESTS, 0);
+    for (const name of names) reader.askSoon(name);
+    await pass(4 * MINUTE);
+    // 40 to a request, each repository once.
+    expect(pulses()).toHaveLength(5);
+    expect(new Set(pulses().flatMap((request) => request.repositories)).size).toBe(200);
   });
 });

@@ -1,0 +1,222 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T08:45:12Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7527: After a close-out, the look for left-over agents asks GitHub 4 to 5 times for each issue"
+  },
+  "plan": {
+    "id": "pan-7527",
+    "title": "After a close-out, the look for left-over agents asks GitHub 4 to 5 times for each issue",
+    "status": "running",
+    "uid": "a91ebf1d-dd3c-4cb6-bfbc-93d5abc42054",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T08:45:12Z",
+    "updated": "2026-12-28T08:45:12Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7527",
+        "label": "PAN-7527",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "About 50 seconds after a close-out the same process cleans up what the issue left, and asks GitHub five times: whether the issue is closed, for its pull request (two lists and one view), and once more whether the issue is closed, right before something is removed. In the ledger of 2026-12-28 all 15 clean-ups came 44 to 54 seconds after the close-out of their issue, in the same process.",
+      "Proposal": "The close-out leaves a note in memory: it closed this issue, and this is its merged pull request. The clean-up takes the first answer and the pull request from the note. The last question, right before something is removed, stays live. So a clean-up after a close-out asks once and not five times.",
+      "NonGoals": "- confirmClosedForRemoval (PAN-7304), the last look before a removal, does not change.\n- What proves that nothing is lost does not change: the tips of the branches, the worktree and its files are still judged by git now.\n- A clean-up without such a note asks as before: after a restart, after pan close (another process), when a person closed the issue, and for a project with several repositories or with GitLab.\n- Nothing is written to disk.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "note",
+        "title": "The close-out leaves a note",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:45:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7527",
+          "files_scope": [
+            "src/lib/lifecycle/closed-out-lately.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/__tests__/closed-out-lately.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/closed-out-lately.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/lifecycle/closed-out-lately.ts: noteClosedOut(issueId, pullRequest) and closedOutLately(issueId), in memory, for 10 minutes. src/lib/lifecycle/workflows.ts: closeOut leaves it after closeIssue worked, when it judged by the one question (facts), the tracker closed the issue (not kept open by a rule), and the pull request in the facts is merged. forgetClosedOut(issueId) takes it back."
+        },
+        "items": [
+          {
+            "id": "note.ac1",
+            "title": "Given a close-out that closed its issue by the one question, when it ends, then the note holds the merged pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note.ac2",
+            "title": "Given a close-out that failed, or left the ticket open, or found no merged pull request, when it ends, then there is no note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note.ac3",
+            "title": "Given a note that is 10 minutes old, when it is read, then there is none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clean-up",
+        "title": "The clean-up asks once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:45:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7527",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "tests/integration/close-out-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/closed-issue-reaper.ts: isClosedIssue answers closed from the note, but only while the dashboard calls the issue closed too. reapClosedIssueResidue hands the pull request of the note to src/lib/cloister/reap-issue-residue.ts, whose new option readPullRequest goes to verifyBranchMergedImpl, which knows it already. After the clean-up the note is gone, so a later one asks again."
+        },
+        "items": [
+          {
+            "id": "clean-up.ac1",
+            "title": "Given an issue that was closed out a minute ago, when it is cleaned up, then GitHub is asked once, by the last look before the removal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-up.ac2",
+            "title": "Given an issue that was opened again after its close-out, when it is cleaned up, then nothing is stopped or removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-up.ac3",
+            "title": "Given a commit that was pushed to the branch after the merge, when the issue is cleaned up, then its folder and its branches stay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-up.ac4",
+            "title": "Given no note, when a closed issue is cleaned up, then it is asked as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Ceiling and docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:45:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7527",
+          "files_scope": [
+            "src/lib/github-quota/event.ts",
+            "scripts/github-event-ceilings.txt",
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7527.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/event-ceilings.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/event.ts and scripts/github-event-ceilings.txt: clean-up 18 to 10. Of 39 clean-ups on record none sent more than 8. docs/GITHUB-STATE.md and docs/MERGE-WORKFLOW.md where they describe the clean-up. changelog.d/pan-7527.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the new ceiling, when the list and the code are compared, then both show 10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/MERGE-WORKFLOW.md, when somebody reads it, then it says what a clean-up takes from the close-out and what it asks live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "note",
+        "to": "clean-up",
+        "type": "blocks"
+      },
+      {
+        "from": "clean-up",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

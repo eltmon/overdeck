@@ -77,11 +77,18 @@ afterEach(() => {
 
 describe('LoopQueueColumn', () => {
   it('never says that nothing waits while a project is missing, and names it (PAN-7255)', () => {
-    renderColumn({ gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [] } });
+    renderColumn({ gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [], old: [], unreadable: [] } });
     expect(screen.getByTestId('loop-queue-gap')).toHaveTextContent('Not complete: still reading Alpha.');
     expect(screen.getByText('Nothing known is waiting on you')).toBeInTheDocument();
     expect(screen.queryByText('Nothing is waiting on you')).toBeNull();
     expect(screen.getByRole('heading', { name: /Queue/ })).toHaveTextContent('0+');
+  });
+
+  it('makes the name of a project that could not be checked a button (PAN-7746)', () => {
+    renderColumn({ gaps: { waiting: [], failed: [], old: [], unreadable: [{ key: 'orca', name: 'orca' }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'orca' }));
+    expect(window.location.pathname).toBe('/command-deck/orca');
+    window.history.pushState({}, '', '/');
   });
 
   it('renders a question with its options and answer form', () => {

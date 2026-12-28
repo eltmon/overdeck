@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-7681",
+  "created": "2026-12-28T02:32:30.252Z",
+  "updated": "2026-12-28T02:54:54.911Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "plan-decides-turns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:32:30.252Z",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "plan-decides-turns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "plan-decides-turns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "plan-decides-turns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "plan-decides-turns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "plan-decides-turns.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:39:42.135Z"
+    },
+    "start-asks-less": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:39:42.931Z",
+      "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "start-asks-less.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "start-asks-less.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "start-asks-less.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "start-asks-less.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "open-reads-at-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:42:30.706Z",
+      "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "open-reads-at-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "open-reads-at-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "open-reads-at-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "open-reads-at-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "ci-follows-details": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:44:22.137Z",
+      "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "ci-follows-details.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "ci-follows-details.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "ci-follows-details.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "ci-follows-details.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:45:10.166Z"
+    },
+    "deferred-is-shown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:45:10.763Z",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "count-looks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:54:54.102Z",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    },
+    "count-looks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    },
+    "count-looks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    },
+    "count-looks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    },
+    "count-looks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    },
+    "count-looks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:54.911Z"
+    }
+  }
+}

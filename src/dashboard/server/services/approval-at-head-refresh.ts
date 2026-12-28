@@ -57,6 +57,7 @@ import { resolve } from 'node:path';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { MemberPrRow } from '../../../lib/overdeck/ready-set.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import type { LoadedPr } from './derived-issue-state.js';
 
 /** One open PR/MR the refresher may ask the gate about. */
@@ -135,12 +136,12 @@ async function gitLabCandidateFacts(
   return approves ? facts : null;
 }
 
-/** One pass over every project. Returns the issues whose gate it re-ran. */
+/** One pass over every project that does not rest (PAN-7684). Returns the issues whose gate it re-ran. */
 export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDeps = {}): Promise<string[]> {
   const { GATE_ANSWER_REFRESH_AFTER_MS, approvalAtHeadNeedsRefresh, recordApprovalAtHead } = await import('../../../lib/cloister/approval-at-head.js');
   const projectPaths = deps.listProjectPaths
     ? deps.listProjectPaths()
-    : (await import('../../../lib/projects.js')).listProjectsSync().map(({ config }) => resolve(config.path));
+    : withoutResting((await import('../../../lib/projects.js')).listProjectsSync()).map(({ config }) => resolve(config.path));
   const listOpen = deps.listOpenPullRequests
     ?? ((projectPath: string) => import('./derived-issue-state.js')
       .then((m) => m.listOpenPullRequestsForProject(projectPath)));

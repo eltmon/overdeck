@@ -1,0 +1,363 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:20:01Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7690: A new user sees the newest tickets first and how many are read"
+  },
+  "plan": {
+    "id": "pan-7690",
+    "title": "A new user sees the newest tickets first and how many are read",
+    "status": "running",
+    "uid": "0abbb65c-983d-4dff-9f6c-dff383969453",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T23:20:01Z",
+    "updated": "2026-12-27T23:20:01Z",
+    "references": [
+      {
+        "uri": "pan-76907690",
+        "label": "PAN-7690",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76907436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Overdeck reads the tickets of a repository 100 at a time, the oldest change first, and may ask GitHub only so often. With 3000 tickets a new user has 1684 after 2 seconds and all after 6.5 minutes. In those minutes the newest are missing, and no page says that the list is still being read. A project whose list was not begun looks as if it had no tickets.",
+      "Proposal": "The read from the beginning stays as it is, because it can go on after a refusal and leaves nothing out. When its first piece is full, one piece with the 100 open tickets that changed last comes in between, and one question for how many there are. The server tells the pages for each repository how many tickets are read and how many there are, over the event path of the read model. Each place that lists, counts or searches tickets shows that with one component.",
+      "NonGoals": "- Which project comes first, projects that are asleep, and what the server itself concludes from a list that is not complete: ticket 7682.\n- No progress for Linear, Jira and Rally.\n- No polling by a page, and no setting.\n- No look more for a home that knows its tickets, and none for a project with up to 100."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "newest",
+        "title": "The newest open tickets come with the first ones",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7690",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/github-issue-pages.ts",
+            "src/dashboard/server/services/__tests__/github-issue-changes.test.ts",
+            "src/dashboard/server/services/__tests__/github-issue-pages.test.ts",
+            "tests/integration/github-start-new-user.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-changes.test.ts src/dashboard/server/services/__tests__/github-issue-pages.test.ts tests/integration/github-start-new-user.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-changes.ts: FullRead gets hasNewest. In a read that somebody waits for, after the first full piece of the open list, the next question is the list newest: open, sorted by the last change, the newest first, one page. Its numbers count as named, and the position does not move. github-issue-pages.ts asks for it with direction desc."
+        },
+        "items": [
+          {
+            "id": "newest.ac1",
+            "title": "Given a repository with 3000 open tickets that nobody read, when the first start asks, then the 100 that changed last are shown within 5 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newest.ac2",
+            "title": "Given a repository with up to 100 open tickets, when it is read for the first time, then there is no question more than today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newest.ac3",
+            "title": "Given a read that was cut off after the newest piece, when it goes on after a restart, then it goes on where it stopped and leaves no ticket out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newest.ac4",
+            "title": "Given a ticket of the newest piece that changes while the rest is read, when the read ends, then it is there in its last version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "numbers",
+        "title": "The server knows how many of how many are read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7690",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-lists.ts: progress(repositories) says for each repository that is unread or being read how many tickets are kept and how many there are. The total comes from askIssueCounts with the start of the window, asked once after the first full piece for all that are not read, and kept with the read. issue-data-service.ts tells it after each poll and at the start (onTicketsBeingRead)."
+        },
+        "items": [
+          {
+            "id": "numbers.ac1",
+            "title": "Given a repository whose read was cut off, when the service is asked, then it says how many tickets are read and how many there are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers.ac2",
+            "title": "Given a repository that was never read, when the service is asked, then it says so, with no number that is not known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers.ac3",
+            "title": "Given a question for the total that was refused, when the pages are told, then they are told how many are read and that the total is not known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers.ac4",
+            "title": "Given a home that knows its tickets, when it starts, then nothing is said and nothing more is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "path",
+        "title": "The pages hear of it without asking",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7690",
+          "files_scope": [
+            "packages/contracts/src/types.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "src/dashboard/server/read-model.ts",
+            "packages/contracts/src/__tests__/tickets-being-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/tickets-being-read.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "packages/contracts: TicketsBeingRead, the event issues.read_progress and ticketsBeingRead in the snapshot. read-model.ts hands it on with emitOnly, as github.ci_state_changed."
+        },
+        "items": [
+          {
+            "id": "path.ac1",
+            "title": "Given a page that connects while a list is read, when it gets its snapshot, then the progress is in it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path.ac2",
+            "title": "Given a list whose read ended, when the event comes, then nothing is left of it in the state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "Every place that lists, counts or searches tickets says it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7690",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/tickets-being-read/TicketsBeingRead.tsx",
+            "src/dashboard/frontend/src/components/tickets-being-read/ticketsBeingRead.ts",
+            "src/dashboard/frontend/src/components/tickets-being-read/__tests__/TicketsBeingRead.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectFactsLine.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/KanbanFilterBar.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/search/SearchModal.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogFacts.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/tickets-being-read/__tests__/TicketsBeingRead.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "One component TicketsBeingRead with one hook. In: the Issues pane and its facts line, the board and its count, the pipeline page, the backlog page, the search dialog and the command palette, the project picker. Empty texts such as No issues found do not show alone while a list is read."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given a list of which 1684 of 3000 tickets are read, when a person looks at the list, the counts or the search, then it says 1,684 of 3,000 tickets read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given a project whose list was not begun, when a person looks at it, then it says that its tickets are not read yet, and not that there are none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac3",
+            "title": "Given a search without a result while a list is read, when it ends, then it says that not all tickets are read yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac4",
+            "title": "Given that everything is read, when a person looks, then there is no word about it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs and changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7690",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7690.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-new-user.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at the lists of tickets and at A home that knows nothing, docs/DASHBOARD-ARCHITECTURE.md at the event, configuration/network.mdx at The first start, changelog.d/pan-7690.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the pages about the first start, when a new user reads them, then they say that the newest tickets come first and that the page says how many are read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the docs, when a developer adds a place that lists tickets, then they name the component to use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "newest",
+        "to": "numbers",
+        "type": "blocks"
+      },
+      {
+        "from": "numbers",
+        "to": "path",
+        "type": "blocks"
+      },
+      {
+        "from": "path",
+        "to": "words",
+        "type": "blocks"
+      },
+      {
+        "from": "words",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The words are only true when the server tells the numbers, and the numbers help nobody without the words. Ten of the files are places that show tickets and change by a line or two each: leaving one out would leave a list that looks complete."
+    }
+  }
+}

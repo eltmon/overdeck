@@ -19,11 +19,25 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
   resolveRequestCredential: () => auth.credential,
 }));
 
+const checks = vi.hoisted(() => ({
+  lookAtSleep: vi.fn(async (): Promise<void> => undefined),
+  refreshProject: vi.fn(async (_key: string): Promise<null> => null),
+  resetProjectLook: vi.fn(),
+  factAt: null as number | null,
+}));
+vi.mock('../../services/project-sleep.js', () => ({ lookAtSleep: checks.lookAtSleep }));
+vi.mock('../../services/project-refresh.js', () => ({ refreshProject: checks.refreshProject }));
+vi.mock('../../services/project-freshness.js', () => ({
+  resetProjectLook: checks.resetProjectLook,
+  readProjectFreshness: async () => ({ asOf: 0, projects: [{ key: 'alpha', facts: { issues: { at: checks.factAt, failure: null } } }] }),
+}));
+
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
-const { listProjectPersonal } = await import('../../../../lib/overdeck/project-personal.js');
+const { listProjectFilters, listProjectPersonal, listProjectTags } = await import('../../../../lib/overdeck/project-personal.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
+const { NOTHING_RESTS, setResting } = await import('../../../../lib/projects/resting.js');
 const { isPageOpen, onPageOpened } = await import('../../services/page-open.js');
-const { _resetOpenProjectsForTests } = await import('../../services/open-projects.js');
+const { _resetOpenProjectsForTests, onProjectOpened } = await import('../../services/open-projects.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { projectPersonalRouteLayer } = await import('../project-personal.js');
 
@@ -41,6 +55,7 @@ const OTHERS = [
 ] as unknown as (DashboardCredential | null)[];
 
 const PERSONAL = '/api/registered-projects/personal';
+const EMPTY = { stars: [], lastUsed: {}, open: [], asleep: {}, tags: {}, filters: [] };
 
 async function call(method: 'GET' | 'POST', path: string, body?: unknown, origin = 'http://localhost:3011') {
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, {
@@ -62,7 +77,7 @@ beforeEach(() => {
   _resetOpenProjectsForTests();
   writeFileSync(PROJECTS_CONFIG_FILE, 'projects:\n  alpha:\n    name: Alpha\n    path: /p/alpha\n  beta:\n    name: Beta\n    path: /p/beta\n');
   listProjectPersonal();
-  getOverdeckDatabase().exec('DELETE FROM project_personal');
+  for (const table of ['project_personal', 'project_tags', 'project_filters']) getOverdeckDatabase().exec(`DELETE FROM ${table}`);
 });
 afterEach(() => { vi.useRealTimers(); });
 afterAll(() => {
@@ -75,8 +90,8 @@ describe('the star route', () => {
   it('stars and unstars for a dashboard session, a paired device and a paired phone', async () => {
     for (const credential of PEOPLE) {
       auth.credential = credential;
-      expect(await star('beta', true), credential.kind).toEqual({ status: 200, body: { stars: ['beta'], lastUsed: {}, open: [] } });
-      expect(await star('beta', false), credential.kind).toEqual({ status: 200, body: { stars: [], lastUsed: {}, open: [] } });
+      expect(await star('beta', true), credential.kind).toEqual({ status: 200, body: { ...EMPTY, stars: ['beta'] } });
+      expect(await star('beta', false), credential.kind).toEqual({ status: 200, body: EMPTY });
     }
   });
 
@@ -98,11 +113,83 @@ describe('the star route', () => {
   });
 });
 
+describe('the change route and the saved filters (PAN-7684)', () => {
+  const change = (keys: unknown, what: unknown) => call('POST', `${PERSONAL}/change`, { keys, change: what });
+  const filters = (body: unknown) => call('POST', `${PERSONAL}/filters`, body);
+  const FILTER = { name: 'Shops', condition: 'needs-me', tags: ['Payments'], text: '' };
+
+  it('one bad key does not stop the others', async () => {
+    const answer = await change(['alpha', 'gone', 7, 'beta', 'alpha'], { kind: 'tag', tag: ' Payments ' });
+    expect(answer).toEqual({ status: 200, body: { ...EMPTY, tags: { alpha: ['Payments'], beta: ['Payments'] }, changed: ['alpha', 'beta'] } });
+    expect(Object.fromEntries(listProjectTags())).toEqual({ alpha: ['Payments'], beta: ['Payments'] });
+  });
+
+  it('puts to sleep and wakes, and names only what changed', async () => {
+    await change(['alpha'], { kind: 'sleep' });
+    expect((await change(['alpha', 'beta'], { kind: 'sleep' })).body).toMatchObject({
+      asleep: { alpha: expect.any(Number), beta: expect.any(Number) }, changed: ['beta'],
+    });
+    expect((await change(['beta'], { kind: 'wake' })).body).toMatchObject({ asleep: { alpha: expect.any(Number) }, changed: ['beta'] });
+    expect((await change(['beta'], { kind: 'wake' })).body).toMatchObject({ changed: [] });
+  });
+
+  it('looks at the sleepers before it answers, for sleep and wake only', async () => {
+    checks.lookAtSleep.mockClear();
+    checks.resetProjectLook.mockClear();
+    await change(['alpha'], { kind: 'star' });
+    expect(checks.lookAtSleep).not.toHaveBeenCalled();
+    await change(['alpha'], { kind: 'sleep' });
+    await change(['alpha'], { kind: 'wake' });
+    expect([checks.lookAtSleep.mock.calls.length, checks.resetProjectLook.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('an agent\'s token cannot change projects', async () => {
+    for (const credential of OTHERS) {
+      auth.credential = credential;
+      expect((await change(['alpha'], { kind: 'sleep' })).status, JSON.stringify(credential)).toBe(403);
+      expect((await change(['alpha'], { kind: 'tag', tag: 'x' })).status, JSON.stringify(credential)).toBe(403);
+      expect((await filters({ save: FILTER })).status, JSON.stringify(credential)).toBe(403);
+    }
+    expect([listProjectPersonal(), listProjectTags().size, listProjectFilters()]).toEqual([[], 0, []]);
+    for (const credential of PEOPLE) {
+      auth.credential = credential;
+      expect((await change(['alpha'], { kind: 'star' })).status, credential.kind).toBe(200);
+    }
+    for (const path of ['change', 'filters']) expect(requiredScopeFor('POST', `${PERSONAL}/${path}`)).toBe('approve');
+  });
+
+  it('answers 400 to a wrong change and when no key is registered', async () => {
+    for (const what of [null, 'sleep', { kind: 'close' }, { kind: 'tag' }, { kind: 'tag', tag: 'a,b' }, { kind: 'untag', tag: ' ' }]) {
+      expect((await change(['alpha'], what)).status, JSON.stringify(what)).toBe(400);
+    }
+    for (const keys of [undefined, 'alpha', [], ['gone'], Array.from({ length: 1001 }, () => 'alpha')]) {
+      expect((await change(keys, { kind: 'sleep' })).status).toBe(400);
+    }
+    expect(listProjectPersonal()).toEqual([]);
+  });
+
+  it('saves, replaces and removes a filter, and says what to do when there are 50', async () => {
+    const saved = (await filters({ save: { ...FILTER, name: ' Shops ' } })).body as { filters: { id: string }[] };
+    expect(saved.filters).toEqual([{ id: expect.any(String), ...FILTER }]);
+    expect((await filters({ save: { ...FILTER, condition: null, text: 'bank' } })).body)
+      .toMatchObject({ filters: [{ id: saved.filters[0]!.id, ...FILTER, condition: null, text: 'bank' }] });
+    for (const wrong of [
+      { name: ' ' }, { name: 'x'.repeat(61) }, { condition: 'closed' }, { condition: undefined }, { tags: ['a,b'] }, { tags: 'a' }, { text: 1 },
+    ]) {
+      expect((await filters({ save: { ...FILTER, ...wrong } })).status, JSON.stringify(wrong)).toBe(400);
+    }
+    for (const body of [{}, { remove: 7 }, { save: FILTER, remove: 'x' }]) expect((await filters(body)).status).toBe(400);
+    for (let i = 1; i < 50; i += 1) await filters({ save: { ...FILTER, name: `f${i}` } });
+    expect(await filters({ save: { ...FILTER, name: 'one more' } })).toEqual({ status: 400, body: { error: 'Remove a saved filter first' } });
+    expect(((await filters({ remove: saved.filters[0]!.id })).body as { filters: unknown[] }).filters).toHaveLength(49);
+  });
+});
+
 describe('GET /api/registered-projects/personal', () => {
   it('keeps the star after a display rename and never writes it to projects.yaml', async () => {
     await star('alpha', true);
     writeFileSync(PROJECTS_CONFIG_FILE, readFileSync(PROJECTS_CONFIG_FILE, 'utf-8').replace('name: Alpha', 'name: Renamed'));
-    expect(await call('GET', PERSONAL)).toEqual({ status: 200, body: { stars: ['alpha'], lastUsed: {}, open: [] } });
+    expect(await call('GET', PERSONAL)).toEqual({ status: 200, body: { ...EMPTY, stars: ['alpha'] } });
     expect(readFileSync(PROJECTS_CONFIG_FILE, 'utf-8')).not.toMatch(/star|used/i);
   });
 
@@ -110,9 +197,9 @@ describe('GET /api/registered-projects/personal', () => {
     await star('beta', true);
     const both = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
     writeFileSync(PROJECTS_CONFIG_FILE, 'projects:\n  alpha:\n    name: Alpha\n    path: /p/alpha\n');
-    expect((await call('GET', PERSONAL)).body).toEqual({ stars: [], lastUsed: {}, open: [] });
+    expect((await call('GET', PERSONAL)).body).toEqual(EMPTY);
     writeFileSync(PROJECTS_CONFIG_FILE, both);
-    expect((await call('GET', PERSONAL)).body).toEqual({ stars: ['beta'], lastUsed: {}, open: [] });
+    expect((await call('GET', PERSONAL)).body).toEqual({ ...EMPTY, stars: ['beta'] });
   });
 
   it('is a state read, and a star needs approve', () => {
@@ -129,7 +216,7 @@ describe('the open route', () => {
 
   it('lists the projects of two pages, and drops one that hides and one that falls silent', async () => {
     await open('tab-1', 1, ['alpha']);
-    expect((await open('tab-2', 1, ['beta'])).body).toEqual({ stars: [], lastUsed: {}, open: ['alpha', 'beta'] });
+    expect((await open('tab-2', 1, ['beta'])).body).toEqual({ ...EMPTY, open: ['alpha', 'beta'] });
     await open('tab-2', 2, []);
     expect(await read()).toMatchObject({ open: ['alpha'] });
     vi.setSystemTime(T + 90_000);
@@ -147,9 +234,16 @@ describe('the open route', () => {
 
   it('ignores a late note, its use included, and a project that is not registered', async () => {
     await open('tab-1', 5, []);
-    expect((await open('tab-1', 4, ['alpha'], ['alpha'])).body).toEqual({ stars: [], lastUsed: {}, open: [] });
-    expect((await open('tab-1', 6, ['alpha', 'gone'], ['gone'])).body).toEqual({ stars: [], lastUsed: {}, open: ['alpha'] });
+    expect((await open('tab-1', 4, ['alpha'], ['alpha'])).body).toEqual(EMPTY);
+    expect((await open('tab-1', 6, ['alpha', 'gone'], ['gone'])).body).toEqual({ ...EMPTY, open: ['alpha'] });
     expect(listProjectPersonal()).toEqual([]);
+  });
+
+  it('passes on which of the opened projects a person used, registered ones only (PAN-7681)', async () => {
+    const opened = vi.fn();
+    onProjectOpened(opened);
+    await open('tab-1', 1, ['alpha', 'beta', 'gone'], ['beta', 'gone']);
+    expect(opened.mock.calls).toEqual([['alpha', false], ['beta', true]]);
   });
 
   it('answers 403 to every credential that is not a person\'s', async () => {
@@ -158,7 +252,7 @@ describe('the open route', () => {
       expect((await open('tab-1', 1, ['alpha'], ['alpha'])).status, JSON.stringify(credential)).toBe(403);
     }
     auth.credential = ROOT;
-    expect(await read()).toEqual({ stars: [], lastUsed: {}, open: [] });
+    expect(await read()).toEqual(EMPTY);
     for (const credential of PEOPLE) {
       auth.credential = credential;
       expect((await open(credential.kind, 1, ['alpha'])).status, credential.kind).toBe(200);
@@ -175,6 +269,32 @@ describe('the open route', () => {
     ]) {
       expect((await call('POST', `${PERSONAL}/open`, { ...good, seq: 1, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
     }
+  });
+
+  it('opening checks once, and only a project that rested (PAN-7684)', async () => {
+    const rest = () => setResting({ projects: ['alpha'], repositories: [], linear: false }, 60_000);
+    // As the real look does: the page shows it, so it is awake.
+    checks.lookAtSleep.mockClear().mockImplementation(async () => setResting(NOTHING_RESTS, 60_000));
+    checks.refreshProject.mockClear();
+    rest();
+    expect((await open('tab-1', 1, ['alpha', 'beta'])).body).toMatchObject({ open: ['alpha', 'beta'], asleep: {} });
+    expect(checks.refreshProject.mock.calls).toEqual([['alpha']]);
+    await open('tab-1', 2, ['alpha', 'beta'], ['alpha']);
+    expect([checks.lookAtSleep.mock.calls.length, checks.refreshProject.mock.calls.length]).toEqual([1, 1]);
+
+    rest();
+    checks.factAt = T - 30_000;
+    await open('tab-1', 3, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(1);
+    rest();
+    checks.factAt = T - 61_000;
+    await open('tab-1', 4, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(2);
+    // A late note opens nothing.
+    rest();
+    await open('tab-1', 4, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(2);
+    setResting(NOTHING_RESTS, 0);
   });
 
   it('causes no GitHub read: the state reader is not woken, no page counts as opened and nothing is fetched', async () => {

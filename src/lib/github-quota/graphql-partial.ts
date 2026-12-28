@@ -16,7 +16,7 @@ import { gitHubFetch, gitHubNetworkCall, withOnceMore } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 import { rateLimitHeaderFields } from './rest-meter.js';
-import { forgetGhUserToken, getGhUserToken } from './user-token.js';
+import { noteGhTokenRefused, getGhUserToken } from './user-token.js';
 
 const GRAPHQL_URL = 'https://api.github.com/graphql';
 export const GRAPHQL_TIMEOUT_MS = 30_000;
@@ -121,7 +121,7 @@ async function sendGraphqlRead<T>(
       }));
     }
     queueLedgerEntry({ ...seen, outcome: 'error' });
-    if (status === 401) forgetGhUserToken();
+    if (status === 401) noteGhTokenRefused(token);
     throw new Error(`GitHub GraphQL: HTTP ${status}${messages ? `: ${messages}` : ''}`);
   }
 

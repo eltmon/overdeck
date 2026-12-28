@@ -346,7 +346,7 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configured, turn, apns and fcm all true', async () => {
     const res = await req('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true, linear: false, slack: false, jira: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true, linear: false, slack: false, jira: false, googleChat: false });
   }, SLOW);
 
   it('answers 401 to a directory socket the account service rejects', async () => {
@@ -611,7 +611,7 @@ describe('device revocation on real workerd (PAN-5701)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId: 'd-k3' }),
     });
-    expect(await res.json()).toEqual({ closed: 1 });
+    expect(await res.json()).toEqual({ closed: 1, forgotten: 0 });
     expect(await pushed.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
     expect(kept.closed).toBeNull();
     kept.close();
@@ -869,6 +869,21 @@ describe('sealed push on real workerd (PAN-4830)', () => {
   it('answers unknown_client for a phone the account does not have', async () => {
     const mark = pushRequests.length;
     expect(await push(clientId(99))).toMatchObject({ ok: false, error: 'unknown_client' });
+    expect(pushRequests.length).toBe(mark);
+  }, SLOW);
+
+  it('deletes an offline phone on POST /revoke-device, after which a push to it is unknown_client (PAN-7699)', async () => {
+    const REVOKED = 14;
+    await phoneWithPush(pushToken(5), REVOKED, 'ios', { type: 'push-register', platform: 'ios', token: 'c3'.repeat(32), apsEnvironment: 'sandbox' });
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-push')).fetch('https://directory/revoke-device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'd-u5' }),
+    });
+    expect(await res.json()).toEqual({ closed: 0, forgotten: 1 });
+    const mark = pushRequests.length;
+    expect(await push(clientId(REVOKED))).toMatchObject({ ok: false, error: 'unknown_client' });
     expect(pushRequests.length).toBe(mark);
   }, SLOW);
 

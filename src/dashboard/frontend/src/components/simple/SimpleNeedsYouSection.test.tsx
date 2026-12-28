@@ -1,5 +1,5 @@
 /** PAN-6033 WI-10a — Simple Needs you lists every card, in order, never truncated. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -22,12 +22,21 @@ function card(key: string): SimpleNeedsYouCard {
 
 describe('SimpleNeedsYouSection', () => {
   it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
-    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key, name: key.toUpperCase() })), failed: [{ key: 'x', name: 'X' }] } });
+    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key, name: key.toUpperCase() })), failed: [{ key: 'x', name: 'X' }], old: [], unreadable: [] } });
     render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
     expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Not complete: still reading A, B, C and 2 more; could not read X.');
     expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
     expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
     useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+  });
+
+  it('makes the name of a project that could not be checked a button (PAN-7746)', () => {
+    useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'orca', name: 'orca' }] } });
+    render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'orca' }));
+    expect(window.location.pathname).toBe('/command-deck/orca');
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    window.history.pushState({}, '', '/');
   });
 
   it('renders every card in order with no Show more', () => {

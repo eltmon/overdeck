@@ -1,0 +1,176 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:05:22Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7499: The GitHub limit for looks acts"
+  },
+  "plan": {
+    "id": "pan-7499",
+    "title": "The GitHub limit for looks acts",
+    "status": "running",
+    "uid": "bf7226ef-752d-4c0d-b149-b68808090952",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T23:05:22Z",
+    "updated": "2026-12-27T23:05:22Z",
+    "references": [
+      {
+        "uri": "pan-74997499",
+        "label": "PAN-7499",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-74997436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The limit of 20 looks in the first 5 minutes, and 12 a minute after them, only counts. Three busy starts and a busy hour show that Overdeck stays within it. Tried with the limit on: the everyday starts hold, but the review threads come back after 90 seconds, because they ask again in their own rhythm. Ticket 7668 repaired that, and what else came back late. A computer that knows nothing yet wants 82 looks with 11 projects, and with the limit on its third start is still catching up.",
+      "Proposal": "The limit acts, in every start. A start that knows nothing has no exception: with many projects it takes longer until everything is there, and nothing is shown as empty meanwhile. Tickets 7682 and 7683 make such a start ask for the open project first.",
+      "NonGoals": "- No setting, flag or environment variable to turn the limit off.\n- The numbers 20 and 12 do not change, and no look becomes work.\n- No banner, no message and no entry in Needs you.\n- No exception for a start that knows nothing, and no other order of the projects: that is 7682 and 7683."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "new-user",
+        "title": "A new user with few projects sees everything soon, and nothing wrong meanwhile",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:05:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7499",
+          "files_scope": [
+            "tests/integration/github-start-new-user.test.ts",
+            "tests/integration/github-start-world.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-new-user.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-new-user.test.ts: a home that knows nothing, with 1, 2, 3 and 11 projects, with the limit acting. It measures when the tickets, the pull requests and the CI of each project are there. No code of the product changes for it. That the page says a list is still being read belongs to ticket 7682."
+        },
+        "items": [
+          {
+            "id": "new-user.ac1",
+            "title": "Given a new home with 1 project, when it starts, then none of its looks is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-user.ac2",
+            "title": "Given a new home with 2 or 3 projects, when it starts, then everything of each project is there after the time that the pull request names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-user.ac3",
+            "title": "Given a new home with 11 projects, or one project with 3000 tickets, when it starts, then the pull requests are there at once, all tickets within 6 or 7 minutes, and no ticket goes away meanwhile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "on",
+        "title": "The limit acts, and every text says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:05:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7499",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/cli/commands/doctor-github-quota.ts",
+            "docs/GITHUB-STATE.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7499.md",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/budget.ts GITHUB_BUDGET_ENFORCED true. doctor-github-quota.ts, docs/GITHUB-STATE.md, configuration/network.mdx, changelog.d/pan-7499.md. The start tests run with the limit on after their first life. What the measurement with the limit acting showed is repaired here: budget.ts names a time that holds, pr-facts-preview.ts lets the look at an approved pull request pass because the automatic merge schedules itself by it, unresolved-threads.ts counts under its own name and says how old its numbers are."
+        },
+        "items": [
+          {
+            "id": "on.ac1",
+            "title": "Given the everyday starts of the start test with the limit on, when they are over, then every test of them passes and nothing is missing for more than 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "on.ac2",
+            "title": "Given a day off and a merge in minute 1, when the limit acts, then it has up to 21 looks, nothing is missing for more than 60 seconds, the page says how old the number of open review threads is meanwhile, and the approved pull request is in the merge train within 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "on.ac3",
+            "title": "Given Settings, Network, when the limit refused a look, then it says that it had to wait and not that it would have had to",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "on.ac4",
+            "title": "Given a search for the words only counts and only reports, when docs and pages are read, then none of them is about the limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "new-user",
+        "to": "on",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Twelve files, but one switch: the constant, the three repairs without which it may not be switched on, and every text that said that the limit only counts. A text without the switch would be wrong, and so would the switch without its texts."
+    }
+  }
+}
