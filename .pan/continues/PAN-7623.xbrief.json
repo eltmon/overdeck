@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7623",
   "created": "2026-12-28T12:36:58Z",
-  "updated": "2026-12-28T12:44:54.778Z",
+  "updated": "2026-12-28T13:24:32.278Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [
@@ -63,16 +63,20 @@
   ],
   "items": {
     "age": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
     },
     "age.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
     },
     "age.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
     },
     "age.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
     },
     "later": {
       "status": "pending"
