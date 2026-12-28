@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../tests/helpers/eventually.js';
+import { writesHaveEnded } from '../../../../tests/helpers/writes-have-ended.js';
 
 vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', forgetGhUserToken: () => undefined }));
 
@@ -107,6 +108,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  // The connections that end here are noted in the ledger.
+  await writesHaveEnded();
   rmSync(home, { recursive: true, force: true });
 });
 

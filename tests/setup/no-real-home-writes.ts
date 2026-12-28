@@ -67,7 +67,8 @@ function track<T>(path: unknown, write: () => Promise<T>): Promise<T> {
   running.set(done, resolve(target));
   const over = () => { running.delete(done); };
   done.then(over, over);
-  return done;
+  // A promise of its own: `over` handles the failure of `done`, and a write that nobody waits for has to stay an unhandled one.
+  return done.then((value) => value);
 }
 
 /** Whether a test or a helper of the tests called, and not the code under test: that may remove and try again on purpose. */
@@ -84,7 +85,7 @@ function assertNobodyWritesIn(target: unknown): void {
   for (const path of running.values()) {
     if (path !== root && !path.startsWith(`${root}${sep}`)) continue;
     if (!isCalledByTest()) return;
-    throw new Error(`[test-guard] ${path} is still being written while the test removes ${root}. The clean-up itself started that write: \`await writesHaveEnded()\` (tests/helpers/writes-have-ended.ts) before the removal.`);
+    throw new Error(`[test-guard] ${path} is still being written while the test removes ${root}. Either the clean-up itself started that write: \`await writesHaveEnded()\` (tests/helpers/writes-have-ended.ts) before the removal. Or the test ran into its time limit, and its body goes on.`);
   }
 }
 
