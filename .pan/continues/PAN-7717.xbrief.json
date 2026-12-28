@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7717",
   "created": "2026-12-28T03:10:57.660Z",
-  "updated": "2026-12-28T03:22:09.359Z",
+  "updated": "2026-12-28T03:22:10.100Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "chat-permissions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T03:22:09.358Z"
+    },
+    "chat-expiry-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:22:10.099Z"
     }
   }
 }
