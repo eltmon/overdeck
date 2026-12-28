@@ -40,6 +40,8 @@ It refuses each critical or high finding that no row names. It runs in CI on Lin
 
 A row with `"lockOnly": true` is for a build tool, which never reaches a user. The clean install and the audit of what is built in ignore such a row, so the package is still refused there. A row with `"bundled": true` is for a package in `dist`. The lock audit uses all rows, and reports a `lockOnly` row as `STALE` when the finding is gone. Never give a package that ships a `lockOnly` row: raise it.
 
+A row with `"until": "2027-01-03"` counts up to that day (UTC). After it the finding is refused again. Use it when the repaired version exists but is not 7 days old yet, and name the ticket that takes it.
+
 ## Critical and high findings, December 2026
 
 Sorted by what matters: first what ships and gets foreign input, last what only we use. "Foreign input" is data that somebody else can write.
