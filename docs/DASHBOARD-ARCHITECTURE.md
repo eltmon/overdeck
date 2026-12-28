@@ -4258,7 +4258,19 @@ when it comes, and stays until the operator has acted. What comes and goes by it
 goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
-opens Home (`/`). After the brand, left to right, the bar holds:
+opens Home (`/`).
+
+**Version** (`App/topbar/VersionLink.tsx`, PAN-7787). `v<version>` stands directly
+after the brand button, as a sibling and never inside it, and links to that
+version's entry on the changelog page (a canary has none and opens the top). Its
+tooltip says `source checkout` when the server runs from one, and the build
+commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
+the answer `BackendHealthPoller` already holds and never fetches; until the first
+answer it shows the root `package.json` version compiled into the bundle. The
+version hides below 1360 px, so that it goes before the crumb gives way (the
+crumb stays until 768 px). The Help menu has the version at every width.
+
+After the version, left to right, the bar holds:
 
 1. **Crumb** (`App/topbar/Breadcrumb.tsx`). On the Command Deck it reads
    `<project name> / <active Stage pane label>`. The name is the registered

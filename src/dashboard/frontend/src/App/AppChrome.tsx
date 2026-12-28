@@ -31,6 +31,7 @@ import { OverdeckMark } from '../components/OverdeckMark';
 import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
 import { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } from './appChromeLabels';
 import { AgentsMenu } from './topbar/AgentsMenu';
+import { VersionLink } from './topbar/VersionLink';
 import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
@@ -136,7 +137,11 @@ export function AppChrome({
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
-        <BrandHome onGoHome={onGoHome} />
+        {/* PAN-7787: the version reads as part of the name, but is no part of the button. */}
+        <div className="flex shrink-0 items-center gap-1">
+          <BrandHome onGoHome={onGoHome} />
+          <VersionLink />
+        </div>
         <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
         <button
