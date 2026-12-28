@@ -266,6 +266,8 @@ export const INTERNAL = {
 export const INSTALL_PATHS = {
   install: '/install', event: '/event', revoked: '/revoked', token: '/token', status: '/status',
   allowlist: '/allowlist', uninstall: '/uninstall', expired: '/expired',
+  /** PAN-7717: one Google Chat call; the body is `{ environmentId, call }` and the answer an IntegrationChatResult. */
+  chat: '/chat',
 } as const;
 
 /** The calling account DO's id (hex), sent on every account DO → install DO request. */
