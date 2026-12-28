@@ -2,7 +2,8 @@
  * PAN-2908 · C-SIMPLE / PAN-6033 — Simple Home, one sheet.
  *
  * Order: "How can I help you?" with the status line, the Home composer
- * (PAN-4280), Get set up while a required check fails, then the four
+ * (PAN-4280), Get set up while a required check fails, what changed in the
+ * projects since the person looked (PAN-7685, only with news), then the four
  * sections — Needs you, Ready when you are, Working now, Finished this week —
  * and the quiet setup strip once every required check passes. With no work
  * at all, the fresh-install blocks replace the four sections (FR-10).
@@ -21,6 +22,7 @@ import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
 import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { fetchProjects } from '../CommandDeck/projectsData';
 import { HomeComposer } from '../home/HomeComposer';
+import { HomeProjectNews } from '../home/HomeProjectNews';
 import { GetSetUpCard, useGetSetUpReport } from '../home/GetSetUpCard';
 import { SetupStrip } from '../home/SetupStrip';
 import { HomeSheetHeader } from '../home/sheet/HomeSheetHeader';
@@ -93,6 +95,7 @@ export function SimpleHomePage() {
           <SimpleFreshInstall showFirstProject={noProjects} />
         ) : (
           <>
+            <HomeProjectNews projects={projectsQuery.data ?? []} />
             <SimpleNeedsYouSection cards={cards} onOpenIssue={openIssue} />
             <SimpleReadySection ready={buckets.ready} readyToStart={secondary.readyToStart} filed={filed} onOpenIssue={openIssue} />
             <SimpleWorkingSection working={working} trouble={trouble} paused={paused} onOpenIssue={openIssue} />
