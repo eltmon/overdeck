@@ -3,7 +3,7 @@
  * DbLive resolves the database path at module load, so each test sets HOME and OVERDECK_HOME before a dynamic import.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -205,6 +205,20 @@ describe('taking out what was counted twice', () => {
     expect(counted()).toEqual(everywhere(6));
     rmSync(join(home, '.claude'), { recursive: true });
     expect(await run()).toMatchObject({ done: true, sessions: 0 });
+  });
+
+  it('leaves nothing for the other steps that read the same transcript afterwards', async () => {
+    const { run, recorded, archive, rows } = await load();
+    const { correctClaudeCosts } = await import('../claude-cost-correction.js');
+    const { makeUpClaudeCosts } = await import('../claude-cost-makeup.js');
+    transcript(1, ['a', 'a', 'a']);
+    utimesSync(transcriptPath(`${id(1)}.jsonl`), T0 / 1000, T0 / 1000);
+    recorded(1, 3);
+    await run();
+    const end = [archive(), rows()];
+    expect(await correctClaudeCosts({ maxMs: 60_000 })).toMatchObject({ filesRead: 1, errors: [] });
+    expect(await makeUpClaudeCosts({ maxMs: 60_000 })).toMatchObject({ done: true, errors: [] });
+    expect([archive(), rows()]).toEqual(end);
   });
 
   it('deletes the rows in small steps, with a pause for other writers', async () => {

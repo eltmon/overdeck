@@ -4847,6 +4847,19 @@ root renders so App's first tab is already `usage`.
   added, and `done`. It writes with `recordCostEventsOnce` (`cost-batch.ts`): the archive lines and the rows under one
   database lock. The recorder stores its row before its archive line, so both can work on the same transcript.
   `GET /api/costs/summary` gives the earliest day as `madeUpSince` to the notice of the Usage page.
+- **Replies that were counted twice** (`src/lib/costs/double-count-correction.ts`, PAN-7841). `costReconcileSweep` with
+  `source: 'claude-double-count'` is the last step of a tick, with every full sweep and while sessions remain, for at most
+  30 s after it has read the archive, until it answers `done`. It looks at entries without request id and source, in groups
+  with the same session, model and four token counts within one second. A group is one reply when the transcripts of the
+  session have exactly one message with these counts and at least as many lines (`double-count-proof.ts`); all entries but
+  the first then go. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
+  paced transactions; overwrite the archive lines and the line break before them
+  **in place with spaces**; add a finished line. After a stop the next run
+  repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.
+- **Archive lines can end with many spaces** (PAN-7841). A new file with a rename would lose lines that a recorder appends
+  meanwhile, because recorders take no lock. In place the inode, the size and all offsets stay, and no blank line appears.
+  A reader that keeps sums of what it has read must compare `doubleCountedMark()` (`double-counted-file.ts`), taken
+  before it reads: the usage ledger and `timelapse/spend-index.ts` do.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
