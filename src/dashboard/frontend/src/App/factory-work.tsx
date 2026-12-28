@@ -24,6 +24,7 @@ import { FEEDBACK_CONFIG_SNIPPET, useFeedbackEnabledProjects } from '../componen
 import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
 import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
 import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
+import { stillReading, useNeedsYouGaps } from '../lib/needsYouPush';
 import { useNeedsYouItems } from '../lib/selectors/needsYou';
 import { useDashboardStore } from '../lib/store';
 import { cn } from '../lib/utils';
@@ -93,6 +94,7 @@ export function WorkView({
   const { project, query } = useWorkRoute();
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const needsItems = useNeedsYouItems();
+  const needsReading = stillReading(useNeedsYouGaps());
   const experimentalQuery = useQuery({
     queryKey: ['settings', 'experimental-features'],
     queryFn: fetchExperimentalFeaturesEnabled,
@@ -113,7 +115,7 @@ export function WorkView({
   // The roving tab stop: the selected tab, or the first tab while the view has no tab (Analytics off).
   const tabStop = viewIsVisible ? view : visibleViews[0];
 
-  const hiddenWaiting = project || query
+  const hiddenWaiting = !needsReading && (project || query)
     ? countNeedsYou(needsItems.filter((item) => (project && item.projectKey !== project) || !matchesWorkQuery([item.title, item.issueId], query)))
     : 0;
 

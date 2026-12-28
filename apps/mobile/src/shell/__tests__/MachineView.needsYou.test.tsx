@@ -13,6 +13,7 @@ import { MachineView } from '../MachineView';
 afterEach(() => {
   cleanup();
   useConnectionState.setState({ streamLive: false });
+  useNeedsYouPush.setState({ firstAnswers: null });
   vi.unstubAllGlobals();
 });
 
@@ -21,6 +22,8 @@ it('stops polling the feeds once the combined read has answered', async () => {
   vi.stubGlobal('fetch', fetchMock);
   useConnectionState.setState({ streamLive: true });
   render(<MachineView label="desk" onMachines={() => {}} />);
+  // PAN-7795: no number before every source has answered.
+  expect(useNeedsYouPush.getState().firstAnswers?.state).toBe('reading');
   await act(async () => { await vi.waitFor(() => expect(useNeedsYouPush.getState().pushed).toBe(true)); });
   expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/needs-you/feeds?list=1');
 });
