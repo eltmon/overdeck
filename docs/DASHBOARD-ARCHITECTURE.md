@@ -4898,7 +4898,7 @@ project. `src/dashboard/server/services/open-projects.ts` holds the open project
 stars, the last use and the sleep, `project_tags` the tags and `project_filters` the saved filters
 (`src/lib/overdeck/project-personal.ts`, the only door to the three tables). Everything is keyed by registry
 key. Nothing here asks another host for anything, with one exception: a note that opens a resting project
-(see "The page Projects" below).
+(see "The page Projects, and projects that sleep" below).
 
 | Route | Scope | Body |
 | --- | --- | --- |
