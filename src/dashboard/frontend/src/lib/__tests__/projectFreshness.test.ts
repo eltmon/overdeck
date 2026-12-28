@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedFact, KindReason, ProjectFreshness } from '@overdeck/contracts';
-import { agoWords, gapAge, freshnessParts, freshnessTooltip } from '../projectFreshness';
+import { agoWords, checkedLine, gapAge, freshnessParts, freshnessTooltip } from '../projectFreshness';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -77,5 +77,35 @@ describe('the tooltip', () => {
     ['a newer one' as KindReason, 5 * MINUTE, 'every 5 minutes'],
   ])('says the pace for the reason %s', (reason, everyMs, words) => {
     expect(freshnessTooltip(project({}, { repositories: [], plan: { kind: 'work', reason, everyMs } }))).toBe(`Planned pace: ${words}. Overdeck does not use this pace yet.`);
+  });
+});
+
+describe('when a project was checked, in one line (PAN-7684)', () => {
+  const facts = { issues: checked(3 * DAY), pullRequests: checked(MINUTE) };
+  const line = (over: Partial<ProjectFreshness>, asleep: boolean, own: ProjectFreshness['facts'] = facts) => checkedLine(project(own, over), asleep, NOW)?.text;
+  const sleep = (...stillRuns: NonNullable<ProjectFreshness['sleep']>['stillRuns']) => ({ sleep: { sinceMs: NOW - 3 * DAY, stillRuns } });
+
+  it('of an awake project is the age of its oldest fact', () => {
+    expect(line({}, false)).toBe('checked 3 days ago');
+    expect(line({}, false, { issues: checked(null) })).toBe('never checked');
+    expect(checkedLine(project({ issues: checked(3 * DAY, 'offline') }), false, NOW)).toEqual({ text: 'could not be checked, last checked 3 days ago', failed: true });
+    expect(checkedLine(undefined, false, NOW)).toBeNull();
+  });
+
+  it('of a sleeping project says that it is not checked, or why it still is', () => {
+    expect(line(sleep(), true)).toBe('not while asleep, last checked 3 days ago');
+    expect(line(sleep(), true, { issues: checked(null) })).toBe('not while asleep, never checked');
+    expect(line(sleep('agent', 'on-screen'), true)).toBe('asleep, still checked: an agent works in it');
+    expect(line(sleep('of-a-newer-server' as never), true)).toBe('asleep, still checked: something runs in it');
+    // Put to sleep, or woken, a moment ago: the person's change counts.
+    expect(line({}, true)).toBe('asleep');
+    expect(line(sleep(), false)).toBe('checked 3 days ago');
+  });
+
+  it('gives a sleeping project no planned pace', () => {
+    const plan = { kind: 'work', reason: 'agent', everyMs: MINUTE } as const;
+    expect(freshnessTooltip(project({}, { repositories: [], plan, ...sleep() }))).toMatch(/^Asleep since .*\. Overdeck does not check it by itself\.$/);
+    expect(freshnessTooltip(project({}, { repositories: [], plan, ...sleep('agent', 'pipeline') })))
+      .toMatch(/Still checked, because an agent works in it; a ticket moved in the last 24 hours\.$/);
   });
 });

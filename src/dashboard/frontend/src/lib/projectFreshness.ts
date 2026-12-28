@@ -5,7 +5,7 @@
  * age is `body.asOf - at` plus the time since this page got the body.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { OLD_FACT_MS, type CheckedFact, type CheckPlan, type KindReason, type ProjectFreshness, type ProjectFreshnessBody } from '@overdeck/contracts';
+import { OLD_FACT_MS, type CheckedFact, type CheckPlan, type KindReason, type ProjectFreshness, type ProjectFreshnessBody, type SleepBlocker } from '@overdeck/contracts';
 
 import { useNow } from '../hooks/useNow';
 import { fetchWithTimeout } from './apiFetch';
@@ -149,10 +149,11 @@ export function freshnessParts({ facts: { issues, pullRequests, main } }: Projec
   return parts;
 }
 
-const REASON_WORDS: Record<KindReason, string> = {
+const REASON_WORDS: Record<KindReason | SleepBlocker, string> = {
   agent: 'an agent works in it',
   merge: 'a merge is under way',
   batch: 'a merge batch is under way',
+  pipeline: 'a ticket moved in the last 24 hours',
   watched: 'somebody follows one of its pull requests',
   'waited-on': 'something waits for an answer from GitHub',
   'open-pull-request': 'it has an open pull request and sends no events',
@@ -172,10 +173,39 @@ function planSentence({ everyMs, reason }: CheckPlan): string {
   return `Planned pace: every ${count === 1 ? unit : counted(count, unit)}${why}. Overdeck does not use this pace yet.`;
 }
 
+function sleepSentence({ sinceMs, stillRuns }: NonNullable<ProjectFreshness['sleep']>): string {
+  const runs = stillRuns.map((reason) => REASON_WORDS[reason] ?? 'something runs in it');
+  return `Asleep since ${stamp(sinceMs)}. ${runs.length > 0 ? `Still checked, because ${runs.join('; ')}.` : 'Overdeck does not check it by itself.'}`;
+}
+
 const stamp = (ms: number): string => formatStamp(new Date(ms).toISOString());
 
+/** PAN-7684: what keeps a sleeping project checked; null when nothing does, or it is awake. */
+export function stillRunsWords(sleep: ProjectFreshness['sleep']): string | null {
+  if (!sleep || sleep.stillRuns.length === 0) return null;
+  // A newer server can know a reason that this page does not.
+  return REASON_WORDS[sleep.stillRuns[0]!] ?? 'something runs in it';
+}
+
+/** When a project was last checked, in one sentence, for a list. `asleep`: a person has it asleep. Null when nothing is known. */
+export function checkedLine(project: ProjectFreshness | undefined, asleep: boolean, nowMs: number): FreshnessPart | null {
+  const facts = Object.values(project?.facts ?? {});
+  const times = facts.map((fact) => fact.at);
+  const last = facts.length === 0 ? null : times.includes(null) ? 'never checked' : `checked ${agoWords(nowMs - Math.min(...times as number[]))}`;
+  if (asleep) {
+    // The answer about a project that was put to sleep a moment ago comes a little later.
+    if (!project?.sleep) return { text: 'asleep', failed: false };
+    const runs = stillRunsWords(project.sleep);
+    if (runs) return { text: `asleep, still checked: ${runs}`, failed: false };
+    return { text: `not while asleep${last ? `, ${last === 'never checked' ? last : `last ${last}`}` : ''}`, failed: false };
+  }
+  if (!last) return null;
+  const failed = facts.some((fact) => fact.failure !== null);
+  return { text: failed ? `could not be checked${last === 'never checked' ? '' : `, last ${last}`}` : last, failed };
+}
+
 /** The exact times, the repositories, why a read failed, and the plan. */
-export function freshnessTooltip({ facts: { issues, pullRequests, main }, repositories, plan }: ProjectFreshness): string {
+export function freshnessTooltip({ facts: { issues, pullRequests, main }, repositories, plan, sleep }: ProjectFreshness): string {
   const line = (name: string, { at, failure }: CheckedFact, changedAt: number | null = null) => [
     `${name}: ${at === null ? 'never checked' : `last checked ${stamp(at)}`}`,
     ...(changedAt === null ? [] : [`newest commit ${stamp(changedAt)}`]),
@@ -186,6 +216,6 @@ export function freshnessTooltip({ facts: { issues, pullRequests, main }, reposi
     ...(pullRequests ? [line('Pull requests', pullRequests)] : []),
     ...(main ? [line(main.branch, main, main.changedAt)] : []),
     ...(repositories.length > 0 ? [`${repositories.length === 1 ? 'Repository' : 'Repositories'}: ${repositories.join(', ')}`] : []),
-    ...(plan ? [planSentence(plan)] : []),
+    ...(sleep ? [sleepSentence(sleep)] : plan ? [planSentence(plan)] : []),
   ].join('\n');
 }

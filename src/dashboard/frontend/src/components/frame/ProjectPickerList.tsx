@@ -214,7 +214,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   /** Section → rows added by its "more" button. */
   const [added, setAdded] = useState<Readonly<Record<string, number>>>({});
   const listRef = useRef<HTMLDivElement>(null);
-  const { stars, lastUsed, settled, canStar } = useProjectPersonal(projects.length > 0);
+  const { stars, lastUsed, tags, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
   const machines = projectMachineCounts(useFleetProjects());
 
@@ -228,7 +228,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   );
   const first = firstRows(sections, (section) => isCollapsed(section, collapsedAtStart));
   // Its own order, so that the sections come back as they were when the field is empty again.
-  const results = searchProjects(projects, text, { stars, lastUsed }).map((result) => ({ key: result.project.key, ...result }));
+  const results = searchProjects(projects, text, { stars, lastUsed, tags }).map((result) => ({ key: result.project.key, ...result }));
   const found = useSteadyOrder(results.length > 0 ? [{ id: 'owner', owner: null, projects: results }] : [], { held: settled, resetKey: `${settled} ${text}` })
     .flatMap((section) => section.projects);
   const shownFound = settled ? found.slice(0, FOUND_LIMIT) : [];

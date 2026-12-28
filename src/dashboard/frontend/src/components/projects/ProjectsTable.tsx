@@ -1,0 +1,172 @@
+/**
+ * PAN-7684: the rows of the page Projects. The page scrolls as a whole, and only
+ * the rows near the window are in the document. A person who is in the table
+ * keeps its order.
+ */
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import type { ProjectFreshness } from '@overdeck/contracts';
+
+import type { ProjectState, ProjectStates } from '../../lib/projectFilter';
+import { checkedLine, freshnessTooltip } from '../../lib/projectFreshness';
+import type { ProjectSearchResult } from '../../lib/projectSearch';
+import { useDashboardStore } from '../../lib/store';
+import { useSteadyOrder } from '../../lib/useSteadyOrder';
+import { cn } from '../../lib/utils';
+import type { ProjectData } from '../CommandDeck/projectsData';
+import { SCAN_WORDS } from '../CommandDeck/projectScan';
+import { countInReview } from '../frame/ProjectPickerList';
+import { ProjectMark } from '../frame/ProjectMark';
+import { ProjectStarButton } from '../frame/ProjectStarButton';
+import { useHostWidth } from '../frame/sidePanelFit';
+import { projectOwnerOf } from '../sidebar/projectOwners';
+
+/** Under this width of the page, the tags and the check time stand below the name. */
+const WIDE = 700;
+const WIDE_COLUMNS = 'grid-cols-[2.75rem_minmax(11rem,1.2fr)_minmax(9rem,1fr)_minmax(5rem,0.7fr)_minmax(10rem,1fr)]';
+const NARROW_COLUMNS = 'grid-cols-[2.75rem_minmax(0,1fr)]';
+
+/** What goes on in the project, the most urgent first. At most the first has a color. */
+function GoingOn({ project, state }: { project: ProjectData; state: ProjectState }) {
+  const inReview = useDashboardStore((store) => countInReview(store, project));
+  const parts = [
+    ...(state.needsMe > 0 ? [{ text: `${state.needsMe} ${state.needsMe === 1 ? 'needs' : 'need'} you`, tone: 'text-warning-foreground' }] : []),
+    ...(state.mainFailing ? [{ text: 'main fails', tone: 'text-destructive-foreground' }] : []),
+    ...(state.working > 0 ? [{ text: `${state.working} working`, tone: '' }] : []),
+    ...(inReview > 0 ? [{ text: `${inReview} in review`, tone: '' }] : []),
+    ...(state.isNew ? [{ text: 'new commits', tone: '' }] : []),
+  ];
+  // "Nothing" is a claim: only for a project whose issues were read, and that is not asleep.
+  const quiet = state.asleep ? 'asleep' : project.scan ? SCAN_WORDS[project.scan].short : 'nothing';
+  return (
+    <span className="block truncate text-muted-foreground">
+      {parts.length === 0 ? quiet : parts.map(({ text, tone }, index) => (
+        <span key={text}>{index > 0 && ' · '}<span className={index === 0 ? tone : undefined}>{text}</span></span>
+      ))}
+    </span>
+  );
+}
+
+function Checked({ freshness, asleep, nowMs }: { freshness: ProjectFreshness | undefined; asleep: boolean; nowMs: number }) {
+  const line = checkedLine(freshness, asleep, nowMs);
+  return (
+    <span title={freshness && freshnessTooltip(freshness)} className={cn('block truncate', line?.failed ? 'text-destructive-foreground' : 'text-muted-foreground')}>
+      {line?.text ?? 'not known'}
+    </span>
+  );
+}
+
+export interface ProjectsTableProps {
+  /** In the order of now, each with its `why`. */
+  rows: readonly ProjectSearchResult[];
+  states: ProjectStates;
+  freshness: ReadonlyMap<string, ProjectFreshness>;
+  nowMs: number;
+  /** Another value takes the order anew. */
+  filterKey: string;
+  scrollerRef: RefObject<HTMLElement | null>;
+  onOpen: (project: ProjectData) => void;
+  /** False for a row that the person cannot change. */
+  canChange: (key: string) => boolean;
+  onStar: (key: string, starred: boolean) => void;
+}
+
+export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrollerRef, onOpen, canChange, onStar }: ProjectsTableProps) {
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  const { hostRef, hostWidth } = useHostWidth();
+  const isNarrow = hostWidth > 0 && hostWidth < WIDE; // 0: not measured yet
+  const ordered = useSteadyOrder(
+    rows.length > 0 ? [{ id: 'owner', owner: null, projects: rows.map((row) => ({ key: row.project.key, ...row })) }] : [],
+    { held: pointerIn || focusIn, resetKey: filterKey },
+  ).flatMap((section) => section.projects);
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState(0);
+  // The filters above can take one line or five.
+  useLayoutEffect(() => {
+    const [body, scroller] = [bodyRef.current, scrollerRef.current];
+    if (!body || !scroller) return;
+    const top = Math.round(body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
+    if (top !== offset) setOffset(top);
+  });
+  const hasTags = (index: number) => (states.get(ordered[index]?.key ?? '')?.tags.length ?? 0) > 0;
+  const virtualizer = useVirtualizer({
+    count: ordered.length,
+    getScrollElement: () => scrollerRef.current,
+    estimateSize: (index) => (isNarrow ? hasTags(index) ? 100 : 80 : 48),
+    getItemKey: (index) => ordered[index]?.key ?? index,
+    scrollMargin: offset,
+    overscan: 8,
+  });
+  const heights = isNarrow ? ordered.map((_, index) => Number(hasTags(index))).join('') : 'wide';
+  // The virtualizer keeps the heights it has seen, so it must hear of new ones, before paint.
+  useLayoutEffect(() => { virtualizer.measure(); }, [heights, virtualizer]);
+
+  return (
+    <div
+      role="table"
+      aria-label="Projects"
+      aria-rowcount={ordered.length + 1}
+      onPointerEnter={() => setPointerIn(true)}
+      onPointerLeave={() => setPointerIn(false)}
+      onFocus={() => setFocusIn(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusIn(false); }}
+      className="mt-3 rounded-md border border-border bg-card text-[13px]"
+    >
+      <div ref={hostRef} aria-hidden />
+      <div role="row" aria-rowindex={1} className={cn('sticky top-0 z-10 grid items-center gap-3 rounded-t-md border-b border-border bg-card px-2 py-2 text-[12px] text-muted-foreground', isNarrow ? NARROW_COLUMNS : WIDE_COLUMNS)}>
+        <span role="columnheader"><span className="sr-only">Star</span></span>
+        <span role="columnheader">Project</span>
+        {!isNarrow && ['What is going on', 'Tags', 'Checked'].map((name) => <span key={name} role="columnheader">{name}</span>)}
+      </div>
+      <div ref={bodyRef} role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map(({ index, start, size }) => {
+          const { project, why } = ordered[index]!;
+          const state = states.get(project.key);
+          if (!state) return null;
+          const owner = projectOwnerOf(project);
+          const goingOn = <GoingOn project={project} state={state} />;
+          const checked = <Checked freshness={freshness.get(project.key)} asleep={state.asleep} nowMs={nowMs} />;
+          const tags = <span className="block truncate text-muted-foreground" title={state.tags.join(', ')}>{state.tags.join(', ')}</span>;
+          return (
+            <div
+              key={project.key}
+              role="row"
+              aria-rowindex={index + 2}
+              data-testid={`projects-row-${project.key}`}
+              className={cn('list-row absolute inset-x-0 top-0 grid items-center gap-3 border-b border-border px-2', isNarrow ? NARROW_COLUMNS : WIDE_COLUMNS)}
+              style={{ height: size, transform: `translateY(${start - offset}px)` }}
+            >
+              <span role="cell">
+                {canChange(project.key) && (
+                  <ProjectStarButton name={project.name} starred={state.starred} onToggle={() => onStar(project.key, !state.starred)} testId={`projects-star-${project.key}`} />
+                )}
+              </span>
+              <span role="cell" className="min-w-0">
+                <button type="button" onClick={() => onOpen(project)} title={project.path} className="flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-left">
+                  <ProjectMark size="sm" name={project.name} projectKey={project.key} />
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate font-medium text-foreground">{project.name}</span>
+                      {owner && <span className="max-w-[45%] shrink-0 truncate text-[12px] text-muted-foreground">{owner}</span>}
+                    </span>
+                    {why && !isNarrow && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
+                  </span>
+                </button>
+                {isNarrow && <span className="block text-[12px]">{goingOn}{checked}{state.tags.length > 0 && tags}</span>}
+              </span>
+              {!isNarrow && (
+                <>
+                  <span role="cell" className="min-w-0">{goingOn}</span>
+                  <span role="cell" className="min-w-0">{tags}</span>
+                  <span role="cell" className="min-w-0">{checked}</span>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

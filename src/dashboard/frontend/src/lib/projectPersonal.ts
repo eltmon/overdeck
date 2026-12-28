@@ -4,7 +4,7 @@
  * (`GET /api/registered-projects/personal`). Another tab's change shows when
  * this page is shown again and when a list opens; nothing polls.
  */
-import type { SavedProjectFilter } from '@overdeck/contracts';
+import type { ProjectFilter, SavedProjectFilter } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -24,7 +24,8 @@ export interface ProjectPersonalBody {
 }
 
 export const PROJECT_PERSONAL_QUERY_KEY = ['project-personal'] as const;
-const STAR_MUTATION_KEY = ['project-star'] as const;
+/** One key and one scope for every save, so that they go out one after another and the last answer holds them all. */
+const SAVE_MUTATION_KEY = ['project-personal-save'] as const;
 
 const NOTHING: ProjectPersonalBody = { stars: [], lastUsed: {}, open: [], asleep: {}, tags: {}, filters: [] };
 
@@ -55,8 +56,8 @@ export async function readProjectPersonalBody(res: Response): Promise<ProjectPer
   };
 }
 
-function starsBeingSaved(queryClient: QueryClient): number {
-  return queryClient.isMutating({ mutationKey: STAR_MUTATION_KEY });
+function savesUnderWay(queryClient: QueryClient): number {
+  return queryClient.isMutating({ mutationKey: SAVE_MUTATION_KEY });
 }
 
 function store(queryClient: QueryClient, body: ProjectPersonalBody): void {
@@ -65,9 +66,9 @@ function store(queryClient: QueryClient, body: ProjectPersonalBody): void {
   queryClient.setQueryData(PROJECT_PERSONAL_QUERY_KEY, body);
 }
 
-/** Takes the answer of another request. While a star is being saved, that answer can be older than the star, so it is ignored. */
+/** Takes the answer of another request. While something is being saved, that answer can be older, so it is ignored. */
 export function applyProjectPersonal(queryClient: QueryClient, body: ProjectPersonalBody): void {
-  if (starsBeingSaved(queryClient) === 0) store(queryClient, body);
+  if (savesUnderWay(queryClient) === 0) store(queryClient, body);
 }
 
 export interface ProjectPersonal {
@@ -88,8 +89,8 @@ export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
     queryKey: PROJECT_PERSONAL_QUERY_KEY,
     queryFn: async ({ client, signal }) => {
       const body = await readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal', { signal }));
-      // As in applyProjectPersonal: the star that is being saved is newer than this answer.
-      return starsBeingSaved(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
+      // As in applyProjectPersonal: what is being saved is newer than this answer.
+      return savesUnderWay(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
     },
     enabled: hasProjects,
     staleTime: 0,
@@ -128,9 +129,9 @@ export function useToggleProjectStar(): (key: string, starred: boolean) => void 
   const queryClient = useQueryClient();
   const current = () => queryClient.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? NOTHING;
   const { mutate } = useMutation({
-    mutationKey: STAR_MUTATION_KEY,
+    mutationKey: SAVE_MUTATION_KEY,
     // One after another, so the last answer holds every star.
-    scope: { id: STAR_MUTATION_KEY[0] },
+    scope: { id: SAVE_MUTATION_KEY[0] },
     retry: false,
     networkMode: 'always',
     mutationFn: async (change: StarChange) => readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal/star', {
@@ -145,14 +146,46 @@ export function useToggleProjectStar(): (key: string, starred: boolean) => void 
     },
     onSuccess: (body) => {
       // This save still counts. Another one waits: its star is not in this answer.
-      if (starsBeingSaved(queryClient) === 1) store(queryClient, body);
+      if (savesUnderWay(queryClient) === 1) store(queryClient, body);
     },
     onError: (_error, { key }, before) => {
       if (before) store(queryClient, withStar(current(), { key, starred: before.starred }));
       // The star before can itself be one that was not saved, after two quick clicks. The server knows.
-      if (starsBeingSaved(queryClient) === 1) void queryClient.invalidateQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
+      if (savesUnderWay(queryClient) === 1) void queryClient.invalidateQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
       toast.error('Could not save the star.');
     },
   });
   return (key, starred) => mutate({ key, starred });
 }
+
+export type FilterChange = { save: ProjectFilter & { name: string } } | { remove: string };
+
+/** Saves a filter under a name (the same name replaces it), or removes one. */
+export function useChangeProjectFilters(): (change: FilterChange) => void {
+  const queryClient = useQueryClient();
+  const { mutate } = useMutation({
+    mutationKey: SAVE_MUTATION_KEY,
+    scope: { id: SAVE_MUTATION_KEY[0] },
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (change: FilterChange) => {
+      const res = await fetchWithTimeout('/api/registered-projects/personal/filters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(change),
+      });
+      if (res.status === 400) throw new FilterRefused(((await res.json().catch(() => null)) as { error?: string } | null)?.error);
+      return readProjectPersonalBody(res);
+    },
+    onSuccess: (body) => {
+      if (savesUnderWay(queryClient) === 1) store(queryClient, body);
+    },
+    onError: (error) => {
+      toast.error((error instanceof FilterRefused && error.message) || 'Could not change the saved filters.');
+    },
+  });
+  return (change) => mutate(change);
+}
+
+/** The server says why, such as "Remove a saved filter first". */
+class FilterRefused extends Error {}
