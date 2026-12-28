@@ -7,6 +7,7 @@ import type { ChatMessage, ConversationQuestions, HarnessTranscriptKind } from '
 import { userMessageText } from '@overdeck/contracts';
 import { matchQuestions, type ConversationFact } from '../../../../lib/overdeck/conversation-questions/match.js';
 import { readAnswer } from '../../../../lib/overdeck/conversation-questions/text.js';
+import { listDoneQuestions } from '../../../../lib/overdeck/conversation-done-questions.js';
 import { canBeUnread } from '../../../../lib/overdeck/conversation-read-state.js';
 import { newAnswerRule } from '../../../../lib/overdeck/conversation-seen-answers.js';
 import { getCachedMessages, isClaudeSessionFile, resolveSessionFile } from '../../../../lib/overdeck/conversation-reads.js';
@@ -88,14 +89,16 @@ function factsOfMessages(messages: readonly ChatMessage[], turnEnds: readonly nu
 /** The questions in the parsed messages of a harness without a stored index. */
 export async function questionsOfMessages(
   { messages: loaded, historyStartOffset = 0 }: { messages: readonly ChatMessage[]; historyStartOffset?: number | undefined },
-  source: { path: string; transcriptKind: HarnessTranscriptKind; session: string; isHandoff: boolean; seenIn: string | null },
+  source: { path: string; transcriptKind: HarnessTranscriptKind; session: string; isHandoff: boolean; seenIn: string | null; doneIn: string | null },
 ): Promise<QuestionsJobResult> {
   const parsed = historyStartOffset > 0 ? [...await messagesBefore(source.path, historyStartOffset), ...loaded] : loaded;
   const handoffMessageId = source.isHandoff ? parsed.find((message) => message.role === 'user')?.id : undefined;
   const messages = withMessageKinds(source.session, parsed, handoffMessageId === undefined ? {} : { handoffMessageId });
   const facts = factsOfMessages(messages, await turnEndsOf(source.path, source.transcriptKind));
   return { complete: true, rows: matchQuestions(facts, {
-    sendersSince: firstRecordedSenderAt(), ...(source.seenIn === null ? {} : { isNew: newAnswerRule(source.seenIn) }),
+    sendersSince: firstRecordedSenderAt(),
+    ...(source.seenIn === null ? {} : { isNew: newAnswerRule(source.seenIn) }),
+    ...(source.doneIn === null ? {} : { done: listDoneQuestions(source.doneIn) }),
   }) };
 }
 
@@ -104,7 +107,7 @@ export async function readConversationQuestions(
 ): Promise<ConversationQuestions> {
   const path = await resolveSessionFile(conv);
   const tracksSeen = canBeUnread(conv);
-  const source = { session: conv.tmuxSession, isHandoff: conv.handoffDocPath !== null, seenIn: tracksSeen ? conv.name : null };
+  const source = { session: conv.tmuxSession, isHandoff: conv.handoffDocPath !== null, seenIn: tracksSeen ? conv.name : null, doneIn: conv.name };
   const read = async (): Promise<QuestionsJobResult> => {
     if (!path) return NO_QUESTIONS;
     if (isClaudeSessionFile(path)) return readClaudeQuestions({ path, ...source });

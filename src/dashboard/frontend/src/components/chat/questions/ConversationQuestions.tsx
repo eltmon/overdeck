@@ -36,6 +36,10 @@ export interface ConversationQuestionsValue {
   isReady: boolean;
   /** These answers were on screen and the server knows it. */
   markSeen: (answerIds: readonly string[]) => void;
+  /** Ends the waiting of the question that this text asked (PAN-7734). Null in an agent session, which stores nothing. */
+  markDone: ((messageId: string) => void) | null;
+  /** The text whose **Done** could not be saved. */
+  doneFailed: string | null;
   counts: { fresh: number; waiting: number };
   isOpen: boolean;
   filter: QuestionsFilter;
@@ -122,6 +126,31 @@ function withSeen(rows: readonly QuestionRow[], seen: ReadonlySet<string>): read
   });
 }
 
+/** What was marked Done here waits no more, also before the server says so. A report is listed only while it waits. */
+function withDone(rows: readonly QuestionRow[], done: ReadonlySet<string>): readonly QuestionRow[] {
+  if (done.size === 0) return rows;
+  return rows.flatMap((row) => {
+    if (!row.waits || !done.has(row.waits.messageId)) return [row];
+    if (row.asks) return [];
+    const { waits: _waits, ...answered } = row;
+    return [answered];
+  });
+}
+
+async function sendDone(name: string, messageId: string): Promise<boolean> {
+  try {
+    const response = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(name)}/read-state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'seen', done: [messageId] }),
+      keepalive: true,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 function placeOf(row: QuestionRow, target: QuestionTarget): { messageId: string; position: number; at: string } {
   if (target === 'later' && row.later) return row.later;
   if (target === 'waits' && row.waits) return row.waits;
@@ -166,7 +195,8 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
   }, [owner, user, finished, ask, isWorking, refetch]);
 
   const [seen, setSeen] = useState<{ owner: string; ids: ReadonlySet<string> }>({ owner, ids: NONE });
-  const rows = withSeen(data?.rows ?? NO_ROWS, seen.ids);
+  const [done, setDone] = useState<{ owner: string; ids: ReadonlySet<string>; failed: string | null }>({ owner, ids: NONE, failed: null });
+  const rows = withDone(withSeen(data?.rows ?? NO_ROWS, seen.ids), done.ids);
   const counts = countQuestions(rows);
   const [view, setView] = useState<{ owner: string; isOpen: boolean; filter: QuestionsFilter; keptNew: ReadonlySet<string> }>(
     { owner, isOpen: false, filter: 'all', keptNew: NONE });
@@ -176,6 +206,7 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     setView({ owner, isOpen: false, filter: 'all', keptNew: NONE });
     setJump(null);
     setSeen({ owner, ids: NONE });
+    setDone({ owner, ids: NONE, failed: null });
   }
   const buttonRef = useRef<HTMLButtonElement>(null);
   const nonceRef = useRef(0);
@@ -190,6 +221,15 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     if (state === 'found') close({ returnFocus: true });
   };
 
+  const markDone = async (messageId: string) => {
+    setDone((previous) => ({ ...previous, ids: new Set([...previous.ids, messageId]), failed: null }));
+    const isSaved = await sendDone(conversationName, messageId);
+    // An older question of the same message can wait again.
+    if (isSaved) void refetch();
+    else setDone((previous) => (previous.owner === owner
+      ? { owner, ids: new Set([...previous.ids].filter((id) => id !== messageId)), failed: messageId } : previous));
+  };
+
   const value: ConversationQuestionsValue = {
     conversationName,
     rows,
@@ -197,6 +237,8 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     isReady: data !== undefined && !isFetching,
     // A report can end after another conversation was chosen. A fork has the same message ids.
     markSeen: (answerIds) => setSeen((previous) => (previous.owner === owner ? { owner, ids: new Set([...previous.ids, ...answerIds]) } : previous)),
+    markDone: agentId ? null : (messageId) => void markDone(messageId),
+    doneFailed: done.failed,
     counts,
     isOpen: view.isOpen,
     filter: view.filter,

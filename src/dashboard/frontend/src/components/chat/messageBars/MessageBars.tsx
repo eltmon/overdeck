@@ -10,7 +10,7 @@ import type { ChatMessage, CompactBoundary } from '../chat-types';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { useConversationQuestions } from '../questions/ConversationQuestions';
 import { BarPreview } from './BarPreview';
-import { barsInRange, buildMarks, groupMarks, neighbourMark, type AnswerState, type BarGroup } from './marks';
+import { barsInRange, buildMarks, groupMarks, neighbourMark, type AnswerState, type AskMark, type BarGroup } from './marks';
 import { MessageBarShortcuts } from './MessageBarShortcuts';
 import type { BarJump } from './useBarJump';
 import { BAR_HEIGHT_PX, useBarsFit } from './useBarsFit';
@@ -26,6 +26,7 @@ function nameOf({ target, marks }: BarGroup): string {
   const name = target.bookmark ? `Jump to bookmark: ${target.bookmark.label}`
     : target.kind === 'compaction' ? 'Jump to compaction'
     : target.kind === 'handoff' ? `Jump to handoff: ${text}`
+    : target.kind === 'question' ? `Jump to question: ${text}`
     : target.kind === 'agent' ? `Jump to message from ${target.senderName ?? 'another agent'}: ${text}`
     : `Jump to message: ${text}`;
   const answer = target.answer === 'waits' ? '. It waits for you' : target.answer === 'new' ? '. It has a new answer' : '';
@@ -36,11 +37,16 @@ function nameOf({ target, marks }: BarGroup): string {
 function answersOf(rows: readonly QuestionRow[]): Map<string, AnswerState> {
   const answers = new Map<string, AnswerState>();
   for (const row of rows) {
+    if (row.asks) continue;
     if (row.waits) answers.set(row.messageId, 'waits');
     else if (isNewQuestion(row) && !answers.has(row.messageId)) answers.set(row.messageId, 'new');
   }
   return answers;
 }
+
+/** The reports that wait: they answer no message, so they have a bar of their own (PAN-7734). */
+const asksOf = (rows: readonly QuestionRow[]): AskMark[] =>
+  rows.flatMap(({ asks, waits, messageId, at, position }) => (asks && waits ? [{ messageId, at, position, question: waits.question }] : []));
 
 export interface MessageBarsProps {
   conversationName: string;
@@ -62,8 +68,10 @@ export function MessageBars({ conversationName, agentId, scrollRef, visibleRange
     name: conversationName, agentId, transcript: history?.transcript, messages, hasOlder, enabled: fit.visible,
   });
   const bookmarks = useConversationBookmarks()?.bookmarks ?? [];
-  const answers = answersOf(useConversationQuestions()?.rows ?? []);
-  const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks, answers });
+  const questions = useConversationQuestions()?.rows ?? [];
+  const answers = answersOf(questions);
+  const asks = asksOf(questions);
+  const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks, answers, asks });
   const marks = fit.visible ? marksOf(outline.rows) : [];
   const neighbourIn = (rows: typeof outline.rows, direction: 'previous' | 'next') =>
     neighbourMark(marksOf(rows), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
