@@ -150,7 +150,8 @@ describe('500 projects, an agent in the last one', () => {
 describe('100 projects that were never read, and never more than 7 free places (PAN-7682)', () => {
   const never = { keptAgo: () => null, projects: projectsOf(100), agents: [], freePlaces: 7 };
 
-  it('one has a turn every 5 minutes, and none a second one before every other had one', async () => {
+  // Limits of their own: they go through hours of rounds, which takes 1 second alone, and 4 and over 5 on a busy CI machine.
+  it('one has a turn every 5 minutes, and none a second one before every other had one', { timeout: 30_000 }, async () => {
     const { gathers } = await start({ ...never, refused: true });
     await vi.advanceTimersByTimeAsync(110 * ROUND_MS);
 
@@ -160,7 +161,7 @@ describe('100 projects that were never read, and never more than 7 free places (
     expect([Math.min(...gaps), Math.max(...gaps)]).toEqual([ROUND_MS, ROUND_MS]);
   });
 
-  it('each is read in the end, and the last few of them together', async () => {
+  it('each is read in the end, and the last few of them together', { timeout: 30_000 }, async () => {
     const { of } = await start(never);
     await vi.advanceTimersByTimeAsync(98 * ROUND_MS);
 
