@@ -31,7 +31,9 @@ In the primary dashboard the slots of `api.github.com` are its two connections (
 
 The primary dashboard server sends its own requests, those of its Deacon and verification workers, and the reads of agents over one connection (PAN-7439, `src/lib/github-quota/connection.ts`). A second one opens only while a live read or a write would otherwise wait. So at most two are open at once.
 
-- **It is kept alive for 25 seconds,** because GitHub closes a quiet connection after 30. A start of 5 minutes therefore opens more than two, one after the other; the start report counts all of them.
+- **It is kept alive for 25 seconds,** because GitHub closes a quiet connection after 30. A start of 5 minutes therefore opens more than two, one after the other; the start report counts all of them. The goal is one at a time, opened anew only when it is needed (PAN-7755).
+- **Nothing keeps it open longer.** Measured on 2026-12-28: `api.github.com` closes a connection 30.1 to 30.3 seconds after its last request, over HTTP/1.1 and HTTP/2, with and without pings. A new one costs about 0.12 seconds, and a request that only keeps it open would cost more places than it saves.
+- **Whether `gh` is signed in needs none.** `isGhTokenGood()` (`user-token.ts`) says yes while `gh` has a token that GitHub did not answer with 401. Every other answer, a new check that a person asks for, and `pan doctor` come from `gh auth status`, which opens a connection of its own.
 - **Reads of `gh` run in the process.** After `answerGhApiReadsInProcess()`, `runGh` answers `gh api` reads and `gh pr|issue|run|repo view|list --json` itself (`gh-api-fetch.ts`, `gh-json-read.ts`) and starts no `gh`. Give it `pick` instead of `--jq`: a `--jq` filter always starts `gh`. A write still runs `gh`, over a connection of its own.
 - **Waiting:** a live read waits up to 60 seconds for its turn, a write as long as it takes. Work nobody waits for never uses the second connection.
 - **Nothing is sent again.** A connection that is lost after sending is an error of the call.
@@ -97,7 +99,7 @@ The door sorts each call; the first match wins:
 
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
-| `deliberate` | an operator's action (`withDeliberateLane`, for 10 minutes), a page that a person [opens](#a-page-that-a-person-opens), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `deliberate` | an operator's action (`withDeliberateLane`, for 10 minutes), a page that a person [opens](#a-page-that-a-person-opens), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others. The gather of a project counts only when a person opened or refreshed it (`project-opened`, `operator-refresh`): the one after a merge or a review request that a person sent is a look (PAN-7755) |
 | `write` | it changes something | never: the decision is already taken | no |
 | `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
 | `pulse` | lane `pulse` | when no place is left | yes |

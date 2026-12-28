@@ -21,6 +21,16 @@
       "id": "D3",
       "summary": "Built after PAN-7682 is merged, because both change the queue of the gathers.",
       "recordedAt": "2026-12-28T08:55:41Z"
+    },
+    {
+      "id": "D4",
+      "summary": "pan doctor asks GitHub each time: it is a process of its own that knows no refused token, and a person asks there.",
+      "recordedAt": "2026-12-28T08:55:41Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A fifth place sees a 401 of the gh token, the requests of agents (src/dashboard/server/github-socket-agents.ts). It notes the refused token too.",
+      "recordedAt": "2026-12-28T08:55:41Z"
     }
   ],
   "hazards": [

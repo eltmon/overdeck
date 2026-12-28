@@ -253,6 +253,11 @@ describe('a start with open tabs', () => {
     expect(withoutMessages.report.refused).toBe(0);
   });
 
+  it('opens at most 6 connections in its 5 minutes, also after a day off and with a merge (PAN-7755)', () => {
+    const opened = [withoutMessages, start, allDue, allDueWithMerge].map(({ report }) => report.connections);
+    expect(Math.max(...opened), opened.join()).toBeLessThanOrEqual(6);
+  });
+
   it('has at most 20 looks with a merge in minute 1, each with a name', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
     // One place is kept for the pulse for each minute to come, so a look may wait, but none is missing for long (PAN-7648).

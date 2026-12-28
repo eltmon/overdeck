@@ -210,6 +210,17 @@ describe('project resource refresh queue', () => {
     queue.stop();
   });
 
+  it.each([['project-opened', true], ['operator-refresh', true], ['merge.completed', false], ['review-door', false], ['pull_request:closed', false]])(
+    'of what a person sent, %s makes a gather that is asked for: %s (PAN-7755)', async (reason, isAsked) => {
+      const gathered: boolean[] = [];
+      const queue = createProjectResourceRefreshQueue({ refreshProjects: (async () => { gathered.push(isDeliberate()); }) as never });
+      withDeliberateLane(() => queue.enqueueProject(project('a'), reason));
+      await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+      await queue.whenIdle();
+      expect(gathered).toEqual([isAsked]);
+      queue.stop();
+    });
+
   it('continues with queued work after a failed batch', async () => {
     const first = deferred();
     const refreshProjects = vi.fn()
