@@ -22,6 +22,7 @@ import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { isIssueResting } from '../projects/resting-issue.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
@@ -215,7 +216,8 @@ export function productionAutoCloseOutDeps(
     listCandidates: () => withGitHubCaller('close-out', async () => {
       const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now()));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
-      return [...labelled, ...await listClosedByReferenceIssues(Date.now())];
+      // The kept lists still name the issues of a project that rests (PAN-7684).
+      return [...labelled, ...await listClosedByReferenceIssues(Date.now())].filter(({ issueId }) => !isIssueResting(issueId));
     }),
     changeMark: closeOutChangeMark,
     kept,
@@ -248,7 +250,8 @@ export function productionAutoCloseOutDeps(
     },
     readOpenLabels,
     readClosedLabels: (issueId) => withGitHubCaller('close-out', () => readClosedLabels(issueId)),
-    knowsWaiting: knowsWaitingIssues,
+    // Else an issue that is left out above would count as finished, and its entry would end.
+    knowsWaiting: (issueId) => !isIssueResting(issueId) && knowsWaitingIssues(issueId),
     setClosedTicketEntry: (issueId, entry) => emitActivityEntryDurable({
       id: `auto-close-out-closed:${issueId}`, source: 'cloister', issueId,
       ...(entry

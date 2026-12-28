@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectResourceRefreshQueue, PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS } from '../../../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 import { FIRST_PULSE_WAIT_MS, startResourceWarmUp, type ResourceWarmUpDeps } from '../../../../../src/dashboard/server/services/resource-warm-up.js';
 import type { ProjectConfig } from '../../../../../src/lib/projects.js';
+import { NOTHING_RESTS, setResting } from '../../../../../src/lib/projects/resting.js';
 
 const GATHER_MS = 3_000;
 const project = (name: string): ProjectConfig => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase(), github_repo: `Acme/${name}` });
@@ -20,7 +21,7 @@ const loadFirstList = vi.fn(async (): Promise<ReadonlySet<string>> => new Set(['
 const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
   const answered = new Promise<void>((resolve) => { pulse = resolve; });
   return startResourceWarmUp({
-    loadFirstList, listProjects: () => projects,
+    loadFirstList, listProjects: () => projects.map((config) => ({ key: config.name, config })),
     localState: () => (withState ? {
       refresh: () => answered,
       openPullRequests: (repository) => (confirmed.has(repository.toLowerCase()) ? { value: [], confirmedAt: 1, restored: false } : null),
@@ -50,7 +51,7 @@ beforeEach(() => {
     await new Promise((resolve) => { setTimeout(resolve, GATHER_MS); }); // wall-clock-ok: fake timers
   } });
 });
-afterEach(() => { queue.stop(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { queue.stop(); setResting(NOTHING_RESTS, 0); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('startResourceWarmUp', () => {
   it('gathers nothing before the first pulse', async () => {
@@ -67,6 +68,15 @@ describe('startResourceWarmUp', () => {
     start();
     await vi.advanceTimersByTimeAsync(FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
     expect(gathered).toEqual([['b+c', FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS]]);
+  });
+
+  it('leaves out the projects that rest when the pulse has come (PAN-7684)', async () => {
+    const { done } = start();
+    setResting({ projects: ['a', 'd'], repositories: [], linear: false }, 60_000);
+    pulse();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+    expect(names()).toEqual(['b+c']);
   });
 
   it('live projects first, then one by one', async () => {

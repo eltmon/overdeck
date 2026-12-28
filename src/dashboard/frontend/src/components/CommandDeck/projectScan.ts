@@ -1,11 +1,12 @@
 /** Why a project's issue list may miss issues (PAN-7251); see `ProjectData.scan`. */
-export type ProjectScanGap = 'waiting' | 'deferred' | 'failed';
+export type ProjectScanGap = 'waiting' | 'deferred' | 'failed' | 'asleep';
 
 /** The words for such a list: never a zero. */
 export const SCAN_WORDS: Readonly<Record<ProjectScanGap, { short: string; line: string }>> = {
   waiting: { short: 'loading', line: 'Loading issues. The server is still reading this project after its start.' },
   deferred: { short: 'not read yet', line: 'Not read since the server started. Overdeck reads it when you open it.' },
   failed: { short: 'not known', line: 'The issues of this project could not be read. The server tries again every few minutes.' },
+  asleep: { short: 'asleep', line: 'This project is asleep, so its issues were not read since the start of the server.' },
 };
 
 /** The time of a scan: `06:12`, with the date when it was on another day. */
@@ -16,7 +17,7 @@ export function scanTime(iso: string, now = new Date()): string {
 }
 
 const KEPT_WORDS: Readonly<Record<ProjectScanGap, string>> = {
-  waiting: 'being checked', deferred: 'read again when you open it', failed: 'could not be checked',
+  waiting: 'being checked', deferred: 'read again when you open it', failed: 'could not be checked', asleep: 'asleep',
 };
 
 /** The mark on a list from before the server's start: "as of 06:12, being checked". */

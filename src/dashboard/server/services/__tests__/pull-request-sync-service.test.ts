@@ -6,6 +6,7 @@ import type { PullRequestSnapshot } from '@overdeck/contracts';
 import type { CheckRow } from '../../../../lib/ci/checks-rule.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { isDeliberate } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
 
 // PAN-3822: the pull-request sync sweep links PRs to conversations by branch
@@ -1047,5 +1048,30 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     await expect(readPullRequestSnapshotNow({ host: 'github.com', repository: 'eltmon/overdeck', number: 1 }, async () => null)).resolves.toBeNull();
     const snapshot = await readPullRequestSnapshotNow({ host: 'github.com', repository: 'eltmon/overdeck', number: 2 }, async () => pr(2, 'whatever') as never, T0);
     expect(snapshot?.state).toBe('open');
+  });
+});
+
+describe('a project that rests (PAN-7684)', () => {
+  afterEach(() => setResting(NOTHING_RESTS, 0));
+
+  it('is not read, its links stay due, and a watch in another project is still told', async () => {
+    const name = conversation('feature/pan-1234');
+    prRows = [pr(7, 'feature/pan-1234')];
+    await runPullRequestSyncOnce();
+    expect(listConversationPullRequests(name)).toHaveLength(1);
+    listRepoPullRequestsMock.mockClear();
+    const readPullRequest = vi.fn(async () => null);
+    const watches = { listKeys: vi.fn(async () => []), notify: vi.fn(async () => undefined) };
+
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    const later = Date.now() + 60 * 60_000;
+    expect(await runPullRequestSyncOnce(later, readPullRequest, async () => null, watches)).toEqual({ inserted: 0, updated: 0 });
+    expect(listRepoPullRequestsMock).not.toHaveBeenCalled();
+    expect(readPullRequest).not.toHaveBeenCalled();
+    expect(watches.listKeys).toHaveBeenCalledTimes(1);
+
+    setResting(NOTHING_RESTS, 0);
+    prRows = [pr(7, 'feature/pan-1234', { title: 'Renamed' })];
+    expect((await runPullRequestSyncOnce(later, readPullRequest, async () => null, watches)).updated).toBe(1);
   });
 });

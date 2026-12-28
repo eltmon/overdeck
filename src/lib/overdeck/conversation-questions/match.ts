@@ -270,7 +270,7 @@ class Matcher {
     for (const back of repeated) {
       back.ignored = 0;
       back.lastAt = asked.place.at;
-      back.about = new Set([...back.about, ...asked.words]);
+      for (const word of asked.words) back.about.add(word);
       if (asked.toolId !== undefined) back.toolId = asked.toolId;
     }
     return repeated.length > 0;
@@ -285,7 +285,7 @@ class Matcher {
     for (const back of this.done) {
       if (msBetween(back.lastAt, asked.place.at) >= DAY_MS || !repeatsQuestion(back, asked)) continue;
       isDone = true;
-      back.about = new Set([...back.about, ...asked.words]);
+      for (const word of asked.words) back.about.add(word);
     }
     return isDone;
   }

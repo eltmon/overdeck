@@ -23,6 +23,7 @@
 import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { isRepositoryResting } from '../projects/resting.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
@@ -220,6 +221,7 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   }
 
   const isDue = ({ slug, mark }: { slug: string; mark: RepositoryMark }): boolean => {
+    if (isRepositoryResting(slug)) return false;
     const last = searches.get(slug);
     return !last || (mark && last.mark ? mark !== last.mark : now - last.at >= UNANNOUNCED_SEARCH_MS);
   };

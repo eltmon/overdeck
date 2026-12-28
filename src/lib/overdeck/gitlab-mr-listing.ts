@@ -9,16 +9,20 @@
  * PAN-6480: `readRepoMergeRequestsStaleOk` serves the last listing for up to
  * two minutes while one refresh runs. `loadGitLabPrsForIssues` resolves a
  * whole batch of issues from one listing read per member repo.
+ * PAN-7684: for a repo whose project rests both take the last listing, however
+ * old. `readRepoMergeRequests` itself always reads, because merges decide by it.
  */
 import type { DerivedPrChecksState, DerivedPrState, PrChecksState } from '@overdeck/contracts';
 
 import { checksPass } from '../cloister/member-ci.js';
 import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../concurrency.js';
+import { isDeliberate } from '../network/network-call.js';
 import { findProjectByPath } from '../projects.js';
+import { isPathResting } from '../projects/resting-issue.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PR_CACHE_TTL_MS, PR_LISTING_MAX_STALE_MS } from './pr-listing.js';
-import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
+import { keptGitLabMrFacts, readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
 import {
   _resetGitLabMrRowsForTests,
   defaultGlabMrListingApi,
@@ -122,6 +126,10 @@ export async function readRepoMergeRequests(
   });
 }
 
+/** The repo is not asked now: its project rests, and no person wants to know. */
+const isLeftAlone = (repoPath: string): boolean => isPathResting(repoPath) && !isDeliberate();
+const restingListing = (repoPath: string): readonly GlabMrRow[] | null => (isLeftAlone(repoPath) ? peekRepoMergeRequests(repoPath) : null);
+
 /** PAN-7353: the rows of the last settled listing, or null when none has settled. No I/O. */
 export function peekRepoMergeRequests(projectPath: string): readonly GlabMrRow[] | null {
   return lastRepoMergeRequests.get(projectPath)?.rows ?? null;
@@ -142,6 +150,8 @@ export async function readRepoMergeRequestsStaleOk(
   maxStaleMs: number = PR_LISTING_MAX_STALE_MS,
   api: GlabMrListingApi = defaultGlabMrListingApi,
 ): Promise<readonly GlabMrRow[] | null> {
+  const resting = restingListing(projectPath);
+  if (resting) return resting;
   const fresh = readRepoMergeRequests(projectPath, api);
   const last = lastRepoMergeRequests.get(projectPath);
   if (!last || Date.now() - last.settledAt > maxStaleMs) return fresh;
@@ -216,7 +226,8 @@ async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFac
   const fallback = { checks: mr.pr.checks, mergeable: mr.pr.mergeable };
   let facts;
   try {
-    facts = await readCachedGitLabMrFacts(mr.repoPath, issueId, mr.row, readFacts);
+    facts = (isLeftAlone(mr.repoPath) ? keptGitLabMrFacts(mr.repoPath, mr.row) : null)
+      ?? await readCachedGitLabMrFacts(mr.repoPath, issueId, mr.row, readFacts);
   } catch {
     return fallback;
   }
@@ -320,7 +331,7 @@ export async function loadGitLabPrsForIssues(
     for (const source of sources) uniqueRepoPaths.add(source.repoPath);
   }
 
-  const readListing = options.readMergeRequests ?? ((repoPath: string) => readRepoMergeRequests(repoPath));
+  const readListing = options.readMergeRequests ?? (async (repoPath: string) => restingListing(repoPath) ?? readRepoMergeRequests(repoPath));
   const indexedByRepo = new Map<string, Map<string, GlabMrRow[]>>();
   await Promise.all([...uniqueRepoPaths].map(async (repoPath) => {
     const rows = await readListing(repoPath);
