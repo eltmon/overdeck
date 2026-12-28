@@ -11,7 +11,7 @@
  *
  * `events.payload.projectKey` is append-only history and is never rewritten
  * (PRD decision 10). Tables a store creates lazily (the browser tables,
- * `project_personal`, `project_tags`) are skipped when absent.
+ * `project_personal`, `project_tags`, `project_seen`) are skipped when absent.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +44,7 @@ export const PROJECT_KEY_COLUMNS: readonly KeyColumn[] = [
   { table: 'transcript_checkpoints', column: 'project_id' },
   { table: 'project_personal', column: 'project_key', unique: true },
   { table: 'project_tags', column: 'project_key', unique: true },
+  { table: 'project_seen', column: 'project_key', unique: true },
   { table: 'browser_history', column: 'project_key', unique: true },
   { table: 'browser_profiles', column: 'owner_ref', where: "owner_kind = 'project'" },
   { table: 'browser_profile_bindings', column: 'scope_ref', where: "scope_kind = 'project'", unique: true },

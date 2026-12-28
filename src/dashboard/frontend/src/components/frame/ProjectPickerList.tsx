@@ -27,8 +27,10 @@ import { arrangeProjects, PROJECT_FILTER_THRESHOLD, SECTION_TITLES, STARRED_LIMI
 import { searchProjects } from '../../lib/projectSearch';
 import { useSteadyOrder } from '../../lib/useSteadyOrder';
 import { gapAge, useProjectsFreshness } from '../../lib/projectFreshness';
+import { useListNews } from '../../lib/projectNews';
 import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPersonal';
 import { ProjectMark } from './ProjectMark';
+import { ProjectNewsLinks } from './ProjectNewsLinks';
 import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
@@ -116,32 +118,37 @@ export interface ProjectPickerRowProps {
   onPick: (project: ProjectData) => void;
   /** Absent: this project cannot be starred, and the row has no star. */
   star?: Pick<ProjectStarButtonProps, 'starred' | 'onToggle' | 'role'>;
+  /** What changed there (PAN-7685), below the row: its links cannot be inside the row's button. */
+  news?: ReactNode;
 }
 
-export function ProjectPickerRow({ project, status, machines, why, selected, showCheck, testId, title, onPick, star }: ProjectPickerRowProps) {
+export function ProjectPickerRow({ project, status, machines, why, selected, showCheck, testId, title, onPick, star, news }: ProjectPickerRowProps) {
   return (
-    <div role="none" className="list-row flex w-full items-center rounded-md">
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => onPick(project)}
-        title={title}
-        data-testid={testId}
-        aria-current={selected ? 'true' : undefined}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
-      >
-        <ProjectMark size="sm" name={project.name} projectKey={project.key} />
-        <span className="min-w-0">
-          <span className="block truncate">{project.name}</span>
-          {why && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
-        </span>
-        {machines && (
-          <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`project-machine-count-${project.key}`}>· {machines} machines</span>
-        )}
-        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" data-testid={`project-status-${project.name}`}>{status}</span>
-        {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
-      </button>
-      {star && <ProjectStarButton name={project.name} testId={`project-star-${project.key}`} {...star} />}
+    <div role="none">
+      <div role="none" className="list-row flex w-full items-center rounded-md">
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => onPick(project)}
+          title={title}
+          data-testid={testId}
+          aria-current={selected ? 'true' : undefined}
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
+        >
+          <ProjectMark size="sm" name={project.name} projectKey={project.key} />
+          <span className="min-w-0">
+            <span className="block truncate">{project.name}</span>
+            {why && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
+          </span>
+          {machines && (
+            <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`project-machine-count-${project.key}`}>· {machines} machines</span>
+          )}
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" data-testid={`project-status-${project.name}`}>{status}</span>
+          {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
+        </button>
+        {star && <ProjectStarButton name={project.name} testId={`project-star-${project.key}`} {...star} />}
+      </div>
+      {news}
     </div>
   );
 }
@@ -158,6 +165,8 @@ export interface ProjectPickerListProps {
   starRole?: ProjectStarButtonProps['role'];
   /** Rendered between the filter input and the project rows (e.g. the switcher's All projects row). */
   header?: ReactNode;
+  /** Says under each row what changed there since the person looked (PAN-7685). */
+  showNews?: boolean;
 }
 
 const sectionKey = (section: ProjectSection<ProjectData>) => `${section.id}:${section.owner ?? ''}`;
@@ -209,7 +218,7 @@ const HEADING_CLASS = 'mt-2 mb-0.5 px-3 text-[10px] font-medium uppercase tracki
  * (a menu mounts it when it opens) and holds until it unmounts. An empty
  * `projects` renders no rows and no text: callers own their own empty state.
  */
-export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, starRole, header }: ProjectPickerListProps) {
+export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, starRole, header, showNews = false }: ProjectPickerListProps) {
   const [filter, setFilter] = useState('');
   const [collapsedOwners, toggleOwner] = useCollapsedOwners();
   const [collapsedAtStart] = useState(collapsedOwners);
@@ -218,6 +227,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
   const listRef = useRef<HTMLDivElement>(null);
   const { stars, lastUsed, tags, asleep, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
+  const newsOf = useListNews(showNews && projects.length > 0);
   const machines = projectMachineCounts(useFleetProjects());
 
   // A sleeping project without a star is only in the search (PAN-7684), so the search is there whenever one is.
@@ -267,6 +277,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
         onToggle: () => toggleStar(project.key, !stars.has(project.key)),
         role: starRole,
       } : undefined}
+      news={showNews && <ProjectNewsLinks parts={newsOf(project.key)} className="pb-1.5 pl-[34px] pr-2" />}
     />
   );
 

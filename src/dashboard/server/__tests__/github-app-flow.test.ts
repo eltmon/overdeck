@@ -195,7 +195,9 @@ it('goes from no App to connected without the user sending an id or a key', asyn
 
   expect(await view()).toMatchObject({ state: 'connected', missingSince: null, check: { missing: [], installations: [{ id: '77', missing: [] }], error: null } });
   expect(await readFile(join(m.appDir, 'installation-id'), 'utf8')).toBe('77');
-  for (const request of sent) for (const value of [String(APP_ID), KEY_LINE, HOOK_VALUE]) expect(request).not.toContain(value);
+  // The state is Overdeck's own random hex value, so it can contain the digits of the id by chance.
+  const typed = sent.map((request) => request.replace(/state=[0-9a-f]{64}/g, 'state='));
+  for (const request of typed) for (const value of [String(APP_ID), KEY_LINE, HOOK_VALUE]) expect(request).not.toContain(value);
 });
 
 it('refuses a wrong and an expired state and leaves no App folder', async () => {

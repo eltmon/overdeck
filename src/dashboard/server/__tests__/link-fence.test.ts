@@ -525,6 +525,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/registered-projects/personal/open': 'refused',
   'POST /api/registered-projects/personal/change': 'refused',
   'POST /api/registered-projects/personal/filters': 'refused',
+  // PAN-7685: a look at a project page is a person's.
+  'POST /api/registered-projects/news/seen': 'refused',
   // PAN-7680: only a person checks a project now.
   'POST /api/registered-projects/refresh': 'refused',
   // PAN-7324: only a person repairs a plan home.

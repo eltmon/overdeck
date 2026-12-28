@@ -25,7 +25,7 @@ export interface GitHubMirrorDeps {
   store: Pick<GitHubDelegationStore, 'pending' | 'get' | 'update'>;
   repositories?: () => Promise<readonly string[]>;
   botLogin?: typeof resolveAppBotLogin;
-  dashboardUrl?: string;
+  dashboardUrl: string;
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
   pendingQuestions?: typeof pendingQuestionsOf;
@@ -144,7 +144,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
   const {
     store, botLogin = resolveAppBotLogin, now = Date.now, log = console.log,
     repositories = async () => (await loadConfigNoMigration()).config.integrations.github.repositories,
-    dashboardUrl = process.env['DASHBOARD_URL'] ?? 'http://localhost:3011',
+    dashboardUrl,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
     runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
     create = createIssueComment, edit = updateIssueComment, find = findAppIssueComment,
