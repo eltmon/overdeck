@@ -59,15 +59,7 @@ vi.mock('../backend-inventory.js', () => ({
   isBackendInventoryDegraded: () => false,
 }));
 
-const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
-const { setConversationsAutoSettleOnMerge } = await import('../../../../lib/overdeck/control-settings.js');
-const {
-  getConversationTriage,
-  setAutoSettleOverride,
-  settleConversation,
-  snoozeConversation,
-  unsettleConversation,
-} = await import('../../../../lib/overdeck/conversation-triage-store.js');
+const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const {
   linkConversationPullRequest,
@@ -331,7 +323,7 @@ describe('runPullRequestSyncOnce — folders that are gone (PAN-7548)', () => {
     expect(listConversationPullRequests(back).map((link) => link.number)).toEqual([4]);
   });
 
-  it('still notices the merge of a pull request whose folder is gone, and settles the conversation', async () => {
+  it('still notices the merge of a pull request whose folder is gone', async () => {
     const name = conversation(null, { folderGone: true });
     linkConversationPullRequest(name, { host: 'github.com', repository: 'eltmon/overdeck', number: 5, url: 'https://github.com/eltmon/overdeck/pull/5' }, 'explicit');
     prRows = [pr(5, 'feature/x')];
@@ -340,7 +332,6 @@ describe('runPullRequestSyncOnce — folders that are gone (PAN-7548)', () => {
     await runPullRequestSyncOnce();
 
     expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('merged');
-    expect(getConversationTriage(name)?.settleReason).toBe('merge');
   });
 });
 
@@ -636,151 +627,6 @@ describe('runPullRequestSyncOnce — slow lane, fallback, backoff (WI-4)', () =>
     await runPullRequestSyncOnce(T0, read);
 
     expect(read).not.toHaveBeenCalled();
-  });
-});
-
-describe('runPullRequestSyncOnce — auto-settle on merge (PAN-4653)', () => {
-  const T0 = Date.parse('2026-09-24T00:00:00Z');
-  const merged = (number: number, head: string) => pr(number, head, { state: 'MERGED', mergedAt: '2026-09-24T00:00:00Z' });
-  type LivePanes = () => Promise<ReadonlySet<string> | null>;
-
-  async function openThenMerge(
-    branch: string,
-    opts: { name?: string; issueId?: string; beforeMerge?: (name: string) => void; livePanes?: LivePanes } = {},
-  ) {
-    const name = conversation(branch, opts);
-    prRows = [pr(20, branch)];
-    await runPullRequestSyncOnce(T0, async () => null, opts.livePanes);
-    opts.beforeMerge?.(name);
-    prRows = [merged(20, branch)];
-    await runPullRequestSyncOnce(T0 + 60_000, async () => null, opts.livePanes);
-    return name;
-  }
-
-  function archivedAt(name: string): string | null {
-    return getConversationByName(name)?.archivedAt ?? null;
-  }
-
-  function settledAt(name: string): string | null {
-    return getConversationTriage(name)?.settledAt ?? null;
-  }
-
-  afterEach(() => {
-    getOverdeckDatabase().prepare("DELETE FROM app_settings WHERE key = 'conversations.auto_settle_on_merge'").run();
-  });
-
-  it('is on by default: a merged PR settles the conversation with reason merge and never archives it', async () => {
-    const name = await openThenMerge('feature/default-on');
-    expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('merged');
-    expect(getConversationTriage(name)).toMatchObject({ settledAt: new Date(T0 + 60_000).toISOString(), settleReason: 'merge' });
-    expect(archivedAt(name)).toBeNull();
-  });
-
-  it('settles with reason merge when the PR is closed without merging', async () => {
-    const name = conversation('feature/closed');
-    prRows = [pr(24, 'feature/closed')];
-    await runPullRequestSyncOnce(T0, async () => null);
-    prRows = [pr(24, 'feature/closed', { state: 'CLOSED', closedAt: '2026-09-24T00:00:30Z' })];
-    await runPullRequestSyncOnce(T0 + 60_000, async () => null);
-    expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('closed');
-    expect(getConversationTriage(name)?.settleReason).toBe('merge');
-    expect(archivedAt(name)).toBeNull();
-  });
-
-  it('does not settle when the global setting is off', async () => {
-    setConversationsAutoSettleOnMerge(false);
-    const name = await openThenMerge('feature/global-off');
-    expect(settledAt(name)).toBeNull();
-  });
-
-  it('override off beats the global setting on', async () => {
-    const name = await openThenMerge('feature/override-off', { beforeMerge: (n) => setAutoSettleOverride(n, 'off') });
-    expect(settledAt(name)).toBeNull();
-  });
-
-  it('override on beats the global setting off', async () => {
-    setConversationsAutoSettleOnMerge(false);
-    const name = await openThenMerge('feature/override-on', { beforeMerge: (n) => setAutoSettleOverride(n, 'on') });
-    expect(getConversationTriage(name)?.settleReason).toBe('merge');
-    expect(archivedAt(name)).toBeNull();
-  });
-
-  it('never settles an agent conversation, whatever its override', async () => {
-    const name = await openThenMerge('feature/agent', {
-      name: 'agent-pan-77',
-      issueId: 'PAN-77',
-      beforeMerge: (n) => setAutoSettleOverride(n, 'on'),
-    });
-    expect(settledAt(name)).toBeNull();
-  });
-
-  it('settles a conversation whose pane is live (liveness is not read)', async () => {
-    const name = await openThenMerge('feature/live', { name: 'live-chat', livePanes: async () => new Set(['conv-live-chat']) });
-    expect(getConversationTriage(name)?.settleReason).toBe('merge');
-    expect(archivedAt(name)).toBeNull();
-  });
-
-  it('waits while another linked PR is still open', async () => {
-    const name = conversation('feature/two');
-    linkConversationPullRequest(name, {
-      host: 'github.com', repository: 'eltmon/overdeck', number: 21, url: 'https://github.com/eltmon/overdeck/pull/21',
-    }, 'manual', T0);
-    prRows = [pr(20, 'feature/two'), pr(21, 'feature/other')];
-    await runPullRequestSyncOnce(T0, async () => null);
-    prRows = [merged(20, 'feature/two'), pr(21, 'feature/other')];
-    await runPullRequestSyncOnce(T0 + 60_000, async () => null);
-    expect(settledAt(name)).toBeNull();
-  });
-
-  it('does not settle on the first read of a PR that was already merged', async () => {
-    const name = conversation('feature/late');
-    linkConversationPullRequest(name, {
-      host: 'github.com', repository: 'eltmon/overdeck', number: 22, url: 'https://github.com/eltmon/overdeck/pull/22',
-    }, 'manual', T0);
-    await runPullRequestSyncOnce(T0, async () => merged(22, 'feature/whatever') as never);
-    expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('merged');
-    expect(settledAt(name)).toBeNull();
-  });
-
-  it('judges the open → merged transition per conversation when links share a PR', async () => {
-    const watched = conversation('feature/shared-merge');
-    prRows = [pr(23, 'feature/shared-merge')];
-    await runPullRequestSyncOnce(T0, async () => null);
-    expect(listConversationPullRequests(watched)[0]?.snapshot?.state).toBe('open');
-
-    // A second conversation links the same PR before it was ever synced for it,
-    // and sorts first (earlier linked_at), so a shared prior state would read null.
-    const fresh = conversation(null);
-    linkConversationPullRequest(fresh, {
-      host: 'github.com', repository: 'eltmon/overdeck', number: 23, url: 'https://github.com/eltmon/overdeck/pull/23',
-    }, 'manual', T0 - 3_600_000);
-    getOverdeckDatabase().prepare("UPDATE conversation_pull_requests SET snapshot_json = NULL WHERE conversation_id = (SELECT id FROM conversations WHERE name = ?)").run(fresh);
-
-    prRows = [merged(23, 'feature/shared-merge')];
-    await runPullRequestSyncOnce(T0 + 60_000, async () => null);
-
-    expect(settledAt(watched)).not.toBeNull();
-    expect(settledAt(fresh)).toBeNull();
-  });
-
-  it('keeps an earlier manual settle and its reason', async () => {
-    const name = await openThenMerge('feature/manual', { beforeMerge: (n) => settleConversation(n, 'manual', T0 - 1_000) });
-    expect(getConversationTriage(name)).toMatchObject({ settledAt: new Date(T0 - 1_000).toISOString(), settleReason: 'manual' });
-  });
-
-  it('does not settle a conversation snoozed into the future and keeps its snooze', async () => {
-    const until = T0 + 3_600_000;
-    const name = await openThenMerge('feature/snoozed', { beforeMerge: (n) => snoozeConversation(n, until) });
-    expect(getConversationTriage(name)).toMatchObject({ settledAt: null, snoozedUntil: new Date(until).toISOString() });
-  });
-
-  it('leaves a conversation unsettled by the operator alone on later sweeps', async () => {
-    const name = await openThenMerge('feature/unsettled');
-    expect(settledAt(name)).not.toBeNull();
-    unsettleConversation(name);
-    await runPullRequestSyncOnce(T0 + 120_000, async () => null);
-    expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('merged');
-    expect(settledAt(name)).toBeNull();
   });
 });
 

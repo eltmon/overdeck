@@ -23,6 +23,8 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export interface MessageOriginRecord {
   origin: UserMessageKind;
   senderName: string | null;
+  /** When Overdeck sent it; the harness can take it from its queue much later. */
+  sentAtMs: number;
 }
 
 interface OriginRow {
@@ -72,6 +74,13 @@ export function recordMessageOrigin(input: {
 export function firstRecordedSenderAt(): string | null {
   const first = getOverdeckDatabase().prepare('SELECT sent_at FROM message_origins ORDER BY id LIMIT 1').get<{ sent_at: number }>();
   return first ? new Date(first.sent_at).toISOString() : null;
+}
+
+/** Whether a person sent a message to one of these sessions since `sinceMs`, that millisecond included (PAN-7712). */
+export function hasTypedMessageSince(sessions: readonly string[], sinceMs: number): boolean {
+  return getOverdeckDatabase()
+    .prepare("SELECT 1 FROM message_origins WHERE session IN (SELECT value FROM json_each(?)) AND sent_at >= ? AND origin = 'typed' LIMIT 1")
+    .get(JSON.stringify(sessions), sinceMs) !== undefined;
 }
 
 /** Deletes the record of a delivery that did not happen. A matched record stays. */
@@ -179,7 +188,7 @@ export function matchMessageOrigins(session: string, messages: readonly Matchabl
 
   const result = new Map<string, MessageOriginRecord>();
   for (const [messageId, row] of [...joined, ...claims]) {
-    result.set(messageId, { origin: row.origin, senderName: row.sender_name });
+    result.set(messageId, { origin: row.origin, senderName: row.sender_name, sentAtMs: row.sent_at });
   }
   return result;
 }

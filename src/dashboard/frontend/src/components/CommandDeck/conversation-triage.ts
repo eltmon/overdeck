@@ -12,6 +12,7 @@ import { conversationNeedsYou, type ConversationTreeNode, type TreeConversation 
 export interface TriageConversation extends TreeConversation {
   settledAt?: string | null;
   settleReason?: 'manual' | 'merge' | 'idle' | null;
+  settledPullRequest?: { number: number; url: string; state: 'merged' | 'closed' } | null;
   snoozedUntil?: string | null;
 }
 
@@ -45,15 +46,22 @@ export function sectionOf<C extends TriageConversation>(node: ConversationTreeNo
   return 'inbox';
 }
 
+/** PAN-7712: the root under the mouse in Settled, with the settle time it had when the mouse came. */
+export interface HeldRoot {
+  id: number;
+  settledAt: string;
+}
+
 /**
  * Input: the tree in today's order. Output: all four sections in
  * SECTION_ORDER (empty ones included), D9 ordering applied: needsYou and
  * inbox keep input order; snoozed orders by soonest wake; settled orders by
- * most recently settled.
+ * most recently settled. The `held` root stays where it was in Settled (PAN-7712).
  */
 export function partitionConversationSections<C extends TriageConversation>(
   nodes: readonly ConversationTreeNode<C>[],
   now: number,
+  held: HeldRoot | null = null,
 ): ConversationSection<C>[] {
   const buckets: Record<ConversationSectionId, ConversationTreeNode<C>[]> = {
     needsYou: [],
@@ -61,10 +69,12 @@ export function partitionConversationSections<C extends TriageConversation>(
     snoozed: [],
     settled: [],
   };
-  for (const node of nodes) buckets[sectionOf(node, now)].push(node);
+  const isHeld = (node: ConversationTreeNode<C>) => node.conv.id === held?.id;
+  const settledMs = (node: ConversationTreeNode<C>) => Date.parse((isHeld(node) ? held?.settledAt : node.conv.settledAt) ?? '') || 0;
+  for (const node of nodes) buckets[isHeld(node) ? 'settled' : sectionOf(node, now)].push(node);
 
   buckets.snoozed.sort((a, b) => (Date.parse(a.conv.snoozedUntil ?? '') || 0) - (Date.parse(b.conv.snoozedUntil ?? '') || 0));
-  buckets.settled.sort((a, b) => (Date.parse(b.conv.settledAt ?? '') || 0) - (Date.parse(a.conv.settledAt ?? '') || 0));
+  buckets.settled.sort((a, b) => settledMs(b) - settledMs(a));
 
   return SECTION_ORDER.map((id) => ({ id, nodes: buckets[id] }));
 }
@@ -121,4 +131,20 @@ export function formatLocalWhen(iso: string, now: Date): string {
 /** D13: "back " + formatLocalWhen. */
 export function formatSnoozeWake(untilIso: string, now: Date): string {
   return `back ${formatLocalWhen(untilIso, now)}`;
+}
+
+/** PAN-7712: when and why a conversation was settled, e.g. "Settled 18:46, #7693 merged". Null when it is not. */
+export function settledText(conv: TriageConversation, now: Date): string | null {
+  if (!conv.settledAt) return null;
+  const at = new Date(conv.settledAt);
+  const time = `${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+  const daysAgo = Math.round((startOfLocalDay(now) - startOfLocalDay(at)) / 86_400_000);
+  const day = `${MONTH_NAMES[at.getMonth()]} ${at.getDate()}`;
+  const when = daysAgo <= 0 ? time
+    : daysAgo === 1 ? `yesterday ${time}`
+    : at.getFullYear() === now.getFullYear() ? day : `${day}, ${at.getFullYear()}`;
+  const pr = conv.settledPullRequest;
+  const why = conv.settleReason === 'merge' ? (pr ? `, #${pr.number} ${pr.state}` : ', pull request finished')
+    : conv.settleReason === 'idle' ? ', no activity' : ' by hand';
+  return `Settled ${when}${why}`;
 }

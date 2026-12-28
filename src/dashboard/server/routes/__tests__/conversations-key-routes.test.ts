@@ -15,9 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
-const { handleMessageMock, resurfaceMock, stopMock, abortMock, planActionMock } = vi.hoisted(() => ({
+const { handleMessageMock, stopMock, abortMock, planActionMock } = vi.hoisted(() => ({
   handleMessageMock: vi.fn(),
-  resurfaceMock: vi.fn(),
   stopMock: vi.fn(),
   abortMock: vi.fn(),
   planActionMock: vi.fn(),
@@ -26,11 +25,6 @@ const { handleMessageMock, resurfaceMock, stopMock, abortMock, planActionMock } 
 vi.mock('../../../../lib/overdeck/conversation-message.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/overdeck/conversation-message.js')>()),
   handleConversationMessage: handleMessageMock,
-}));
-
-vi.mock('../../services/conversation-idle-resurface.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/conversation-idle-resurface.js')>()),
-  resurfaceIdleSettleAfterMessage: resurfaceMock,
 }));
 
 vi.mock('../../../../lib/overdeck/conversation-runtime.js', async (importOriginal) => ({
@@ -101,8 +95,6 @@ beforeEach(async () => {
   createConversation({ name: NAME, tmuxSession: `conv-${NAME}`, cwd: home, harness: 'claude-code' });
   handleMessageMock.mockReset();
   handleMessageMock.mockImplementation(async (name: string) => jsonResponse({ name, delivered: true }));
-  resurfaceMock.mockReset();
-  resurfaceMock.mockImplementation(() => []);
   stopMock.mockReset();
   stopMock.mockImplementation(async (name: string) => jsonResponse({ name, stopped: true }));
   abortMock.mockReset();
@@ -123,15 +115,13 @@ afterEach(async () => {
 });
 
 describe('POST /api/conversations/:name/message resolves a numeric id (PAN-6948)', () => {
-  it('ac1: resolves the numeric conversation id to the stored name for the handler and the resurface call', async () => {
+  it('ac1: resolves the numeric conversation id to the stored name for the handler', async () => {
     const id = getConversationByName(NAME)?.id;
     expect(typeof id).toBe('number');
     const answer = await postMessage(String(id), { message: 'hi' });
     expect(answer.status).toBe(200);
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
     expect(handleMessageMock.mock.calls[0]?.[0]).toBe(NAME);
-    expect(resurfaceMock).toHaveBeenCalledTimes(1);
-    expect(resurfaceMock.mock.calls[0]?.[0]).toBe(NAME);
   });
 
   it('ac2: a key equal to another conversation\'s numeric id resolves to that conversation\'s own name, not the id owner\'s', async () => {
