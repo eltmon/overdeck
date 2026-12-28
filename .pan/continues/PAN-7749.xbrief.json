@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7749",
   "created": "2026-12-28T06:03:00Z",
-  "updated": "2026-12-28T07:53:26Z",
+  "updated": "2026-12-28T07:58:38.165Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -47,55 +47,72 @@
   ],
   "items": {
     "none-rule": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "none-rule.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "none-rule.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "none-rule.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "none-rule.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "merge-rule.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "who-acts": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "who-acts.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "who-acts.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "start": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "start.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     },
     "start.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T07:58:38.165Z"
     }
   }
 }
