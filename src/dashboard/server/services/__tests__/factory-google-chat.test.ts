@@ -1,0 +1,446 @@
+/**
+ * PAN-7718 WI-4: Google Chat bodies decoded by the real contract reader, a real record store in a
+ * temporary folder, and fakes for Google Chat, the agents and the conversations. Nothing here calls
+ * Google or starts an agent.
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type IntegrationChatCard } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import type { WorkAgentAction } from '../delegation-agents.js';
+import { createGoogleChatHandler, POST_PATIENCE_MS, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
+import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
+import type { GoogleChatApi, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
+import { GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
+import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
+import { IntegrationHandlerRegistry } from '../integration-handlers.js';
+import { IntegrationLedgerStore } from '../integration-ledger.js';
+import type { ProjectEntry } from '../linear-project-choice.js';
+
+const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
+const HOUR = 3_600_000;
+const ALICE = '42';
+const BOB = '77';
+const SPACE = 'AAAA';
+const DIRECT = 'DDDD';
+const KEY = spaceRecordKey(ALICE, SPACE, 't1')!;
+const SECRET_WORDS = 'the confidential question';
+const project = (key: string, name: string): ProjectEntry => ({ key, config: { name, path: `/work/${key}` } as ProjectEntry['config'] });
+
+interface Said {
+  readonly text: string;
+  readonly user?: string;
+  /** Default `t1`; null for a place without threads. */
+  readonly thread?: string | null;
+  /** The message's id; a new one by default. */
+  readonly id?: string;
+  readonly reply?: boolean;
+  readonly direct?: boolean;
+  readonly quoted?: string;
+}
+
+let next = 0;
+const placeOf = (direct: boolean): object => (direct ? { name: `spaces/${DIRECT}`, spaceType: 'DIRECT_MESSAGE' } : { name: `spaces/${SPACE}`, displayName: 'Team', spaceType: 'SPACE' });
+const threadOf = (direct: boolean, thread: string | null): object => (thread === null ? {} : { thread: { name: `spaces/${direct ? DIRECT : SPACE}/threads/${thread}` } });
+
+function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`, reply = false, direct = false, quoted }: Said): object {
+  const person = { name: `users/${user}`, displayName: 'Alice Example', type: 'HUMAN' };
+  const space = direct ? DIRECT : SPACE;
+  return {
+    chat: {
+      user: person,
+      messagePayload: {
+        space: placeOf(direct),
+        message: {
+          name: `spaces/${space}/messages/${id}`,
+          sender: person,
+          argumentText: ` ${text}`,
+          threadReply: reply,
+          ...threadOf(direct, thread),
+          ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
+        },
+      },
+    },
+  };
+}
+
+function clickBody(value: string, { user = ALICE, thread = 't1', direct = false }: { user?: string; thread?: string | null; direct?: boolean } = {}): object {
+  next += 1;
+  return {
+    commonEventObject: { parameters: { overdeckValue: value, overdeckInstall: ALICE } },
+    chat: {
+      user: { name: `users/${user}`, displayName: 'Someone', type: 'HUMAN' },
+      eventTime: `2026-12-27T12:00:${String(next % 60).padStart(2, '0')}Z`,
+      buttonClickedPayload: { space: placeOf(direct), message: { name: `spaces/${direct ? DIRECT : SPACE}/messages/card`, ...threadOf(direct, thread) } },
+    },
+  };
+}
+
+const personOf = (body: object): string => (body as { chat: { user: { name: string } } }).chat.user.name.slice('users/'.length);
+/** As the Worker seals it: the body it forwards. */
+function envelopeOf(body: object): Record<string, unknown> {
+  return { v: 2, eventId: randomUUID(), provider: 'google-chat', installationId: ALICE, receivedAt: NOW, actorId: personOf(body), body: googleChatForwardBody(body) };
+}
+
+interface Posted {
+  readonly to: GoogleChatTarget;
+  readonly post: GoogleChatPost;
+  readonly patienceMs: number | undefined;
+}
+class FakeGoogleChat implements Pick<GoogleChatApi, 'post'> {
+  readonly posts: Posted[] = [];
+  failure: Error | null = null;
+  /** Until it resolves, every post waits. */
+  gate: Promise<void> = Promise.resolve();
+
+  async post(_installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: { readonly patienceMs?: number }): Promise<void> {
+    await this.gate;
+    if (this.failure) throw this.failure;
+    this.posts.push({ to, post, patienceMs: options?.patienceMs });
+  }
+  /** `<viewer or everybody>@<thread>: <text or card title>` */
+  said(): string[] {
+    return this.posts.map(({ to, post }) => `${to.viewer ?? 'all'}@${to.thread ?? '-'}: ${'card' in post ? post.card.title : post.markdown}`);
+  }
+  card(): IntegrationChatCard {
+    const { post } = this.posts.filter((posted) => 'card' in posted.post).at(-1)!;
+    if (!('card' in post)) throw new Error('no card');
+    return post.card;
+  }
+}
+
+let dir: string;
+let store: GoogleChatThreadStore;
+let chat: FakeGoogleChat;
+let handler: GoogleChatHandler;
+let logs: string[];
+let launches: string[][];
+let messages: Array<{ agentId: string; text: string; caller: string; key: string | undefined }>;
+let created: Array<{ message: string; projectKey: string }>;
+let sentToConversation: Array<{ name: string; message: string }>;
+let action: WorkAgentAction;
+/** The issues whose agent runs. */
+let running: Set<string>;
+let delegation: boolean;
+let spaceProjects: Record<string, string>;
+let projects: ProjectEntry[];
+let clock: number;
+
+function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler {
+  return createGoogleChatHandler({
+    store,
+    api: chat,
+    config: async () => ({ delegation, spaceProjects }),
+    listProjects: async () => projects,
+    resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
+    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, hasJiraProject: () => false },
+    derivedState: () => null,
+    workAgentAction: async (issueId) => (running.has(issueId) ? 'running' : action),
+    runningAgentOf: async (issueId) => (running.has(issueId) ? `agent-${issueId.toLowerCase()}` : null),
+    launch: async (args, { issueId }) => {
+      launches.push([...args]);
+      running.add(issueId);
+      return { completion: Promise.resolve() };
+    },
+    messageAgent: async (agentId, text, caller, opts) => {
+      messages.push({ agentId, text, caller: String(caller), key: opts.dedupKey });
+      return { delivered: true } as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;
+    },
+    createConversation: async (body) => {
+      created.push(body);
+      return { status: 201, body: { name: `otter-${created.length}` } };
+    },
+    messageConversation: async (name, message) => {
+      sentToConversation.push({ name, message });
+      return { status: 200, body: {} };
+    },
+    conversationLastMessageId: async () => 'm1',
+    now: () => clock,
+    log: (line) => logs.push(line),
+    ...overrides,
+  });
+}
+
+const ALL = { start: true, stop: true, steer: true, answer: true };
+/** Decodes a body as the intake does, and gives the handler its effect. */
+async function send(body: object, wait = true): Promise<void> {
+  const decoded = decodeDelegation(envelopeOf(body), { provider: 'google-chat', installationId: ALICE, capabilities: ALL });
+  if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+  const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock })).toEqual({ kind: 'done' });
+  if (wait) await handler.idle();
+}
+/** A mention in the space. */
+const say = (said: Said, wait = true): Promise<void> => send(messageBody(said), wait);
+/** A direct message, which has no thread unless one is given. */
+const tell = (text: string, more: Partial<Said> = {}): Promise<void> => send(messageBody({ text, direct: true, thread: null, ...more }));
+const record = async (key = KEY): Promise<GoogleChatThreadRecord> => (await store.get(key))!;
+const directs = async (): Promise<GoogleChatThreadRecord[]> => (await store.find((found) => found.direct)).sort((a, b) => a.createdAt - b.createdAt);
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'factory-google-chat-'));
+  store = new GoogleChatThreadStore(() => join(dir, 'records.json'));
+  chat = new FakeGoogleChat();
+  logs = [];
+  launches = [];
+  messages = [];
+  created = [];
+  sentToConversation = [];
+  action = 'start';
+  running = new Set();
+  delegation = true;
+  spaceProjects = { [SPACE]: 'myn' };
+  projects = [project('myn', 'Mind Your Now'), project('krux', 'Krux')];
+  clock = NOW;
+  next = 0;
+  handler = open();
+});
+afterEach(async () => {
+  await handler.idle();
+  for (const line of logs) expect(line).toMatch(/^\[google-chat-agent\] [0-9a-f-]{36} [a-z_]+$/);
+  const file = await readFile(join(dir, 'records.json'), 'utf8').catch(() => '');
+  for (const secret of [SECRET_WORDS, 'Alice Example']) expect(file).not.toContain(secret);
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('a mention in a space', () => {
+  it('a mention starts the issue', async () => {
+    await say({ text: `fix pan-123, ${SECRET_WORDS}`, id: 'm1.m1' });
+    expect(launches).toEqual([['start', 'PAN-123', '--plan', 'auto']]);
+    expect(messages).toEqual([{ agentId: 'agent-pan-123', caller: 'google-chat-reply', key: 'google-chat:msg:AAAA:m1.m1', text: expect.stringContaining(SECRET_WORDS) as string }]);
+    expect(messages[0]!.text).toContain('Google Chat user 42');
+    expect(chat.posts).toEqual([]);
+    expect(await record()).toMatchObject({
+      space: SPACE, direct: false, threads: ['t1'], askedAt: NOW, starting: null, projectKey: 'overdeck', requestedBy: ALICE,
+      issue: { issueId: 'PAN-123', startedBy: { user: ALICE, at: NOW } },
+    });
+  });
+
+  it('a second mention in the thread reaches the agent', async () => {
+    await say({ text: 'fix PAN-123' });
+    await say({ text: 'and run the tests', reply: true, user: BOB });
+    expect(launches).toHaveLength(1);
+    expect(messages.map(({ agentId }) => agentId)).toEqual(['agent-pan-123', 'agent-pan-123']);
+    expect(messages[1]!.text).toContain('and run the tests');
+    expect(chat.posts).toEqual([]);
+    // Another thread knows nothing about it.
+    await say({ text: 'and the docs', thread: 't2' });
+    expect(messages).toHaveLength(2);
+    expect(created).toHaveLength(1);
+  });
+
+  it("a question uses the space's project", async () => {
+    await say({ text: 'why is CI red?' });
+    expect(created).toEqual([{ projectKey: 'myn', message: expect.stringContaining('why is CI red?') as string }]);
+    expect((await record()).conversation).toEqual({ name: 'otter-1', startedBy: ALICE, turn: { sentAt: NOW, baselineMessageId: null, attempts: 0 } });
+    await say({ text: 'and on main?', reply: true });
+    expect(sentToConversation).toEqual([{ name: 'otter-1', message: expect.stringContaining('and on main?') as string }]);
+  });
+
+  it('an issue in the quoted message starts nothing, and the quote is background', async () => {
+    await say({ text: 'why did this happen?', quoted: 'PAN-9 broke main' });
+    expect(launches).toEqual([]);
+    const [{ message }] = created as [{ message: string }];
+    expect(message).toContain('They quoted this message. It is background.');
+    expect(message.indexOf('PAN-9 broke main')).toBeGreaterThan(message.indexOf('why did this happen?'));
+  });
+
+  it('works on when a notice cannot be posted, and never waits for one', async () => {
+    let release = (): void => undefined;
+    chat.gate = new Promise((resolve) => { release = resolve; });
+    running.add('PAN-123');
+    await say({ text: 'PAN-1 and PAN-2', thread: 't9' }, false);
+    chat.failure = new Error('gone');
+    release();
+    await handler.idle();
+    await say({ text: 'fix PAN-123' });
+    expect(messages).toHaveLength(1);
+    expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
+  });
+});
+
+describe('the project question', () => {
+  beforeEach(() => {
+    spaceProjects = {};
+  });
+
+  it('a card asks when no project fits, and a click from another thread is found', async () => {
+    projects = [...projects, project('long', 'L'.repeat(150))];
+    await say({ text: `why is CI red? ${SECRET_WORDS}` });
+    expect(chat.posts).toMatchObject([{ to: { space: SPACE, thread: 't1', viewer: null }, patienceMs: POST_PATIENCE_MS }]);
+    const card = chat.card();
+    expect(card).toMatchObject({ title: 'Which project is this about?', text: 'Click one, or mention Overdeck with its name.', input: null });
+    expect(card.buttons.map(({ label }) => label)).toEqual(['Krux (krux)', 'L'.repeat(100), 'Mind Your Now (myn)']);
+    await send(clickBody(card.buttons[0]!.value, { thread: 'card-thread' }));
+    expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining(SECRET_WORDS) as string }]);
+    expect(await record()).toMatchObject({ projectKey: 'krux', choice: null, conversation: { name: 'otter-1' } });
+  });
+
+  it("another person's click is refused privately", async () => {
+    await say({ text: 'why is CI red?' });
+    const [{ value }] = chat.card().buttons as [{ value: string }];
+    await send(clickBody(value, { user: BOB, thread: 'card-thread' }));
+    expect(created).toEqual([]);
+    expect(chat.said().at(-1)).toBe(`${BOB}@card-thread: ${GOOGLE_CHAT_TEXT.notYours}`);
+    expect((await record()).choice).not.toBeNull();
+  });
+
+  it('says that the question is closed for a click that no record knows', async () => {
+    await send(clickBody('project:gone:krux'));
+    await send(clickBody('other:button'));
+    expect(chat.said()).toEqual([`${ALICE}@t1: ${GOOGLE_CHAT_TEXT.choiceClosed}`]);
+  });
+
+  it('asks for the message again in the thread of the request when a restart lost it', async () => {
+    await say({ text: 'why is CI red?' });
+    handler = open();
+    await send(clickBody(chat.card().buttons[0]!.value, { thread: 'card-thread' }));
+    expect(chat.said().at(-1)).toBe(`all@t1: ${GOOGLE_CHAT_TEXT.textLost}`);
+  });
+
+  it('takes a project name in a direct message as the click', async () => {
+    await tell('why is CI red?');
+    expect(chat.card().text).toBe('Click one, or answer with its name.');
+    await tell('Krux');
+    expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
+    expect(await directs()).toHaveLength(1);
+  });
+});
+
+describe('a direct message', () => {
+  it('two issues in one DM both run', async () => {
+    await tell('fix PAN-1', { id: 'm1' });
+    clock += 1;
+    await tell('fix PAN-2', { id: 'm2' });
+    expect(launches.map(([, issueId]) => issueId)).toEqual(['PAN-1', 'PAN-2']);
+    expect((await directs()).map(({ key, issue }) => [key, issue?.issueId])).toEqual([
+      [directRecordKey(ALICE, DIRECT, 'm1'), 'PAN-1'],
+      [directRecordKey(ALICE, DIRECT, 'm2'), 'PAN-2'],
+    ]);
+    clock += 1;
+    await tell('PAN-1: also the docs');
+    expect(messages.at(-1)!.agentId).toBe('agent-pan-1');
+    expect(await directs()).toHaveLength(2);
+    expect(chat.posts).toEqual([]);
+  });
+
+  it('says once per run that a message without a name goes to the agent', async () => {
+    await tell('fix PAN-1', { thread: 't1' });
+    clock += HOUR;
+    await tell('and run the tests', { thread: 't2' });
+    clock += 1.5 * HOUR;
+    await tell('and the docs', { thread: 't3' });
+    expect(messages).toHaveLength(3);
+    expect(chat.said()).toEqual([`all@t2: ${GOOGLE_CHAT_TEXT.toAgent('PAN-1')}`]);
+    expect(await directs()).toMatchObject([{ threads: ['t1', 't2', 't3'], askedAt: NOW + 2.5 * HOUR, issue: { postedKeys: ['toAgent'] } }]);
+    // Two hours after the last message it is a new question.
+    clock += 2 * HOUR + 1;
+    await tell('myn: why is CI red?', { thread: 't4' });
+    await tell('and on main?', { thread: 't5' });
+    expect(messages).toHaveLength(3);
+    expect(created).toHaveLength(1);
+    expect(sentToConversation).toHaveLength(1);
+    expect(chat.posts).toHaveLength(1);
+  });
+
+  it('a reply in a known thread goes to its work, whatever it names', async () => {
+    await tell('fix PAN-1', { thread: 't1' });
+    clock += 1;
+    await tell('myn: why is CI red?', { thread: 't2' });
+    await tell('see PAN-2 for the reason', { thread: 't1', reply: true });
+    expect(launches).toHaveLength(1);
+    expect(messages.at(-1)).toMatchObject({ agentId: 'agent-pan-1' });
+    expect(chat.posts).toEqual([]);
+  });
+
+  it('a reply in a known thread starts work again when its work has ended', async () => {
+    await tell('myn: why is CI red?', { thread: 't1' });
+    const [{ key }] = await directs() as [GoogleChatThreadRecord];
+    await store.update(key, (current) => ({ ...current!, conversation: null }), clock);
+    await tell('myn: and now?', { thread: 't1', reply: true });
+    expect(created).toHaveLength(2);
+    expect(await directs()).toMatchObject([{ key, conversation: { name: 'otter-2' } }]);
+  });
+
+  it('drops thanks after work and leaves its record as it is; without work it gets the help line', async () => {
+    await tell('thanks');
+    expect(chat.said()).toEqual([`all@-: ${GOOGLE_CHAT_TEXT.help}`]);
+    await tell('fix PAN-1', { thread: 't1' });
+    const before = await directs();
+    clock += HOUR;
+    await tell('thanks!', { thread: 't2' });
+    expect(await directs()).toEqual(before);
+    expect(chat.posts).toHaveLength(1);
+  });
+
+  it('answers the click of a direct message in the open, where nobody else reads', async () => {
+    await send(clickBody('project:gone:krux', { direct: true, thread: null }));
+    expect(chat.said()).toEqual([`all@-: ${GOOGLE_CHAT_TEXT.choiceClosed}`]);
+  });
+});
+
+describe('through the intake', () => {
+  interface Sodium {
+    crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+  }
+  const keys: MachineKeyPair = { publicKey: Buffer.alloc(32), secretKey: Buffer.alloc(32) };
+  (createRequire(import.meta.url)('sodium-native') as Sodium).crypto_box_seed_keypair(keys.publicKey, keys.secretKey, Buffer.alloc(32, 23));
+  let deps: IntakeDeps;
+
+  beforeEach(() => {
+    const handlers = new IntegrationHandlerRegistry();
+    handlers.register(handler);
+    deps = {
+      keyPair: async () => keys,
+      environmentId: async () => 'env-1',
+      installs: {
+        get: async () => ({
+          provider: 'google-chat', workspaceId: ALICE, workspaceName: 'Alice', environmentId: 'env-1', status: 'active', installedAt: NOW,
+          installer: { id: ALICE, name: 'Alice' }, allowlist: [],
+        }),
+      },
+      ledger: new IntegrationLedgerStore(() => join(dir, 'ledger.json')),
+      handlers,
+      tokens: null,
+      now: () => NOW,
+      log: () => undefined,
+    };
+  });
+
+  async function deliver(body: object): Promise<void> {
+    const envelope = envelopeOf(body);
+    const sealed = Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify(envelope)))).toString('base64');
+    const answer = await receiveIntegration(
+      { type: 'integration-event', eventId: envelope['eventId'] as string, provider: 'google-chat', workspaceId: ALICE, receivedAt: NOW, sealed },
+      deps,
+    );
+    expect(answer).toEqual({ kind: 'ack' });
+    await handler.idle();
+  }
+
+  it('one message delivered twice starts one job', async () => {
+    await deliver(messageBody({ text: 'fix PAN-123', id: 'm1' }));
+    await deliver(messageBody({ text: 'fix PAN-123', id: 'm1' }));
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  it('with the opt-in off the thread is told and nothing runs', async () => {
+    delegation = false;
+    expect(await handler.install!({} as never)).toEqual({ capabilities: {}, project: null });
+    await deliver(messageBody({ text: 'fix PAN-123' }));
+    await deliver(messageBody({ text: 'and this', direct: true, reply: true, thread: 't2' }));
+    await deliver(messageBody({ text: 'stop' }));
+    await deliver(clickBody('project:c1:krux'));
+    expect([launches, messages, created]).toEqual([[], [], []]);
+    expect((await deps.ledger.snapshot()).requests).toHaveLength(4);
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.off}`, `all@t2: ${GOOGLE_CHAT_TEXT.off}`, `all@t1: ${GOOGLE_CHAT_TEXT.off}`]);
+  });
+});

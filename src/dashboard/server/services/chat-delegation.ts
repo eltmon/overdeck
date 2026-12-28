@@ -184,14 +184,14 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const record = await this.deps.store.get(ask.key);
     switch (request.kind) {
       case 'several_issues':
-        return this.refuse(ask, texts.severalIssues, 'several_issues');
+        return this.notice(ask, texts.severalIssues, 'several_issues');
       case 'unknown_link':
-        return this.refuse(ask, texts.unknownLink, 'unknown_link');
+        return this.notice(ask, texts.unknownLink, 'unknown_link');
       case 'nothing':
-        return hasWork(record) ? this.done(ask, 'dropped') : this.refuse(ask, texts.help, 'help');
+        return hasWork(record) ? this.done(ask, 'dropped') : this.notice(ask, texts.help, 'help');
       case 'issue': {
         const { issueId } = request;
-        if (record?.issue && record.issue.issueId !== issueId) return this.refuse(ask, texts.oneIssue(record.issue.issueId), 'other_issue');
+        if (record?.issue && record.issue.issueId !== issueId) return this.notice(ask, texts.oneIssue(record.issue.issueId), 'other_issue');
         await this.claim(ask, null, (startId) => this.startIssue(ask, issueId, startId));
         return this.done(ask, 'issue_claimed');
       }
@@ -206,7 +206,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       await this.claim(ask, request.projectKey, (startId) => this.startConversation(ask, request.projectKey, startId));
       return this.done(ask, 'conversation_claimed');
     }
-    if (projects.length === 0) return this.refuse(ask, texts.noProjects, 'no_projects');
+    if (projects.length === 0) return this.notice(ask, texts.noProjects, 'no_projects');
     return this.askForProject(ask, projects);
   }
 
@@ -236,7 +236,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /** The request was recorded and nothing runs. */
   recorded(ask: A): void {
-    this.refuse(ask, this.port.texts.off, 'off');
+    this.notice(ask, this.port.texts.off, 'off');
   }
 
   // ---- the project question ----
@@ -267,7 +267,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const asked = this.waiting.get(choiceId);
     if (asked === undefined) {
       await deps.store.update(ask.key, (current) => (current?.choice?.id === choiceId ? { ...current, choice: null } : null), deps.now());
-      return this.refuse(ask, this.port.texts.textLost, 'text_lost');
+      return this.notice(ask, this.port.texts.textLost, 'text_lost');
     }
     await this.claim(asked, projectKey, (startId) => this.startConversation(asked, projectKey, startId));
     this.waiting.delete(choiceId);
@@ -534,8 +534,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     return post.catch((error: unknown) => this.log(ask, this.port.isTransient(error) ? 'post_transient' : 'post_permanent'));
   }
 
-  /** Nothing starts, and the thread says why. */
-  private refuse(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
+  /** The event is handled, and the thread is told so; nobody waits for the post. */
+  notice(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
     this.follow(this.post(ask, outcome, text));
     return this.done(ask, outcome);
   }
