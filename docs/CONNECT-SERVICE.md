@@ -302,7 +302,9 @@ In a direct message the two click answers are normal posts. An answer loses its 
 
 When work that Slack started stops at a question or a permission request, the person who started it gets a direct message with buttons. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
 
-**What is sent.** An "ask" is one question set or one permission request. [`slack-ask-sources.ts`](../src/dashboard/server/services/slack-ask-sources.ts) reads what waits and calls the door that takes the answer:
+The rules are in files that know no provider and that [Google Chat](#google-chat-questions-and-permissions-pan-7719) uses too: `chat-ask-sources.ts`, `chat-ask-message.ts`, `chat-ask-store.ts`, `chat-ask-watch.ts` and `chat-asks.ts`. The `slack-ask*.ts` files add what is Slack's: the message, where it goes, and the record file.
+
+**What is sent.** An "ask" is one question set or one permission request. [`chat-ask-sources.ts`](../src/dashboard/server/services/chat-ask-sources.ts) reads what waits and calls the door that takes the answer:
 
 | Work | Ask | Door |
 | --- | --- | --- |
@@ -320,7 +322,7 @@ When work that Slack started stops at a question or a permission request, the pe
 
 **The thread** gets at most one line for each agent or conversation, and none when the work was started in a direct message. If the person is not allowed any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
 
-**Checks before an answer is delivered** ([`slack-asks.ts`](../src/dashboard/server/services/slack-asks.ts)). If one fails, nothing is delivered and the person hears why:
+**Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). If one fails, nothing is delivered and the person hears why:
 
 1. The person is the one who started the work.
 2. The click or reply belongs to the ask's own direct message.
@@ -360,7 +362,7 @@ For a conversation, "Your conversation" stands in place of the issue id.
 
 **Record file.** [`slack-ask-store.ts`](../src/dashboard/server/services/slack-ask-store.ts) keeps `${OVERDECK_HOME}/integrations/slack-asks.json` (mode 0600), one record per ask with the states `sending`, `open`, `answering` and `closed`. It holds ids, names of agents and conversations, states and times: never a question, a command, an answer, a person's name or a token. A prompt has no id, so its record holds the SHA-256 of its text. Closed records are dropped after 30 days, or the oldest first above 1000 records.
 
-**Restarts and failures.** The record is written before the message, so a restart loses no ask; a crash between the two can send one message twice, and only the newest one counts. An ask that a restart cut off in `answering` is opened again, and the next read shows whether it still waits. Messages, lines and last changes that fail in a transient way are tried 20 times. Not reaching Slack does not count as a try and ends the pass ([`slack-ask-watch.ts`](../src/dashboard/server/services/slack-ask-watch.ts)). Log lines are `[slack-ask] <ask id> <outcome>`.
+**Restarts and failures.** The record is written before the message, so a restart loses no ask; a crash between the two can send one message twice, and only the newest one counts. An ask that a restart cut off in `answering` is opened again, and the next read shows whether it still waits. Messages, lines and last changes that fail in a transient way are tried 20 times. Not reaching Slack does not count as a try and ends the pass ([`chat-ask-watch.ts`](../src/dashboard/server/services/chat-ask-watch.ts)). Log lines are `[slack-ask] <ask id> <outcome>`.
 
 ### Google Chat (PAN-7672)
 
@@ -472,7 +474,7 @@ What a 403 or 404 of Google means depends on the call (D-8):
 | --- | --- | --- |
 | `post` without `viewer`, `people` | the space leaves the list, `unknown_space` | the same |
 | `post` with `viewer` | `refused`, because it can be about the person | the same |
-| `update` | the space leaves the list, `unknown_space` | `unknown_message`; the space stays |
+| `update` | `refused`; the space stays, because Google does not document whether an app may change a message that only one person sees (PAN-7719) | `unknown_message`; the space stays |
 | `direct` | `refused` | the answer `space: null` |
 
 A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope is missing) is about Overdeck's own Google project. It removes no space. It answers the `error` frame `upstream_unavailable`, as do 5xx, 401, a timeout and a failed token request. A retry with the same `postId` is safe.
@@ -607,7 +609,7 @@ Posts go to the last thread that the record knows. In a direct message the two c
 
 **How it posts.** Every post is an `integration-chat` frame ("Posting for a machine" above). Its `postId` is the first 32 hex characters of SHA-256 over `<record key>\n<what>`, where `<what>` names the post, for example `pr:<run id>:9`. So a post that is sent again, also after a restart, appears once. An answer loses its secrets (`redactSensitiveText`) and its power to notify people: a zero-width space follows the `<` of `<users/…>` and `<chat-…>`. It is cut into parts of at most 4,000 bytes, at most 5, at an empty line, a line end or a space where there is one; a code block that is cut is closed, and opened again in the next part. The later parts have `-2`, `-3` … after the `postId` and are 1.1 seconds apart, because Google takes one write per second and space. An answer that does not fit ends with "The full answer is in the Overdeck dashboard on this machine."
 
-**The relay.** It is Slack's: every 10 seconds, one pass at a time, over the records with live work. A pass does nothing with the opt-in off or while the overdeck.ai directory is offline. Losing the directory during a pass ends it and counts as no failed try. After `try_later`, a timeout or `upstream_unavailable` an answer is sent again on the next pass, 20 times at most; the handler instead waits for `try_later` itself, up to 30 seconds. Any other error is final. Before [PAN-7719](https://github.com/eltmon/overdeck/issues/7719) the relay cannot see that a conversation waits for a person: it posts the question as the answer, or the 30-minute line.
+**The relay.** It is Slack's: every 10 seconds, one pass at a time, over the records with live work. A pass does nothing with the opt-in off or while the overdeck.ai directory is offline. Losing the directory during a pass ends it and counts as no failed try. After `try_later`, a timeout or `upstream_unavailable` an answer is sent again on the next pass, 20 times at most; the handler instead waits for `try_later` itself, up to 30 seconds. Any other error is final. Each pass first handles the [questions and permission requests](#google-chat-questions-and-permissions-pan-7719). While a conversation waits for a person, its question is not posted as its answer, and the wait does not count toward the 30 minutes.
 
 **Record file.** `${OVERDECK_HOME}/integrations/google-chat-threads.json` (mode 0600). The key is `<connection>|<googleChatThreadKey(space, thread)>` in a space and `<connection>|dm-<space>-<message id>` in a direct message. A record is Slack's plus the space, whether it is a direct message, the last 20 threads, and when the last message reached it. It holds no message, no person's name and no token. The limits are Slack's: 30 days without live work, 1000 records, and a file that does not parse is moved aside.
 
@@ -632,6 +634,87 @@ Log lines are `[google-chat-agent] <deliveryId> <outcome>` and `[google-chat-rel
 
 5. If the dashboard stops between the post and the write, the next pass sends the same `postId`, and Google Chat still shows one message.
 6. Bo writes `@Overdeck stop`. This thread started PAN-123 last, so the machine runs `pan kill PAN-123`, sees that no agent is left, and posts "Stopped PAN-123. Its workspace and branch are kept."
+
+### Google Chat questions and permissions (PAN-7719)
+
+When work that Google Chat started stops at a question or a permission request, the person who started it gets a card and answers on it. Nobody else sees the question, the command or the answer. There is no setting of its own: `integrations.google_chat.delegation` covers it.
+
+What is asked, of whom, and what stays in the dashboard are the same as in [Slack](#slack-questions-and-permissions-pan-6602), from the same files. [`google-chat-asks.ts`](../src/dashboard/server/services/google-chat-asks.ts) says where a card goes, and [`google-chat-ask-card.ts`](../src/dashboard/server/services/google-chat-ask-card.ts) builds it and reads a click. If one agent was started from both Slack and Google Chat, both people are asked, and the first answer counts. The other message then says "answered in Overdeck, or no longer needed."
+
+**Where the card goes:**
+
+| The work started in | Card |
+| --- | --- |
+| A direct message | A new message there |
+| A space | The person's direct messages with the app, which the `direct` call finds |
+| A space, and the person has no direct messages with the app, or Google refuses the card there for good | The thread of the work, where only that person sees it (`viewer`) |
+
+The thread in the space also gets one line for each agent or conversation, without the question. Work from a direct message gets no line.
+
+**The card.** Its title is also the notification, so it says who waits and never what for. The text holds the question with its choices, or the tool and the command. Google joins several spaces into one, so indentation and runs of spaces are sent as no-break spaces (U+00A0), and a tab as two. A copied command therefore holds no-break spaces.
+
+- **A question** has a button per choice, a text field and **Send my answer**. A question with several choices, none, or more than 25 has only the field and that button. Google sends the text of the field with a click on any button, so it counts only for **Send my answer**. Line breaks in it are kept.
+- **A permission request** has **Allow** and **Deny**, by Slack's rules. Also a command with a control character gets no **Allow**, because the Worker removes such characters and the card would not show the whole command.
+- **A reply below a card answers nothing.** In a space the app does not hear it. In a direct message, a reply or "stop" below a card that still waits gets a line that points to the card, and reaches no other work.
+
+**Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). They are Slack's, with one difference: Google's answer to a post names no message, so a click counts when it comes from the connection and the space of the card. A click on the card of an earlier question of a set delivers nothing.
+
+**When an ask ends**, the card keeps its title and one line. The buttons, the question and the command are gone.
+
+| When | Text |
+| --- | --- |
+| A question | Title "PAN-123 has a question". The field is "Or write your own answer", or "Your answer" without choices |
+| One of several questions | The text starts with "Question 2 of 3." |
+| A permission request | Title "PAN-123 asks for permission". The text starts with "Bash command." |
+| It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
+| It has a hidden secret or a control character | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
+| It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
+| The ask ended | Title "PAN-123", and "Answered.", "Allowed.", "Denied." or "Answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." |
+| The line in the thread | "Overdeck asked the person who started this. Only they can see it." |
+| The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
+| The ask is closed or unknown, or the click comes from another space | "That request is already answered." |
+| Another click is being delivered | "Overdeck is already passing on your answer." |
+| The card is still being sent | "Overdeck is still sending this card. Try again in a few seconds." |
+| Somebody else clicks | "Only the person who started this work can answer." |
+| The person is not allowed any more | "You are not on the Overdeck allowlist of this connection any more." |
+| **Send my answer** with an empty field | "The text field is empty. Write your answer in it, then click Send my answer." |
+| A click for another question than the card shows, for example after a restart | "The card shows another question now. Look at it and answer again." |
+| The allowlist or the ask could not be read, or the door or the change of the card failed | "Your answer did not arrive. Try again, or answer in Overdeck." |
+| A reply or "stop" below a card that still waits | "Overdeck does not read a reply to a card. Answer on the card itself." |
+
+For a conversation, "Your conversation" stands in place of the issue id. In a space, only the person who clicked sees the answer to their click.
+
+**Record file.** `${OVERDECK_HOME}/integrations/google-chat-asks.json` (mode 0600) is like Slack's: ids, names of agents and conversations, states and times, and never a question, a command or an answer. The limits are the same. The `postId` of a card and of its line come from the ask's id, so a post that is sent again after a crash appears once. Log lines are `[google-chat-ask] <ask id> <outcome>`.
+
+**Worked example.** It goes on from [Bo's PAN-123](#google-chat-on-the-machine-pan-7718), which runs on Studio and was started in the space `AAAA`:
+
+1. The agent asks "Which database?" with the choices Postgres and SQLite. The next pass of the relay writes the record `5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11` with `sending`, and asks overdeck.ai whether Bo is still allowed.
+2. The machine sends the call `{ "op": "direct", "person": "1002" }`. The answer is `{ "op": "direct", "space": "DDDD" }`, Bo's direct messages with the app.
+3. It posts the card there. The record is now `open` and names `DDDD`:
+
+   ```json
+   {
+     "op": "post", "postId": "8d5dd2e3f939ef037a1540520a121907", "space": "DDDD", "thread": null, "viewer": null,
+     "message": { "kind": "card", "card": {
+       "title": "PAN-123 has a question",
+       "text": "Which database?\n\n- Postgres\n- SQLite",
+       "buttons": [
+         { "label": "Postgres", "value": "ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:0" },
+         { "label": "SQLite", "value": "ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:1" },
+         { "label": "Send my answer", "value": "ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:send" }
+       ],
+       "input": { "label": "Or write your own answer" }
+     } }
+   }
+   ```
+
+4. Thread `t1` in `AAAA` gets "Overdeck asked the person who started this. Only they can see it.", with the `postId` `719ef9e6ef216c3d4525ab767ff4b6ff`.
+5. Bo writes "MySQL, version 8" in the field and clicks **Send my answer**. The event's text is `ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:send`, a line break, and `MySQL, version 8`. The record goes to `answering`, and the intake acks the event.
+6. Bo is still allowed and the same question still waits, so the agent gets "MySQL, version 8". The record is `closed`.
+7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123" and "Answered.", without a button.
+
+**Not checked with Google yet** ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): whether an app may change a message that only one person sees. If Google refuses it, the card keeps its buttons after the end, and a click then says that the ask is answered. A set of several questions would stop at its first one with "Your answer did not arrive."
 
 ### Jira sign-in (PAN-6924)
 
