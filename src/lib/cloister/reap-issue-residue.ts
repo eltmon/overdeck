@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import { deleteLocalBranch } from '../git/branch-delete.js';
-import { verifyBranchMergedImpl } from '../lifecycle/verify-merged.js';
+import { verifyBranchMergedImpl, type VerifyBranchMergedOptions } from '../lifecycle/verify-merged.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
@@ -35,6 +35,8 @@ export interface ReapIssueResidueOptions {
   dockerResidue?: IssueDockerResidue | null;
   /** PAN-6066: return no lines when the call did nothing (patrol path only). */
   silentWhenNothingDone?: boolean;
+  /** PAN-7527: the merged pull request, when the close-out of the issue has just read it. */
+  readPullRequest?: VerifyBranchMergedOptions['readPullRequest'];
 }
 
 export async function reapIssueResidue(
@@ -97,7 +99,7 @@ export async function reapIssueResidue(
   let reapDisk: boolean;
   let spanning = false;
   try {
-    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true });
+    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true, ...(options.readPullRequest ? { readPullRequest: options.readPullRequest } : {}) });
     reapDisk = verdict.success && !verdict.skipped;
     spanning = verdict.spanning === true;
     mergeProof = verdict.success

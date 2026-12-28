@@ -108,6 +108,7 @@ vi.mock('../pr-facts.js', () => ({
 import { setGitHubLocalState } from '../../github-state/local-state.js';
 import { localStateFrom } from '../../github-state/local-view.js';
 import { KeptAnswers } from '../../kept-answers.js';
+import { closedOutLately, forgetClosedOut, noteClosedOut } from '../../lifecycle/closed-out-lately.js';
 import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import {
   clearReapedResidueMemo,
@@ -183,6 +184,40 @@ describe('reconcileClosedIssueAgents', () => {
     await reconcileClosedIssueAgents();
     expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-1613');
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an issue that this process closed out a moment ago (PAN-7527)', () => {
+    const merged = { issueId: 'PAN-1613', pr: { number: 9, mergedAt: '2026-12-28T10:00:00Z' } } as never;
+    beforeEach(() => {
+      mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' }]));
+      mocks.resolveProjectForIssue.mockReturnValue({ path: join(overdeckHome, 'project') });
+      noteClosedOut('PAN-1613', merged);
+    });
+    afterEach(() => forgetClosedOut('PAN-1613'));
+
+    it('is cleaned up with its merged pull request, without a question whether it is closed', async () => {
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+      expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613']]);
+      const options = mocks.reapIssueResidue.mock.calls[0]![2] as { readPullRequest: () => Promise<unknown> };
+      expect(await options.readPullRequest()).toBe(merged);
+      expect(closedOutLately('PAN-1613')).toBeNull();
+    });
+
+    it('is left alone while the dashboard calls it open, and the note stays for the next look', async () => {
+      mocks.readIssueStates.mockResolvedValue(new Map([['PAN-1613', 'open']]));
+      await reconcileClosedIssueAgents();
+      expect(mocks.stopAgent).not.toHaveBeenCalled();
+      expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+      expect(closedOutLately('PAN-1613')).toBe(merged);
+    });
+
+    it('needs none of the live reads of a pass', async () => {
+      const others = Array.from({ length: LIVE_READS_PER_PASS }, (_, i) => `PAN-${2_000 + i}`);
+      mocks.listRunningAgents.mockReturnValue(Effect.succeed([...others, 'PAN-1613'].map((issueId) => ({ id: `agent-${issueId.toLowerCase()}`, issueId, role: 'work', status: 'running' }))));
+      await reconcileClosedIssueAgents();
+      expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613']]);
+    });
   });
 
   it('keeps the panes of an issue while a worker without an agent record works, and closes them later (PAN-7311)', async () => {

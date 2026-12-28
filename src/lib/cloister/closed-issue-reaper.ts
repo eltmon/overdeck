@@ -17,6 +17,7 @@ import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withGitHubEvent } from '../github-quota/event.js';
+import { closedOutLately, forgetClosedOut } from '../lifecycle/closed-out-lately.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
   collectClosedIssueResidueSnapshot,
@@ -134,6 +135,8 @@ async function isClosedIssue(issueId: string, checks: PassChecks): Promise<boole
   if (!promise) {
     promise = (async () => {
       const candidate = await looksClosed(issueId, checks.states);
+      // PAN-7527: this process closed it out a moment ago. Before anything is removed the tracker is asked live.
+      if (candidate && closedOutLately(issueId)) return true;
       if (candidate && (checks.liveReads >= LIVE_READS_PER_PASS || Date.now() < (unclearUntil.get(issueId) ?? 0))) return false;
       return issueClosedNow(issueId, {
         maybeClosed: async () => candidate,
@@ -185,7 +188,9 @@ async function reapClosedIssueResidue(
   const key = `${projectPath}:${issueId}`;
   if (reapedIssueKeys.has(key) || await workerWasOnlyTold(issueId, spared)) return;
   reapedIssueKeys.add(key);
-  actions.push(...await reapIssueResidue(projectPath, issueId, options));
+  const merged = closedOutLately(issueId);
+  forgetClosedOut(issueId);
+  actions.push(...await reapIssueResidue(projectPath, issueId, merged ? { ...options, readPullRequest: async () => merged } : options));
   rememberReaped(issueId);
 }
 

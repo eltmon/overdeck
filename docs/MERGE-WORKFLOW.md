@@ -1791,6 +1791,17 @@ asks the question anew for its holds and hands the answer on when it is younger
 than 30 seconds. When the issue is due as soon as its merge is found, one answer
 serves both. The patrol finishes one issue before it starts the next.
 
+**The clean-up a minute later asks once (PAN-7527).** The closed-issue reaper of
+the same process looks for agents, folders and branches that are left. A
+close-out that judged by the question and closed the issue leaves a note in
+memory for 10 minutes (`closed-out-lately.ts`): the issue is closed, and this is
+its merged pull request. With it the reaper does not ask whether the issue is
+closed, while the dashboard calls it closed too, and does not look for the pull
+request. What is still asked or judged at that moment: the tracker, right before
+something is removed (`confirmClosedForRemoval`), and git, whether the branches
+hold a commit from after the merge. Without a note, as after a restart, after
+`pan close` or when a person closed the issue, the reaper asks 4 or 5 times.
+
 `pan close <id>` reads the state of the issue, and then asks the question once
 for its warnings and for the close-out. When the person takes longer than
 30 seconds to confirm, the close-out asks it anew. `--abandon` and `--residue`
