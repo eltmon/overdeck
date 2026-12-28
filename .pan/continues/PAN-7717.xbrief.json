@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7717",
   "created": "2026-12-28T03:10:57.660Z",
-  "updated": "2026-12-28T03:22:10.100Z",
+  "updated": "2026-12-28T03:26:05.760Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -113,6 +113,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7717",
       "claimedAt": "2026-12-28T03:22:10.099Z"
+    },
+    "chat-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
+    },
+    "chat-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T03:26:05.760Z"
     }
   }
 }
