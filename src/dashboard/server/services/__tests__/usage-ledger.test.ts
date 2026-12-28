@@ -290,31 +290,32 @@ describe('usage ledger over a restart (PAN-7176)', () => {
   });
 
   it('reads every line again when a correction blanked one in place, also after a restart, and then only what is new', async () => {
-    const blankLast = () => {
-      const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
-      writeFileSync(file, `${[...lines.slice(0, -1), ' '.repeat(Buffer.byteLength(lines.at(-1)!))].join('\n')}\n`);
+    // Not one of the last 4 KB: they alone would show that kept rows do not fit.
+    const blankSecond = () => {
+      const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+      writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
       writeFileSync(join(dir, 'double-counted.jsonl'), 'copy\n', { flag: 'a' });
     };
     const count = (ledger: ReturnType<typeof createUsageLedger>) => ledger.rows(0).reduce((sum, row) => sum + row.count, 0);
-    writeFileSync(file, event(HOUR).repeat(4));
+    writeFileSync(file, event(HOUR).repeat(40));
     rmSync(keptFile(), { force: true });
     const running = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
     await running.catchUp();
-    expect(count(running)).toBe(4);
-    blankLast();
+    expect(count(running)).toBe(40);
+    blankSecond();
     await running.catchUp();
-    expect(count(running)).toBe(3);
+    expect(count(running)).toBe(39);
 
     const restarted = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
     await restarted.catchUp();
-    expect(count(restarted)).toBe(3);
+    expect(count(restarted)).toBe(39);
 
     const { size } = statSync(file);
     appendFileSync(file, event(0));
     const spy = spyingDeps();
     const later = createUsageLedger({ ...spy.deps, keptFile: keptFile() });
     await later.catchUp();
-    expect(count(later)).toBe(4);
+    expect(count(later)).toBe(40);
     expect(spy.positions.filter((position) => position === 0 || position === size)).toContain(size);
     appendFileSync(file, event(0));
     const reads = spy.positions.length;

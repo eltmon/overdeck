@@ -195,6 +195,24 @@ describe('taking out what was counted twice', () => {
     expect(counted()).toEqual({ ...everywhere(1), archive: 2 });
   });
 
+  it('changes neither store when the archive was replaced between a stop and the next run', async () => {
+    const { db, run, recorded, insert, archive, rows, counted, setSetting } = await load();
+    transcript(1, ['a', 'a']);
+    recorded(1, 2);
+    const [before, rowsBefore] = [archive(), rows()];
+    await run();
+    setSetting('double_count_correction', JSON.stringify({ done: false, restored: false, after: '', sessions: 0, entries: 0, usd: 0, from: null, to: null }));
+    writeFileSync(copyPath, `${readFileSync(copyPath, 'utf8').split('\n')[0]}\n`); // stopped after the copy
+    db.exec("DELETE FROM cost_events; DELETE FROM sqlite_sequence WHERE name = 'cost_events'");
+    for (const i of [0, 1]) insert(event(1, i));
+    const newer = `${JSON.stringify(event(7, 0, { agentId: 'another one' }))}\n${before}`;
+    writeFileSync(archivePath, newer);
+    expect(await run()).toMatchObject({ done: false, remaining: 1, sessions: 0, errors: [{ path: archivePath }] });
+    expect([archive(), rows()]).toEqual([newer, rowsBefore]);
+    expect(await run()).toMatchObject({ done: true, sessions: 1, errors: [] });
+    expect(counted()).toEqual({ ...everywhere(1), archive: 2 });
+  });
+
   it('ends after its time, goes on after the last session, and passes one that it cannot read', async () => {
     const { run, recorded, counted } = await load();
     transcript(1, ['a', 'b']); // proves nothing, and is not read again
@@ -279,11 +297,12 @@ describe('putting it back', () => {
     recorded(1, 3);
     const lines = archive().trim().split('\n');
     await run();
-    writeFileSync(archivePath, `${lines[0]}\n`); // what POST /api/costs/deduplicate leaves
+    const other = JSON.stringify(event(7, 0, { agentId: 'another one' }));
+    writeFileSync(archivePath, `${other}\n${lines[0]}\n${other}\n${other}\n`); // offsets of the copy are inside of other lines
     db.prepare("INSERT INTO cost_events (id, ts, session_id, cost) VALUES (2, 1, 'other', 0)").run();
     expect(await restore({ write: true })).toMatchObject({ lines: 2, rows: 2, missingRows: 1 });
-    expect(archive().trim().split('\n')).toEqual(lines);
-    expect(counted().archive).toBe(3);
+    expect(archive().trim().split('\n')).toEqual([other, lines[0], other, other, lines[1], lines[2]]);
+    expect(counted().archive).toBe(6);
   });
 
   it('waits for a correction that is still running', async () => {
