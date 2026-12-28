@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
+import { HttpServerResponse } from 'effect/unstable/http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
@@ -20,7 +21,8 @@ import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWe
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
 import { eventually } from '../../../helpers/eventually.js';
-import { _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
+import { countWebhookEvent, _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
+import { testDelivery } from '../../../../src/cli/commands/doctor-github-delegation.ts';
 
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(),
@@ -651,5 +653,62 @@ describe('one log line a minute for accepted deliveries (PAN-6889)', () => {
     vi.advanceTimersByTime(60_000);
     await deliver('check_run');
     expect(log).toHaveBeenLastCalledWith('[webhook] 1 events in 60s: test-owner/test-repo check_run=1');
+  });
+});
+
+describe('the test delivery of pan doctor (PAN-7792)', () => {
+  let log: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  let onWebhook: ReturnType<typeof vi.fn>;
+  let stop: () => void;
+  let guard: SignedReplayGuard;
+
+  /** The body and headers doctor sends, unchanged. */
+  const deliver = async (repository: string) => {
+    const { body, headers } = testDelivery(repository, 'test-webhook-secret');
+    return await Effect.runPromise(runWebhookHandler(body, headers));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.clearAllMocks();
+    _resetWebhookSecretForTests();
+    _resetWebhookEventCounterForTests();
+    guard = new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json');
+    _setWebhookReplayGuardForTests(guard);
+    mockExistsSync.mockReturnValue(true);
+    mockReadFile.mockResolvedValue('test-webhook-secret');
+    mockIsTrackedRepository.mockImplementation((name: string) => name === 'acme/web');
+    onWebhook = vi.fn();
+    stop = setActiveGitHubState({ onWebhook, headBranchOf: () => null });
+    log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    stop();
+    log.mockRestore();
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('is signed and refused for a repository the dashboard does not accept', async () => {
+    expect((await deliver('acme/other')).status).toBe(403);
+    expect(warn).toHaveBeenCalledWith('[webhook] Repository not allowed: acme/other');
+  });
+
+  it('is answered as stale for an accepted repository, and nothing records it', async () => {
+    const claim = vi.spyOn(guard, 'claim');
+
+    const response = await deliver('acme/web');
+
+    expect(response.status).toBe(200);
+    expect(await HttpServerResponse.toWeb(response).json()).toEqual({ received: true, stale: true, event: 'ping' });
+    expect(claim).not.toHaveBeenCalled();
+    expect(onWebhook).not.toHaveBeenCalled();
+    // The counter prints a minute when the next delivery arrives, so none was counted.
+    vi.advanceTimersByTime(60_000);
+    countWebhookEvent('check_run', 'acme/web');
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('events in 60s'));
   });
 });

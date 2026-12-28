@@ -111,6 +111,11 @@ export async function readAppSlug(options: CredentialStoreOptions = {}): Promise
   return readTrimmed(join(locations(options).appDir, 'app-slug'));
 }
 
+/** The secret GitHub signs webhooks with, or null when this machine has none. Never print it. */
+export async function readWebhookSecret(options: CredentialStoreOptions = {}): Promise<string | null> {
+  return readTrimmed(join(locations(options).appDir, 'webhook-secret'));
+}
+
 /** Staging folders that a crash left behind. Only folders this module names are touched. */
 async function removeOldStaging(stagingRoot: string): Promise<void> {
   for (const name of await readdir(stagingRoot)) {

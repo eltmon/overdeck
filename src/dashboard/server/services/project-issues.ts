@@ -27,7 +27,7 @@ import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { getProjectPipelineMembership } from './pipeline-membership.js';
 import { createTrackerIssue, projectTrackerType, resolveProjectTracker, type ProjectTrackerResolution } from './project-tracker.js';
-import { getRallyConfig, initTrackerConfigCache } from './tracker-config.js';
+import { getRallyConfig } from './tracker-config.js';
 
 type UsableTracker = Extract<ProjectTrackerResolution, { ok: true }>;
 type UnusableTrackerReason = Extract<ProjectTrackerResolution, { ok: false }>['reason'];
@@ -151,8 +151,6 @@ export async function connectProjectToGithub(projectKey: string, seenRepo: strin
   if (githubRepo !== seenRepo) return { kind: 'origin-changed' };
   if (!await connectPrefixOnlyProjectToGithub(projectKey, githubRepo)) return { kind: 'not-offered' };
 
-  // The poller reads its repositories from this cache, so refresh it before the poll.
-  await initTrackerConfigCache();
   getProjectPipelineMembership.invalidate(project.path);
   // A full read of every repository: the answer does not wait for it.
   void getSharedIssueService().invalidateTracker('github').catch((error: unknown) => {
