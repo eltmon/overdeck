@@ -42,6 +42,8 @@ export interface RepositoryPulseFacts {
   askedFor: boolean;
   /** Something changed that only the pulse says. */
   wantedAt: number | null;
+  /** Somebody lacks an answer about it, and does not ask for it. */
+  movedUp: boolean;
   asleep: boolean;
   /** See `RepoState`. */
   suspect: { group: number } | null;
@@ -119,13 +121,14 @@ export function nextRequest(facts: PulseFacts, now: number): string[] {
   if (nextRequestAt(facts) > now) return [];
   const floorMs = floorOf(facts);
   const suspects = suspectsOf(facts, now);
-  const groups: Array<Array<{ repository: string; overdue: number }>> = [[], [], [], [], []];
+  const groups: Array<Array<{ repository: string; overdue: number }>> = [[], [], [], [], [], []];
   for (const one of suspects ?? facts.repositories.filter(({ suspect }) => !suspect)) {
     const overdue = one.askedAt === null ? Infinity : (now - one.askedAt) / paceOf(one, floorMs);
     const group = one.urgentAt <= now ? (one.askedFor ? 0 : 1)
       : one.wantedAt !== null ? 2
       : !suspects && (one.asleep || overdue < RIPE) ? null
-      : isRequired(one) ? 3 : 4;
+      : one.movedUp ? 3
+      : isRequired(one) ? 4 : 5;
     if (group !== null) groups[group]!.push({ repository: one.repository, overdue });
   }
   // Two that were never asked are equal: `Infinity - Infinity` is no number.

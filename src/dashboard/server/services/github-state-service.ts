@@ -22,6 +22,7 @@ import { githubRest, type GitHubRestRequest } from '../../../lib/github-quota/gi
 import { githubGraphqlPartial } from '../../../lib/github-quota/graphql-partial.js';
 import { setActiveGitHubState } from '../../../lib/github-state/active.js';
 import { checkPlanOf } from '../../../lib/github-state/check-plans.js';
+import { setDeferred } from '../../../lib/github-state/deferred.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { onHostReachabilityChange } from '../../../lib/network/breaker.js';
 import { isLastingFailure } from '../../../lib/github-state/check-problem.js';
@@ -215,6 +216,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     },
     listRepositories: deps.listRepositories ?? trackedRepositories,
     planOf: checkPlanOf,
+    noteDeferred: setDeferred,
     interest: async (repository) => {
       const watches = (await watched()).filter((watch) => watch.repository.toLowerCase() === repository).map((watch) => watch.number);
       const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);
@@ -321,9 +323,13 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     wasOffline = reachability === 'offline' || (wasOffline && reachability !== 'online');
   }));
   reader.start();
+  // Also while the reader waits, or the list would count for nothing.
+  const renewal = setInterval(() => reader.noteDeferred(), 60_000);
+  renewal.unref();
+  stops.push(() => { clearInterval(renewal); setDeferred([], 0); });
 
-  /** Whether GitHub confirmed the open pull requests of all of these within the last minute. */
-  const isFresh = (repositories: readonly string[]): boolean => repositories.length > 0 && repositories.every((repository) => {
+  /** Whether GitHub confirmed the open pull requests of all of these within the last minute. Never before the reader knows its repositories. */
+  const isFresh = (repositories: readonly string[]): boolean => reader.repositories().length > 0 && repositories.every((repository) => {
     const open = reader.view(repository)?.open;
     return open != null && !open.restored && Date.now() - open.confirmedAt < HELD_PULSE_MS;
   });
@@ -342,7 +348,11 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     ])],
     snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined && !isLeftAlone(reader, refresh === true ? undefined : refresh, changed) && (changed || !isFresh(refresh === true ? reader.repositories().filter((repository) => !isRepositoryResting(repository)) : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
+      const about = refresh === true ? undefined : refresh;
+      // Of all only those that such a refresh asks about: the others are never this fresh together (PAN-7683).
+      if (refresh !== undefined && !isLeftAlone(reader, about, changed) && (changed || !isFresh(about === undefined ? reader.requiredRepositories() : [about]))) {
+        await reader.refresh(about, changed).finally(pulseWanted(about, 'the Deacon'));
+      }
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
@@ -386,7 +396,7 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       try {
         await ready;
         if (about?.soon && about.repository) service?.reader.askSoon(about.repository);
-        else await service?.reader.refresh(about?.repository);
+        else await service?.reader.refresh(about?.repository, about?.changed);
       } finally {
         answered();
       }

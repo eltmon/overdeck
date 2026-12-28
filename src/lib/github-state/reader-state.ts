@@ -26,6 +26,8 @@ export interface GitHubStateReaderDeps {
   listRepositories: () => Promise<readonly string[]>;
   /** How often the repository should be checked, and why. */
   planOf: (repository: string) => SaidPlan;
+  /** Told which repositories wait for their first turn since the start, and for how long that counts (`deferred.ts`). */
+  noteDeferred?: (repositories: readonly string[], validMs: number) => void;
   /** The PRs whose checks are kept current. */
   interest: (repository: string) => Promise<ReadonlySet<number>>;
   /** The PRs somebody waits on now: their running checks are read at every pulse. */
@@ -100,6 +102,8 @@ export interface RepoState {
   pages: ListPage[];
   /** A pulse for this repository alone is wanted at this time. */
   wantedAt: number | null;
+  /** Somebody lacks an answer about it: it goes ahead of the others in the next pulse. */
+  movedUp: boolean;
   /** When an approval was said that no pulse has confirmed: a merge waits for it (PAN-7668). */
   approvedAt: number | null;
   tasks: Map<string, Task>;
@@ -115,7 +119,7 @@ export interface RepoState {
 /** Nothing is known of it yet. */
 export const newRepoState = (repository: string): RepoState => ({
   repository, askedAt: null, confirmedAt: null, finishedAt: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
-  gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, approvedAt: null, tasks: new Map(), failures: new Map(),
+  gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, movedUp: false, approvedAt: null, tasks: new Map(), failures: new Map(),
   checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
 });
 

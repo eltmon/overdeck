@@ -22,6 +22,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { resetCheckPlansForTests, setCheckPlans } from '../../../../lib/github-state/check-plans.js';
+import { currentDeferred } from '../../../../lib/github-state/deferred.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { issuesSaidSince, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
@@ -277,6 +278,31 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(github.count(0, Infinity, 'graphql')).toBe(1);
     await gitHubLocalStateSnapshot({ refresh: true });
     expect(github.count(0, Infinity, 'graphql')).toBe(1);
+  });
+
+  it('leaves to their turn the repositories where nothing goes on, and says which (PAN-7683)', async () => {
+    const names = Array.from({ length: 40 }, (_, index) => `o/q${index}`);
+    for (const name of names) github.add(name);
+    const quiet = { kind: 'quiet', reason: 'none', everyMs: 6 * 60 * MINUTE } as const;
+    setCheckPlans(new Map([...names.map((name) => [name, quiet] as const), ['o/r', { kind: 'work', reason: 'agent', everyMs: MINUTE }]]), 24 * 60 * MINUTE);
+    await started({ listRepositories: async () => [...names, 'O/R'] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(currentDeferred()).toHaveLength(11);
+    const late = currentDeferred()[0]!;
+    const sent = () => github.count(0, Infinity, 'graphql');
+    const local = gitHubLocalState()!;
+    // The Deacon lacks an answer about one, and about all: only the required one is looked at, and that is fresh.
+    await gitHubLocalStateSnapshot({ refresh: late });
+    await gitHubLocalStateSnapshot({ refresh: true });
+    await local.refresh({ repository: late });
+    expect(sent()).toBe(1);
+    // It changed.
+    await Promise.all([local.refresh({ repository: late, changed: true }), vi.advanceTimersByTimeAsync(1_000)]);
+    expect(sent()).toBe(2);
+    expect(local.openPullRequests(late)).not.toBeNull();
+    expect(currentDeferred()).not.toContain(late);
+    stop();
+    expect(currentDeferred()).toEqual([]);
   });
 
   it('serves when the config cannot be read', async () => {
