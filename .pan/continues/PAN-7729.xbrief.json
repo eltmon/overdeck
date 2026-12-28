@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7729",
+  "created": "2026-12-28T03:00:22.269Z",
+  "updated": "2026-12-28T03:00:22.270Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "refused-reads-not-started": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7729",
+      "claimedAt": "2026-12-28T03:00:22.269Z"
+    }
+  }
+}
