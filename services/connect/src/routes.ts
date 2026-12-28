@@ -9,6 +9,8 @@ import type { Config, Deps, Env } from './env.ts';
 import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseGoogleChatConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { GOOGLE_CHAT_PATHS } from './integrations/google-chat-api.ts';
+import { googleChatCallback, googleChatInstall } from './integrations/google-chat-routes.ts';
 import { JIRA_PATHS } from './integrations/jira-api.ts';
 import { OWNER_PATHS, ownerReturn } from './integrations/install-owner.ts';
 import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
@@ -87,10 +89,14 @@ const ROUTES: Route[] = [
   // PAN-6924: the Jira sign-in (integrations/jira-routes.ts). Jira sends no webhooks here.
   { method: 'GET', pattern: JIRA_PATHS.install, handler: jiraInstall },
   { method: 'GET', pattern: JIRA_PATHS.callback, handler: jiraCallback },
+  // PAN-7672: the Google Chat app (integrations/google-chat-routes.ts).
+  { method: 'GET', pattern: GOOGLE_CHAT_PATHS.install, handler: googleChatInstall },
+  { method: 'GET', pattern: GOOGLE_CHAT_PATHS.callback, handler: googleChatCallback },
   // PAN-6957: the owner check's return from account.overdeck.ai (integrations/install-owner.ts).
   { method: 'GET', pattern: OWNER_PATHS.linear, handler: ownerReturn('linear') },
   { method: 'GET', pattern: OWNER_PATHS.slack, handler: ownerReturn('slack') },
   { method: 'GET', pattern: OWNER_PATHS.jira, handler: ownerReturn('jira') },
+  { method: 'GET', pattern: OWNER_PATHS['google-chat'], handler: ownerReturn('google-chat') },
 ];
 
 function methodNotAllowed(allow: string[]): Response {
