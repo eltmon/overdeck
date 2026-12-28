@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-7623",
+  "created": "2026-12-28T12:36:58Z",
+  "updated": "2026-12-28T12:36:58Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Agreed by the lead: a state that is not confirmed has no signal colour, also a red one. Red means that somebody has to act, and nobody knows that yet.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Agreed by the lead: the second part of the ticket is not built, because its cost is gone.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead: a red one is asked about first, because a red that nobody confirms hides what a person should see. A green one gets no age in the switcher, because an age in every row is noise.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Asked for by the lead after the start of 2026-12-28, 07:20: the bound of 60 seconds was broken once, by a CI read that was refused at second 126 and made at second 318. That scene is a test.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The time is the one of the last finished run, not the one of the last look, because the first is what happened.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A main that turned red while Overdeck was off is seen later after a start.",
+      "mitigation": "Only in a quiet project that was green, for up to 17 minutes. The watch of main asks on its own."
+    },
+    {
+      "id": "H2",
+      "summary": "Many red projects whose main moved while Overdeck was off pass the limit together.",
+      "mitigation": "Only when no place is left, each once in a start, and the ledger counts them as asked for. A red one whose main did not move is confirmed by the pulse without a question."
+    }
+  ],
+  "items": {
+    "age": {
+      "status": "pending"
+    },
+    "age.ac1": {
+      "status": "pending"
+    },
+    "age.ac2": {
+      "status": "pending"
+    },
+    "age.ac3": {
+      "status": "pending"
+    },
+    "later": {
+      "status": "pending"
+    },
+    "later.ac1": {
+      "status": "pending"
+    },
+    "later.ac2": {
+      "status": "pending"
+    },
+    "later.ac3": {
+      "status": "pending"
+    },
+    "later.ac4": {
+      "status": "pending"
+    },
+    "head": {
+      "status": "pending"
+    },
+    "head.ac1": {
+      "status": "pending"
+    },
+    "head.ac2": {
+      "status": "pending"
+    }
+  }
+}
