@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6619",
   "created": "2026-12-27T23:12:55.747Z",
-  "updated": "2026-12-28T19:14:39.967Z",
+  "updated": "2026-12-28T19:15:13.188Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,7 +40,7 @@
     "public-verify": {
       "status": "pending",
       "claimedBy": "agent-pan-6619",
-      "claimedAt": "2026-12-28T13:32:11.472Z"
+      "claimedAt": "2026-12-28T19:15:13.188Z"
     },
     "operator-go.ac1": {
       "status": "completed",
