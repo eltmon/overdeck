@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7734",
   "created": "2026-12-28T03:05:55.026Z",
-  "updated": "2026-12-28T03:11:35.094Z",
+  "updated": "2026-12-28T03:22:04.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -43,6 +43,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7734",
       "claimedAt": "2026-12-28T03:11:35.094Z"
+    },
+    "finished-books": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7734",
+      "claimedAt": "2026-12-28T03:22:04.723Z"
     }
   }
 }
