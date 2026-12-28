@@ -4,17 +4,17 @@
     "created": "2026-12-28T18:19:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7826: Settings paths in answers and notices are clickable: each step of \"Settings → Tracker Keys → Connect Jira\" opens its place",
-    "updated": "2026-12-28T18:19:51.492Z"
+    "updated": "2026-12-28T18:20:19.314Z"
   },
   "plan": {
     "id": "pan-7826",
     "title": "Settings paths in answers and notices are clickable: each step of \"Settings → Tracker Keys → Connect Jira\" opens its place",
-    "status": "proposed",
+    "status": "running",
     "uid": "7db3d89d-dde2-4ebf-93e0-42b066ca162a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T18:19:22Z",
-    "updated": "2026-12-28T18:19:51.492Z",
+    "updated": "2026-12-28T18:20:19.314Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7826",
@@ -738,5 +738,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
