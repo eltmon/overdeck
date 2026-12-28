@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7681",
   "created": "2026-12-28T02:32:30.252Z",
-  "updated": "2026-12-28T02:45:10.763Z",
+  "updated": "2026-12-28T02:54:53.586Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,30 @@
       "doneAt": "2026-12-28T02:45:10.166Z"
     },
     "deferred-is-shown": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7681",
-      "claimedAt": "2026-12-28T02:45:10.763Z"
+      "claimedAt": "2026-12-28T02:45:10.763Z",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
+    },
+    "deferred-is-shown.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:54:53.586Z"
     }
   }
 }
