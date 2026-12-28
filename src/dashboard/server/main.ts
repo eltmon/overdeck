@@ -814,6 +814,8 @@ if (!isPeerDashboard) {
     });
 }
 
+if (!isPeerDashboard) await (await import('./services/home-report.js')).reportThisHome(); // PAN-7850: before the Deacon acts on a project
+
 if (isPeerDashboard) {
   console.log('[overdeck] Cloister auto-start SKIPPED (OVERDECK_DISABLE_DEACON=1)');
   emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: 'Cloister auto-start skipped via OVERDECK_DISABLE_DEACON — deacon is not running' });

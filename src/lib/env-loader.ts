@@ -11,7 +11,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { readFile } from 'node:fs/promises';
 import { displayPath } from './projects/path-containment.js';
-import { applyOwnSignIns, NO_SIGN_IN, TRACKER_VARIABLES, userAccess } from './user-access.js';
+import { applyOwnSignIns, NO_SIGN_IN, SHELL_LEFT_OUT, TRACKER_VARIABLES, userAccess } from './user-access.js';
 
 /**
  * Parse a .env file content into key-value pairs
@@ -90,6 +90,7 @@ export function applyUserAccess(env: NodeJS.ProcessEnv = process.env): string[] 
   if (!isIsolated) for (const name of ['GH_TOKEN', 'GITLAB_TOKEN']) if (env[name] === NO_SIGN_IN) delete env[name];
   // An empty variable gives no access, so it stays and keeps its meaning.
   const dropped = isIsolated || access.takes.has('shell') ? [] : TRACKER_VARIABLES.filter((name) => env[name]);
+  const before = { ...env };
   for (const name of dropped) delete env[name];
   try {
     for (const [name, value] of Object.entries(parseEnvFile(readFileSync(access.envFile, 'utf-8')))) {
@@ -101,7 +102,13 @@ export function applyUserAccess(env: NodeJS.ProcessEnv = process.env): string[] 
       console.warn(`Warning: Failed to load ${displayPath(access.envFile)}:`, (error as Error).message);
     }
   }
-  if (!isIsolated) applyOwnSignIns(env);
+  if (!isIsolated) {
+    // A value that is also in this home's file came from the process that started this one, not from the shell.
+    const leftOut = new Set([...(env[SHELL_LEFT_OUT]?.split(',') ?? []), ...dropped.filter((name) => env[name] !== before[name])]);
+    delete env[SHELL_LEFT_OUT];
+    if (!access.takes.has('shell') && leftOut.size > 0) env[SHELL_LEFT_OUT] = [...leftOut].join(',');
+    applyOwnSignIns(env);
+  }
   return dropped;
 }
 

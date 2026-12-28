@@ -2,7 +2,6 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import type { AgentStatus } from '@overdeck/contracts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
-import { readOverdeckEnvText } from '../../lib/env-loader.js';
 import { exec, execSync } from 'child_process';
 import { promisify } from 'util';
 import { getAgentSessionsSync, listSessionNamesSync } from '../../lib/tmux.js';
@@ -817,41 +816,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(await checkCliGenerationLink(), await checkPanOnPath());
   checks.push(await checkSupervisorBuild()); // PAN-5729
 
-  // Check environment variables
-  const envFile = join(homedir(), '.overdeck.env');
-  if (existsSync(envFile)) {
-    checks.push({ name: 'Config File', status: 'ok', message: '~/.overdeck.env exists' });
-  } else {
-    checks.push({
-      name: 'Config File',
-      status: 'warn',
-      message: '~/.overdeck.env not found',
-      fix: 'Create ~/.overdeck.env with LINEAR_API_KEY=...',
-    });
-  }
-
-  // Check for LINEAR_API_KEY
-  if (process.env.LINEAR_API_KEY) {
-    checks.push({ name: 'LINEAR_API_KEY', status: 'ok', message: 'Set in environment' });
-  } else if (existsSync(envFile)) {
-    if (readOverdeckEnvText()?.includes('LINEAR_API_KEY')) {
-      checks.push({ name: 'LINEAR_API_KEY', status: 'ok', message: 'Set in config file' });
-    } else {
-      checks.push({
-        name: 'LINEAR_API_KEY',
-        status: 'warn',
-        message: 'Not configured',
-        fix: 'Add LINEAR_API_KEY to ~/.overdeck.env',
-      });
-    }
-  } else {
-    checks.push({
-      name: 'LINEAR_API_KEY',
-      status: 'warn',
-      message: 'Not configured',
-      fix: 'Set LINEAR_API_KEY environment variable or add to ~/.overdeck.env',
-    });
-  }
+  checks.push(...(await import('./doctor-home.js')).checkHome()); // PAN-7850
 
   // Check tmux sessions
   try {

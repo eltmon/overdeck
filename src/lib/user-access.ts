@@ -50,6 +50,12 @@ export const TRACKER_VARIABLES: readonly string[] = [
   'JIRA_API_TOKEN', 'JIRA_EMAIL', 'JIRA_BASE_URL',
 ];
 
+/**
+ * The names of the variables that the shell set and this home did not take, for the start log and `pan doctor`.
+ * They travel in the environment because `pan up` starts the dashboard when they are already gone.
+ */
+export const SHELL_LEFT_OUT = 'OVERDECK_SHELL_LEFT_OUT';
+
 /** The value of `user_access` in this home's config.yaml; undefined without the key or a readable file. */
 function readUserAccessKey(configFile: string): unknown {
   try {
@@ -110,7 +116,7 @@ const GITLAB_SIGN_INS = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'] a
 /** A line of glab's config.yml with a token, for `RegExp` and `grep -E`. glab creates the file without one. */
 const GLAB_TOKEN_LINE = '^ *token: *(!!null *)?["\']?[^ "\'#!]';
 
-function hasGlabToken(configFile: string): boolean {
+export function hasGlabToken(configFile: string): boolean {
   try {
     return readFileSync(configFile, 'utf-8').split(/\r?\n/).some((line) => new RegExp(GLAB_TOKEN_LINE).test(line));
   } catch {

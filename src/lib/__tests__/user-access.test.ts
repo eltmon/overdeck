@@ -56,6 +56,24 @@ describe('an other home', () => {
     expect(env).not.toHaveProperty('ONLY_USER');
   });
 
+  it('passes on which names of the shell it left out, also through a second process, and never one of its own file', () => {
+    const cli: NodeJS.ProcessEnv = { ...SHELL };
+    applyUserAccess(cli);
+    expect(cli.OVERDECK_SHELL_LEFT_OUT).toBe('GITHUB_TOKEN,GITHUB_REPOS,LINEAR_API_KEY');
+
+    const dashboard: NodeJS.ProcessEnv = { ...cli };
+    applyUserAccess(dashboard);
+    expect(dashboard.OVERDECK_SHELL_LEFT_OUT).toBe(cli.OVERDECK_SHELL_LEFT_OUT);
+
+    const own: NodeJS.ProcessEnv = { GITHUB_TOKEN: 'own-token' };
+    applyUserAccess(own);
+    expect(own).not.toHaveProperty('OVERDECK_SHELL_LEFT_OUT');
+
+    writeConfig('user_access: [shell]\n');
+    applyUserAccess(cli);
+    expect(cli).not.toHaveProperty('OVERDECK_SHELL_LEFT_OUT');
+  });
+
   it('drops every tracker variable of the shell, returns the names and leaves the rest', () => {
     const env: NodeJS.ProcessEnv = { ...Object.fromEntries(TRACKER_VARIABLES.map((name) => [name, 'shell'])), OVERDECK_INTERNAL_TOKEN: 't', DASHBOARD_URL: 'u' };
     expect(applyUserAccess(env)).toEqual(TRACKER_VARIABLES);
