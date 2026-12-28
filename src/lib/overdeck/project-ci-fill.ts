@@ -15,6 +15,7 @@ import {
 import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import { askOnceMore } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
+import { asWaitedFor, isDeliberate } from '../network/network-call.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 import { withoutResting } from '../projects/resting.js';
 
@@ -228,6 +229,8 @@ export async function fillProjectCiObservation(
   }
 }
 
+const asItIs = <T>(read: () => T): T => read();
+
 /** Fill every project through one complete, idempotent projection event. */
 export async function fillAllProjectCi(
   deps: {
@@ -242,6 +245,8 @@ export async function fillAllProjectCi(
     suitesFromEvents?: SuitesFromEvents;
     /** Whether GitHub may be asked about the project now (PAN-7681). If not, the next pass looks again. By default always. */
     mayAsk?: (projectKey: string) => boolean;
+    /** Somebody waits for its answer: it takes a place of the limit for looks, and passes when none is left (PAN-7623). By default nobody. */
+    isWaitedFor?: (projectKey: string) => boolean;
     /** GitHub was asked, and its answer is stored. Not for a read that failed or was refused, so that one stays allowed. */
     onStored?: (projectKey: string) => void;
     onError?: (projectKey: string, error: unknown) => void;
@@ -278,7 +283,7 @@ export async function fillAllProjectCi(
     const observation = told ? {
       projectKey: project.key, repo: project.config.github_repo, branch: branchOf(project), headSha: branch.sha, observedAt: deps.now?.() ?? new Date().toISOString(),
       suites: Object.fromEntries(told.map(({ id, status, conclusion, htmlUrl, updatedAt }) => [id, { status, conclusion, ...(htmlUrl ? { htmlUrl } : {}), observedAt: updatedAt }])),
-    } satisfies HeadObservation : await fillProjectCiObservation(project, {
+    } satisfies HeadObservation : await (deps.isWaitedFor?.(project.key) && !isDeliberate() ? asWaitedFor : asItIs)(() => fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
       onError: (error) => deps.onError?.(project.key, error),
@@ -290,7 +295,7 @@ export async function fillAllProjectCi(
           return !now || markOf(now) !== mark || recordOf(project, deps.knownCi) !== record;
         },
       } : {}),
-    });
+    }));
     const fingerprint = observation && projectionFingerprint(observation);
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
@@ -327,6 +332,7 @@ export function startProjectCiRefill(
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
     mayAsk?: (projectKey: string) => boolean;
+    isWaitedFor?: (projectKey: string) => boolean;
     onStored?: (projectKey: string) => void;
     kept?: ProjectCiFillState['kept'];
     warn?: (message: string) => void;
@@ -347,7 +353,7 @@ export function startProjectCiRefill(
     const untilThere = !state.fingerprints.has(projectKey) && !deps.knownCi?.(projectKey);
     if (askOnceMore('the CI of main', error, () => fillThese(refused), { untilThere }) !== null) refused.add(projectKey);
   };
-  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
+  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.isWaitedFor ? { isWaitedFor: deps.isWaitedFor } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<void> | null = null;
   let hadFirstPass = false;

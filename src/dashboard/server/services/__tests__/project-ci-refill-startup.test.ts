@@ -4,6 +4,13 @@ vi.mock('../../../../lib/projects/project-key.js', () => ({ findProjectKeyByPath
 vi.mock('../../../../lib/projects.js', async (original) => ({ ...await original<object>(), listProjectsSync: () => registered }));
 const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, config: { name: key, path: `/${key}`, github_repo: `o/${key}` } }));
 
+vi.mock('../../../../lib/activity-logger.js', async (original) => ({ ...await original<object>(), appendDomainEventAsync: (event: never) => appended(event) }));
+let appended: (event: { payload: { projectKey: string; headSha: string } }) => Promise<boolean> = async () => true;
+
+import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { GitHubBudget, setGitHubBudgetDoor } from '../../../../lib/github-quota/budget.js';
+import { gitHubNetworkCall } from '../../../../lib/github-quota/github-door.js';
+import { startProjectCiRefill } from '../../../../lib/overdeck/project-ci-fill.js';
 import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { setDetailsPlan } from '../current-details-plan.js';
 import type { DetailsPlan } from '../details-plan.js';
@@ -43,7 +50,7 @@ describe('project CI refill startup', () => {
     await expect(result).resolves.not.toBeNull();
     expect(start).toHaveBeenCalledOnce();
     // PAN-4264: the first fill waits 2 minutes, off the boot burst.
-    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function), mayAsk: expect.any(Function), onStored: expect.any(Function), projects: expect.any(Function) });
+    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function), mayAsk: expect.any(Function), isWaitedFor: expect.any(Function), onStored: expect.any(Function), projects: expect.any(Function) });
   });
 
   it('shows the last known CI before the refill starts, for projects that are still the same (PAN-7660)', async () => {
@@ -128,6 +135,58 @@ describe('project CI refill startup', () => {
         expect(next.mayAsk!('a')).toBe(true);
       } finally {
         setProjectCiReader(() => null);
+        vi.useRealTimers();
+      }
+    });
+
+    // The start of 2026-12-28, 07:20: a CI read was refused at second 126 and made at second 318.
+    it('at second 126, with only the places of the pulse left, a red one and an open one are read at once, and a quiet green one waits (PAN-7623)', async () => {
+      vi.useFakeTimers();
+      const known = (conclusion: string) => ({ repo: 'o/x', branch: 'main', headSha: 'old', suites: { 1: { status: 'completed', conclusion } }, updatedAt: '2026-12-27T12:00:00.000Z', lastKnown: true as const });
+      const records: Record<string, object> = { a: known('success'), b: known('failure'), d: known('success') };
+      setProjectCiReader((key) => (records[key] as never) ?? null);
+      setDetailsPlan({ mayAskCi: () => true, noteCiStored: vi.fn(), rankOfProject: ({ path }: { path: string }) => (path === '/d' ? 'open' : 'rest') } as unknown as DetailsPlan);
+      const budget = new GitHubBudget({ startedAt: Date.now() - 6_000, enforced: true, log: () => undefined });
+      setGitHubBudgetDoor(budget);
+      const unregister = setGitHubLocalState({ defaultBranch: () => ({ value: { sha: 'new', checks: 'success' }, confirmedAt: 1, restored: false }), refresh: async () => undefined } as unknown as GitHubLocalState);
+      const stored: string[] = [];
+      appended = async ({ payload }) => {
+        records[payload.projectKey] = { ...payload, updatedAt: '2026-12-28T12:00:00.000Z' };
+        stored.push(payload.projectKey);
+        return true;
+      };
+      const run = { id: 7, head_sha: 'new', status: 'completed', conclusion: 'success', html_url: 'u', updated_at: '2026-12-28T12:00:00Z' };
+      const ghApi = (path: string) => gitHubNetworkCall({ caller: 'ci-repair', write: false }, async () => (path.includes('/branches/') ? { commit: { sha: 'new' } } : { workflow_runs: [run] }));
+      let refill: { stop: () => void } | null = null;
+      try {
+        refill = await startProjectCiRefillAfterProjectionReady(15 * 60_000, {
+          whenReady: async () => undefined, showLast: async () => undefined, isPeer: () => false,
+          start: (ms, deps) => startProjectCiRefill(ms, { ...deps, ghApi, projects: () => deps!.projects!().filter(({ key }) => key !== 'c') }),
+        });
+        await vi.advanceTimersByTimeAsync(115_000);
+        let id = 0;
+        while (budget.enter({ id: `1-${id += 1}`, caller: 'issue-poller', class: 'background', from: 'server' }) === null);
+        expect(budget.report().automatic).toBe(17);
+
+        await vi.advanceTimersByTimeAsync(6_000);
+        expect(stored).toEqual(['b', 'd']);
+        expect(records.a).toMatchObject({ lastKnown: true });
+        expect(budget.report().automatic).toBe(17);
+        expect(budget.report().callers.find(({ caller }) => caller === 'ci-repair')).toMatchObject({ automatic: 0, refused: 0 });
+
+        // Not in the start at all, and in the next pass.
+        await vi.advanceTimersByTimeAsync(3 * 60_000);
+        expect(stored).toEqual(['b', 'd']);
+        await vi.advanceTimersByTimeAsync(12 * 60_000);
+        expect(stored).toContain('a');
+        // Once confirmed, a read of theirs is a look like any other.
+        expect(records.b).not.toHaveProperty('lastKnown');
+      } finally {
+        refill?.stop();
+        unregister();
+        setGitHubBudgetDoor(null);
+        setProjectCiReader(() => null);
+        appended = async () => true;
         vi.useRealTimers();
       }
     });

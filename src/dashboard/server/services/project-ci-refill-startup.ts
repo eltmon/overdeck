@@ -102,6 +102,12 @@ export async function startProjectCiRefillAfterProjectionReady(
     // The plan is read at each call: this may start before it.
     projects: () => bestFirst(listProjectsSync(), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
     mayAsk: (projectKey) => isUnconfirmedRed(projectKey) || (!waitsForNextPass(projectKey) && (detailsPlan()?.mayAskCi(projectKey) ?? true)),
+    // A person sees a red that nobody confirmed, or looks at a page without a confirmed state. Once it is confirmed it is a look like any other.
+    isWaitedFor: (projectKey) => {
+      if (readProjectCi(projectKey) !== null) return false;
+      const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
+      return isUnconfirmedRed(projectKey) || (config !== undefined && rankOf(config) === 'open');
+    },
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });
   // As for its details: a page's own note is no person's action.
