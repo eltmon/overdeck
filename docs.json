@@ -112,6 +112,7 @@
               "features/flywheel",
               "features/backlog-sequencing",
               "features/conversations",
+              "features/council",
               "features/file-explorer",
               "features/timelapse",
               "features/browser",
@@ -169,6 +170,7 @@
               "configuration/issue-trackers",
               "configuration/github-app",
               "configuration/linear-agent",
+              "configuration/slack",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",
@@ -252,7 +254,9 @@
         "items": [
           { "label": "overdeck.ai", "href": "https://overdeck.ai" },
           { "label": "Blog", "href": "https://overdeck.ai/blog/" },
-          { "label": "Support", "href": "https://overdeck.ai/support/" }
+          { "label": "Support", "href": "https://overdeck.ai/support/" },
+          { "label": "Privacy", "href": "https://overdeck.ai/privacy/" },
+          { "label": "Terms", "href": "https://overdeck.ai/terms/" }
         ]
       },
       {

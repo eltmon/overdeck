@@ -101,6 +101,16 @@ CREATE TABLE `transcript_outline` (
 	PRIMARY KEY(`path`, `position`)
 ) WITHOUT ROWID;
 --> statement-breakpoint
+CREATE TABLE `transcript_facts` (
+	`path` text NOT NULL,
+	`position` integer NOT NULL,
+	`message_id` text NOT NULL,
+	`at` text,
+	`kind` text NOT NULL,
+	`facts` text NOT NULL,
+	PRIMARY KEY(`path`, `position`)
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `conversation_bookmarks` (
 	`conversation_id` text NOT NULL,
 	`message_id` text NOT NULL,
@@ -108,6 +118,22 @@ CREATE TABLE `conversation_bookmarks` (
 	`message_created_at` text,
 	`created_at` integer NOT NULL,
 	`updated_at` integer NOT NULL,
+	PRIMARY KEY(`conversation_id`, `message_id`),
+	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE TABLE `conversation_seen_answers` (
+	`conversation_id` text NOT NULL,
+	`message_id` text NOT NULL,
+	`seen_at` integer NOT NULL,
+	PRIMARY KEY(`conversation_id`, `message_id`),
+	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE TABLE `conversation_done_questions` (
+	`conversation_id` text NOT NULL,
+	`message_id` text NOT NULL,
+	`done_at` integer NOT NULL,
 	PRIMARY KEY(`conversation_id`, `message_id`),
 	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
 );

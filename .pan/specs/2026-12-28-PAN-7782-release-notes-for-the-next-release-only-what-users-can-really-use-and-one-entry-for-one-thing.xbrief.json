@@ -1,0 +1,286 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T12:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7782: Release notes for the next release",
+    "updated": "2026-12-28T12:30:43.299Z"
+  },
+  "plan": {
+    "id": "pan-7782",
+    "title": "Release notes for the next release: only what users can really use, and one entry for one thing",
+    "status": "running",
+    "uid": "e883897d-8e43-4919-8a7a-f9b1f7825d01",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T12:30:00Z",
+    "updated": "2026-12-28T12:30:43.299Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7782",
+        "label": "PAN-7782",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "changelog",
+      "docs",
+      "release"
+    ],
+    "narratives": {
+      "Problem": "The 174 waiting changelog entries name features nobody can use, repairs of faults no release had, and many steps of one thing.",
+      "Proposal": "Park the chat app texts in their tickets, delete what was never released, merge the rest by the table in the PRD, and check every remaining bullet against main.",
+      "NonGoals": "- No release, no tag, and no run of pan release: the operator says yes to that in words\n- No edit of changelog.mdx, and no changelog.d/pan-7782.md\n- No change of product code, of the fold or of the docs lint\n- No new entries for merged changes that have none\n- No change of configuration/slack or of its place in the docs navigation\n- No deletion of a chat app text before its comment is posted"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The last release is commit 8142bd5343d, not the local tag v0.101.0",
+        "rationale": "PRD D-1: npm and the remote tag agree on it."
+      },
+      {
+        "summary": "The chat texts wait as one comment each in #7675 and #7721",
+        "rationale": "PRD D-6: the issue names a list in these tickets as enough."
+      },
+      {
+        "summary": "File names with a number in front put the three main entries first",
+        "rationale": "PRD D-3: the fold sorts by file name, so no code changes."
+      },
+      {
+        "summary": "The start limit, the newest tickets first and the read counter are one bullet; requests of merges and reviews are a second one",
+        "rationale": "The issue names the first three together, and the limit does not apply to merges and reviews."
+      },
+      {
+        "summary": "changelog.d/README.md gets two sentences",
+        "rationale": "Without them the number in the file name looks like a mistake, and the next unusable entry would come back."
+      }
+    ],
+    "items": [
+      {
+        "id": "park-chat-apps",
+        "title": "The entries of Slack and Google Chat wait in #7675 and #7721",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T12:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7782",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6601.md",
+            "changelog.d/pan-6602.md",
+            "changelog.d/pan-6603.md",
+            "changelog.d/pan-7718.md",
+            "changelog.d/pan-7719.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7675 --comments",
+            "gh issue view 7721 --comments",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The comments contain the full texts of the five files",
+            "docs lint passed"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7782.md: post the five texts as comments, read them back, and only then delete the five files."
+        },
+        "items": [
+          {
+            "id": "park-chat-apps.ac1",
+            "title": "A comment on #7675 contains the full texts of pan-6601.md, pan-6602.md and pan-6603.md, and says that they go back into changelog.d when overdeck.ai offers the Slack app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-chat-apps.ac2",
+            "title": "A comment on #7721 contains the full texts of pan-7718.md and pan-7719.md, and says that they go back into changelog.d when overdeck.ai offers Google Chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-chat-apps.ac3",
+            "title": "When the release folds changelog.d, the new block contains no entry about Slack or Google Chat: grep -rliE 'slack|google chat' changelog.d/*pan-*.md prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-entry-per-thing",
+        "title": "Never released repairs go, and entries about one thing become one",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T12:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7782",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/*pan-*.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "comm -23 <(git grep -hoE 'issues/[0-9]+' $(git merge-base HEAD origin/main) -- 'changelog.d/*pan-*.md' | sort -u) <(grep -hoE 'issues/[0-9]+' changelog.d/*pan-*.md | sort -u)",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The command prints exactly the 5 parked and 14 deleted ticket numbers of the PRD",
+            "docs lint passed"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7782.md: delete the 14 named files and the named bullets, and merge the groups of the table into the files on its left."
+        },
+        "items": [
+          {
+            "id": "one-entry-per-thing.ac1",
+            "title": "The comparison of ticket links before and after prints exactly the 19 numbers that the PRD parks or deletes (and those of a late entry removed by D-2), so no other ticket is lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-entry-per-thing.ac2",
+            "title": "The folded block shows as its first three bullets under New: the five themes with matching dialogs (7630, 7713), favorites with the page for managing projects (7679, 7684), My questions (7670)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-entry-per-thing.ac3",
+            "title": "One bullet covers the limit for GitHub with all ticket links of its row in the PRD, and names at most 20 requests after a start, the newest tickets first, and '1,487 of 3,000 tickets read'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-entry-per-thing.ac4",
+            "title": "Each file on the left of the merge table contains the bullets its row names, and the files merged into it no longer exist unless another row keeps them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-entry-per-thing.ac5",
+            "title": "foldChangelogEntries accepts all remaining files and prints one block with the sections New, Improved, Fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "true-and-plain",
+        "title": "Every remaining entry is true for main, in plain words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T12:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7782",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/*pan-*.md",
+            "changelog.d/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "! grep -nE '\\b([Ll]ooks? at GitHub|sequencer|verdict|crew|strikes|ACP|helper process|typecheck lanes?)\\b' changelog.d/*pan-*.md",
+            "npx vitest run tests/unit/scripts/lint-docs.test.ts tests/unit/cli/release-changelog-fold.test.ts"
+          ],
+          "expected_outputs": [
+            "docs lint passed",
+            "The grep prints nothing",
+            "Both test files pass"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7782.md: check each remaining bullet against main, replace internal words, and add the two sentences to changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "true-and-plain.ac1",
+            "title": "A comment on PAN-7782 shows one row for each remaining bullet with the file or page on main that proves it, and a bullet that main contradicts is corrected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-and-plain.ac2",
+            "title": "The grep for the internal words of the PRD's table prints nothing, and no entry contains the name of a private project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-and-plain.ac3",
+            "title": "When a remaining bullet says what was so 'before', the row for it in the PAN-7782 comment names the file in commit 8142bd5343d that shows it; a bullet without such a file contains no 'before'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-and-plain.ac4",
+            "title": "changelog.d/README.md contains the rule for an entry that stands first (a number at the start of the file name) and the rule that an entry nobody can use yet waits in its ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-and-plain.ac5",
+            "title": "Entries that arrived on main since the plan follow the same rules, and every page link in changelog.d opens an existing .mdx page or heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "park-chat-apps",
+        "to": "one-entry-per-thing",
+        "type": "blocks"
+      },
+      {
+        "from": "one-entry-per-thing",
+        "to": "true-and-plain",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "All files are texts in the one folder changelog.d; the lint counts each file directly in it as a subsystem.",
+      "canonicalFilename": "2026-12-28-PAN-7782-release-notes-for-the-next-release-only-what-users-can-really-use-and-one-entry-for-one-thing.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

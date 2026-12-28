@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   resolveAgentTarget: vi.fn(),
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   loadRemoteAgentState: vi.fn(),
   sendToRemoteAgent: vi.fn(),
   exitCli: vi.fn(async (_code: number) => undefined as never),
+  closeOpenDecision: vi.fn(() => true),
 }));
 
 vi.mock('../../../src/lib/agents.js', () => ({
@@ -42,11 +43,18 @@ vi.mock('../../../src/cli/exit.js', () => ({
   exitCli: mocks.exitCli,
 }));
 
+vi.mock('../../../src/lib/cloister/operator-decision.js', () => ({
+  closeOpenDecisionOnOperatorMessage: mocks.closeOpenDecision,
+}));
+
 import { tellCommand } from '../../../src/cli/commands/tell.js';
+
+const HARNESS_VARIABLES = ['CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE'];
 
 describe('pan tell', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    for (const name of ['OVERDECK_AGENT_ID', ...HARNESS_VARIABLES]) vi.stubEnv(name, undefined);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.resolveAgentTarget.mockReturnValue('agent-pan-3846');
@@ -54,6 +62,24 @@ describe('pan tell', () => {
     mocks.getAgentState.mockReturnValue({ id: 'agent-pan-3846', issueId: 'PAN-3846' });
     mocks.issueOwesRework.mockResolvedValue(false);
     mocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: true, confirmed: true });
+  });
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('PAN-7670: closes an open operator decision from a plain shell', async () => {
+    await tellCommand('PAN-3846', 'Yes, rotate it');
+
+    expect(mocks.closeOpenDecision).toHaveBeenCalledWith('agent-pan-3846', 'Yes, rotate it', 'pan-tell');
+  });
+
+  it.each(HARNESS_VARIABLES)('PAN-7670: leaves the decision open for an agent without its id when %s is set', async (name) => {
+    vi.stubEnv(name, '1');
+
+    await tellCommand('PAN-3846', 'Yes, rotate it');
+
+    expect(mocks.messageAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.closeOpenDecision).not.toHaveBeenCalled();
+    expect(mocks.exitCli).toHaveBeenCalledWith(0);
   });
 
   it('passes owesRework from the canonical row to messageAgent (PAN-3846 W3)', async () => {

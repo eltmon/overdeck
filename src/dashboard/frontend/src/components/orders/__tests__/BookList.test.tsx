@@ -24,7 +24,7 @@ function book(id: string, overrides: Partial<OrderBookView> = {}, issueCount = 2
 }
 
 function renderList(books: OrderBookView[]) {
-  return render(<BookList books={books} selectedId={null} onSelect={vi.fn()} onCreate={vi.fn(async () => {})} creating={false} onCreatingChange={vi.fn()} />);
+  return render(<BookList books={books} selectedKey={null} onSelect={vi.fn()} onCreate={vi.fn(async () => {})} creating={false} onCreatingChange={vi.fn()} />);
 }
 
 describe('BookList', () => {
@@ -111,10 +111,60 @@ describe('BookList', () => {
       expect(screen.getByText(text)).toBeInTheDocument();
     });
 
+    const warn = { blocks: [], warns: [{ code: 'foreign-project', issue: 'PAN-1', message: 'm' }] };
+    const checked = { blocks: [], warns: [] };
+
+    it.each([
+      ['a ready draft', { ...draft, validation: checked, progress: facts(0, 9) }, 9, 'Draft · ready to queue · 9 issues'],
+      ['a ready draft that is partly done', { ...draft, validation: checked, progress: facts(5, 8) }, 8, 'Draft · ready to queue · 3 of 8 still to do'],
+      ['a draft with warnings only', { ...draft, validation: warn, progress: facts(0, 1) }, 1, 'Draft · ready to queue · 1 issue'],
+      ['a draft with problems', { ...draft, validation: block, progress: facts(0, 9) }, 9, 'Draft · 9 issues · 1 to fix'],
+      ['a draft that was not checked', { ...draft, progress: facts(0, 9) }, 9, 'Draft · 9 issues'],
+      ['an empty draft', { ...draft, validation: checked, progress: facts(0, 0) }, 0, 'Draft · 0 issues'],
+    ])('%s (PAN-7687)', (_name, overrides, count, text) => {
+      renderList([book('x', overrides, count)]);
+      expect(document.querySelector('[data-book="x"]')).toHaveTextContent(new RegExp(`^Book x${text}$`));
+      const tag = screen.queryByText('ready to queue');
+      if (text.includes('ready to queue')) expect(tag).toHaveClass('badge-bg-warning');
+      else expect(tag).toBeNull();
+    });
+
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    /** The heading above a book. */
+    const headingOf = (id: string) => {
+      let element = document.querySelector(`[data-book="${id}"]`)?.previousElementSibling;
+      while (element && element.tagName !== 'H3') element = element.previousElementSibling;
+      return element?.textContent;
+    };
+
+    // `facts` has the issues of a book with a name of one letter.
+    it('stands under Finished, between Drafts and Archived (PAN-7734)', () => {
+      renderList([
+        book('l', { ...draft, progress: facts(9, 9) }, 9),
+        book('o', { ...draft, progress: facts(0, 2) }),
+        book('p', { ...draft, validation: block, progress: facts(2, 2) }),
+        book('q', { finished: true, queuePosition: null, progress: facts(2, 2) }),
+        book('old', { status: 'complete', phase: 'archived', queuePosition: null }),
+      ]);
+      expect(headings()).toEqual(['Active', 'Drafts', 'Finished', '▸ Archived (1)']);
+      expect(['l', 'o', 'p', 'q'].map(headingOf)).toEqual(['Finished', 'Drafts', 'Drafts', 'Finished']);
+      expect(screen.getByText('Every queued book has finished, so the Flywheel follows the backlog.')).toBeInTheDocument();
+    });
+
+    it('a finished draft is no queued book, and an active one stays where it is (PAN-7734)', () => {
+      const { unmount } = renderList([book('l', { ...draft, progress: facts(9, 9) }, 9)]);
+      expect(screen.getByText('No book is queued, so the Flywheel follows the backlog.')).toBeInTheDocument();
+      unmount();
+      renderList([book('a', { phase: 'active', queuePosition: 1, finished: true, progress: facts(2, 2) })]);
+      expect(headings()).toEqual(['Active']);
+      expect(screen.getByText('Finished · all 2 landed')).toBeInTheDocument();
+    });
+
     it('counts a merged issue that is still open in the tracker as landed', () => {
       useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-101': { issueId: 'PAN-101', state: 'merged' } as DerivedIssueState } } as never);
       renderList([book('x', { ...draft, progress: facts(1, 2) })]);
       expect(screen.getByText('Finished · all 2 landed')).toBeInTheDocument();
+      expect(headingOf('x')).toBe('Finished');
     });
   });
 });

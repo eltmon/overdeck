@@ -1,0 +1,207 @@
+/**
+ * The Slack delegation handler (PAN-6601 WI-6, FR-1 to FR-4, FR-6).
+ *
+ * The connect Worker posts "Starting on <machine>." and seals the event to this machine. The intake
+ * (`factory-intake.ts`) checks the person against the install's allowlist, claims the event and
+ * calls this handler. `install(view)` grants `start`, `steer` and `answer` when the operator turned
+ * on `integrations.slack.delegation`; otherwise the intake only records the request, and `recorded`
+ * tells the thread so.
+ *
+ * - `start` is a mention or a direct message. One that names an issue starts it like
+ *   `pan start <ID> --plan auto`, resumes it, or joins the agent that already runs. One that names
+ *   none opens a conversation in the project it is about, and asks which project with buttons when
+ *   it cannot tell. In a thread that already has work it is a reply instead.
+ * - `steer` is a plain reply in the thread. It reaches the thread's agent, else its conversation.
+ *   Without either it is dropped: people talk in old threads (D-16).
+ * - `answer` is a click on a project button. Only the person who asked can choose.
+ * - A click on a button of a question or a permission request, and any message in the thread of its
+ *   direct message, go to `slack-asks.ts` (PAN-6602). Such a message never starts or steers work.
+ *
+ * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
+ * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
+ * The request text of an open project question waits in memory only (D-10). Logs carry one line per
+ * outcome, `[slack-agent] <deliveryId> <outcome>`: never a text, a name or a token (NFR-4).
+ */
+import { randomUUID } from 'node:crypto';
+
+import type { DelegationCommand, IntegrationInstallView } from '@overdeck/contracts';
+
+import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
+import { emptyChatRecord } from './chat-threads.js';
+import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
+import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
+import type { IntegrationInstalls } from './integration-installs.js';
+import type { IntegrationTokens } from './integration-tokens.js';
+import { createSlackAskSources } from './slack-ask-sources.js';
+import { SlackAskStore } from './slack-ask-store.js';
+import { SlackAskWatch } from './slack-ask-watch.js';
+import { SlackAsks } from './slack-asks.js';
+import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, type SlackStart } from './slack-request.js';
+import { startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
+import { createSlackWebApi, isSlackTransient, type SlackWebApi } from './slack-web-api.js';
+
+/** The caller name a message to an agent carries. */
+export const SLACK_CALLER = 'slack-reply';
+
+export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> {
+  readonly api: SlackWebApi;
+  /** The answers to questions and permission requests in direct messages (PAN-6602). */
+  readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
+  config(): Promise<NormalizedIntegrationsConfig['slack']>;
+  readonly github: GitHubProjectLookups;
+}
+
+export type SlackHandler = IntegrationHandler & {
+  /** This process claimed work for the thread and has not finished starting it. */
+  isStarting(key: string): boolean;
+  /** Resolves once everything started so far has settled (tests). */
+  idle(): Promise<void>;
+};
+
+/** One message or click from Slack and the thread it belongs to. */
+interface Ask extends ChatAsk {
+  readonly channel: string;
+  readonly threadTs: string;
+  /** The message's own time; it equals `threadTs` for the message that opened the thread. */
+  readonly messageTs: string;
+  /** As Slack sent it, which `slack-asks.ts` reads. */
+  readonly raw: string;
+}
+
+function askOf(command: DelegationCommand): Ask | null {
+  if (command.replyTo.kind !== 'slack-thread') return null;
+  const { channel, threadTs } = command.replyTo;
+  const key = slackRecordKey(command.installationId, channel, threadTs);
+  if (key === null) return null;
+  const raw = 'text' in command ? (command.text ?? '') : '';
+  return {
+    key,
+    installationId: command.installationId,
+    channel,
+    threadTs,
+    // `msg:<channel>:<ts>` (PAN-6141 D-4).
+    messageTs: command.event.id.split(':')[2] ?? threadTs,
+    eventId: command.event.id,
+    deliveryId: command.event.deliveryId,
+    requester: command.actorId,
+    text: command.action === 'answer' ? raw : plainSlackText(raw),
+    raw,
+  };
+}
+
+function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
+  const post: ChatPort<Ask, SlackThreadRecord>['post'] = ({ installationId, channel, threadTs }, { text, buttons }) =>
+    api.post(installationId, { channel, threadTs, text, ...(buttons ? { buttons } : {}) });
+  return {
+    name: SLACK_NAME,
+    logTag: 'slack-agent',
+    caller: SLACK_CALLER,
+    dedupPrefix: 'slack',
+    buttonsMax: SLACK_BUTTONS_MAX,
+    texts: SLACK_TEXT,
+    newRecord: (ask, now) => ({ ...emptyChatRecord(ask, now), channel: ask.channel, threadTs: ask.threadTs }),
+    plainText: ({ raw }) => plainSlackText(raw.replace(/^\s*<@[^<>]*>/, '')),
+    /** D-11: Slack is asked once, and not for the message that opened the thread. */
+    async earlierMessages({ installationId, channel, threadTs, messageTs }) {
+      if (messageTs === threadTs) return null;
+      return plainSlackThread(await api.readThread(installationId, { channel, threadTs, before: messageTs }));
+    },
+    post,
+    /** A direct message has nobody else, and takes a normal post. */
+    tellPerson(ask, message) {
+      const { installationId, channel, threadTs, requester: user } = ask;
+      return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs, user, text: message.text });
+    },
+    isTransient: isSlackTransient,
+  };
+}
+
+function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api' | 'asks'> {
+  return {
+    ...defaultChatDeps(),
+    config: async () => (await loadConfigNoMigration()).config.integrations.slack,
+    github: githubProjectLookups,
+  };
+}
+
+export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<SlackHandlerDeps, 'store' | 'api' | 'asks'>): SlackHandler {
+  const deps: SlackHandlerDeps = { ...defaultDeps(), ...overrides };
+  const chat = new ChatDelegation(slackPort(deps.api), deps);
+  /** What `slack-asks.ts` did with the message; null when it is not in the thread of an ask. */
+  const askReply = (ask: Ask): Promise<string | null> => deps.asks.reply({ ...ask, text: ask.raw });
+
+  async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
+    const replied = await askReply(ask);
+    if (replied !== null) return chat.done(ask, replied);
+    const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
+    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
+    return chat.start(ask, readSlackRequest(command, lookups), projects);
+  }
+
+  async function steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const replied = await askReply(ask);
+    return replied === null ? chat.steer(ask) : chat.done(ask, replied);
+  }
+
+  async function answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const answered = parseAskValue(ask.raw);
+    return answered === null ? chat.answer(ask) : chat.done(ask, await deps.asks.click({ ...ask, text: ask.raw }, answered));
+  }
+
+  return {
+    provider: 'slack',
+    async install(_view: IntegrationInstallView): Promise<IntegrationInstallOptions> {
+      const { delegation } = await deps.config();
+      return { capabilities: delegation ? { start: true, steer: true, answer: true } : {}, project: null };
+    },
+    async handle({ command }): Promise<IntegrationHandlerOutcome> {
+      const ask = askOf(command);
+      if (ask === null) return { kind: 'failed', reason: 'no_thread' };
+      switch (command.action) {
+        case 'start':
+          return start(ask, command);
+        case 'steer':
+          return steer(ask);
+        case 'answer':
+          return answer(ask);
+        default:
+          return { kind: 'failed', reason: 'unsupported_action' };
+      }
+    },
+    /** A reply gets no notice: it would repeat the one of the start. */
+    recorded({ command }): void {
+      const ask = command.action === 'start' ? askOf(command) : null;
+      if (ask !== null) chat.recorded(ask);
+    },
+    isStarting: (key) => chat.isStarting(key),
+    async idle(): Promise<void> {
+      await chat.idle();
+      await deps.asks.idle();
+    },
+  };
+}
+
+/**
+ * Registers the handler and starts the relay over one record store and one Slack client. Returns
+ * the function that undoes both.
+ */
+export function startSlackDelegation({ tokens, handlers, installs }: {
+  readonly tokens: Pick<IntegrationTokens, 'withToken'>;
+  readonly handlers: IntegrationHandlerRegistry;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
+}): () => void {
+  const store = new SlackThreadStore();
+  const api = createSlackWebApi({ tokens });
+  const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
+  const asks = new SlackAsks(shared);
+  const handler = createSlackHandler({ store, api, asks });
+  const unregister = handlers.register(handler);
+  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
+  return () => {
+    unregister();
+    relay.stop();
+  };
+}

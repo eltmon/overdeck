@@ -31,6 +31,11 @@ of them requires a `Prompt-Change:` commit trailer.
 puts it at the top of the brief for the plan critic, a read-only `worker`
 (PAN-4341). The same `Prompt-Change:` trailer rule applies.
 
+`roles/council-member.md` is not a role either. `pan council start` puts it at
+the top of the prompt that every member of a [council](../features/council.mdx)
+gets (PAN-7669). The members are read-only `worker` agents. The same
+`Prompt-Change:` trailer rule applies.
+
 There is no spawned `ship` role file. Shipping is server-side: the dashboard runs
 `rebaseFeatureBranch()`, computes merge readiness live from PR approvals, green
 checks, and forge mergeability, and the human Merge button performs the final

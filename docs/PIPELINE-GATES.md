@@ -4144,7 +4144,7 @@ failures, and the closed-issue reaper treats the issue as not closed.
 
 - A project with no resolvable tracker (no `tracker`, `rally_project`, `github_repo`, `issue_prefix` or `gitlab_repo`) is skipped by every membership refresh, logged once per `projects.yaml` mtime, and listed by `pan doctor` as a warn row.
 - A minted App installation token is reused until 5 minutes before it expires.
-- After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together and the others one at a time (PAN-7442). Periodic convergence is staggered over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
+- After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together (PAN-7442), and of the others those that need it one at a time (PAN-7681). Periodic convergence is one rotation (PAN-7678): one project per step, the longest waiting first (after a start, the one with the oldest last good scan). Only a project that is due gets a turn (PAN-7681): one with an agent or a page in each round, a quiet one after 30 minutes or 6 hours or when the pulse has news of it ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). The step is 5 minutes divided by the number of projects and at least 2 seconds, so a round takes 5 minutes up to 150 projects and about 17 minutes with 500; an event goes first; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
 - The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
 - The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
@@ -4152,7 +4152,7 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - A routine run (including the detached reaper pass) that takes longer than `DEACON_LITE_INTERVAL_MS` writes exactly one line to deacon.log: `[deacon-lite] <routine> took <N>s, longer than the 60s patrol interval`. A tick that joins an in-flight patrol whose current routine has run longer than the interval writes `[deacon-lite] patrol still running: <routine> has run <N>s`; a tick that joins a reaper pass running longer than the interval writes `[deacon-lite] reapClosedIssueAgents still running: <N>s` (PAN-6066).
 - `readRepoPullRequests` skips the `gh pr list` call entirely — no exec, no ledger line — for a repo with no git remote or a project with no resolvable tracker.
 - The PR-cache listing is split into an open read and a closed read (PAN-5042): the open read at 30 rows unless the last read returned 30 or more, then 100 (PAN-5261), the closed read at 100 rows — a single combined `gh pr list --state all --limit 100` with `statusCheckRollup` measured an HTTP 504 from GitHub's GraphQL gateway at ~11s on a busy repo. The open read (`readOpenRepoPullRequests`) asks every field; the closed read drops `statusCheckRollup`, `reviewRequests` and `mergeable` — fields only an open PR's status needs. **PAN-5224:** both reads' settled TTLs follow webhook health (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md#webhooks-drive-pr-freshness-pan-5224)) — 5 minutes (open, with an OPEN row) / 15 minutes (idle, no OPEN row) while the Webhook relay health row is `running`, and 30 seconds / 5 minutes otherwise; a listing with an `UNKNOWN` mergeable row on an issue branch stays at 30 seconds. A failed read always retries at 30 seconds. A webhook invalidates a repo's cached and in-flight listings at once — a `pull_request` event invalidates both reads and the membership snapshot, a review/check/status event invalidates only the open read (PAN-5261). A PR number leaving the open set forces one extra closed re-read even inside the idle window, so a PR that just merged or closed is reflected promptly. `readRepoPullRequests` combines both by number, sequentially (closed after open, never in parallel).
-- **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. The issues come from one GraphQL question per change (PAN-7442): the first gather that needs an answer asks for every registered repository whose issues changed, and the others find theirs ready ([EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). A repository without a change costs no call. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
+- **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. The issues come from one GraphQL question per change (PAN-7442): the first gather that needs an answer asks for the other registered repositories whose issues changed too, and they find theirs ready ([EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). Repositories of quiet projects only fill the free places of that request, which holds 20 issue lists (PAN-7681). A repository without a change costs no call. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
 - **Merged pull request lookup in pipeline membership (PAN-5263):** GitHub is asked about merged PRs per branch name, 50 names per GraphQL call. A gather asks about `feature/<id>` and `strike/<id>` only for an open issue with evidence of work: a branch, an open PR, a spec, or a phase, `ready` or `epic` label. Every open issue is still listed. A branch name seen merged is not asked about again. The dashboard also keeps "not merged" over a restart, with the time it was read (PAN-7442). When the default branch moved meanwhile, the 100 newest merged pull requests come with the question about the issues: if they reach back to five minutes before that read, or are all there are, the branches among them become merged and the others stay unmerged; else the unmerged ones are asked for by name again. A process without the local GitHub state never remembers "not merged". For `eltmon/overdeck` with 784 open issues this is 2 calls per gather instead of 32. One answer changes: an open issue whose PR merged, and that has no branch, spec or such label left, shows as backlog instead of `post_merge_limbo`, unless the process saw the merge earlier. GitLab projects are not affected: they read the merged list per repository.
 - `gh pr list`/`gh issue list` calls are priced by the GraphQL pages they actually walk (`priceGhListCall`), weighted by which `--json` fields GitHub joins in, instead of a flat 1 point.
 - A `gh` failure GitHub never saw (bad args, no git remote, `gh` missing) costs 0, not 1; only a failure whose stderr shows GitHub actually answered (an HTTP status or a `GraphQL:` error) still costs 1.
@@ -4294,8 +4294,10 @@ the one tunable: a `handoff.deferred`/`.retried` entry reads as
 failed: <error>, retrying at HH:MM") after the first failed retry instead of
 after the two-hour window (PAN-6748), while the retries go on (a retry's own
 `skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
-`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
-reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` (the retries
+ran out) or `outcome: 'failed'` (a refusal no wait fixes, for example
+uncommitted files; PAN-7729) reads as `status: 'not-started'`, and one with
+`outcome: 'stood-down'` reads as nothing; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
 may simply not have produced a pane yet. A real accepted spawn is never
@@ -4328,6 +4330,14 @@ subline naming the recorded error. The "Start work" card in the Needs-you
 strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Plan ready"
 card, with its existing Start work button (`POST /api/agents`) unchanged.
+
+The Jira and GitHub status comments say the same to people in the tracker
+(PAN-7729). When a started run has no pull request and no running agent, the
+mirror reads the journal itself (`workStartNoticeOf` in
+`services/delegation-agents.ts`), because no `handoff.*` entry refreshes the
+cached derived state. The comment says that the agent did not start, waits, or
+is held by paused automatic starts, and never prints the recorded error. While
+a start that the intake launched has not exited, it says `starting`.
 
 ### Work agent never started: pane up, kickoff lost (PAN-6792)
 
@@ -5681,7 +5691,7 @@ unaffected), and `sideEffects` (counts such as `launches`).
 | --- | --- | --- |
 | `github` | `delegateGitHub` | `mention-starts-once`, `redelivery-is-duplicate`, `unsigned-ignored`; disabled: `no-repositories-ignored` |
 | `jira` | `deliverJira`, `delegateJira` | `label-starts-once`, `redelivery-is-duplicate`, `wrong-prefix-unproven`, `actor-not-allowed-dashboard`; disabled: `not-jira-target-gone` |
-| `rally` | `receiveRallyPost` | `post-starts-once`, `claimed-post-ignored`, `stale-post-ignored`, `dashless-ids` (pending); disabled: `before-floor-ignored` |
+| `rally` | `receiveRallyPost` | `post-starts-once`, `claimed-post-ignored`, `stale-post-ignored`, `dashless-ids`; disabled: `before-floor-ignored` |
 | `linear` | `decodeDelegation` + `delegateLinear` | `delegated-session-starts-once`, `redelivery-is-duplicate`, `stop-signal-stops`; disabled: `no-start-capability-dashboard` |
 | `channels` | `decodeDelegation` + `IntegrationLedgerStore` (Slack contract path) | `slack-start-decodes`, `redelivery-is-duplicate`, `same-event-id-other-provider-is-distinct`, `spoofed-actor-rejected`, `cross-install-rejected`, `release-keeps-audit`, `slack-machine-handler` (pending); disabled: `no-capabilities-dashboard` |
 | `evidence` | `evaluateIssueMergeGate` | `enforce-ready-at-evidence-head`, `enforce-refuses-new-head`, `observe-never-refuses`; disabled: `disabled-mode-no-acceptance` |
@@ -5754,15 +5764,14 @@ total, 10/10 after assignment), so it never changes with the candidate head.
 `tests/integration/__tests__/factory-pilot.test.ts` with
 `FACTORY_PILOT_HEAD=<candidate sha> FACTORY_PILOT_REPORT=<absolute scratch path>`
 writes this report (slice lines omitted here; see the test for the full 44
-checks, every one `pass` except `rally dashless-ids` and
-`channels slack-machine-handler`, both `pending`):
+checks, every one `pass` except `channels slack-machine-handler`, which is
+`pending`):
 
 ```
 Head: <candidate sha>
 ...
-Observed: 42 pass, 0 fail
+Observed: 43 pass, 0 fail
 Pending:
-rally dashless-ids
 channels slack-machine-handler
 Decision: insufficient-data
 factory: observed 7, medianReviewMinutes 45, totalCostUsd 13, criticalEscapes 0
@@ -5776,17 +5785,20 @@ Because the trial source is `synthetic`, the report always prints
 `Trial data: synthetic` and the no-claim line, whatever the decision would
 otherwise be (D-14): synthetic data never supports an effectiveness claim.
 
+**Tries with the real services.** The pilot never talks to a real tracker.
+[FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md) lists which parts were tried with
+the real service, on which day and with what result.
+
 **Limitations.** The pilot runs on synthetic fixtures only; it draws no
 conclusion from real trial data and starts no real 20-issue trial (that is
-future work, outside this harness). Slack has only the connect Worker intake
-and the shared `decodeDelegation`/`readSlackEvent` contract on this head — no
-machine-side handler exists yet, so the `channels` slice's
-`slack-machine-handler` check is reported `pending`, never claimed passed.
+future work, outside this harness). The `channels` slice covers the shared
+`decodeDelegation`/`readSlackEvent` contract and does not run the machine-side
+Slack handler (PAN-6601, `factory-slack.ts`), so its `slack-machine-handler`
+check is reported `pending`, never claimed passed.
 Rally's shared delegation contract accepts only a dashless `FormattedID`
-(for example `US100`); the real `rallyPipelineReady` does not yet accept one
-([PAN-6605](https://github.com/eltmon/overdeck/issues/6605)), so the `rally`
-slice fakes `pipelineReady` and reports the gap as its own `dashless-ids`
-check, `pending` with detail `PAN-6605`, rather than hiding it.
+(for example `US100`); the `rally` slice asks the real `rallyPipelineReady`,
+and its `dashless-ids` check passes since
+[PAN-6605](https://github.com/eltmon/overdeck/issues/6605).
 
 **Disabled behavior.** Each slice's `disabled` checks run the same entry
 point with the capability off (no repositories configured, no Jira tracker,

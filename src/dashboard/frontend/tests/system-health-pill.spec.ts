@@ -1,11 +1,12 @@
 // playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 
 import { expect, test, type Page } from '@playwright/test';
+import { ownTestHome, removeTestHome } from '../../../../tests/helpers/test-tmux-servers.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const GIB = 1024 ** 3;
@@ -39,6 +40,7 @@ async function openPort(): Promise<number> {
 async function startThrowawayDashboard(): Promise<ThrowawayDashboard> {
   const port = await openPort();
   const overdeckHome = await mkdtemp(resolve('.tmp-pan-2647-health-'));
+  ownTestHome(overdeckHome);
   const baseUrl = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [resolve('dist/dashboard/server.js')], {
     cwd: process.cwd(),
@@ -100,7 +102,7 @@ async function stopThrowawayDashboard(instance: ThrowawayDashboard | undefined):
     ]);
   }
   if (instance.child.exitCode === null) instance.child.kill('SIGKILL');
-  await rm(instance.overdeckHome, { recursive: true, force: true });
+  removeTestHome(instance.overdeckHome);
 }
 
 function systemHealthFixture(state: 'measuring' | 'healthy' | 'unavailable' = 'healthy') {

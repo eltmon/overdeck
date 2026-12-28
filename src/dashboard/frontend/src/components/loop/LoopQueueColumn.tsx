@@ -21,6 +21,7 @@ import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { Decision } from '../../lib/useDecisions';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsYou/DecisionAnswer';
+import { GapLine } from '../needsYou/GapLine';
 import { type IssueStateGaps, needsYouCount, needsYouGapLine, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { LoopColumn, LoopEmpty, LoopRow } from './LoopColumn';
 
@@ -158,7 +159,7 @@ export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, 
       focused={focused}
       sub="Every question, plan and permission waiting on you. Answer here; the agent carries on."
     >
-      {gapLine && <p className="px-3.5 pt-2.5 text-xs text-muted-foreground" data-testid="loop-queue-gap">{gapLine}</p>}
+      {gapLine && <p className="px-3.5 pt-2.5 text-xs text-muted-foreground" data-testid="loop-queue-gap"><GapLine gaps={gaps} /></p>}
       {sorted.length === 0 ? (
         <LoopEmpty title={gapLine ? 'Nothing known is waiting on you' : 'Nothing is waiting on you'} detail="New questions, plans and permissions land here." />
       ) : (

@@ -10,6 +10,7 @@ vi.mock('../../../../lib/agents/liveness.js', () => ({ isAlive: async () => ({ a
 import type { PipelineJournalEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../../lib/overdeck/pr-listing.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import {
   dispatchStrikeReviews,
   runStrikeReviewTick,
@@ -227,6 +228,15 @@ describe('dispatchStrikeReviews', () => {
     expect(start.mock.calls).toEqual([['PAN-1', 'abc']]);
   });
 
+  it('reviews the strike of a Rally issue (PAN-6605)', async () => {
+    const start = vi.fn(async () => ({ started: false as const, reason: 'already-reviewed-at-head' as const }));
+    await dispatchStrikeReviews({
+      listProjects: () => [project], forgeOf: () => 'github', start, env: {}, log: () => {},
+      listPullRequests: async () => [strikeRow(1, { headRefName: 'strike/us100', headRefOid: 'abc' })],
+    });
+    expect(start.mock.calls).toEqual([['US100', 'abc']]);
+  });
+
   it('starts at most STRIKE_REVIEWS_PER_TICK reviews, oldest PR first, skipping drafts, red checks and feature PRs', async () => {
     const start = vi.fn(async (issueId: string) => ({ started: true as const, headSha: `${issueId}-head` }));
     const rows = [
@@ -307,4 +317,16 @@ describe('runStrikeReviewTick', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await third;
   });
+});
+
+it('a project that rests gets no strike review, and an awake one is listed (PAN-7684)', async () => {
+  setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+  try {
+    const listPullRequests = vi.fn(async () => []);
+    const listProjects = () => ['resting', 'awake'].map((key) => ({ key, config: { name: key, path: `/repos/${key}` } }));
+    await dispatchStrikeReviews({ listProjects, forgeOf: () => 'github', listPullRequests, start: vi.fn(), env: {}, log: () => {} });
+    expect(listPullRequests.mock.calls).toEqual([['/repos/awake']]);
+  } finally {
+    setResting(NOTHING_RESTS, 0);
+  }
 });

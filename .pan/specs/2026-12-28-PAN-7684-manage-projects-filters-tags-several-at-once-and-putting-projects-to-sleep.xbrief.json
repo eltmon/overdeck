@@ -1,0 +1,888 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T02:34:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7684: a Projects page with filters, tags and changes to several projects, and projects that sleep",
+    "updated": "2026-12-28T02:35:01.385Z"
+  },
+  "plan": {
+    "id": "pan-7684",
+    "uid": "b9d11726-f1af-48f6-962b-d2be0c8c6cf4",
+    "title": "Manage projects: filters, tags, several at once, and putting projects to sleep",
+    "status": "running",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T02:34:26Z",
+    "updated": "2026-12-28T02:35:01.385Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7684",
+        "label": "PAN-7684",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects",
+      "github-state"
+    ],
+    "metadata": {
+      "sizeJustification": "A Put to sleep button without the skips would promise something untrue, and skips without the page would stop checks that nobody can see or undo, so the two halves cannot ship apart. Half of the files are tests. In most of the others one list or one due time gets the same one-line rule from src/lib/projects/resting.ts. The three enforcement items are independent of each other and of the page, and each can be reviewed alone.",
+      "canonicalFilename": "2026-12-28-PAN-7684-manage-projects-filters-tags-several-at-once-and-putting-projects-to-sleep.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "With many projects a person cannot see, sort or change them together, and every registered project is checked for ever, whether anybody needs it or not.",
+      "Proposal": "A Projects page with filters, tags, saved filters and changes to several projects with Undo, and a sleep state that one shared rule honours in every periodic check, while running work, events and opening a project still count.",
+      "NonGoals": "- No merge, close or delete for several projects, and no folders.\n- No new pace for awake projects: that is PAN-7681 and PAN-7683.\n- No sleep that Overdeck decides by itself; only a person puts a project to sleep.\n- No removal of a sleeping project from projects.yaml, and no change to its workspaces or agents.\n- No tags or saved filters on other machines; they stay in this machine's database.\n- No server-side paging of the project list."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A sleeping project is really left out of all periodic checks in this issue, although PAN-7680 only decides and PAN-7681 to PAN-7683 are not built.",
+        "rationale": "PRD Cause and D-1: without the skip, \"asleep\" would be a label that promises something untrue."
+      },
+      {
+        "summary": "An old open pull request, an approved one without a promised merge and a ticket that waits for its close-out do not keep a project awake; their automation waits until it wakes. This is the choice most open to debate.",
+        "rationale": "PRD D-4: otherwise hardly any project could sleep. FR-8 makes the page say it before and after."
+      },
+      {
+        "summary": "A pipeline step in the last 24 hours keeps a sleeping project awake.",
+        "rationale": "PRD D-3: it closes the gap between two agents of one ticket, without a request."
+      },
+      {
+        "summary": "A repository that several projects share rests only when all of them rest.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Sleep is a field beside the check plan, not a new kind in it.",
+        "rationale": "PRD D-6: the contract that PAN-7681 plans against stays as it is."
+      },
+      {
+        "summary": "Opening a sleeping project checks it at once and does not wake it for good.",
+        "rationale": "PRD D-8: the issue says that opening still works; it is a check a person asked for."
+      },
+      {
+        "summary": "Red main stays in its loop for sleeping projects and only stops its 5-minute re-read.",
+        "rationale": "PRD D-9: a filter would leave a Needs-you row standing, and events still count."
+      },
+      {
+        "summary": "Totals leave resting projects out, and the page counts them.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "The page shows the planned pace of awake projects with the words that it is not used yet.",
+        "rationale": "PRD D-12: nothing else on the page may claim a pace before PAN-7681 and PAN-7683."
+      },
+      {
+        "summary": "\"New since the last visit\" and \"Main failing\" use the news of PAN-7685, with a stated fallback.",
+        "rationale": "PRD WI-6 checkpoint: that issue is being built and is not on main."
+      },
+      {
+        "summary": "The page is at /projects as its own tab, reached from the switcher.",
+        "rationale": "PRD WI-6 and WI-7: the mockup puts Manage projects in the switcher, and /projects/new exists already."
+      }
+    ],
+    "items": [
+      {
+        "id": "project-store",
+        "title": "Keep sleep, tags and saved filters, and change several projects in one request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "resting-projects",
+            "projects-page"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/project-personal.ts",
+            "tests/unit/lib/overdeck/project-personal.test.ts",
+            "src/lib/overdeck/project-key-rename.ts",
+            "tests/unit/lib/overdeck/project-key-rename.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/projectPersonal.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectPersonal.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-personal.test.ts tests/unit/lib/overdeck/project-key-rename.test.ts src/dashboard/server/routes/__tests__/project-personal.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/projectPersonal.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "typecheck completes without errors",
+            "docs/TELEMETRY.md lists both new routes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7684.md: add the column, the two tables, the two person-only routes and their contract rows."
+        },
+        "items": [
+          {
+            "id": "project-store.ac1",
+            "title": "Given a database from before this change with starred projects, when the new version reads it, then the stars and the last use are still there and no project is asleep.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-store.ac2",
+            "title": "Given twelve projects of which three are asleep, when a person puts all twelve to sleep in one request, then the answer names the nine keys that changed, and the other three keep the time of their first sleep.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-store.ac3",
+            "title": "Given the token of a conversation agent, when it sends a change or a saved filter, then the server answers 403 and nothing in the store differs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-store.ac4",
+            "title": "Given the tag \"Payments\" on a project of one owner, when a person tags a project of another owner with \"payments\", then both projects carry the one tag \"Payments\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-store.ac5",
+            "title": "Given a tagged and sleeping project, when its registry key is renamed, then the new key has the same tags and sleep time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resting-projects",
+        "title": "Work out each minute which sleeping projects rest, and tell the Deacon",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "resting-reader",
+            "dashboard-loops",
+            "deacon-loops",
+            "projects-page"
+          ],
+          "files_scope": [
+            "src/lib/projects/resting.ts",
+            "src/lib/projects/resting-issue.ts",
+            "src/lib/projects/__tests__/resting.test.ts",
+            "src/dashboard/server/services/project-sleep.ts",
+            "src/dashboard/server/services/__tests__/project-sleep.test.ts",
+            "src/dashboard/server/services/repository-facts.ts",
+            "src/dashboard/server/services/__tests__/repository-facts.test.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/__tests__/project-freshness.test.ts",
+            "packages/contracts/src/project-freshness.ts",
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/dashboard/server/services/__tests__/check-plan-log.test.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "src/lib/github-state/remote-local-state.ts",
+            "src/lib/github-state/__tests__/remote-local-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/resting.test.ts src/dashboard/server/services/__tests__/project-sleep.test.ts src/dashboard/server/services/__tests__/repository-facts.test.ts src/dashboard/server/services/__tests__/project-freshness.test.ts src/dashboard/server/services/__tests__/check-plan-log.test.ts src/dashboard/server/routes/__tests__/project-personal.test.ts src/dashboard/server/routes/__tests__/github-state.test.ts src/lib/github-state/__tests__/remote-local-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7684.md: add the leaf module, the sleep look, the contract field, the wake on opening and the copy for the Deacon."
+        },
+        "items": [
+          {
+            "id": "resting-projects.ac1",
+            "title": "Given a sleeping project, when an agent works in it, a merge or a merge batch is under way, one of its pull requests is watched, something waits for GitHub, a page shows it, or one of its tickets moved in the last 24 hours, then it does not rest and its answer names that reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-projects.ac2",
+            "title": "Given a sleeping project and a source of these facts that throws, when the look runs, then the project counts as awake with the reason not-known.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-projects.ac3",
+            "title": "Given a repository of two projects, or a live ticket with a member in a sleeping project, when only one project sleeps or the ticket moved today, then the repository does not rest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-projects.ac4",
+            "title": "Given a resting project, when a visible page names it, then its facts are checked once at once; when the page repeats its note, then no further check starts, and within three minutes after the page closed the project rests again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-projects.ac5",
+            "title": "Given the Deacon without an answer of the dashboard for 90 seconds, when it asks whether a project rests, then the answer is no for every project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resting-reader",
+        "title": "Leave resting repositories out of the GitHub pulse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "browser-and-docs"
+          ],
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "src/lib/github-state/reader.ts has at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7684.md: move the state literal out of reader.ts, skip resting repositories there, and stop background asks at the one refresh door."
+        },
+        "items": [
+          {
+            "id": "resting-reader.ac1",
+            "title": "Given two repositories of which one rests, when the periodic pulse goes out, then it names only the awake one, and the known answers of the resting one stay readable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-reader.ac2",
+            "title": "Given that all repositories rest, and that a read of one of them failed before, when 24 hours pass on fake timers after a start, then no request goes out, no run repeats without a pause, and reads that waited for the first answer were released.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-reader.ac3",
+            "title": "Given a resting repository, when a webhook leaves something open that only the pulse says, then a pulse about it goes out within the usual follow-up time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-reader.ac4",
+            "title": "Given a reader that lacks an answer about a resting repository, when it asks by itself, then nothing is sent; when a person asks or something changed, then GitHub is asked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resting-reader.ac5",
+            "title": "Given 200 resting repositories, when all wake up at once, then one round of pulses asks about them and no repository is asked twice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-loops",
+        "title": "Skip resting projects in the periodic loops of the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "browser-and-docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "tests/unit/dashboard/project-resource-convergence.test.ts",
+            "src/dashboard/server/main.ts",
+            "tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts",
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/__tests__/github-issue-counts.test.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "src/dashboard/server/services/rally-issue-poller.ts",
+            "src/dashboard/server/services/__tests__/rally-issue-poller.test.ts",
+            "src/dashboard/server/services/jira-issue-poller.ts",
+            "src/dashboard/server/services/__tests__/jira-issue-poller.test.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/dashboard/server/services/__tests__/uat-train.test.ts",
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "src/dashboard/server/services/approval-at-head-refresh.ts",
+            "src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts",
+            "src/dashboard/server/services/strike-review.ts",
+            "src/dashboard/server/services/__tests__/strike-review.test.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts",
+            "src/dashboard/server/services/resource-first-list.ts",
+            "tests/unit/dashboard/server/services/resource-first-list.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectScan.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.test.ts",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogFacts.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/project-resource-convergence.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts src/dashboard/server/services/__tests__/github-issue-counts.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts src/dashboard/server/services/__tests__/rally-issue-poller.test.ts src/dashboard/server/services/__tests__/jira-issue-poller.test.ts src/lib/overdeck/__tests__/project-ci-fill.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts tests/unit/dashboard/server/services/resource-first-list.test.ts tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/uat-train.test.ts src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts src/dashboard/server/services/__tests__/strike-review.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/projectsData.test.ts src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "src/dashboard/server/services/issue-data-service.ts has at most 1742 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7684.md: apply the one rule in each loop of the table, and move the Rally requests out of issue-data-service.ts."
+        },
+        "items": [
+          {
+            "id": "dashboard-loops.ac1",
+            "title": "Given one resting and one awake project, when each loop of the table in WI-4 has its turn, then only the awake project is read, and the test of that loop asserts it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-loops.ac2",
+            "title": "Given a resting repository whose issues were read before, when a poll runs, then its rows stay in the issue list; when an event announces a change there, then that repository is read once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-loops.ac3",
+            "title": "Given only resting GitHub repositories, when the issue timer is armed on fake timers, then it does not fire more often than every 15 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-loops.ac4",
+            "title": "Given a resting project that was never scanned since the start, when the deck lists it, then its row says asleep, and the deck does not fall into its 5-second polling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-loops.ac5",
+            "title": "Given 200 projects that wake up at once, when the periodic scan goes on, then it gives them turns one after another at its usual step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deacon-loops",
+        "title": "Skip resting projects in the Deacon and the workspace sweeps",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "browser-and-docs"
+          ],
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/cloister/__tests__/verifying-on-main-listing.test.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/__tests__/closed-by-reference.test.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/__tests__/conflict-repair.test.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/verifying-on-main-listing.test.ts src/lib/cloister/__tests__/closed-by-reference.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/conflict-repair.test.ts src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7684.md: apply the rule in the close-out, reaper, conflict and merge sweeps without ending the entries that wait there."
+        },
+        "items": [
+          {
+            "id": "deacon-loops.ac1",
+            "title": "Given a resting project with a closed ticket, a ticket that waits for its close-out and an approved pull request, when each sweep runs, then no tracker or forge is asked about that project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-loops.ac2",
+            "title": "Given a ticket of a resting project with a standing close-out entry, when the patrol runs, then the entry stays and is not marked as having nothing left to do.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-loops.ac3",
+            "title": "Given that project after it woke up, when the next patrol runs, then the close-out of the ticket goes on from where it stood.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "projects-page",
+        "title": "Show all projects with filters, tags and saved filters",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "bulk-changes"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/ProjectsPage.tsx",
+            "src/dashboard/frontend/src/pages/ProjectsPage.test.tsx",
+            "src/dashboard/frontend/src/components/projects/ProjectsTable.tsx",
+            "src/dashboard/frontend/src/components/projects/ProjectFilters.tsx",
+            "src/dashboard/frontend/src/lib/projectFilter.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectFilter.test.ts",
+            "src/dashboard/frontend/src/lib/projectSearch.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectSearch.test.ts",
+            "src/dashboard/frontend/src/lib/projectFreshness.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectFreshness.test.ts",
+            "src/dashboard/frontend/src/lib/projectPersonal.ts",
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/dashboard/no-loss-audit.test.ts",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/ProjectsPage.test.tsx src/lib/__tests__/projectFilter.test.ts src/lib/__tests__/projectSearch.test.ts src/lib/__tests__/projectFreshness.test.ts src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7684.md: add the page, its pure filter and sort, its address and its columns."
+        },
+        "items": [
+          {
+            "id": "projects-page.ac1",
+            "title": "Given projects of two owners with the tag payments, when a person picks Needs me and that tag, then only the tagged projects that need the person show; when the person saves this under a name and reloads, then the saved filter shows the same projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-page.ac2",
+            "title": "Given the page, when a person changes a filter or types in the field, then no request leaves the page, and no project counts as open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-page.ac3",
+            "title": "Given 500 projects, when the page shows them, then at most 60 table rows are in the document, and the count in the heading is 500.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-page.ac4",
+            "title": "Given a sleeping project with a working agent and one without, when the page shows both, then the first says that it is still checked and that an agent works in it, and the second says that it is not checked while asleep and when it was last checked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-page.ac5",
+            "title": "Given an awake project, when its row shows the planned pace, then the text says that Overdeck does not use this pace yet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bulk-changes",
+        "title": "Change several projects at once with Undo, and show sleep in the switcher and on Home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7684",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/ProjectsPage.tsx",
+            "src/dashboard/frontend/src/pages/ProjectsPage.test.tsx",
+            "src/dashboard/frontend/src/components/projects/ProjectsTable.tsx",
+            "src/dashboard/frontend/src/components/projects/SelectionBar.tsx",
+            "src/dashboard/frontend/src/lib/projectPersonal.ts",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/ProjectsPage.test.tsx src/components/frame/__tests__/ProjectSwitcher.test.tsx src/components/frame/__tests__/ProjectPickerList.test.tsx src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7684.md: add the selection bar, the toast with Undo, the switcher entry and the wake button on the project Home."
+        },
+        "items": [
+          {
+            "id": "bulk-changes.ac1",
+            "title": "Given twelve selected projects of which three sleep already, when a person puts them to sleep, then the message says 9 projects were put to sleep, and Undo wakes exactly those 9.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-changes.ac2",
+            "title": "Given selected projects that a new filter hides, when the bar shows, then it says how many are selected and how many of them are not shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-changes.ac3",
+            "title": "Given the selection bar, when a person looks through all its actions, then none merges, closes or deletes anything.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-changes.ac4",
+            "title": "Given a sleeping project without a star, when the switcher opens, then no owner group lists it, and the search finds it with the word asleep.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-changes.ac5",
+            "title": "Given a change that the server refuses, when it fails, then the page says so and shows the state of the server again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-and-docs",
+        "title": "Prove the page in a browser and describe filters, tags and sleep",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:34:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7684",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7684-manage-projects.spec.ts",
+            "configuration/projects.mdx",
+            "features/dashboard-views.mdx",
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-7684.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7684-manage-projects.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the Playwright spec passes against a built dashboard with its own home"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7684.md: add the Playwright spec on an isolated dashboard and write the named pages."
+        },
+        "items": [
+          {
+            "id": "browser-and-docs.ac1",
+            "title": "Given a built dashboard with its own home and a fresh browser context, never the live dashboard or the profile of a person, when the spec tags three projects, saves a filter, reloads, puts projects to sleep, undoes that and wakes one, then each step shows its result on the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac2",
+            "title": "Given a screen 390 pixels wide, when the page shows projects with tags, then nothing scrolls sideways and tags and check times stand below the names; and all actions are reachable with the keyboard alone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac3",
+            "title": "Given configuration/projects.mdx, when a person reads \"Put a project to sleep\", then it lists what keeps a sleeping project checked, and names automatic merges, reviews and close-outs as what waits until it wakes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac4",
+            "title": "Given docs/GITHUB-STATE.md and docs/DASHBOARD-ARCHITECTURE.md, when an agent looks for the skip rule, then they name src/lib/projects/resting.ts, every loop that uses it, and how the Deacon gets the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-store",
+        "to": "resting-projects",
+        "type": "blocks"
+      },
+      {
+        "from": "project-store",
+        "to": "projects-page",
+        "type": "blocks"
+      },
+      {
+        "from": "resting-projects",
+        "to": "resting-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "resting-projects",
+        "to": "dashboard-loops",
+        "type": "blocks"
+      },
+      {
+        "from": "resting-projects",
+        "to": "deacon-loops",
+        "type": "blocks"
+      },
+      {
+        "from": "resting-projects",
+        "to": "projects-page",
+        "type": "blocks"
+      },
+      {
+        "from": "projects-page",
+        "to": "bulk-changes",
+        "type": "blocks"
+      },
+      {
+        "from": "bulk-changes",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "resting-reader",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "dashboard-loops",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "deacon-loops",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

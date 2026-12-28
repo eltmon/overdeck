@@ -27,6 +27,7 @@ import { listWorkspaceCreators } from '../workspaces/resolver.js';
 import type { LegacyConversation } from './conversations.js';
 import { gitRefusalLasts } from './feature-branch-cache.js';
 import { git } from './issue-conversations.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 /** By conversation name, newest first. A conversation without evidence is absent. */
 export type WorkedIssuesByConversation = Map<string, WorkedIssue[]>;
@@ -56,9 +57,15 @@ export function _resetWorkedIssuesForTests(): void {
   signedWork.clear();
 }
 
-/** The issue of a branch: `feature/<id>`, `strike/<id>` or `<id>`, each also with `-<anything>` after it. */
-function issueOfBranch(branch: string): string | null {
-  return /^(?:(?:feature|strike)\/)?([a-z][a-z0-9]*-\d+)(?:-|$)/i.exec(branch)?.[1]?.toUpperCase() ?? null;
+const RALLY_BRANCH = new RegExp(`^(?:feature|strike)/(${RALLY_ID})(?:-|$)`, 'i');
+const ISSUE_BRANCH = /^(?:(?:feature|strike)\/)?([a-z][a-z0-9]*-\d+)(?:-|$)/i;
+
+/**
+ * The issue of a branch: `feature/<id>`, `strike/<id>` or `<id>`, each also with `-<anything>` after it.
+ * A Rally id counts only behind `feature/` or `strike/`: `f5-key-handling` is no issue.
+ */
+export function issueOfBranch(branch: string): string | null {
+  return (RALLY_BRANCH.exec(branch) ?? ISSUE_BRANCH.exec(branch))?.[1]?.toUpperCase() ?? null;
 }
 
 /**

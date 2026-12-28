@@ -3,6 +3,7 @@ import type {
   ProjectCiSuite,
 } from '@overdeck/contracts';
 import { appendDomainEventAsync } from '../activity-logger.js';
+import { askMainCiTogether, PROJECTS_PER_QUESTION, type MainCi } from '../ci/main-ci-together.js';
 import { MAIN_RUNS_STANDING_MS, resolveCiHead } from '../ci/main-runs.js';
 import {
   ciWorkflowMissingAt,
@@ -13,9 +14,12 @@ import {
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
 import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
-import { askOnceMore } from '../github-quota/second-try.js';
+import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
+import { askOnceMore, limitRefusedUntil } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
+import { asWaitedFor, isDeliberate, NetworkPausedError } from '../network/network-call.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
+import { withoutResting } from '../projects/resting.js';
 
 type Project = { key: string; config: ProjectConfig };
 type HeadObservation = ProjectCiHeadObservedEvent['payload'];
@@ -35,7 +39,19 @@ interface ProjectCiFillState {
   filled: Map<string, Filled>;
   /** PAN-7437: settled observations survive a restart, under what the local state said of the branch. */
   kept?: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'>;
+  /** How often a red one was asked about as one that somebody waits for. */
+  redPasses: number;
+  /** Red ones that the question for several did not answer. */
+  alone: Set<string>;
 }
+
+/** Who waits for the CI of a project that is not confirmed since the start: an open page, or whoever sees its last known red. */
+type WaitsFor = (projectKey: string) => 'page' | 'red' | null;
+/**
+ * With hundreds of projects many are red after a night. So many questions about red ones pass a full limit in a start;
+ * the others take a place when one is free (PAN-7623).
+ */
+export const RED_PASSES = 3;
 
 interface KeptFill { observation: HeadObservation }
 
@@ -133,7 +149,7 @@ function lookAt(project: Project, state: ProjectCiFillState, knownCi: KnownCi | 
 }
 
 export function createProjectCiFillState(kept?: ProjectCiFillState['kept']): ProjectCiFillState {
-  return { fingerprints: new Map(), filled: new Map(), ...(kept ? { kept } : {}) };
+  return { fingerprints: new Map(), filled: new Map(), redPasses: 0, alone: new Set(), ...(kept ? { kept } : {}) };
 }
 
 function projectionFingerprint(observation: Pick<HeadObservation, 'repo' | 'branch' | 'headSha' | 'suites'>): string {
@@ -227,6 +243,11 @@ export async function fillProjectCiObservation(
   }
 }
 
+const asItIs = <T>(read: () => T): T => read();
+
+const hasNoCiWorkflow = (project: Project, branch: Branch | null): boolean =>
+  branch?.workflows !== undefined && ciWorkflowMissingAt(project.config.github_repo!, workflowsMark(branch));
+
 /** Fill every project through one complete, idempotent projection event. */
 export async function fillAllProjectCi(
   deps: {
@@ -239,6 +260,13 @@ export async function fillAllProjectCi(
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
+    /** Whether GitHub may be asked about the project now (PAN-7681). If not, the next pass looks again. By default always. */
+    mayAsk?: (projectKey: string) => boolean;
+    /** Its question takes a place of the limit for looks and passes when none is left, for red ones `RED_PASSES` times. By default nobody waits. */
+    waitsFor?: WaitsFor;
+    askTogether?: typeof askMainCiTogether;
+    /** GitHub was asked, and its answer is stored. Not for a read that failed or was refused, so that one stays allowed. */
+    onStored?: (projectKey: string) => void;
     onError?: (projectKey: string, error: unknown) => void;
   } = {},
 ): Promise<number> {
@@ -246,6 +274,35 @@ export async function fillAllProjectCi(
   const projects = deps.projects ?? listProjectsSync();
   const state = deps.state ?? createProjectCiFillState();
   let appended = 0;
+  /** What one question said about several red ones, and what was known of each when it was asked. */
+  const together = new Map<string, MainCi & { mark: string; record: string | null }>();
+  /** A question about red ones was not sent, so the others of this pass are not tried one by one. */
+  let refusal: unknown = null;
+
+  const asRed = <T>(read: () => Promise<T>): Promise<T> => {
+    if (isDeliberate()) return read();
+    state.redPasses += 1;
+    return state.redPasses <= RED_PASSES ? asWaitedFor(read) : read();
+  };
+  const askRedOnes = async (from: Project): Promise<void> => {
+    const group = projects.slice(projects.indexOf(from)).flatMap((project) => {
+      if (!project.config.github_repo || deps.waitsFor?.(project.key) !== 'red' || state.alone.has(project.key) || together.has(project.key)) return [];
+      const look = lookAt(project, state, deps.knownCi);
+      return look.do === 'fill' ? [{ project, look }] : [];
+    }).slice(0, PROJECTS_PER_QUESTION);
+    const branches = group.map(({ project, look }) => ({ repository: project.config.github_repo!, branch: branchOf(project), hasNoCi: hasNoCiWorkflow(project, look.branch) }));
+    try {
+      const answers = await asRed(() => (deps.askTogether ?? askMainCiTogether)(branches));
+      group.forEach(({ project: { key }, look: { mark, record } }, index) => {
+        const answer = answers[index];
+        if (answer) together.set(key, { ...answer, mark, record });
+        else state.alone.add(key);
+      });
+    } catch (error) {
+      if (error instanceof NetworkPausedError || error instanceof GitHubQuotaPausedError || error instanceof GitHubRateLimitedError) refusal = error;
+      else for (const { project } of group) state.alone.add(project.key);
+    }
+  };
 
   for (const project of projects) {
     if (!project.config.github_repo) continue;
@@ -263,30 +320,47 @@ export async function fillAllProjectCi(
     const { branch, mark, record } = look;
     // With a record, a webhook may know a newer CI head already, and this fill would overwrite it.
     // Without a CI workflow it is the head of the branch, and the pulse names that one when it names the workflows (PAN-7546).
-    const hasNoCi = branch?.workflows !== undefined && ciWorkflowMissingAt(project.config.github_repo, workflowsMark(branch));
-    const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) ?? (hasNoCi ? branch.sha : null) : null;
+    const hasNoCi = hasNoCiWorkflow(project, branch);
     const last = state.filled.get(project.key);
+    // A record that this fill wrote itself says that no message came, so the pulse names the newest commit (PAN-7623).
+    const headOfPulse = branch && hasNoCi && (record === null || record === state.fingerprints.get(project.key)) ? branch.sha : null;
+    const ciHead = (branch && record === null ? deps.ciHead?.(project.key, branch.sha) : null) ?? headOfPulse;
     const told = branch && !(last?.told && last.mark === mark) && deps.suitesFromEvents?.(project.config.github_repo, branchOf(project), branch.sha, branch.checks);
+    if (!told && deps.mayAsk?.(project.key) === false) continue;
+    const waits = told ? null : deps.waitsFor?.(project.key) ?? null;
+    if (waits === 'red' && refusal === null && !state.alone.has(project.key) && !together.has(project.key)) await askRedOnes(project);
+    if (waits === 'red' && refusal !== null && !together.has(project.key)) {
+      deps.onError?.(project.key, refusal);
+      continue;
+    }
+    const answer = together.get(project.key);
+    // It moved after the question: then it is read by itself.
+    const said = answer?.mark === mark && answer.record === record ? answer : null;
+    const hasMoved = () => {
+      const now = gitHubLocalState()?.defaultBranch(project.config.github_repo!)?.value;
+      return !now || markOf(now) !== mark || recordOf(project, deps.knownCi) !== record;
+    };
+    const readAs = waits === 'red' ? asRed : waits === 'page' && !isDeliberate() ? asWaitedFor : asItIs;
     const observation = told ? {
       projectKey: project.key, repo: project.config.github_repo, branch: branchOf(project), headSha: branch.sha, observedAt: deps.now?.() ?? new Date().toISOString(),
       suites: Object.fromEntries(told.map(({ id, status, conclusion, htmlUrl, updatedAt }) => [id, { status, conclusion, ...(htmlUrl ? { htmlUrl } : {}), observedAt: updatedAt }])),
-    } satisfies HeadObservation : await fillProjectCiObservation(project, {
+    } satisfies HeadObservation : said ? {
+      projectKey: project.key, repo: project.config.github_repo, branch: branchOf(project), headSha: said.headSha, suites: said.suites, observedAt: deps.now?.() ?? new Date().toISOString(),
+    } satisfies HeadObservation : await readAs(() => fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
-      onError: (error) => deps.onError?.(project.key, error),
+      onError: (error) => {
+        if (waits === 'red' && limitRefusedUntil(error) !== null) refusal = error;
+        deps.onError?.(project.key, error);
+      },
       ...(ciHead ? { ciHead } : {}),
-      ...(branch ? {
-        workflows: workflowsMark(branch),
-        moved: () => {
-          const now = gitHubLocalState()?.defaultBranch(project.config.github_repo!)?.value;
-          return !now || markOf(now) !== mark || recordOf(project, deps.knownCi) !== record;
-        },
-      } : {}),
-    });
+      ...(branch ? { workflows: workflowsMark(branch), moved: hasMoved } : {}),
+    }));
     const fingerprint = observation && projectionFingerprint(observation);
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
     state.filled.set(project.key, { mark, record, told: Boolean(told), open: !stored || Boolean(told) || !Object.values(observation!.suites).every(isFinishedSuite) });
+    if (stored && !told) deps.onStored?.(project.key);
     const keepAs = stored && branch && !told ? keepMark(observation, branch) : null;
     if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
     // An older answer must not come back for the same commit.
@@ -300,6 +374,14 @@ export async function fillAllProjectCi(
   return appended;
 }
 
+export interface ProjectCiRefill {
+  /** Fills one project now, or right after the pass that runs. */
+  fillSoon: (projectKey: string) => void;
+  /** The project was gathered for the first time. Before the first pass this does nothing: that pass takes it along. */
+  noteGathered: (projectKey: string) => void;
+  stop: () => void;
+}
+
 export function startProjectCiRefill(
   intervalMs: number,
   deps: {
@@ -309,6 +391,10 @@ export function startProjectCiRefill(
     knownCi?: KnownCi;
     ciHead?: ReadCiHead;
     suitesFromEvents?: SuitesFromEvents;
+    mayAsk?: (projectKey: string) => boolean;
+    waitsFor?: WaitsFor;
+    askTogether?: typeof askMainCiTogether;
+    onStored?: (projectKey: string) => void;
     kept?: ProjectCiFillState['kept'];
     warn?: (message: string) => void;
     setIntervalFn?: typeof setInterval;
@@ -318,19 +404,23 @@ export function startProjectCiRefill(
      */
     initialDelayMs?: number;
   } = {},
-): ReturnType<typeof setInterval> {
+): ProjectCiRefill {
   const state = createProjectCiFillState(deps.kept);
-  const listProjects = deps.projects ?? listProjectsSync;
+  const listProjects = () => withoutResting((deps.projects ?? listProjectsSync)()); // PAN-7684
   /** Those that the limit for looks refused. They are filled once more at the time that it named (PAN-7668). */
   const refused = new Set<string>();
+  const soon = new Set<string>();
   const onError = (projectKey: string, error: unknown): void => {
-    if (askOnceMore('the CI of main', error, fillRefused) !== null) refused.add(projectKey);
+    const untilThere = !state.fingerprints.has(projectKey) && !deps.knownCi?.(projectKey);
+    if (askOnceMore('the CI of main', error, () => fillThese(refused), { untilThere }) !== null) refused.add(projectKey);
   };
-  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}) }));
+  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.waitsFor ? { waitsFor: deps.waitsFor } : {}), ...(deps.askTogether ? { askTogether: deps.askTogether } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<void> | null = null;
+  let hadFirstPass = false;
 
   const run = (projects?: Project[]): Promise<void> => {
+    hadFirstPass = true;
     running ??= fill(projects)
       .then(() => undefined)
       .catch((err: unknown) => {
@@ -342,19 +432,34 @@ export function startProjectCiRefill(
       });
     return running;
   };
-  async function fillRefused(): Promise<void> {
-    await running;
-    const projects = listProjects().filter(({ key }) => refused.has(key));
-    refused.clear();
+  /** A pass that runs would swallow them. Several may wait for it, so each looks again. */
+  async function fillThese(keys: Set<string>): Promise<void> {
+    while (running) await running;
+    if (keys.size === 0) return;
+    const projects = listProjects().filter(({ key }) => keys.has(key));
+    keys.clear();
     await run(projects);
   }
 
+  let first: ReturnType<typeof setTimeout> | undefined;
   if (deps.initialDelayMs && deps.initialDelayMs > 0) {
-    setTimeout(() => void run(), deps.initialDelayMs).unref?.();
+    first = setTimeout(() => void run(), deps.initialDelayMs);
+    first.unref?.();
   } else {
     void run();
   }
   const timer = (deps.setIntervalFn ?? setInterval)(() => void run(), intervalMs);
   timer.unref();
-  return timer;
+  const fillSoon = (projectKey: string): void => {
+    soon.add(projectKey);
+    fillThese(soon).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
+  };
+  return {
+    fillSoon,
+    noteGathered: (projectKey) => { if (hadFirstPass) fillSoon(projectKey); },
+    stop() {
+      clearTimeout(first);
+      clearInterval(timer);
+    },
+  };
 }

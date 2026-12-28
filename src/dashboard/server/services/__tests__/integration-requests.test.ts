@@ -94,6 +94,18 @@ describe('requestIntegration', () => {
     expect(directory.subscriberCount()).toBe(0);
   });
 
+  it('answers integration-chat with its result', async () => {
+    const directory = new FakeDirectory();
+    const call = { op: 'post', postId: 'p1', space: 'AAAA', thread: null, viewer: null, message: { kind: 'text', text: 'hi' } } as const;
+    const pending = requestIntegration(directory, { type: 'integration-chat', provider: 'google-chat', workspaceId: '42', call });
+    const requestId = directory.lastRequestId();
+    expect(directory.sent).toEqual([{ type: 'integration-chat', provider: 'google-chat', workspaceId: '42', call, requestId }]);
+    directory.emit({ type: 'integration-chat-result', requestId: 'someone-else', ok: false, error: 'refused', retryAfterSeconds: null });
+    directory.emit({ type: 'integration-chat-result', requestId, ok: true, answer: { op: 'post', thread: 't1' } });
+    await expect(pending).resolves.toMatchObject({ ok: true, answer: { op: 'post', thread: 't1' } });
+    expect(directory.subscriberCount()).toBe(0);
+  });
+
   it('rejects with the error frame code when an error with its requestId arrives', async () => {
     const directory = new FakeDirectory();
     const pending = requestIntegration(directory, { type: 'integration-token', provider: 'linear', workspaceId: 'ws-1', forceRefresh: true });

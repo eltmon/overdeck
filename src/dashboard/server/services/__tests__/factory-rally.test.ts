@@ -245,9 +245,10 @@ describe('the replies documented in configuration/issue-trackers.mdx (PAN-6509 W
 });
 
 describe('rallyPipelineReady (PAN-6509 D-9)', () => {
-  it('is true for a dashed id and false for a Rally id until PAN-6605 lands', () => {
+  it('is true for a dashed id and for a Rally id (PAN-6605)', () => {
     expect(rallyPipelineReady('PAN-1')).toBe(true);
-    expect(rallyPipelineReady('US100')).toBe(false);
+    expect(rallyPipelineReady('US100')).toBe(true);
+    expect(rallyPipelineReady('DE100')).toBe(true);
   });
 });
 

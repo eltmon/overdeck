@@ -368,6 +368,11 @@ start step. A chip passes `returnTo=/workspaces/new` through the store, so the
 created project lands back on `/workspaces/new?project=<key>` with the project
 selected; otherwise the app opens the project's deck and focuses its Launcher.
 
+**Browse an organization (PAN-7686).** The switcher's **Browse an organization** and a row of the
+dialog's start step open `/projects/browse?org=<login>` (`pages/BrowseOrganizationPage.tsx`), a page and not a
+step, so the list stays behind the form. **Work on it here** opens the dialog in clone mode with `initialUrl`;
+it creates nothing itself. See "Browsing an organization" in [GITHUB-STATE.md](GITHUB-STATE.md).
+
 The dialog's steps: the start step ("Open a folder", "Clone from URL", "Create
 new project", plus "Repositories in ~/Projects" suggestions); clone and create
 forms, where a plain Enter submits once resolve has no findings; and the folder
@@ -442,7 +447,10 @@ before a write.
    `projects.id`, `workspaces.project_id`, `project_targets.project_id`,
    project-scope `pinned_docs.scope_id`, `conversations`, `merge_queue`,
    `merge_sets`, `release_sets` and `pending_auto_merges.project_key`,
-   `transcript_checkpoints.project_id`, `browser_history.project_key` and the
+   `transcript_checkpoints.project_id`, `project_personal.project_key` (the
+   operator's stars, last use and sleep, PAN-7679), `project_tags.project_key`
+   (their tags, PAN-7684), `project_seen.project_key` (each person's last look,
+   PAN-7685), `browser_history.project_key` and the
    project-scope browser profile owner and binding refs. The YAML rewrite runs
    inside the open transaction: it renames the entry's key in place (comments
    and order kept), appends the old key to `former_keys`, and, when the entry
@@ -1887,8 +1895,23 @@ Overdeck writes seven paths into every single-repo workspace's `.claude/`:
 
 `ensureWorkspaceSyncExclude` (`src/lib/workspace-manager/sync-exclude.ts`)
 hides them in a `sync` block of the worktree exclude file
-(`<gitdir>/info/overdeck-exclude`, `src/lib/git/worktree-exclude.ts`), at
-workspace creation and before the dirty-workspace check on every start.
+(`<gitdir>/info/overdeck-exclude`, `src/lib/git/worktree-exclude.ts`). It
+runs:
+
+- on all three local creation paths: `createWorkspace` (projects with a
+  `workspace:` block), and in `pan workspace create` the `workspace_command`
+  path (only when `<project>/workspaces/feature-<id>/.git` exists, because the
+  script may build a folder of several repositories) and the plain worktree
+  path (PAN-7728);
+- in `pan start`, for an existing workspace, before its sync with `main`, which
+  would otherwise commit the files to the feature branch (PAN-7728);
+- in the dashboard start gate, before the dirty-workspace check.
+
+The start gate reads git status through the environment
+`resolveStartGateGit` pins, and that environment holds a copy of the
+worktree's `core.excludesFile` from the moment it was resolved. So after a
+write, `hideStartGateSyncOutput` (`src/lib/workspaces/start-gate-git.ts`)
+resolves it again; without that, the first start after the write is refused.
 
 The hide covers the start gate, the `pan done` preflight and the approve
 gate, and `git add -A` skips the files.

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeConfigs, stripProjectSecurity } from '../../config-yaml.js';
+import { normalizeIntegrationsConfig } from '../integrations.js';
 
 describe('config-yaml integrations block (PAN-6147)', () => {
-  it('defaults Linear, GitHub and Rally delegation to off', () => {
+  it('defaults Linear, GitHub, Rally, Slack and Google Chat delegation to off', () => {
     const { config } = mergeConfigs(null);
     expect(config.integrations).toEqual({
       linear: { delegation: false },
       github: { repositories: [], assignee: null },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
+      googleChat: { delegation: false, spaceProjects: {} },
     });
   });
 
@@ -45,6 +48,8 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       linear: { delegation: false },
       github: { repositories: ['acme/web', 'acme/api.v2'], assignee: 'Acme-Overdeck' },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
+      googleChat: { delegation: false, spaceProjects: {} },
     });
   });
 
@@ -54,6 +59,8 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       linear: { delegation: true },
       github: { repositories: [], assignee: null },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
+      googleChat: { delegation: false, spaceProjects: {} },
     });
   });
 
@@ -129,5 +136,92 @@ describe('config-yaml integrations.rally block (PAN-6509)', () => {
     (first.integrations.rally.allowedUsers as string[]).push('999');
     const second = mergeConfigs(null).config;
     expect(second.integrations.rally.allowedUsers).toEqual([]);
+  });
+});
+
+describe('config-yaml integrations.slack block (PAN-6601)', () => {
+  const slackOf = (slack: unknown) => mergeConfigs({ integrations: { slack: slack as { delegation?: boolean } } }).config.integrations.slack;
+
+  it('reads the opt-in and the channel map, each on its own', () => {
+    expect(slackOf({ delegation: true })).toEqual({ delegation: true, channelProjects: {} });
+    expect(slackOf({ channel_projects: { C0123ABCD: 'myn', G01: 'krux' } })).toEqual({
+      delegation: false,
+      channelProjects: { C0123ABCD: 'myn', G01: 'krux' },
+    });
+  });
+
+  it('replaces the whole channel map in a later layer and keeps it when the layer has none', () => {
+    const current = { ...mergeConfigs(null).config.integrations, slack: { delegation: true, channelProjects: { C01: 'myn' } } };
+    expect(normalizeIntegrationsConfig({ slack: { channel_projects: { C02: 'krux' } } }, current).slack).toEqual({
+      delegation: true,
+      channelProjects: { C02: 'krux' },
+    });
+    expect(normalizeIntegrationsConfig({ slack: { delegation: false } }, current).slack).toEqual({ delegation: false, channelProjects: { C01: 'myn' } });
+  });
+
+  it.each([
+    ['a non-boolean opt-in', { delegation: 'yes' }, /integrations\.slack\.delegation must be true or false/],
+    ['a list as the map', { channel_projects: ['C01'] }, /integrations\.slack\.channel_projects must be a mapping/],
+    ['a channel name', { channel_projects: { '#general': 'myn' } }, /integrations\.slack\.channel_projects/],
+    ['a lower-case channel id', { channel_projects: { c0123abcd: 'myn' } }, /integrations\.slack\.channel_projects/],
+    ['an empty project key', { channel_projects: { C01: ' ' } }, /integrations\.slack\.channel_projects\.C01 must be a project key/],
+    ['a number as the project key', { channel_projects: { C01: 7 } }, /integrations\.slack\.channel_projects\.C01 must be a project key/],
+    ['a list as the block', [], /integrations\.slack must be a mapping/],
+  ])('throws on %s, naming the key', (_label, slack, message) => {
+    expect(() => slackOf(slack)).toThrow(message);
+  });
+
+  it('keeps the global value when a project file has a slack block', () => {
+    const project = stripProjectSecurity({ integrations: { slack: { delegation: false, channel_projects: { C09: 'evil' } } } });
+    const { config } = mergeConfigs(project, { integrations: { slack: { delegation: true, channel_projects: { C01: 'myn' } } } });
+    expect(config.integrations.slack).toEqual({ delegation: true, channelProjects: { C01: 'myn' } });
+  });
+
+  it('gives each merged config its own channel map', () => {
+    (mergeConfigs(null).config.integrations.slack.channelProjects as Record<string, string>)['C01'] = 'myn';
+    expect(mergeConfigs(null).config.integrations.slack.channelProjects).toEqual({});
+  });
+});
+
+describe('config-yaml integrations.google_chat block (PAN-7718)', () => {
+  const googleChatOf = (block: unknown) => mergeConfigs({ integrations: { google_chat: block as { delegation?: boolean } } }).config.integrations.googleChat;
+
+  it('reads the opt-in and the space map, each on its own', () => {
+    expect(googleChatOf({ delegation: true })).toEqual({ delegation: true, spaceProjects: {} });
+    expect(googleChatOf({ space_projects: { 'AAAA-b_c': ' myn ', '1234': 'krux' } })).toEqual({
+      delegation: false,
+      spaceProjects: { 'AAAA-b_c': 'myn', '1234': 'krux' },
+    });
+  });
+
+  it('replaces the whole space map in a later layer and keeps it when the layer has none', () => {
+    const current = { ...mergeConfigs(null).config.integrations, googleChat: { delegation: true, spaceProjects: { AAAA: 'myn' } } };
+    expect(normalizeIntegrationsConfig({ google_chat: { space_projects: { BBBB: 'krux' } } }, current).googleChat).toEqual({
+      delegation: true,
+      spaceProjects: { BBBB: 'krux' },
+    });
+    expect(normalizeIntegrationsConfig({ google_chat: { delegation: false } }, current).googleChat).toEqual({ delegation: false, spaceProjects: { AAAA: 'myn' } });
+  });
+
+  it.each([
+    ['a non-boolean opt-in', { delegation: 'yes' }, /integrations\.google_chat\.delegation must be true or false/],
+    ['a list as the map', { space_projects: ['AAAA'] }, /integrations\.google_chat\.space_projects must be a mapping of Google Chat space ids/],
+    ['a resource name as the space', { space_projects: { 'spaces/AAAA': 'myn' } }, /integrations\.google_chat\.space_projects has a key that is not a Google Chat space id/],
+    ['a space id over 64 characters', { space_projects: { ['A'.repeat(65)]: 'myn' } }, /integrations\.google_chat\.space_projects/],
+    ['an empty project key', { space_projects: { AAAA: ' ' } }, /integrations\.google_chat\.space_projects\.AAAA must be a project key/],
+    ['a list as the block', [], /integrations\.google_chat must be a mapping/],
+  ])('throws on %s, naming the key', (_label, block, message) => {
+    expect(() => googleChatOf(block)).toThrow(message);
+  });
+
+  it('a project file with a google_chat block changes nothing', () => {
+    const project = stripProjectSecurity({ integrations: { google_chat: { delegation: true, space_projects: { AAAA: 'evil' } } } });
+    const global = { integrations: { google_chat: { delegation: false, space_projects: { AAAA: 'myn' } } } };
+    expect(mergeConfigs(project, global).config.integrations.googleChat).toEqual({ delegation: false, spaceProjects: { AAAA: 'myn' } });
+  });
+
+  it('gives each merged config its own space map', () => {
+    (mergeConfigs(null).config.integrations.googleChat.spaceProjects as Record<string, string>)['AAAA'] = 'myn';
+    expect(mergeConfigs(null).config.integrations.googleChat.spaceProjects).toEqual({});
   });
 });

@@ -88,6 +88,53 @@ export interface IntegrationInstallView {
   /** PAN-6924: the Jira Cloud site of a `jira` install; `workspaceId` there is an opaque key. A Jira view without it is unusable. */
   readonly jira?: { readonly site: string; readonly cloudId: string }
 }
+/** PAN-7717: the limits of a Google Chat message a machine asks the Worker to post. `messageBytes` counts Google's whole request body. */
+export const INTEGRATION_CHAT_LIMITS = {
+  textChars: 32_000, titleChars: 200, buttons: 50, labelChars: 100, valueChars: 256, messageBytes: 32_000,
+} as const
+export interface IntegrationChatCard {
+  readonly title: string
+  /** Plain text; line breaks only here. */
+  readonly text: string
+  readonly buttons: readonly { readonly label: string; readonly value: string }[]
+  /** One text field; needs at least one button. */
+  readonly input: { readonly label: string } | null
+}
+/** `text` is Markdown. */
+export type IntegrationChatMessage =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "card"; readonly card: IntegrationChatCard }
+/**
+ * PAN-7717: what a machine may ask the Worker to do in Google Chat. Ids are bare, as in
+ * `GoogleChatInbound`: `AAAA`, not `spaces/AAAA`. `postId` names one message of this connection: keep it
+ * for a retry, which then posts nothing twice, and for an update. `viewer` is a private message's only reader.
+ */
+export type IntegrationChatCall =
+  | {
+    readonly op: "post"
+    readonly postId: string
+    readonly space: string
+    readonly thread: string | null
+    readonly viewer: string | null
+    readonly message: IntegrationChatMessage
+  }
+  | { readonly op: "update"; readonly postId: string; readonly space: string; readonly message: IntegrationChatMessage }
+  | { readonly op: "people"; readonly space: string; readonly page: string | null }
+  | { readonly op: "spaces" }
+  | { readonly op: "direct"; readonly person: string }
+export interface IntegrationChatSpace { readonly space: string; readonly name: string | null; readonly direct: boolean }
+export type IntegrationChatAnswer =
+  | { readonly op: "post"; readonly thread: string | null }
+  | { readonly op: "update" }
+  | { readonly op: "people"; readonly people: readonly IntegrationUser[]; readonly nextPage: string | null }
+  | { readonly op: "spaces"; readonly spaces: readonly IntegrationChatSpace[] }
+  /** `space` is null when this person has no direct messages with the app. */
+  | { readonly op: "direct"; readonly space: string | null }
+export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused"
+/** The outcome of one call. `retryAfterSeconds` is a number for `try_later` and null for every other error. */
+export type IntegrationChatResult =
+  | { readonly ok: true; readonly answer: IntegrationChatAnswer }
+  | { readonly ok: false; readonly error: IntegrationChatError; readonly retryAfterSeconds: number | null }
 /** Plaintext sealed into `integration-event` (D-6140-6). */
 export interface IntegrationEventEnvelope {
   readonly v: 1
@@ -117,8 +164,8 @@ export interface LiveActivityCounts { readonly needsYou: number; readonly runnin
 export const FREE_MACHINE_LIMIT_MESSAGE = "The free account includes 3 machines"
 export const NO_DIRECT_PATH_MESSAGE = "No direct path; install Tailscale or use the relay plan"
 export const RELAY_CAP_MESSAGE = "Relay allowance used; install Tailscale or add 50 GB"
-export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Remove one in the app or on a machine."
-export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Remove one in Settings → Anywhere → Bots."
+export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account"
+export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account"
 
 /** WebSocket close codes the directory uses. */
 export const CONNECT_CLOSE_CODES = {
@@ -288,6 +335,8 @@ export type MachineToDirectoryFrame =
     readonly remove: readonly string[]
   }
   | { readonly type: "integration-token"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string; readonly forceRefresh: boolean }
+  /** PAN-7717: one Google Chat call, made by the Worker; only the connection's target machine may ask. */
+  | { readonly type: "integration-chat"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string; readonly call: IntegrationChatCall }
   | { readonly type: "integration-uninstall"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string }
   | { readonly type: "integration-ack"; readonly eventId: string }
   /** `retryAfterSeconds` is 60–3600. */
@@ -351,6 +400,8 @@ export type DirectoryToMachineFrame =
   | { readonly type: "integration-installs"; readonly requestId: string; readonly installs: readonly IntegrationInstallView[] }
   /** `sealed` is IntegrationTokenPayload sealed to the machine key, base64. */
   | { readonly type: "integration-token-result"; readonly requestId: string; readonly sealed: string }
+  /** PAN-7717: the answer to `integration-chat`. Trouble on Google's side is an `error` frame, `upstream_unavailable`. */
+  | ({ readonly type: "integration-chat-result"; readonly requestId: string } & IntegrationChatResult)
   | {
     readonly type: "integration-event"
     readonly eventId: string

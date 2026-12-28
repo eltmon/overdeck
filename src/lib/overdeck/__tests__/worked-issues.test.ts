@@ -13,7 +13,7 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../projects.js')>()),
   getProjectSync: (key: string) => (key === 'app' ? { name: 'app', path: project.path } : null),
   findProjectByPath: () => null,
-  resolveProjectFromIssueSync: (issueId: string) => (/^PAN-\d+$/.test(issueId) ? { projectKey: 'app' } : null),
+  resolveProjectFromIssueSync: (issueId: string) => (/^(?:PAN-\d+|(?:US|F)\d+)$/.test(issueId) ? { projectKey: 'app' } : null),
 }));
 
 import { listPullRequestLinksForConversations } from '../conversation-pull-requests.js';
@@ -95,6 +95,16 @@ describe('readWorkedIssues', () => {
       { issueId: 'PAN-1', at: at(10), by: 'commits' },
       { issueId: 'PAN-2', at: at(0), by: 'issue' },
     ]);
+  });
+
+  it('reads a Rally id only behind feature/ or strike/ (PAN-6605)', async () => {
+    seed('builder');
+    git('switch', '-q', '-c', 'f5-key-handling');
+    commit(10, 'conv-builder');
+    expect(await read('builder')).toBeUndefined();
+    git('switch', '-q', '-c', 'feature/us100-x');
+    commit(20, 'conv-builder');
+    expect(await read('builder')).toEqual([{ issueId: 'US100', at: at(20), by: 'commits' }]);
   });
 
   it('takes the newest signed commit below an unsigned merge at the tip', async () => {

@@ -1,0 +1,803 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T22:38:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6601: Slack bot: run work from a mention or DM, and post the PR and the answer back to the thread",
+    "updated": "2026-12-27T22:46:18.621Z"
+  },
+  "plan": {
+    "id": "pan-6601",
+    "title": "Slack bot: run work from a mention or DM, and post the PR and the answer back to the thread",
+    "status": "running",
+    "uid": "a528ea48-7aa2-4fbe-a390-22ff503ab815",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T22:38:16Z",
+    "updated": "2026-12-27T22:46:18.621Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6601",
+        "label": "PAN-6601",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "slack",
+      "integrations",
+      "delegation",
+      "dashboard-server"
+    ],
+    "narratives": {
+      "Problem": "The connect Worker receives Slack mentions, direct messages, replies and clicks and seals them to the machine, but the machine has no Slack handler. A request is recorded and nothing runs, although the thread says that work is starting.",
+      "Proposal": "A Slack handler behind integrations.slack.delegation starts, resumes or joins an issue's agent, or opens a project conversation, and passes thread replies on. A relay posts the answer, the pull request and the result in the thread. It reuses the delegation module, the conversation doors, the token client and the network door that Linear, GitHub and Jira use.",
+      "NonGoals": "- Questions and permission prompts by direct message, and their buttons (PAN-6602)\n- Settings, pan integrations, the member list, the editor for channel projects and configuration/slack.mdx (PAN-6603)\n- Registering the Slack app, setting secrets, deploying the Worker or a live check in Slack (PAN-6604)\n- Any change in services/connect or packages/contracts\n- A stop command from Slack\n- Reading a thread again after the start, or with more than one request\n- Asking GitHub anything from this code\n- A post for every state change, or when an issue is ready to merge\n- Editing or removing the project buttons after a click"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The hook IntegrationHandler.recorded posts the notice when the opt-in is off",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "One thread record holds an issue run and a conversation side by side; a second issue in the same thread is refused",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A message that names one issue id starts the issue also when it is a question",
+        "rationale": "PRD D-6: the issue says that an issue id starts the issue. An operator who wants questions about an issue answered in a conversation can change this rule in slack-request.ts."
+      },
+      {
+        "summary": "A project named in the text counts only after in, project or repo and before the end or punctuation, or before a colon or comma at the start",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "\"thanks\" and similar messages start nothing and get a short help text",
+        "rationale": "PRD D-8; PAN-6141 D-21 left this choice to this plan"
+      },
+      {
+        "summary": "The request text waits in memory while the project question is open, and is lost on a restart",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The conversation answers and does not edit files or start pipelines",
+        "rationale": "PRD D-15, the same rule as Linear's mention conversation"
+      },
+      {
+        "summary": "\"Linked and allowed people\" means the installer and the install's allowlist",
+        "rationale": "PRD D-5; epic D-4 in the body of PAN-6139 says the same."
+      },
+      {
+        "summary": "The post when an issue is ready to merge is left out",
+        "rationale": "The issue asks for sparse posts: pull request opened, done, failed, or the answer."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-conversation-doors",
+        "title": "Move the conversation doors and the answer reading out of the Linear modules",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6601",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "slack-handler",
+            "slack-relay"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/__tests__/delegation-conversations.test.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delegation-conversations.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The new test file and the three unchanged Linear test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6601.md: move the create and message doors and the turn decision into delegation-conversations.ts and make Linear use them."
+        },
+        "items": [
+          {
+            "id": "shared-conversation-doors.ac1",
+            "title": "readTurn returns waiting, unreadable, ended, timed_out, no_answer or answered for the conversation states that the Linear relay tells apart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-conversation-doors.ac2",
+            "title": "The Linear relay posts the same bodies and logs the same outcome codes: linear-conversation-relay.test.ts passes with no edit to the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-conversation-doors.ac3",
+            "title": "The create door accepts a request without an issue id and then sends no issueId to handleConversationCreate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "opt-in-and-recorded-hook",
+        "title": "Add the Slack opt-in, the channel map and the intake hook for recorded requests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/config-yaml/__tests__/integrations.test.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/integrations.test.ts src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/integration-handlers.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts and factory-intake.test.ts pass with the new cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6601.md: add integrations.slack to the config reader and call an optional recorded hook after a dashboard effect was recorded."
+        },
+        "items": [
+          {
+            "id": "opt-in-and-recorded-hook.ac1",
+            "title": "Config with no integrations.slack block returns delegation false and an empty channelProjects map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opt-in-and-recorded-hook.ac2",
+            "title": "The config merge refuses integrations.slack from a project config file: the merged config returns the global value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opt-in-and-recorded-hook.ac3",
+            "title": "The config reader rejects a delegation value that is not a boolean, a malformed channel id and an empty project key, each with an error that contains the config key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opt-in-and-recorded-hook.ac4",
+            "title": "When the intake has stored a dashboard effect it calls recorded once, and it does not call it when the same event is delivered again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opt-in-and-recorded-hook.ac5",
+            "title": "A recorded hook that throws leaves the answer to the directory an ack and the stored request unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-client",
+        "title": "Add the machine's Slack Web API client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "expected_outputs": [
+            "slack-web-api.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6601.md: write slack-web-api.ts with post, postEphemeral and readThread over the network door and the token client."
+        },
+        "items": [
+          {
+            "id": "slack-client.ac1",
+            "title": "An HTTP 200 answer with ok false and token_revoked rejects with ProviderUnauthorizedError, so withToken retries once with a forced refresh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-client.ac2",
+            "title": "The client rejects HTTP 429, no answer within 10 s and channel_not_found with the SlackApiError codes rate_limited, unavailable and refused, and isSlackTransient returns true for the first two only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-client.ac3",
+            "title": "readThread asks in the foreground lane with limit 15 and the given time as latest, and returns each message with fromBot set for the bot's own posts and more set when Slack has more messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-client.ac4",
+            "title": "A post with buttons sends a section and one actions block with labels of at most 75 characters, with link and media unfurls off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-client.ac5",
+            "title": "No rejected error's message contains the token or text from Slack's answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thread-records",
+        "title": "Add the Slack thread record store",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-threads.ts",
+            "src/dashboard/server/services/__tests__/slack-threads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-threads.test.ts"
+          ],
+          "expected_outputs": [
+            "slack-threads.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-6601.md: write slack-threads.ts on the pattern of jira-delegations.ts."
+        },
+        "items": [
+          {
+            "id": "thread-records.ac1",
+            "title": "A new store instance on the same file returns the record that another instance stored, and the file has mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-records.ac2",
+            "title": "pending returns the records with starting, issue or conversation.turn set and no others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-records.ac3",
+            "title": "Records that are not live are dropped 30 days after their last change; live records of the same age are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-records.ac4",
+            "title": "A file that does not parse is moved aside to a .corrupt-<ms> name and the store starts empty; another read error rejects and the file stays as it was",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "request-reading",
+        "title": "Read what a Slack message asks for, and build the texts and prompts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "slack-handler"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/factory-github.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts"
+          ],
+          "expected_outputs": [
+            "slack-request.test.ts passes, and the GitHub delegation tests pass unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It writes a new pure module and its test. Its only edit to an existing file is the name of one export in factory-github.ts, which no other item touches."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-6601.md: write the pure module slack-request.ts: issue and project resolution, buttons, prompts, answer cleaning and SLACK_TEXT."
+        },
+        "items": [
+          {
+            "id": "request-reading.ac1",
+            "title": "\"fix PAN-123\" returns that issue; \"fix the utf-8 bug\" returns no issue; two different known ids return several_issues; a link to a repository that no project owns returns unknown_link; a Linear link returns its identifier as the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-reading.ac2",
+            "title": "In a channel mapped to project myn, the reader returns myn for \"fix the web page\" and \"a typo in the web page\" although a project called web exists, and returns krux for \"krux: why is CI red?\" and \"why is CI red in krux?\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-reading.ac3",
+            "title": "The prompt puts the request and the thread in separate envelopes, marks each thread line as requester, another person or Overdeck, and an issue id that stands only in the thread is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-reading.ac4",
+            "title": "\"thanks\", \"ok\" and an empty mention return nothing to do, and \"thanks, now fix PAN-123\" returns the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-reading.ac5",
+            "title": "safeAnswer replaces a secret-shaped value and breaks <!channel>, <@U1> and <#C1>, and returns at most 12,000 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-handler",
+        "title": "Handle starts, replies and project buttons from Slack",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "factory-slack.test.ts passes",
+            "The delivery audit passes with no new KNOWN_CALL_SITES row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "wiring-and-docs"
+          ],
+          "acJustification": "The item decides who and what may start an agent. Each criterion is one separate path of the same handler, and the handler cannot be reverted in parts.",
+          "parallelSafeReason": "It writes only its own new module and test. wiring-and-docs edits both later, and an edge orders the two."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-6601.md: write factory-slack.ts: claim the thread record, answer the intake, then start the issue, the conversation or the reply."
+        },
+        "items": [
+          {
+            "id": "slack-handler.ac1",
+            "title": "A mention with one issue id launches start --plan auto, resume, or nothing when the agent already runs, sends the request to the agent once after the launch, and never passes --force; the same event delivered twice through the intake launches once; a second mention of the same issue after its agent stopped resumes it and keeps the run's posted keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac2",
+            "title": "A question in a mapped channel creates one conversation in that project; with no project the thread gets one button per registered project, up to 25",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac3",
+            "title": "When an allowed person replies, the handler sends the text to the thread's agent with the key slack:<event id>, or to its conversation; a reply in a thread without work posts nothing and starts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac4",
+            "title": "When Slack refuses the thread read, the thread gets threadNotRead and the work starts from the message alone; a message that is the thread's root causes no thread read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac5",
+            "title": "With the opt-in off install returns no capability, a start posts the off text and a reply posts nothing; a blocked agent, a closed issue, a failed launch and a failed conversation each post their text from the SLACK_TEXT table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac6",
+            "title": "When another person clicks a project button nothing starts and that person gets notYours; two clicks by the requester create one conversation, and the second gets choiceClosed; a click after a restart gets textLost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac7",
+            "title": "The handler marks the key as starting in memory before it writes the record: a relay pass between the two posts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac8",
+            "title": "When two allowed people start work in one thread, each prompt names the person of that message as the requester and marks the other person's lines as another person",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-handler.ac9",
+            "title": "When the agent has stopped, three replies post noAgent once, and a mention that names the issue resumes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-relay",
+        "title": "Post the answer, the pull request and the result in the thread",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-thread-relay.test.ts"
+          ],
+          "expected_outputs": [
+            "slack-thread-relay.test.ts passes on fake timers"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "It writes only its own new module and test, and it never imports the handler."
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-6601.md: write slack-thread-relay.ts, which reconciles the live thread records every 10 seconds."
+        },
+        "items": [
+          {
+            "id": "slack-relay.ac1",
+            "title": "When the conversation's turn ends its last message is posted once in the thread and later passes post nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-relay.ac2",
+            "title": "When the pull request opens, the relay posts its link once; when the issue is merged or closed, it posts that once and ends the run; a merged state seen first in a run posts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-relay.ac3",
+            "title": "When the derived attention is work-not-started, the relay posts one notStarted line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-relay.ac4",
+            "title": "When a record is left in starting by an earlier process, the relay posts the interrupted text once and launches nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-relay.ac5",
+            "title": "When a post fails in a transient way the relay preserves the turn for the next pass, and it gives up after 20 attempts; a pass asks Slack nothing while slack.com is resting or the opt-in is off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiring-and-docs",
+        "title": "Wire Slack into the primary dashboard's boot and document it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T22:38:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6601",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/issue-trackers.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6601.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "npm run lint:docs",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "factory-slack.test.ts passes with a case for start and stop",
+            "lint:docs and lint:circular report no problem"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-6601.md: add startSlackDelegation, call it and its undo in anywhere-boot.ts, and update the documents and the changelog."
+        },
+        "items": [
+          {
+            "id": "wiring-and-docs.ac1",
+            "title": "startSlackDelegation registers a handler for slack and starts the relay, and the function it returns unregisters the handler and stops the relay's timer; startAnywhere calls it before the intake starts and stopAnywhere calls the undo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiring-and-docs.ac2",
+            "title": "docs/CONNECT-SERVICE.md contains both config keys, the order in which the project is found, the record file, every post the machine makes and the limit of one thread read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiring-and-docs.ac3",
+            "title": "configuration/issue-trackers.mdx contains no sentence that says machines do not act on Slack, and says that a Slack install still needs PAN-6603",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiring-and-docs.ac4",
+            "title": "changelog.d/pan-6601.md holds one entry under New that npm run lint:docs accepts and that says that connecting a Slack workspace from Overdeck still needs PAN-6603",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-conversation-doors",
+        "to": "slack-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-conversation-doors",
+        "to": "slack-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-conversation-doors",
+        "to": "thread-records",
+        "type": "blocks"
+      },
+      {
+        "from": "opt-in-and-recorded-hook",
+        "to": "slack-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "opt-in-and-recorded-hook",
+        "to": "slack-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "opt-in-and-recorded-hook",
+        "to": "request-reading",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-client",
+        "to": "slack-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-client",
+        "to": "slack-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-client",
+        "to": "request-reading",
+        "type": "blocks"
+      },
+      {
+        "from": "thread-records",
+        "to": "slack-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "thread-records",
+        "to": "slack-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "request-reading",
+        "to": "slack-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "request-reading",
+        "to": "slack-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-handler",
+        "to": "wiring-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-relay",
+        "to": "wiring-and-docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-6601-slack-bot-run-work-from-a-mention-or-dm-and-post-the-pr-and-the-answer-back-to-the-thread.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -1,0 +1,645 @@
+/**
+ * What every chat provider's delegation handler does (PAN-6601 WI-6, shared since PAN-7718 WI-1).
+ *
+ * An adapter (`factory-slack.ts`) decodes the command, reads the request in the message and calls one
+ * method here per message or click. Everything about the provider is behind `ChatPort`: how a record
+ * names its thread, how a post is made, and the texts. Nothing here knows a provider.
+ *
+ * - `start`: a message that names an issue starts it like `pan start <ID> --plan auto`, resumes it, or
+ *   joins the agent that already runs. One that names none opens a conversation in the project it is
+ *   about, and asks which project with buttons when nothing tells. In a thread that already has work
+ *   it is a reply instead.
+ * - `steer`: a plain reply in the thread. It reaches the thread's agent, else its conversation.
+ *   Without either it is dropped: people talk in old threads.
+ * - `answer`: a click on a project button. Only the person who asked can choose.
+ * - `stop`: ends the work of its own record and of no other, where the provider offers it (`ChatPort.stop`).
+ *   The agent of an issue is killed only from the thread that started it last, because the kill ends
+ *   every agent of the issue; any other thread stops following it.
+ * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
+ *
+ * Claim, answer, then work. The intake takes one event at a time, so a method writes `starting` to the
+ * thread's record, returns `done`, and does the rest on one chain per thread. A failed record write
+ * throws, so the event comes again, and nothing has run. The thread's key is in the in-memory
+ * `starting` count before the record says so, and leaves it after the record is cleared, so the relay
+ * (`chat-thread-relay.ts`) never reports a live start as interrupted. Two threads that start one issue
+ * meet on a chain per issue, so it is launched once.
+ *
+ * The request text of an open project question waits in memory only. Logs carry one line per outcome,
+ * `[<log tag>] <deliveryId> <outcome>`: never a text, a name or a token.
+ */
+import { randomUUID } from 'node:crypto';
+
+import type { DerivedIssueState } from '@overdeck/contracts';
+
+import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import {
+  agentMessage,
+  conversationPrompt,
+  conversationReply,
+  parseProjectChoice,
+  projectButtons,
+  type ChatButton,
+  type ChatName,
+  type ChatPromptInput,
+  type ChatRequest,
+  type ChatTexts,
+  type ChatThreadMessages,
+} from './chat-request.js';
+import { hasWork, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
+import {
+  deliverOnce,
+  DeliveryQueue,
+  InflightStarts,
+  launchIssueCommand,
+  messageIssueAgent,
+  runningAgentOf,
+  workAgentAction,
+  type LaunchedCommand,
+  type MessageAgent,
+  type WorkAgentAction,
+} from './delegation-agents.js';
+import { defaultCreateConversation, defaultMessageConversation, type DoorAnswer } from './delegation-conversations.js';
+import type { IntegrationHandlerOutcome } from './integration-handlers.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
+import { conversationLastMessageId } from './linear-conversation-activity.js';
+import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
+
+/** How many requests wait in memory for their project. */
+export const WAITING_REQUESTS_MAX = 100;
+
+/** One message or click and the record it belongs to. A provider adds where it was written. */
+export interface ChatAsk {
+  /** The key of the record. */
+  readonly key: string;
+  readonly installationId: string;
+  readonly eventId: string;
+  readonly deliveryId: string;
+  /** The provider's id of the person. */
+  readonly requester: string;
+  /** The message as a person reads it, or the value of the clicked button. */
+  readonly text: string;
+  /** The text of the message it quotes: background, never the request. */
+  readonly quoted?: string | null;
+}
+
+export interface ChatPost {
+  /** Names the post within its record; the same for a post that is made again. */
+  readonly what: string;
+  readonly text: string;
+  readonly buttons?: readonly ChatButton[];
+}
+
+export interface ChatStopTexts {
+  readonly cancelled: string;
+  readonly nothingRuns: string;
+  readonly stopped: (id: string) => string;
+  /** The issue's agent was started from somewhere else, and keeps running. */
+  readonly unfollowed: (id: string) => string;
+  readonly notStopped: (id: string) => string;
+  readonly conversationStopped: string;
+  readonly conversationNotStopped: string;
+}
+
+/** What a provider does in its own way. `R` is its record and `A` its message. */
+export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
+  readonly name: ChatName;
+  /** Opens every log line: `slack-agent`. */
+  readonly logTag: string;
+  /** The caller name a message to an agent carries: `slack-reply`. */
+  readonly caller: string;
+  /** Stands before the event id in the key of such a message: `slack`. */
+  readonly dedupPrefix: string;
+  /** How many project buttons one post can hold. */
+  readonly buttonsMax: number;
+  readonly texts: ChatTexts;
+  newRecord(ask: A, now: number): R;
+  /** The message without the app's mention, to compare with a project's name. */
+  plainText(ask: A): string;
+  /** The messages of the thread before this one; null when there are none. Rejects when the provider refuses. */
+  earlierMessages(ask: A): Promise<ChatThreadMessages | null>;
+  post(ask: A, post: ChatPost): Promise<void>;
+  /** Only the person who wrote or clicked sees it. */
+  tellPerson(ask: A, post: ChatPost): Promise<void>;
+  /** A failed post that a later try may not meet. */
+  isTransient(error: unknown): boolean;
+  /** Absent: "stop" is an ordinary message. */
+  readonly stop?: {
+    readonly texts: ChatStopTexts;
+    conversation(name: string): Promise<DoorAnswer>;
+    /** Every record of this provider that follows the issue. */
+    runsOf(issueId: string): Promise<readonly R[]>;
+  };
+}
+
+export interface ChatDelegationDeps<R extends ChatThreadRecord> {
+  readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
+  listProjects(): Promise<readonly ProjectEntry[]>;
+  resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
+  derivedState(issueId: string): DerivedIssueState | null;
+  workAgentAction(issueId: string): Promise<WorkAgentAction>;
+  runningAgentOf(issueId: string): Promise<string | null>;
+  launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  readonly messageAgent: MessageAgent;
+  createConversation(body: { readonly message: string; readonly projectKey: string }): Promise<DoorAnswer>;
+  messageConversation(name: string, message: string): Promise<DoorAnswer>;
+  conversationLastMessageId(name: string): Promise<string | null>;
+  now(): number;
+  newId(): string;
+  log(line: string): void;
+}
+
+/** The machine's own agents, conversations and projects. */
+export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 'store'> {
+  return {
+    listProjects: listProjectsAsync,
+    resolveProject: (issueId) => resolveProjectFromIssueSync(issueId),
+    derivedState: (issueId) => getSharedIssueService().getDerivedState(issueId),
+    workAgentAction,
+    runningAgentOf,
+    launch: launchIssueCommand,
+    messageAgent: messageIssueAgent,
+    createConversation: defaultCreateConversation,
+    messageConversation: defaultMessageConversation,
+    conversationLastMessageId,
+    now: Date.now,
+    newId: randomUUID,
+    log: (line) => console.info(line),
+  };
+}
+
+const DONE: IntegrationHandlerOutcome = { kind: 'done' };
+
+function promptInput(ask: ChatAsk, thread: ChatThreadMessages | null): ChatPromptInput {
+  return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null };
+}
+
+export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
+  private readonly inflight = new InflightStarts();
+  /** One chain per thread, and one per issue. */
+  private readonly threads = new DeliveryQueue();
+  private readonly issues = new DeliveryQueue();
+  /** How many claims of a thread are still being worked on. */
+  private readonly starting = new Map<string, number>();
+  /** The requests that wait for their project, by choice id, oldest first. */
+  private readonly waiting = new Map<string, A>();
+  private readonly pending = new Set<Promise<void>>();
+
+  constructor(
+    private readonly port: ChatPort<A, R>,
+    private readonly deps: ChatDelegationDeps<R>,
+  ) {}
+
+  isStarting(key: string): boolean {
+    return this.starting.has(key);
+  }
+
+  async idle(): Promise<void> {
+    while (this.pending.size > 0) await Promise.all([...this.pending]);
+  }
+
+  // ---- what the adapter calls; nothing here waits for the provider or an agent ----
+
+  /** A message that may start work. `request` is what the adapter read in it. */
+  async start(ask: A, request: ChatRequest, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+    const { texts } = this.port;
+    const record = await this.deps.store.get(ask.key);
+    switch (request.kind) {
+      case 'several_issues':
+        return this.notice(ask, texts.severalIssues, 'several_issues');
+      case 'unknown_link':
+        return this.notice(ask, texts.unknownLink, 'unknown_link');
+      case 'nothing':
+        return hasWork(record) ? this.done(ask, 'dropped') : this.notice(ask, texts.help, 'help');
+      case 'issue': {
+        const { issueId } = request;
+        if (record?.issue && record.issue.issueId !== issueId) return this.notice(ask, texts.oneIssue(record.issue.issueId), 'other_issue');
+        await this.claim(ask, null, (startId) => this.startIssue(ask, issueId, startId));
+        return this.done(ask, 'issue_claimed');
+      }
+      case 'project':
+      case 'unresolved':
+        break;
+    }
+    if (hasWork(record)) return this.queueReply(ask);
+    const chosen = this.chosenInWords(ask, record, projects);
+    if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
+    if (request.kind === 'project') {
+      await this.claim(ask, request.projectKey, (startId) => this.startConversation(ask, request.projectKey, startId));
+      return this.done(ask, 'conversation_claimed');
+    }
+    if (projects.length === 0) return this.notice(ask, texts.noProjects, 'no_projects');
+    return this.askForProject(ask, projects);
+  }
+
+  /** A reply in the thread, which never starts work. */
+  async steer(ask: A): Promise<IntegrationHandlerOutcome> {
+    const record = await this.deps.store.get(ask.key);
+    if (hasWork(record)) return this.queueReply(ask);
+    if (record?.choice) {
+      const chosen = this.chosenInWords(ask, record, await this.deps.listProjects());
+      if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
+    }
+    return this.done(ask, 'dropped');
+  }
+
+  /** A clicked project button. Its value comes from outside, so everything it says is checked. */
+  async answer(ask: A): Promise<IntegrationHandlerOutcome> {
+    const { texts } = this.port;
+    const clicked = parseProjectChoice(ask.text);
+    if (clicked === null) return this.done(ask, 'other_button');
+    const record = await this.deps.store.get(ask.key);
+    if (record?.choice?.id !== clicked.choiceId) return this.tellPerson(ask, texts.choiceClosed, 'choice_closed');
+    if (record.requestedBy !== ask.requester) return this.tellPerson(ask, texts.notYours, 'not_yours');
+    const projects = await this.deps.listProjects();
+    if (!projects.some((project) => project.key === clicked.projectKey)) return this.tellPerson(ask, texts.choiceClosed, 'unknown_project');
+    return this.choose(ask, clicked.choiceId, clicked.projectKey);
+  }
+
+  /** Ends the work of the record. An open project question is closed at once; the rest waits for its turn. */
+  async stop(ask: A): Promise<IntegrationHandlerOutcome> {
+    const { stop } = this.port;
+    if (stop === undefined) return { kind: 'failed', reason: 'unsupported_action' };
+    const record = await this.deps.store.get(ask.key);
+    const choice = record?.choice ?? null;
+    if (choice !== null && !hasWork(record)) {
+      await this.change(ask, (current) => (current.choice?.id === choice.id ? { choice: null } : null));
+      this.waiting.delete(choice.id);
+      return this.notice(ask, stop.texts.cancelled, 'question_cancelled');
+    }
+    this.queue(ask, () => this.stopWork(ask, stop));
+    return this.done(ask, 'stop_queued');
+  }
+
+  /** The request was recorded and nothing runs. */
+  recorded(ask: A): void {
+    this.notice(ask, this.port.texts.off, 'off');
+  }
+
+  // ---- the project question ----
+
+  private async askForProject(ask: A, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+    const { deps } = this;
+    const now = deps.now();
+    const choice = { id: deps.newId(), at: now };
+    const before = await deps.store.get(ask.key);
+    await deps.store.update(ask.key, (current) => ({ ...(current ?? this.port.newRecord(ask, now)), requestedBy: ask.requester, projectKey: null, choice }), now);
+    if (before?.choice) this.waiting.delete(before.choice.id);
+    this.waiting.set(choice.id, ask);
+    const [oldest] = this.waiting.keys();
+    if (this.waiting.size > WAITING_REQUESTS_MAX && oldest !== undefined) this.waiting.delete(oldest);
+    this.follow(this.post(ask, 'project_asked', this.port.texts.choose, projectButtons(choice.id, projects, this.port.buttonsMax)));
+    return this.done(ask, 'project_asked');
+  }
+
+  /** The person who asked wrote the project's key or name instead of clicking. */
+  private chosenInWords(ask: A, record: R | null, projects: readonly ProjectEntry[]): { choiceId: string; projectKey: string } | null {
+    if (!record?.choice || record.requestedBy !== ask.requester) return null;
+    const match = matchProjectAnswer(this.port.plainText(ask), projects);
+    return match === null ? null : { choiceId: record.choice.id, projectKey: match.key };
+  }
+
+  private async choose(ask: A, choiceId: string, projectKey: string): Promise<IntegrationHandlerOutcome> {
+    const { deps } = this;
+    const asked = this.waiting.get(choiceId);
+    if (asked === undefined) {
+      await deps.store.update(ask.key, (current) => (current?.choice?.id === choiceId ? { ...current, choice: null } : null), deps.now());
+      return this.notice(ask, this.port.texts.textLost, 'text_lost');
+    }
+    await this.claim(asked, projectKey, (startId) => this.startConversation(asked, projectKey, startId));
+    this.waiting.delete(choiceId);
+    return this.done(ask, 'project_chosen');
+  }
+
+  // ---- claims ----
+
+  /**
+   * Writes `starting`, then queues `work` on the thread's chain. `work` clears the mark itself when it
+   * writes what it started; whatever it leaves is cleared here. Throws when the record cannot be written.
+   */
+  private async claim(ask: A, projectKey: string | null, work: (startId: string) => Promise<void>): Promise<void> {
+    const { deps, starting } = this;
+    const { key } = ask;
+    const now = deps.now();
+    const startId = deps.newId();
+    const release = (): void => {
+      const left = (starting.get(key) ?? 1) - 1;
+      if (left > 0) starting.set(key, left);
+      else starting.delete(key);
+    };
+    starting.set(key, (starting.get(key) ?? 0) + 1);
+    try {
+      await deps.store.update(
+        key,
+        (current) => ({
+          ...(current ?? this.port.newRecord(ask, now)),
+          requestedBy: ask.requester,
+          projectKey: projectKey ?? current?.projectKey ?? null,
+          starting: { id: startId, at: now },
+          choice: null,
+        }),
+        now,
+      );
+    } catch (error) {
+      release();
+      throw error;
+    }
+    this.queue(ask, async () => {
+      try {
+        await work(startId);
+      } finally {
+        await this.change(ask, (current) => (current.starting?.id === startId ? { starting: null } : null)).finally(release);
+      }
+    });
+  }
+
+  private async change(ask: A, change: (current: R) => Partial<ChatThreadRecord> | null): Promise<void> {
+    await this.deps.store.update(
+      ask.key,
+      (current) => {
+        const changed = current === null ? null : change(current);
+        return current === null || changed === null ? null : { ...current, ...changed };
+      },
+      this.deps.now(),
+    );
+  }
+
+  // ---- work on the thread's chain ----
+
+  private async startIssue(ask: A, issueId: string, startId: string): Promise<void> {
+    // An earlier message of this thread may have started another issue since the claim.
+    const other = (await this.deps.store.get(ask.key))?.issue;
+    if (other && other.issueId !== issueId) {
+      return this.tell(ask, 'other_issue', this.port.texts.oneIssue(other.issueId));
+    }
+    const thread = await this.readThread(ask);
+    let runId: string | null = null;
+    try {
+      const run = await this.inTurn(issueId, () => this.joinOrLaunch(ask, issueId, startId));
+      if (run === null) return;
+      runId = run.runId;
+      await run.completion;
+    } catch {
+      this.log(ask, 'start_failed');
+      if (runId !== null) await this.change(ask, (current) => (current.issue?.runId === runId ? { issue: null } : null));
+      return this.post(ask, 'start_failed', this.port.texts.startFailed(issueId));
+    }
+    const agentId = await this.deps.runningAgentOf(issueId).catch(() => null);
+    await this.tellAgent(ask, issueId, agentId, thread);
+  }
+
+  /**
+   * On the issue's chain: joins the running agent, or launches one, after the run is in the record.
+   * `completion` settles when the launched command exits. Null when nothing may start; the thread
+   * knows why then.
+   */
+  private async joinOrLaunch(ask: A, issueId: string, startId: string): Promise<{ readonly runId: string; readonly completion: Promise<void> } | null> {
+    const { deps, inflight } = this;
+    if (deps.derivedState(issueId)?.state === 'closed') {
+      await this.tell(ask, 'issue_closed', this.port.texts.closed(issueId));
+      return null;
+    }
+    const running = inflight.get(issueId);
+    const action = running ? 'running' : await deps.workAgentAction(issueId);
+    if (action === 'blocked') {
+      await this.tell(ask, 'agent_blocked', this.port.texts.blocked(issueId));
+      return null;
+    }
+    const project = deps.resolveProject(issueId);
+    if (project === null) throw new Error('the project is gone');
+
+    const startedBy = action === 'running' ? null : { user: ask.requester, at: deps.now() };
+    let runId = deps.newId();
+    let hadRun = false;
+    await this.change(ask, (current) => {
+      // The same run goes on after a resume, so its pull request is not posted again.
+      const issue = current.issue?.issueId === issueId ? current.issue : null;
+      hadRun = issue !== null;
+      runId = issue?.runId ?? runId;
+      return {
+        // D-3 of PAN-6602: a thread that only joins an agent did not start it.
+        issue: issue === null ? { issueId, runId, startedBy, lastState: null, postedKeys: [] } : { ...issue, startedBy: startedBy ?? issue.startedBy },
+        projectKey: project.projectKey,
+        starting: current.starting?.id === startId ? null : current.starting,
+      };
+    });
+    if (action === 'running') {
+      this.log(ask, 'attached');
+      if (!hadRun) await this.post(ask, 'attached', this.port.texts.joined(issueId));
+      return { runId, completion: running?.completion ?? Promise.resolve() };
+    }
+    const resume = action === 'resume';
+    let completion: Promise<void>;
+    try {
+      ({ completion } = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: project.projectPath }));
+      this.log(ask, resume ? 'resumed' : 'started');
+    } catch (error) {
+      completion = Promise.reject(error);
+    }
+    inflight.track(issueId, completion);
+    return { runId, completion };
+  }
+
+  private async startConversation(ask: A, projectKey: string, startId: string): Promise<void> {
+    const { deps } = this;
+    const thread = await this.readThread(ask);
+    const sentAt = deps.now();
+    let name: string | null = null;
+    try {
+      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, promptInput(ask, thread)), projectKey });
+      const body = answer.body as { readonly name?: unknown } | null;
+      if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
+    } catch {
+      name = null;
+    }
+    if (name === null) {
+      return this.tell(ask, 'conversation_failed', this.port.texts.conversationFailed);
+    }
+    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0 } };
+    await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
+    this.log(ask, 'conversation');
+  }
+
+  private queueReply(ask: A): IntegrationHandlerOutcome {
+    this.queue(ask, async () => {
+      // Read now: an earlier message of the thread may still have been starting work.
+      const record = await this.deps.store.get(ask.key);
+      if (record?.issue) return this.replyToAgent(ask, record.issue);
+      if (record?.conversation) return this.replyToConversation(ask, record.conversation.name);
+      // The work ended while the message waited. Where "stop" can do that, the person is told.
+      if (this.port.stop) return this.tell(ask, 'reply_dropped', this.port.texts.notDelivered);
+      this.log(ask, 'reply_dropped');
+    });
+    return this.done(ask, 'reply_queued');
+  }
+
+  private async replyToAgent(ask: A, run: NonNullable<ChatThreadRecord['issue']>): Promise<void> {
+    // Another thread may be bringing the agent back right now.
+    await this.inflight.get(run.issueId)?.settled;
+    const agentId = await this.deps.runningAgentOf(run.issueId).catch(() => null);
+    if (agentId !== null) return this.tellAgent(ask, run.issueId, agentId, null);
+    this.log(ask, 'no_agent');
+    if (run.postedKeys.includes('noAgent')) return;
+    await this.post(ask, 'no_agent', this.port.texts.noAgent(run.issueId));
+    await this.change(ask, ({ issue }) =>
+      issue?.runId === run.runId && !issue.postedKeys.includes('noAgent') ? { issue: { ...issue, postedKeys: [...issue.postedKeys, 'noAgent'] } } : null,
+    );
+  }
+
+  private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null): Promise<void> {
+    const message = agentMessage(this.port.name, issueId, promptInput(ask, thread));
+    const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
+    this.log(ask, `message_${result}`);
+    if (result !== 'sent') await this.post(ask, `message_${result}`, result === 'saved' ? this.port.texts.saved : this.port.texts.notDelivered);
+  }
+
+  private async replyToConversation(ask: A, name: string): Promise<void> {
+    const { deps } = this;
+    const baselineMessageId = await deps.conversationLastMessageId(name).catch(() => null);
+    const sentAt = deps.now();
+    let status = 0;
+    try {
+      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, promptInput(ask, null))));
+    } catch {
+      status = 0;
+    }
+    if (status >= 200 && status < 300) {
+      this.log(ask, 'conversation_message_sent');
+      const turn = { sentAt, baselineMessageId, attempts: 0 };
+      return this.change(ask, ({ conversation }) => (conversation?.name === name ? { conversation: { ...conversation, turn } } : null));
+    }
+    if (status === 404 || status === 422) {
+      this.log(ask, 'conversation_ended');
+      await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
+      return this.post(ask, 'conversation_ended', this.port.texts.ended);
+    }
+    return this.tell(ask, 'conversation_message_failed', this.port.texts.notDelivered);
+  }
+
+  /** On the thread's chain, so behind a start of this thread. Each thing that ran gets one text. */
+  private async stopWork(ask: A, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<void> {
+    const record = await this.deps.store.get(ask.key);
+    const issue = record?.issue ?? null;
+    const conversation = record?.conversation ?? null;
+    // A run without an agent stays in the record, so its pull request is still posted.
+    const ran = issue !== null && (await this.inTurn(issue.issueId, () => this.stopIssue(ask, issue, stop)));
+    if (conversation !== null) return this.stopConversation(ask, conversation.name, stop);
+    if (!ran) await this.tell(ask, 'nothing_runs', stop.texts.nothingRuns);
+  }
+
+  /** On the issue's chain, so no other thread starts it meanwhile. False when no agent runs. */
+  private async stopIssue(ask: A, { issueId, runId, startedBy }: NonNullable<ChatThreadRecord['issue']>, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<boolean> {
+    const { deps } = this;
+    // A kill during `pan start` finds no agent, and the start then brings one up.
+    await this.inflight.get(issueId)?.settled;
+    const agentRuns = await deps.runningAgentOf(issueId).then((agentId) => agentId !== null, () => true);
+    if (!agentRuns) return false;
+    const forget = (): Promise<void> => this.change(ask, ({ issue }) => (issue?.runId === runId ? { issue: null } : null));
+    const startedLater = (at: number, { issue }: R): boolean => (issue?.startedBy?.at ?? 0) > at;
+    if (startedBy === null || (await stop.runsOf(issueId)).some((other) => startedLater(startedBy.at, other))) {
+      await forget();
+      await this.tell(ask, 'issue_unfollowed', stop.texts.unfollowed(issueId));
+      return true;
+    }
+    if (await this.kill(issueId)) {
+      await forget();
+      await this.tell(ask, 'issue_stopped', stop.texts.stopped(issueId));
+    } else {
+      await this.tell(ask, 'issue_not_stopped', stop.texts.notStopped(issueId));
+    }
+    return true;
+  }
+
+  /** `pan kill` also exits 0 when a kill failed, so only a missing agent counts. */
+  private async kill(issueId: string): Promise<boolean> {
+    const { deps } = this;
+    const project = deps.resolveProject(issueId);
+    if (project === null) return false;
+    try {
+      const { completion } = await deps.launch(['kill', issueId], { issueId, cwd: project.projectPath });
+      await completion;
+      return (await deps.runningAgentOf(issueId)) === null;
+    } catch {
+      return false;
+    }
+  }
+
+  private async stopConversation(ask: A, name: string, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<void> {
+    const status = await stop.conversation(name).then((answer) => answer.status, () => 0);
+    if ((status < 200 || status >= 300) && status !== 404) return this.tell(ask, 'conversation_not_stopped', stop.texts.conversationNotStopped);
+    await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
+    return this.tell(ask, 'conversation_stopped', stop.texts.conversationStopped);
+  }
+
+  /** The messages before this one, asked for once; null when there are none or the provider refuses. */
+  private async readThread(ask: A): Promise<ChatThreadMessages | null> {
+    try {
+      return await this.port.earlierMessages(ask);
+    } catch {
+      await this.tell(ask, 'thread_not_read', this.port.texts.threadNotRead);
+      return null;
+    }
+  }
+
+  // ---- plumbing ----
+
+  /** Runs `work` after the issue's earlier starts and passes its result or its error on. */
+  private async inTurn<T>(issueId: string, work: () => Promise<T>): Promise<T> {
+    let settled: { readonly value: T } | { readonly error: unknown } | null = null;
+    await this.issues.run(issueId, async () => {
+      settled = await work().then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+    });
+    const result = settled as { readonly value: T } | { readonly error: unknown } | null;
+    if (result !== null && 'value' in result) return result.value;
+    throw result?.error;
+  }
+
+  private queue(ask: A, work: () => Promise<void>): void {
+    this.follow(this.threads.run(ask.key, () => work().catch(() => this.log(ask, 'work_failed'))));
+  }
+
+  /** Runs after the intake got its answer. `work` never rejects. */
+  private follow(work: Promise<void>): void {
+    this.pending.add(work);
+    void work.finally(() => this.pending.delete(work));
+  }
+
+  /** One post; a failure is logged by kind. The event and the outcome name it, so a repeated one has the same `what`. */
+  private async post(ask: A, outcome: string, text: string, buttons?: readonly ChatButton[]): Promise<void> {
+    await this.sent(ask, this.port.post(ask, { what: `${ask.eventId}:${outcome}`, text, ...(buttons ? { buttons } : {}) }));
+  }
+
+  /** Logs the outcome and tells the thread. */
+  private tell(ask: A, outcome: string, text: string): Promise<void> {
+    this.log(ask, outcome);
+    return this.post(ask, outcome, text);
+  }
+
+  /** Only the person who clicked sees it. */
+  private tellPerson(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
+    this.follow(this.sent(ask, this.port.tellPerson(ask, { what: `${ask.eventId}:${outcome}`, text })));
+    return this.done(ask, outcome);
+  }
+
+  private sent(ask: A, post: Promise<void>): Promise<void> {
+    return post.catch((error: unknown) => this.log(ask, this.port.isTransient(error) ? 'post_transient' : 'post_permanent'));
+  }
+
+  /** The event is handled, and the thread is told so; nobody waits for the post. */
+  notice(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
+    this.follow(this.post(ask, outcome, text));
+    return this.done(ask, outcome);
+  }
+
+  /** The event is handled; `outcome` is a fixed code for the log. */
+  done(ask: A, outcome: string): IntegrationHandlerOutcome {
+    this.log(ask, outcome);
+    return DONE;
+  }
+
+  private log(ask: A, outcome: string): void {
+    this.deps.log(`[${this.port.logTag}] ${ask.deliveryId} ${outcome}`);
+  }
+}

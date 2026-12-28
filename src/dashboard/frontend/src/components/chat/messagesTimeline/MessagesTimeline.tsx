@@ -47,12 +47,14 @@ import { useTimelineJump } from './useTimelineJump';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { MessageBars } from '../messageBars/MessageBars';
 import { useBarJump } from '../messageBars/useBarJump';
+import { useQuestionsJump } from '../questions/ConversationQuestions';
+import { QuestionsLayer } from '../questions/QuestionsLayer';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
 import { useComposerStore } from '../../../lib/composerStore';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
-import { consumeNeedsYouPassage, revealNeedsYouPassage } from '../../../lib/needsYouPassage';
+import { consumeNeedsYouPassage, reportNeedsYouMessageMissing, revealNeedsYouPassage } from '../../../lib/needsYouPassage';
 import { WorkEntryRevealContext } from './backgroundTaskOutput';
 import {
   ALWAYS_UNVIRTUALIZED_TAIL_ROWS,
@@ -143,6 +145,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const workEntryReveal = useContext(WorkEntryRevealContext);
   const passageRevealCancelRef = useRef<(() => void) | null>(null);
   const bookmarksCtx = useConversationBookmarks();
+  // PAN-7670: only the conversation's own timeline, not the one of a subagent.
+  const questionsJump = useQuestionsJump();
   const jumpRequest = bookmarksEnabled ? bookmarksCtx?.jumpRequest ?? null : null;
   const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
   const flashRowId = flash?.rowId ?? null;
@@ -480,11 +484,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // it appears; the effect below then scrolls to it.
   const loadingTargetKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (targetMessageRow || !targetMessageKey || !targetMessageId || !history?.hasOlder || !onLoadOlderUntil) return;
+    if (targetMessageRow || !targetMessageKey || !targetMessageId) return;
+    // PAN-7710: rows are there and nothing older is left, so a Needs-you jump ends here.
+    if (rows.length > 0 && !history?.hasOlder) reportNeedsYouMessageMissing(targetMessageId);
+    if (!history?.hasOlder || !onLoadOlderUntil) return;
     if (loadingTargetKeyRef.current === targetMessageKey) return;
     loadingTargetKeyRef.current = targetMessageKey;
-    void onLoadOlderUntil(targetMessageId);
-  }, [targetMessageRow, targetMessageKey, targetMessageId, history?.hasOlder, onLoadOlderUntil]);
+    void onLoadOlderUntil(targetMessageId).then((found) => {
+      if (!found) reportNeedsYouMessageMissing(targetMessageId);
+    });
+  }, [targetMessageRow, targetMessageKey, targetMessageId, rows.length, history?.hasOlder, onLoadOlderUntil]);
 
   useEffect(() => {
     if (!targetMessageRow || !targetMessageKey) return;
@@ -494,10 +503,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     setFlash({ rowId: targetMessageRow.row.id, durationMs: TARGET_FLASH_MS });
     // PAN-6356: a Flywheel Needs-you jump carries a pending passage request —
     // highlight the item's own passage inside this row, not just the row.
-    const passageItem = targetMessageId ? consumeNeedsYouPassage(targetMessageId) : null;
+    const request = targetMessageId ? consumeNeedsYouPassage(targetMessageId) : null;
     const scrollRoot = scrollContainerRef.current;
-    if (passageItem && scrollRoot) {
-      passageRevealCancelRef.current = revealNeedsYouPassage(scrollRoot, targetMessageRow.row.id, passageItem);
+    if (request && scrollRoot) {
+      passageRevealCancelRef.current = revealNeedsYouPassage(scrollRoot, targetMessageRow.row.id, request.passage, request.onOutcome);
     }
     onTargetMessageHandled?.();
   }, [targetMessageRow, targetMessageKey, targetMessageId, scrollToRow, onTargetMessageHandled]);
@@ -526,6 +535,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const jumpThrough = { rows, hasOlder: history?.hasOlder === true, loadOlderUntil: onLoadOlderUntil, land: landOnRow };
   const barJump = useBarJump();
   useTimelineJump({ ...jumpThrough, request: barJump.request, settle: barJump.settle });
+  useTimelineJump({ ...jumpThrough, request: messageBarsEnabled ? questionsJump?.request ?? null : null, settle: (nonce, state) => questionsJump?.settle(nonce, state) });
   useTimelineJump({
     ...jumpThrough,
     request: jumpRequest,
@@ -748,6 +758,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         jump={barJump}
       />
     )}
+    {messageBarsEnabled && <QuestionsLayer scrollRef={scrollContainerRef} revealCancelRef={passageRevealCancelRef} visibleRange={visibleRange} />}
 
     {citationsEnabled && conversationName && (
       <CiteSelectionLayer conversationName={conversationName} rootRef={scrollContainerRef} />

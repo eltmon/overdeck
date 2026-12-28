@@ -28,6 +28,18 @@ export function projectIssuePrefixes(key: string, project: ProjectConfig): strin
 }
 
 /**
+ * PAN-6605: the prefixes whose issues pipeline membership reads, upper-case and
+ * without duplicates; empty when it cannot read the project. A GitHub project
+ * builds its ids as `<issue_prefix>-<number>`, so its `issue_prefixes` do not count.
+ */
+export function membershipIssuePrefixes(project: ProjectConfig): string[] {
+  const tracker = tryResolveProjectTrackerType(project);
+  if (tracker === null) return [];
+  return [...new Set([getIssuePrefix(project), ...(tracker === 'github' ? [] : project.issue_prefixes ?? [])]
+    .flatMap((prefix) => (prefix?.trim() ? [prefix.trim().toUpperCase()] : [])))];
+}
+
+/**
  * PAN-6887: whether only an issue prefix makes this project resolve to Linear.
  * Such a project may keep its issues on GitHub, so a person can connect it. A
  * multi-repo root is left out: one tracker cannot be read from several remotes.
@@ -75,4 +87,10 @@ export function trackerConflict(project: ProjectConfig): { tracker: 'linear' | '
 export function trackerConflictSentence(key: string, conflict: { tracker: 'linear' | 'rally'; repo: string }): string {
   const name = conflict.tracker === 'linear' ? 'Linear' : 'Rally';
   return `${key} names ${name} as its tracker, but Overdeck reads its issues from GitHub (${conflict.repo}): set \`tracker: github\` if the issues are on GitHub, or \`status_owner: tracker\` if the tickets are in ${name}.`;
+}
+
+/** Where the issues of a project are read, or null for a tracker that has no list here. */
+export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
+  const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
+  return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
 }

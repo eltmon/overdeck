@@ -87,6 +87,22 @@
   --bar-strong: var(--primary-ink);
 }
 
+/* PAN-7670: a new answer, or a question that waits for the operator. Over the colour of a bookmark. */
+.bar[data-answer] .line {
+  width: 16px;
+  height: 4px;
+}
+
+.bar[data-answer='new'] {
+  --bar-rest: var(--primary);
+  --bar-strong: var(--primary);
+}
+
+.bar[data-answer='waits'] {
+  --bar-rest: var(--warning);
+  --bar-strong: var(--warning);
+}
+
 /* A bookmark in a bar that looks like another message. */
 .tick {
   width: 3px;

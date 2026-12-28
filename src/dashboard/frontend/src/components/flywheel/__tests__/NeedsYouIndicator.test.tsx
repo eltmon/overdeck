@@ -53,9 +53,36 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
   });
 
+  it('names old and unreadable projects apart, without a "+" (PAN-7680)', () => {
+    useNeedsYouPush.setState({ gaps: { waiting: [], failed: [], old: [{ key: 'a', name: 'A' }], unreadable: [{ key: 'b', name: 'B' }] } });
+    renderIndicator([item('issue:PAN-1')]);
+    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
+    expect(trigger).toHaveTextContent('Needs you · 1');
+    expect(trigger).not.toHaveTextContent('1+');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('1 project not checked lately; B could not be checked.');
+    expect(trigger).toHaveAttribute('aria-label', '1 thing need you. 1 project not checked lately; B could not be checked.');
+  });
+
+  it('opens the Home of an unreadable project from the menu, by keyboard too (PAN-7746)', () => {
+    useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'dfai', name: 'DFAI' }] } });
+    renderIndicator([item('issue:PAN-1')]);
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    const name = screen.getByRole('menuitem', { name: 'DFAI' });
+    expect(name).toHaveFocus();
+    fireEvent.keyDown(name, { key: 'ArrowDown' });
+    expect(name).not.toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(name).toHaveFocus();
+    fireEvent.click(name);
+    expect(window.location.pathname).toBe('/command-deck/dfai');
+    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    window.history.pushState({}, '', '/');
+  });
+
   it.each([
-    ['is still being read', { waiting: [{ key: 'dfai', name: 'DFAI' }], failed: [] }, 'Not complete: still reading DFAI.'],
-    ['could not be read', { waiting: [], failed: [{ key: 'dfai', name: 'DFAI' }] }, 'Not complete: could not read DFAI.'],
+    ['is still being read', { waiting: [{ key: 'dfai', name: 'DFAI' }], failed: [], old: [], unreadable: [] }, 'Not complete: still reading DFAI.'],
+    ['could not be read', { waiting: [], failed: [{ key: 'dfai', name: 'DFAI' }], old: [], unreadable: [] }, 'Not complete: could not read DFAI.'],
   ])('one project that %s never hides the number of the others, and is named (PAN-7255)', (_case, gaps, line) => {
     useNeedsYouPush.setState({ gaps });
     const { unmount } = renderIndicator([item('issue:PAN-1'), item('issue:PAN-2')]);

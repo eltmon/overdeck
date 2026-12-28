@@ -135,6 +135,11 @@ export function idle(runtime: GitHubDelegationRuntime = defaultRuntime): Promise
   return runtime.idle();
 }
 
+/** Whether a start or resume launched here for the issue has not exited; the mirror then says `starting`. */
+export function githubStartInFlight(issueId: string, runtime: GitHubDelegationRuntime = defaultRuntime): boolean {
+  return runtime.inflight.get(issueId) !== undefined;
+}
+
 export interface GitHubDelegationDeps {
   config(): Promise<{ readonly repositories: readonly string[]; readonly assignee: string | null }>;
   /** `<app-slug>[bot]`, or null without an App; throws when the App cannot be read. */
@@ -174,7 +179,8 @@ export function currentGitHubMirror(): GitHubMirrorPort | null {
   return mirror;
 }
 
-const defaultProjects: GitHubProjectLookups = {
+/** The lookups over projects.yaml and GITHUB_REPOS; the Slack handler maps issue links with them too. */
+export const githubProjectLookups: GitHubProjectLookups = {
   repos: parseGitHubRepos,
   trackerOf: resolveTrackerType,
   repoOf: (issueId) => {
@@ -197,7 +203,7 @@ function defaultDeps(): GitHubDelegationDeps {
     permissionOf: repoPermission,
     ledger: currentIntegrationLedger,
     store: currentGitHubDelegations,
-    projects: defaultProjects,
+    projects: githubProjectLookups,
     runningAgent: runningAgentOf,
     pendingQuestions: pendingQuestionsOf,
     answerQuestion: answerQuestionAsOperator,

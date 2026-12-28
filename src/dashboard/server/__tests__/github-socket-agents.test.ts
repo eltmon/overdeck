@@ -15,7 +15,7 @@ import { forgetAgentReadsForTests } from '../github-socket-agents.js';
 import { startGitHubSocket } from '../github-socket.js';
 
 const { user } = vi.hoisted(() => ({ user: { token: 'gho_made-up' as string | null, forgotten: 0 } }));
-vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => user.token, forgetGhUserToken: () => { user.forgotten += 1; } }));
+vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => user.token, noteGhTokenRefused: () => { user.forgotten += 1; } }));
 
 interface Answer { status: number; headers: IncomingHttpHeaders; body: string }
 interface Asked { method?: string; body?: unknown; agent?: string; mode?: 'kept' | 'fresh'; headers?: Record<string, string> }

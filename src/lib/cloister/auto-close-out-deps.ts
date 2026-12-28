@@ -14,6 +14,7 @@ import { Effect } from 'effect';
 import { emitActivityEntryDurable } from '../activity-logger.js';
 import { getIssuePause } from '../agents/agent-state.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { gitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import { KeptAnswers } from '../kept-answers.js';
@@ -22,6 +23,7 @@ import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { isIssueResting } from '../projects/resting-issue.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
@@ -44,9 +46,10 @@ const kept = new KeptAnswers<KeptCloseOut>('close-out');
  * PAN-7419: the issue's own `updatedAt`, and the pull requests that name it. Not the newest change of the
  * repository: that one moves with every label and every merge, so nothing would ever count as unchanged.
  * Of an issue that spans projects, the pull requests of every member count (PAN-7441). Undefined when one of them is
- * not on GitHub, or the record of the members cannot be read.
+ * not on GitHub, or the record of the members cannot be read. `deferred` when the turn of one of the repositories has
+ * not come (PAN-7683).
  */
-export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined {
+export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): CloseOutChangeMark | 'deferred' | null | undefined {
   const local = gitHubLocalState();
   const repo = local && resolveGitHubPullRequestRepo(issueId);
   if (!local || !repo || !updatedAt) return undefined;
@@ -68,7 +71,9 @@ export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate
   const elsewhere = others.map(({ config, entry }) => knownPullRequests(local, config.github_repo!)
     ?.filter(({ key, headBranch }) => key.number === entry.adopted?.number || headBranch === memberSourceBranch(issueId, entry))
     .map((pr) => `${config.github_repo}${textOf(pr)}`) ?? null);
-  if (!home || elsewhere.some((known) => known === null)) return null;
+  if (!home || elsewhere.some((known) => known === null)) {
+    return [`${repo.owner}/${repo.repo}`, ...others.map(({ config }) => config.github_repo!)].some(isRepositoryDeferred) ? 'deferred' : null;
+  }
   const naming = home.filter(({ key, headBranch, title }) => key.number === adopted
     || branches.includes(headBranch ?? '') || branchNamesIssue(headBranch ?? '', issueId) || branchNamesIssue(title ?? '', issueId));
   return { updatedAt, pullRequests: [...naming.map(textOf), ...elsewhere.flatMap((known) => known ?? [])] };
@@ -215,7 +220,8 @@ export function productionAutoCloseOutDeps(
     listCandidates: () => withGitHubCaller('close-out', async () => {
       const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now()));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
-      return [...labelled, ...await listClosedByReferenceIssues(Date.now())];
+      // The kept lists still name the issues of a project that rests (PAN-7684).
+      return [...labelled, ...await listClosedByReferenceIssues(Date.now())].filter(({ issueId }) => !isIssueResting(issueId));
     }),
     changeMark: closeOutChangeMark,
     kept,
@@ -248,7 +254,8 @@ export function productionAutoCloseOutDeps(
     },
     readOpenLabels,
     readClosedLabels: (issueId) => withGitHubCaller('close-out', () => readClosedLabels(issueId)),
-    knowsWaiting: knowsWaitingIssues,
+    // Else an issue that is left out above would count as finished, and its entry would end.
+    knowsWaiting: (issueId) => !isIssueResting(issueId) && knowsWaitingIssues(issueId),
     setClosedTicketEntry: (issueId, entry) => emitActivityEntryDurable({
       id: `auto-close-out-closed:${issueId}`, source: 'cloister', issueId,
       ...(entry

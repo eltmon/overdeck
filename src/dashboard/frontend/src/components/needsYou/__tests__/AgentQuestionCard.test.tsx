@@ -11,7 +11,7 @@ vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
 
 import type { AgentQuestion } from '../../../lib/agentQuestions';
 import { acceptableQuestions } from '../../../lib/agentQuestions';
-import { AcceptRecommendations, AgentQuestionCard } from '../AgentQuestionCard';
+import { AcceptRecommendations, AgentQuestionAnswer, AgentQuestionCard } from '../AgentQuestionCard';
 
 function question(overrides: Partial<AgentQuestion> = {}): AgentQuestion {
   return {
@@ -48,6 +48,24 @@ describe('AgentQuestionCard', () => {
     expect(choices.map((c) => c.textContent)).toEqual(['Merge nowRecommendedIt ships tonight.', 'WaitIt ships next week.']);
     await userEvent.click(choices[0]);
     await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/answer', body: { answer: 'Merge now' } }]));
+  });
+
+  it('keeps the dialog recommendation distinct from the selected answer and sends typed text only on request', async () => {
+    const user = userEvent.setup();
+    wrap(<AgentQuestionAnswer question={question({ careful: true })} inDialog />);
+    const recommended = screen.getByRole('button', { name: /Recommended/ });
+    const other = screen.getByRole('button', { name: /Wait/ });
+    expect(recommended).toHaveAttribute('aria-pressed', 'false');
+    await user.click(other);
+    expect(other).toHaveAttribute('aria-pressed', 'true');
+    expect(recommended).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText('Your answer'), 'Tomorrow');
+    expect(posts).toEqual([]);
+    await user.click(send);
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/answer', body: { answer: 'Tomorrow' } }]));
   });
 
   it('asks for a second click on a careful question', async () => {

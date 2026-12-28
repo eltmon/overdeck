@@ -29,7 +29,7 @@ const firstLine = (error: unknown): string => (error instanceof Error ? error.me
  */
 export async function workLostByRemoval(path: string, issueId: string, commits: 'merged' | 'judged' | { projectPath: string }): Promise<string | null> {
   try {
-    const work = commits === 'merged' ? await checkWorkspaceUncommittedWork(path, issueId)
+    const work = commits === 'merged' ? await checkWorkspaceUncommittedWork(path, issueId, undefined, { oldIndexTempsAreCache: true })
       : commits === 'judged' ? await checkWorkspaceUncommittedWork(path, issueId, async (_id, dir) => (await gitEnvForFolder(dir)) ?? process.env, { heldBy: 'any-branch' })
         : await checkWorkspaceUncommittedWork(path, issueId, undefined, {
           heldBy: { mergeCovers: async () => await commitsLostByBranchRemoval(issueId, commits.projectPath) === null },

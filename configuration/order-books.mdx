@@ -18,7 +18,7 @@ Use an order book when the order of work matters: a migration, a refactor that m
   alt="The Order books page: the book list grouped Active, Queued and Drafts on the left, and the active Workflow redesign book with its parallel lane and one-at-a-time lane, each issue showing its full title and one status such as Working, In review or Waiting for a free slot"
 />
 
-The page lists your books on the left and the selected book on the right: its phase, what the phase means, the actions that apply, and one issue list with the parallel lane above the one-at-a-time lane.
+The page lists your books on the left and the selected book on the right: its phase, what the phase means, the actions that apply, and one issue list with the parallel lane above the one-at-a-time lane. It shows the books of one project, or of [all projects](#pick-the-project) at once.
 
 ## Order books and the backlog
 
@@ -51,14 +51,14 @@ The page shows each book in one phase. Overdeck derives the phase from the book'
 
 Only one book is active at a time. Queue order is the order the books were created; to run a later book first, move the books ahead of it back to draft.
 
-A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page marks the book **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
+A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page lists the book under **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
 
-A draft can be finished too, for example when its issues landed one by one before you queued it. When a draft has nothing left to start and no problem to fix, the page marks it **Finished**, says "All 9 landed. Nothing left to start.", and offers **Archive** in place of **Queue book**.
+A draft can be finished too, for example when its issues landed one by one before you queued it. When a draft has nothing left to start and no problem to fix, the page lists it under **Finished**, marks it **Finished**, says "All 9 landed. Nothing left to start.", and offers **Archive** in place of **Queue book**.
 
 <ThemedImage
   light="/images/order-books/finished-draft-light.png"
   dark="/images/order-books/finished-draft-dark.png"
-  alt="A finished draft on the Order books page: the tag Finished, the sentence All 9 landed. Nothing left to start, Archive as the main button, nine issues with the status Landed, and the Add issues panel with backlog issues numbered 1 to 3"
+  alt="A finished draft on the Order books page: the tag Finished, the sentence All 9 landed. Nothing left to start, Archive as the main button, nine issues with the status Landed, the Add issues panel with backlog issues numbered 1 to 3, and the book list folded to one line above it"
 />
 
 ## When to plan an issue
@@ -125,7 +125,7 @@ A tag only names a commit in the producer's Git repository. Overdeck checks the 
 Open **Order books** in the dashboard, or go directly to `/orders`.
 
 1. Click **+ New book**, enter a name, and click **Create book**.
-2. Add issues from the **Add issues** panel. With an empty search it lists the top of your backlog, numbered from 1: only open issues that nobody works on, that are not merged or parked, and that are in no other book. Type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project — a warning names it instead.
+2. Add issues from the **Add issues** panel. It opens by itself for a new book; for any other book, click **+ Add issues**. While it is open and the page is not wide enough for a third column, the book list folds to one line such as `4 books, 2 drafts`. Click that line to see the list. With an empty search the panel lists the top of your backlog, numbered from 1: only open issues that nobody works on, that are not merged or parked, and that are in no other book. Type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project — a warning names it instead.
 3. Put work that can overlap in the **Parallel lane**. Put work that would collide in the **One-at-a-time lane**.
 4. Drag rows to change their order, or use **Run one at a time** and **Run in parallel** on a row to move it between lanes.
 5. Fix everything the problems box lists, then click **Queue book**. Issues that have already landed are never in that list, so a partly finished draft can be queued as it is. The book becomes queued, and active once the books ahead of it finish, are archived, or are moved back to draft.
@@ -140,9 +140,13 @@ You can promote an issue without leaving its current view:
 - **Add to order book** appears in the shared issue action menu used by the board and issue drawer. On an epic (the `epic` label or an `[EPIC]` title prefix) it opens a preview of the epic's children in build order, with each one's prerequisites, and adds them all on confirm.
 - Backlog rows expose **+ Order book** and ask only whether the issue belongs in Lane A or Lane B.
 
-These are narrow add actions. Editing, ordering and phase changes stay on `/orders`. An issue that belongs to a book shows its position, such as `A3`, and links to `/orders?book=<id>`.
+These are narrow add actions. Editing, ordering and phase changes stay on `/orders`. An issue that belongs to a book shows its position, such as `A3`, and links to `/orders?project=<key>&book=<id>`.
 
 ## Read the page
+
+### The book list
+
+The list groups the books as **Active**, **Queued**, **Drafts**, **Finished** and a closed **Archived** group. A draft or a queued book with nothing left to do stands under **Finished**: open it and click **Archive** to tidy the list. A draft that still has a problem to fix stays under **Drafts**, and the active book stays under **Active**. A draft tagged **ready to queue** has no problem to fix and still has work left: nothing starts from it until you click **Queue book**. A draft with problems shows how many instead, such as `2 to fix`.
 
 ### The issue list
 
@@ -230,13 +234,33 @@ The Flywheel page shows the active book's issue list read-only and links to `/or
 
 ### Pick the project
 
-Order books are per-project state, and the page header carries a **Project** picker listing every project Overdeck has registered. It opens on the project the server resolved for you, and choosing another one reloads the page against that project's books: every read and write the page makes is scoped to the selection, so you cannot edit one project's book while looking at another's.
+A book belongs to one project. The **Project** choice in the page header lists every registered project, with **All projects** first. Its order, stars and search are those of the project switcher: see [Find a project](/configuration/projects#find-a-project).
 
-The selection is mirrored into the URL as `/orders?project=mind-your-now`, which makes it a shareable deep link: opening that URL selects the project before the first load. Without the parameter the page shows the project containing the dashboard server's own working directory, exactly as it did before. Add `book=<id>` (`/orders?project=mind-your-now&book=2026-08-01-frontend-sweep`) to open a specific book; without it the page opens the active book.
+<ThemedImage
+  light="/images/order-books/all-projects-light.png"
+  dark="/images/order-books/all-projects-dark.png"
+  alt="All projects on the Order books page: the active, queued and draft books of Mind Your Now, Overdeck and Botland in one list, each row naming its project, and the open draft Many projects of Overdeck on the right"
+/>
+
+**All projects** shows the books of every project in one list, and each row names its project. Each project still has its own active book and its own queue, so the list can show several active books and several books with the same place. What you change goes to the project of the open book. **+ New book** asks for the project first.
+
+Right after the dashboard starts, the list can say `Reading the books of 12 more projects…`; the rest appears by itself. A project that cannot be read is named with the reason, and the other books stay in the list. The list shows a changed book within 15 seconds. One case takes longer: when the CLI or a `git pull` adds the first book to a project that had none, it can take up to 10 minutes to appear in **All projects**. Choose that project itself to see the book at once.
+
+The address holds what you see, so you can reload the page or share the link:
+
+| Link | Opens |
+| --- | --- |
+| `/orders` | The project that contains the dashboard server's own directory |
+| `/orders?project=<key>` | The active book of that project |
+| `/orders?project=<key>&book=<id>` | One book |
+| `/orders?all=1` | All projects |
+| `/orders?all=1&project=<key>&book=<id>` | All projects with that book open |
+
+An older link that names only the book, `/orders?book=<id>`, opens the project that has it. When the book or the project of a link is gone, the page says so.
 
 ## Use the CLI
 
-The CLI and the Overdeck MCP tools can do everything the page can:
+The CLI and the Overdeck MCP tools can do everything the page can, for one project at a time. The list of all projects is only on the page.
 
 ```bash
 pan orders create "Refactor P3 remainder"

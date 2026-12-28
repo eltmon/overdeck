@@ -1,0 +1,183 @@
+{
+  "version": "1",
+  "issueId": "PAN-7672",
+  "created": "2026-12-28T01:26:35.555Z",
+  "updated": "2026-12-28T01:41:01.508Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "chat-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:26:35.555Z",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "google-bearer-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:29:55.718Z",
+      "doneAt": "2026-12-28T01:31:13.803Z"
+    },
+    "google-bearer-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:31:13.803Z"
+    },
+    "google-bearer-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:31:13.803Z"
+    },
+    "google-bearer-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:31:13.803Z"
+    },
+    "google-bearer-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:31:13.803Z"
+    },
+    "chat-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:31:14.527Z",
+      "doneAt": "2026-12-28T01:33:32.002Z"
+    },
+    "chat-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:33:32.002Z"
+    },
+    "chat-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:33:32.002Z"
+    },
+    "chat-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:33:32.002Z"
+    },
+    "chat-install-objects": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:33:32.491Z",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-sign-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:35:18.191Z",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-sign-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-sign-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-sign-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-sign-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-sign-in.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:37:05.499Z"
+    },
+    "chat-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:37:06.079Z",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7672",
+      "claimedAt": "2026-12-28T01:39:35.662Z",
+      "doneAt": "2026-12-28T01:41:01.508Z"
+    },
+    "chat-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:41:01.508Z"
+    },
+    "chat-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:41:01.508Z"
+    },
+    "chat-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:41:01.508Z"
+    }
+  }
+}

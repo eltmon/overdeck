@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   issueDockerResidue: vi.fn(),
   createBranchRefIndex: vi.fn(),
   hasClosedIssueResidue: vi.fn(),
+  isFolderKept: vi.fn(),
+  lookIfClosed: vi.fn(),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -55,6 +57,7 @@ vi.mock('../../paths.js', async (importOriginal) => ({
 
 vi.mock('../../projects.js', () => ({
   listProjectsSync: mocks.listProjectsSync,
+  resolveProjectFromIssueSync: (issueId: string) => ({ projectKey: issueId.startsWith('PAN-') ? 'overdeck' : 'other' }),
 }));
 
 vi.mock('../../overdeck/issue-projects.js', () => ({
@@ -81,6 +84,12 @@ vi.mock('../closed-issue-stop.js', () => ({
   tellWorkerPane: mocks.tellWorkerPane,
 }));
 
+vi.mock('../closed-issue-recheck.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../closed-issue-recheck.js')>()),
+  isFolderKept: mocks.isFolderKept,
+  lookIfClosed: mocks.lookIfClosed,
+}));
+
 vi.mock('../issue-state-index.js', () => ({ readIssueStates: mocks.readIssueStates }));
 vi.mock('../issue-closed.js', () => ({ isNotedClosed: mocks.isNotedClosed }));
 
@@ -104,15 +113,19 @@ vi.mock('../pr-facts.js', () => ({
   getPrFacts: mocks.getPrFacts,
 }));
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { setGitHubLocalState } from '../../github-state/local-state.js';
 import { localStateFrom } from '../../github-state/local-view.js';
 import { KeptAnswers } from '../../kept-answers.js';
+import { closedOutLately, forgetClosedOut, noteClosedOut } from '../../lifecycle/closed-out-lately.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import {
   clearReapedResidueMemo,
   handleIssueStatusChangedClosed,
   keepReapedIssues,
   LIVE_READS_PER_PASS,
   REAPED_RESIDUE_RECHECK_MS,
+  UNCLEAR_RETRY_MS,
   reconcileClosedIssueAgents,
 } from '../closed-issue-reaper.js';
 
@@ -181,6 +194,43 @@ describe('reconcileClosedIssueAgents', () => {
     await reconcileClosedIssueAgents();
     expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-1613');
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an issue that this process closed out a moment ago (PAN-7527)', () => {
+    const merged = { issueId: 'PAN-1613', pr: { number: 9, mergedAt: '2026-12-28T10:00:00Z' } } as never;
+    beforeEach(() => {
+      mocks.resolveProjectForIssue.mockReturnValue({ path: join(overdeckHome, 'project') });
+      noteClosedOut('PAN-1613', merged);
+    });
+    afterEach(() => forgetClosedOut('PAN-1613'));
+
+    it('is asked about live, and then cleaned up with its merged pull request', async () => {
+      mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' }]));
+      mocks.isIssueClosed.mockResolvedValue(true);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(1);
+      expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613']]);
+      const options = mocks.reapIssueResidue.mock.calls[0]![2] as { readPullRequest: () => Promise<unknown> };
+      expect(await options.readPullRequest()).toBe(merged);
+      expect(closedOutLately('PAN-1613')).toBeNull();
+    });
+
+    it.each([
+      ['an agent', () => mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' }]))],
+      ['a session', () => mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-pan-1613']))],
+      ['its folder', () => {
+        mkdirSync(join(overdeckHome, 'project', 'workspaces', 'feature-pan-1613'), { recursive: true });
+        mocks.listProjectsSync.mockReturnValue([{ key: 'p', config: { path: join(overdeckHome, 'project') } }]);
+      }],
+    ])('keeps %s when it was opened again and the dashboard does not know it yet', async (_what, has) => {
+      has();
+      mocks.isIssueClosed.mockResolvedValue(false);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(1);
+      expect(mocks.stopAnswer).not.toHaveBeenCalled();
+      expect(mocks.stopAgent).not.toHaveBeenCalled();
+      expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps the panes of an issue while a worker without an agent record works, and closes them later (PAN-7311)', async () => {
@@ -392,6 +442,56 @@ describe('reconcileClosedIssueAgents', () => {
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
     expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5555', expect.objectContaining({ silentWhenNothingDone: true }));
     rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('reaps what a closed Rally issue left, and keeps the open one with the same number (PAN-6605)', async () => {
+    const projectPath = mkdtempSync(join(tmpdir(), 'closed-project-'));
+    mkdirSync(join(projectPath, 'workspaces', 'feature-us100'), { recursive: true });
+    mkdirSync(join(projectPath, 'workspaces', 'feature-de100'), { recursive: true });
+    mocks.listProjectsSync.mockReturnValue([{ key: 'shop', config: { name: 'Shop', path: projectPath } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ name: 'Shop', path: projectPath });
+    mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-us100', 'strike-de100']));
+    mocks.isIssueClosed.mockImplementation(async (issueId: string) => issueId === 'US100');
+    mocks.reapIssueResidue.mockResolvedValue(['removed residue US100']);
+
+    await expect(reconcileClosedIssueAgents()).resolves.toEqual([
+      'Reaped strike-us100 — parent issue US100 is closed',
+      'removed residue US100',
+    ]);
+
+    expect(mocks.stopAgent.mock.calls).toEqual([['strike-us100']]);
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'US100', expect.objectContaining({ silentWhenNothingDone: true }));
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('asks nothing about what a closed ticket of a resting project left, and reaps it after the project woke up (PAN-7684)', async () => {
+    const [resting, awake] = ['a', 'b'].map((name) => mkdtempSync(join(tmpdir(), `closed-project-${name}-`))) as [string, string];
+    mkdirSync(join(resting, 'workspaces', 'feature-pan-5555'), { recursive: true });
+    mkdirSync(join(awake, 'workspaces', 'feature-min-1'), { recursive: true });
+    mkdirSync(join(overdeckHome, 'agents', 'agent-pan-5556'), { recursive: true });
+    mocks.exec.mockImplementation((command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
+      const stdout = command.includes('docker network ls') ? 'overdeck-feature-pan-5558_devnet\n' : '';
+      (typeof opts === 'function' ? opts as typeof callback : callback)?.(null, { stdout, stderr: '' });
+      return { on: vi.fn() };
+    });
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { path: resting } }, { key: 'other', config: { path: awake } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ path: resting });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    const asked = () => mocks.isIssueClosed.mock.calls.map(([issueId]) => issueId).sort();
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    try {
+      await reconcileClosedIssueAgents();
+      expect(asked()).toEqual(['MIN-1']);
+      expect(mocks.readIssueStates.mock.calls.flat(2).filter(Boolean)).toEqual(['MIN-1']);
+      expect(mocks.reapIssueResidue.mock.calls.map(([, issueId]) => issueId)).toEqual(['MIN-1']);
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+    }
+    await reconcileClosedIssueAgents();
+    expect(asked()).toEqual(['MIN-1', 'PAN-5555', 'PAN-5556', 'PAN-5558']);
+    rmSync(resting, { recursive: true, force: true });
+    rmSync(awake, { recursive: true, force: true });
   });
 
   it('reaps closed pure-disk residue discovered from agent state directories', async () => {
@@ -679,6 +779,25 @@ describe('reconcileClosedIssueAgents', () => {
       expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
     });
 
+    it('asks nothing while the turn of the repository has not come, and then as before (PAN-7683)', async () => {
+      await reaped(['PAN-7100']);
+      changedAt = null;
+      await restartAfter(8 * HOUR);
+      try {
+        setDeferred(['o/r'], 24 * HOUR);
+        for (let minute = 0; minute < 70; minute += 10) {
+          await reconcileClosedIssueAgents();
+          vi.setSystemTime(Date.now() + 10 * 60_000);
+        }
+        expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+        setDeferred([], 0);
+        await reconcileClosedIssueAgents();
+        expect(mocks.isIssueClosed).toHaveBeenCalledExactlyOnceWith('PAN-7100');
+      } finally {
+        setDeferred([], 0);
+      }
+    });
+
     it('still asks about an issue with a kept entry when an agent or a session of it runs', async () => {
       await reaped(['PAN-7100', 'PAN-7101']);
       await restartAfter(HOUR);
@@ -697,6 +816,105 @@ describe('reconcileClosedIssueAgents', () => {
       await handleIssueStatusChangedClosed('PAN-7100');
       expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
       expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a later clean-up (PAN-7767)', () => {
+    const HOUR = 60 * 60_000;
+    const NOTHING = { stack: false, volumes: false };
+    let events: Array<[string, string | undefined]>;
+
+    const passAfter = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      events.length = 0;
+      await reconcileClosedIssueAgents();
+    };
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-28T12:00:00Z') });
+      events = [];
+      mkdirSync(join(overdeckHome, 'agents', 'agent-pan-7767'), { recursive: true });
+      mocks.resolveProjectForIssue.mockReturnValue({ path: overdeckHome });
+      mocks.issueDockerResidue.mockReturnValue(NOTHING);
+      mocks.isFolderKept.mockImplementation(async () => { events.push(['folder', currentGitHubEvent()?.kind]); return false; });
+      mocks.lookIfClosed.mockImplementation(async () => { events.push(['look', currentGitHubEvent()?.kind]); return 'closed'; });
+      mocks.isIssueClosed.mockImplementation(async () => { events.push(['live', currentGitHubEvent()?.kind]); return true; });
+      mocks.reapIssueResidue.mockImplementation(async () => { events.push(['clean-up', currentGitHubEvent()?.kind]); return []; });
+      await passAfter(0);
+      // The first one is not known here, so it asks as work and looks at no folder.
+      expect(events).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+    });
+
+    it('looks at the folder after 6 hours, asks after 24 with a look, and then cleans up as work', async () => {
+      await passAfter(REAPED_RESIDUE_RECHECK_MS - 1);
+      expect(events).toEqual([]);
+      for (const hours of [6, 6, 6]) {
+        await passAfter(hours * HOUR);
+        expect(events).toEqual([['folder', undefined]]);
+      }
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+      await passAfter(60_000);
+      expect(events).toEqual([]);
+    });
+
+    it('asks nobody while the folder is kept, and at the next look at it once it is not', async () => {
+      mocks.isFolderKept.mockResolvedValue(true);
+      for (let look = 0; look < 6; look += 1) await passAfter(6 * HOUR);
+      expect(mocks.lookIfClosed).not.toHaveBeenCalled();
+      mocks.isFolderKept.mockResolvedValue(false);
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['look', undefined], ['clean-up', 'clean-up']]);
+    });
+
+    it.each<[string, () => void]>([
+      ['a Docker stack', () => mocks.issueDockerResidue.mockReturnValue({ stack: true, volumes: false })],
+      ['a Docker that cannot be read', () => mocks.issueDockerResidue.mockReturnValue(null)],
+      ['a pane of a worker', () => mocks.listLiveAgentIds.mockResolvedValue(new Set(['pan-7767-item']))],
+      ['a session', () => mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set(['review-pan-7767-1']) })],
+      ['panes that cannot be read', () => mocks.listLiveAgentIds.mockResolvedValue(null)],
+    ])('with %s left it goes on as the first one, although the folder is kept', async (_name, leave) => {
+      mocks.isFolderKept.mockResolvedValue(true);
+      leave();
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+    });
+
+    it('a refused look, or "open", remembers nothing: no clean-up, and asked again after 10 minutes', async () => {
+      for (const answer of [null, 'open'] as const) {
+        mocks.lookIfClosed.mockResolvedValueOnce(answer);
+        await passAfter(answer === null ? 24 * HOUR : UNCLEAR_RETRY_MS);
+        expect(events).toEqual([['folder', undefined]]);
+        await passAfter(UNCLEAR_RETRY_MS - 1);
+        expect(events).toEqual([]);
+        vi.setSystemTime(Date.now() - UNCLEAR_RETRY_MS + 1);
+      }
+      await passAfter(UNCLEAR_RETRY_MS);
+      expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+    });
+
+    it('a closed event does not wait for the day', async () => {
+      await handleIssueStatusChangedClosed('PAN-7767');
+      expect(events.slice(-2)).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+      expect(mocks.lookIfClosed).not.toHaveBeenCalled();
+    });
+
+    it('knows over a restart when GitHub was asked last', async () => {
+      const path = join(overdeckHome, 'reaped.json');
+      const first = new KeptAnswers<{ issues: string | null }>('reaped-issues', { path });
+      keepReapedIssues(first);
+      try {
+        await handleIssueStatusChangedClosed('PAN-7767');
+        await first.flush();
+        clearReapedResidueMemo();
+        keepReapedIssues(new KeptAnswers('reaped-issues', { path }));
+        await passAfter(8 * HOUR);
+        expect(events).toEqual([['folder', undefined]]);
+        await passAfter(16 * HOUR);
+        expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+      } finally {
+        keepReapedIssues(null);
+      }
     });
   });
 

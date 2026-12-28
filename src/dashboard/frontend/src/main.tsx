@@ -15,6 +15,7 @@ import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDial
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
 import { PageStatusSync } from './components/PageStatusSync';
+import { ProjectOpenSync } from './components/ProjectOpenSync';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
@@ -37,6 +38,7 @@ import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
 import './themes/blueprint.css';
+import './themes/studio.css';
 
 // PAN-630 D-11: /team is a teammate's page (the shared queue, PAN-6520). It renders MemberApp, and none
 // of the operator boot work below runs there: a member credential reaches only the
@@ -97,6 +99,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <App />
           <NeedsYouSync />
           <PageStatusSync />
+          <ProjectOpenSync />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />

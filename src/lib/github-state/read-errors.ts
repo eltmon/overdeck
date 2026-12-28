@@ -22,6 +22,6 @@ export const untilOf = (error: unknown): number | null => {
 };
 
 /** GitHub gave up on the question, so a smaller one may do. A refused login or a rejected query does not get better by asking for less. */
-export const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out/i;
+export const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out|resource limits for this query exceeded/i;
 /** No answer can come before the operator signs in, so nobody waits for one. */
 export const NO_LOGIN = /no gh login|HTTP 401/;

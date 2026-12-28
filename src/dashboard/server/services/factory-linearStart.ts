@@ -56,6 +56,7 @@ import {
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
+import { defaultCreateConversation, defaultMessageConversation, defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import type {
   IntegrationHandler,
   IntegrationHandlerContext,
@@ -87,7 +88,6 @@ import {
   CONVERSATION_STOPPED_RESPONSE,
   replyLinear,
   scheduleDelegatedMention,
-  type DoorAnswer,
   type LinearReplyDeps,
 } from './factory-linearReply.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
@@ -416,40 +416,6 @@ async function startMapped(
 function follow(run: Run, work: Promise<void>): void {
   const guarded = work.catch(() => run.log('follower_failed'));
   run.deps.follow?.(guarded);
-}
-
-// The conversation doors load on first use: a static import would tie this handler (and
-// anywhere-boot.ts, which imports it) to the dashboard's route modules in an import cycle.
-async function defaultCreateConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer> {
-  const [{ handleConversationCreate }, { decodeDoorResponse }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-runtime.js'),
-    import('../../../lib/overdeck/scheduled-message-delivery.js'),
-    import('../../../lib/overdeck/conversation-reads.js'),
-    import('../routes/conversations.js'),
-  ]);
-  // No model, harness or effort: the conversation uses the configured defaults (D-11).
-  return decodeDoorResponse(
-    await handleConversationCreate(
-      { message: body.message, projectKey: body.projectKey, issueId: body.issueId },
-      { generateAiTitle: (name, message) => generateAiTitle(name, message, conversationReadDependencies) },
-    ),
-  );
-}
-
-async function defaultMessageConversation(name: string, message: string): Promise<DoorAnswer> {
-  const [{ handleConversationMessage }, { decodeDoorResponse }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-message.js'),
-    import('../../../lib/overdeck/scheduled-message-delivery.js'),
-  ]);
-  return decodeDoorResponse(await handleConversationMessage(name, { message }));
-}
-
-async function defaultStopConversation(name: string): Promise<DoorAnswer> {
-  const [{ handleConversationStop }, { decodeDoorResponse }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-runtime.js'),
-    import('../../../lib/overdeck/scheduled-message-delivery.js'),
-  ]);
-  return decodeDoorResponse(await handleConversationStop(name, {}));
 }
 
 async function defaultConversationLastMessageId(name: string): Promise<string | null> {

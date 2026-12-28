@@ -27,7 +27,7 @@ function idsFor(rows: ContractGateRow[], changedFiles: string[]): string[] {
 }
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the twelve overdeck rows', () => {
+  it('parses to ok: true with exactly the thirteen overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -44,6 +44,7 @@ describe('scripts/contract-gates.json', () => {
       'playwright-ci-specs',
       'dashboard-route-guards',
       'workflow-installs',
+      'legal-pages',
       'related-tests',
     ]);
   });
@@ -74,6 +75,9 @@ describe('scripts/contract-gates.json', () => {
     expect(idsFor(table.rows, ['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']);
     // PAN-7089: any workflow file needs the no-direct-install guard.
     expect(idsFor(table.rows, ['.github/workflows/ci.yml'])).toEqual(['workflow-installs']);
+    // PAN-7694: a stored table or a time limit of a hosted service also changes the privacy policy.
+    expect(idsFor(table.rows, ['services/account/migrations/9999_x.sql'])).toEqual(['legal-pages']);
+    expect(idsFor(table.rows, ['docs/legal/privacy.md'])).toEqual(['legal-pages']);
   });
 
   it('runs npm run test:related when code or tests change, not for docs or plans (PAN-7337)', () => {

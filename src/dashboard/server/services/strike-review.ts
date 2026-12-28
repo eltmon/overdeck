@@ -60,7 +60,9 @@ import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import { spanningExclusion } from '../../../lib/workspace-manager/spanning-exclusion.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,7 +75,7 @@ export const STRIKE_REVIEW_STALL_MS = 30 * 60_000;
 /** A failed dispatch waits this long before the same head is tried again. */
 export const STRIKE_REVIEW_RETRY_MS = 10 * 60_000;
 
-const STRIKE_BRANCH = /^strike\/([a-z][a-z0-9]*-\d+)$/i;
+const STRIKE_BRANCH = new RegExp(`^strike/(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
 const SOURCE = 'strike-review';
 
 type DispatchResult = { success: boolean; message: string; error?: string };
@@ -323,7 +325,7 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
 
   const outcomes: Array<{ issueId: string; outcome: StrikeReviewOutcome }> = [];
   let started = 0;
-  for (const { key, config } of listProjects()) {
+  for (const { key, config } of withoutResting(listProjects())) {
     if (!isCurrent() || started >= STRIKE_REVIEWS_PER_TICK) break;
     const projectPath = resolve(config.path);
     let rows: readonly GhPrRow[] | null;

@@ -13,6 +13,8 @@ interface Receipt {
   phase: 'pending' | 'committed' | 'cancelled';
   /** PAN-5237 tombstones only: a POST hit the tombstone and was refused. */
   refusedPost: boolean;
+  /** PAN-7710: the send has ended, and it is certain that the agent did not get it. */
+  notDelivered: boolean;
 }
 
 /**
@@ -23,6 +25,8 @@ interface Receipt {
 export interface ConversationDeliveryGate {
   isCancelled(): boolean;
   commit(): boolean;
+  /** PAN-7710: called after `commit()` when the transport says that it gave the agent nothing. */
+  notDelivered?(): void;
 }
 
 /** The gate for sends without a receipt: never cancelled, always commits. */
@@ -64,6 +68,11 @@ const CLIENT_MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/;
  * the handler's commit point; after it, the answer is `delivered`. A cancel
  * for an id never seen writes a tombstone so a late POST is refused, but the
  * answer stays `unknown` until a POST has actually hit the tombstone.
+ *
+ * PAN-7710: a refusal is kept under its id like any other answer. A sender whose
+ * id names a question and not one send (`replaceRefused`) is delivered under the
+ * same id once the earlier send is known not to have reached the agent. The
+ * composer never asks for that: a late copy of a send it calls refused must stay refused.
  */
 export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_ID, commits: MessageCommits = createMessageCommits()) {
   const receipts = new Map<string, Receipt>();
@@ -103,19 +112,22 @@ export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_I
     const fingerprint = createHash('sha256').update(JSON.stringify([
       body['message'], body['deliverAs'], body['confirmationNonce'], body['confirmationText'],
     ])).digest('hex');
-    if (previous) {
+    if (previous && !(body['replaceRefused'] === true && previous.notDelivered && previous.phase !== 'cancelled')) {
       if (previous.fingerprint !== fingerprint) {
         return jsonResponse({
           error: 'This message ID belongs to a different send. Keep the original text when retrying.',
+          code: 'different-send',
           deliveryUnknown: true,
           retryable: false,
         }, { status: 409 });
       }
       return previous.result;
     }
+    // The refused receipt makes way for the send that replaces it.
+    receipts.delete(key);
     const sentTo = body['sentToBoot'];
     // Such a process notes every delivery it begins, so no note means that it had not begun.
-    const neverBegun = sentTo === boot || (typeof sentTo === 'string' && sentTo.startsWith(JOURNAL_BOOT_PREFIX) && commits.mayHaveDelivered(key) === false);
+    const neverBegun = previous !== undefined || sentTo === boot || (typeof sentTo === 'string' && sentTo.startsWith(JOURNAL_BOOT_PREFIX) && commits.mayHaveDelivered(key) === false);
     if (body['retry'] === true && !neverBegun) {
       return jsonResponse({
         error: 'The previous delivery receipt is unavailable. Check the conversation before sending this text again.',
@@ -132,6 +144,7 @@ export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_I
       settledAt: null,
       phase: 'pending',
       refusedPost: false,
+      notDelivered: false,
       result: Promise.resolve(cancelledBeforeDeliveryResponse()),
     };
     const gate: ConversationDeliveryGate = {
@@ -142,13 +155,18 @@ export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_I
         entry.phase = 'committed';
         return true;
       },
+      notDelivered: () => { entry.notDelivered = true; },
     };
     entry.result = Promise.resolve().then(() => run(gate));
     receipts.set(key, entry);
     // A rejected promise must remain a receipt too: retrying an uncertain side
     // effect could duplicate it. The route translates the error for each caller.
     void entry.result.then(
-      () => { entry.settledAt = Date.now(); },
+      (response) => {
+        entry.settledAt = Date.now();
+        // A refusal before the commit point: nothing was given to the agent.
+        if (entry.phase === 'pending' && response.status >= 400) entry.notDelivered = true;
+      },
       () => { entry.settledAt = Date.now(); },
     );
     return entry.result;
@@ -170,6 +188,7 @@ export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_I
           fingerprint: null,
           phase: 'cancelled',
           refusedPost: false,
+          notDelivered: false,
           settledAt: now,
           result: Promise.resolve(cancelledBeforeDeliveryResponse()),
         });

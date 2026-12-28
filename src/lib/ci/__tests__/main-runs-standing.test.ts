@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
-import { doubtMainRuns, MAIN_RUNS_STANDING_MS, mainRunsChanged, mainRunsMoved, newestPushRuns, resetMainRunsForTests, UNFINISHED_RUNS_STANDING_MS } from '../main-runs.js';
+import { doubtMainRuns, MAIN_RUNS_SHARED_MS, MAIN_RUNS_STANDING_MS, mainRunsChanged, mainRunsMoved, newestPushRuns, resetMainRunsForTests, RUN_LISTED_MS, UNFINISHED_RUNS_STANDING_MS } from '../main-runs.js';
 
 const MINUTE = 60_000;
 let status: string;
@@ -134,6 +134,25 @@ describe('the last list of the runs of main', () => {
     const before = ghApi.mock.calls.length;
     const [run] = await newestPushRuns('acme/web', 'main', ghApi, { shared: true, standingMs: MAIN_RUNS_STANDING_MS });
     expect([run?.conclusion, ghApi.mock.calls.length - before]).toEqual(['failure', 0]);
+  });
+
+  it('stands without the commit that the event named once 2 minutes are over: that push started no CI (PAN-7614)', async () => {
+    mainRunsMoved('acme/web', 'main', 'plan-only');
+    vi.advanceTimersByTime(RUN_LISTED_MS - 1);
+    expect([await looks(), await looks()]).toEqual([true, true]);
+    vi.advanceTimersByTime(MAIN_RUNS_SHARED_MS);
+    expect([await looks(), await looks()]).toEqual([true, false]);
+  });
+
+  it('is not kept when its read began before the network came back, and the next one is (PAN-7614)', async () => {
+    let answer = (): void => undefined;
+    ghApi.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve({ workflow_runs: [] }); }));
+    const before = read();
+    doubtMainRuns();
+    answer();
+    await before;
+    vi.advanceTimersByTime(MAIN_RUNS_SHARED_MS);
+    expect([await looks(), await looks()]).toEqual([true, false]);
   });
 
   it('does not stand when it lacks the commit that the event named', async () => {

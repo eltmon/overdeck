@@ -1,0 +1,91 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T11:15:43Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7774: The test of the Rally pipeline is red by chance: it fetches while the merge queue does"
+  },
+  "plan": {
+    "id": "pan-7774",
+    "title": "The test of the Rally pipeline is red by chance: it fetches while the merge queue does",
+    "status": "running",
+    "uid": "a1625ec3-8a10-4cb2-9554-41b6abbe5e3b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T11:15:43Z",
+    "updated": "2026-12-28T11:15:43Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7774",
+        "label": "PAN-7774",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After the second merge the queue goes on in the background and fetches in the clone. In the same moment the test fetches there itself, to look at main. When the two overlap, git refuses one of them: cannot lock ref. It turned CI red on 2026-12-28 for a pull request that has nothing to do with it.",
+      "Proposal": "The test reads main from the remote repository itself and fetches nothing.",
+      "NonGoals": "- No change in src. The product has the same weakness, it never tries a refused fetch again; that is PAN-7775.\n- No wait for the queue: what the test wants to know stands in the remote."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "read",
+        "title": "The test reads main from the remote",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T11:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7774",
+          "files_scope": [
+            "tests/integration/rally-issue-pipeline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/rally-issue-pipeline.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/rally-issue-pipeline.test.ts: git ls-tree of main in the bare remote takes the place of the fetch and ls-tree of origin/main in the clone."
+        },
+        "items": [
+          {
+            "id": "read.ac1",
+            "title": "Given the last fetch of the queue holds the lock for 0.4 seconds, when the test looks at main, then it is green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read.ac2",
+            "title": "Given both merges, when the test looks at main, then the files of both are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "docsJustification": "One line of one test changes, and no documented surface. docs/TESTING.md already says how to wait for work in the background."
+    }
+  }
+}

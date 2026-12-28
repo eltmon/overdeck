@@ -64,6 +64,7 @@ import {
 } from './gitlab-mr-facts-cache.js';
 import { isPipelineMergeRequest } from './gitlab-mr-facts-schedule.js';
 import { spanningHomeOf, spanningIssueHomes, spanningMemberRepos } from './spanning-issues.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 export { issueIdFromBranch };
 
@@ -76,7 +77,7 @@ export interface ReadyIssue {
 
 /** A forge read the ready set depends on failed; the set is unknown, never empty. */
 export class ReadySetUnavailableError extends Error {
-  constructor(readonly repoPath: string, detail: string) {
+  constructor(readonly repoPath: string, readonly detail: string) {
     super(`ready set unavailable for ${repoPath}: ${detail}`);
     this.name = 'ReadySetUnavailableError';
   }
@@ -160,7 +161,7 @@ export function _resetReadySetCacheForTests(): void {
 export function issueIdForBranch(branch: string | undefined, prefix: string): string | null {
   if (!branch || !branch.toLowerCase().startsWith(prefix.toLowerCase())) return null;
   const rest = branch.slice(prefix.length);
-  return /^[a-z]+-\d+$/i.test(rest) ? rest.toUpperCase() : null;
+  return isRallyId(rest) || /^[a-z]+-\d+$/i.test(rest) ? rest.toUpperCase() : null;
 }
 
 /** PAN-6983: the issue a listed branch carries in `repo`: its exact member branch when set, else `<prefix><issue>`. */

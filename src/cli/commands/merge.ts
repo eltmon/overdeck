@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
 import { senderFromEnv } from '../../lib/terminal-backends/prompt-guard.js';
 import { callDashboard, isConnectionRefused, isDashboardUnreachable } from './dashboard-call.js';
+import { RALLY_ID } from '../../lib/issue-id-pattern.js';
 
 function dashboardBaseUrl(): string {
   return (process.env.OVERDECK_DASHBOARD_URL || process.env.DASHBOARD_URL || 'http://localhost:3011').replace(/\/$/, '');
@@ -61,7 +62,7 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
   }
 }
 
-const ISSUE_ID_SHAPE = /^[A-Z][A-Z0-9]*-\d+$/;
+const ISSUE_ID_SHAPE = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`);
 
 /** PAN-5809: how `pan merge` follows a merge whose request got no answer. */
 export const MERGE_FOLLOW_INTERVAL_MS = 5_000;

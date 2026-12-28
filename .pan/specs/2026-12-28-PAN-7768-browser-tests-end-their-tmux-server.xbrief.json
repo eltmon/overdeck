@@ -1,0 +1,169 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T10:21:07Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7768: Each browser test leaves a tmux server running"
+  },
+  "plan": {
+    "id": "pan-7768",
+    "title": "Each browser test leaves a tmux server running",
+    "status": "running",
+    "uid": "ce5ebb82-10ba-4766-bf35-fd5016480380",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T10:21:07Z",
+    "updated": "2026-12-28T10:21:07Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7768",
+        "label": "PAN-7768",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The helper isolated-dashboard.ts starts a dashboard with a home of its own. That dashboard starts a tmux server on a socket of its own, which is no child of it. stop() ends the dashboard and removes the home, and the tmux server runs on. On 2026-12-28 there were 561 of them with 1.5 GB of memory.",
+      "Proposal": "The helper ends the tmux server of its own home: in stop(), after a start that failed, and when the process of the test ends without stop(). A test run that was killed hard cannot do that, so each run of the browser tests looks at its beginning and at its end for servers whose test is dead, ends them and names them.",
+      "NonGoals": "- No change of the product: a real dashboard goes on leaving its tmux server, because the agents live in it.\n- Never the socket overdeck, never a server whose home has no mark of the helper.\n- The servers of test homes that somebody made by hand, without the helper, stay.\n- isolated-herdr.ts ends its server already."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "own",
+        "title": "The helper ends the tmux server of its home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:21:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7768",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts",
+            "tests/helpers/test-tmux-servers.ts",
+            "tests/unit/dashboard/frontend/isolated-dashboard-tmux.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/frontend/isolated-dashboard-tmux.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/helpers/test-tmux-servers.ts: tmuxSocketOf(home), the same name as managedInstanceName() gives a dashboard with that home; endTmuxServer(home), which refuses the socket overdeck. src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts: writes a mark with the process id of the test into the home; stop() without keepHome, the way out after a failed start, and an exit listener end the server before the home is removed."
+        },
+        "items": [
+          {
+            "id": "own.ac1",
+            "title": "Given a dashboard of the helper whose tmux server runs, when stop() is called, then no tmux server of that socket runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own.ac2",
+            "title": "Given a test process that ends without stop(), when it exits, then its tmux server is ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own.ac3",
+            "title": "Given stop() with keepHome, when the dashboard starts again on the same home, then its tmux sessions are still there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own.ac4",
+            "title": "Given the socket overdeck, when somebody asks to end it, then it throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left",
+        "title": "Each run ends and names what a killed run left",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:21:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7768",
+          "files_scope": [
+            "tests/playwright-global-setup.ts",
+            "src/dashboard/frontend/playwright.config.ts",
+            "tests/unit/scripts/playwright-config.test.ts",
+            "tests/unit/playwright-global-setup.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/playwright-global-setup.test.ts tests/unit/scripts/playwright-config.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/playwright-global-setup.ts: before the admission and after the run it lists the tmux servers whose home has the mark of the helper. One whose test process is dead is ended, its home is removed, and it is named in the output. It runs on CI too. src/dashboard/frontend/playwright.config.ts uses it in place of tests/playwright-gate-admission.ts, which it calls outside CI. docs/TESTING.md says so."
+        },
+        "items": [
+          {
+            "id": "left.ac1",
+            "title": "Given a server with the mark of a dead process, when a run begins or ends, then the server is ended and its socket is named",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left.ac2",
+            "title": "Given a server with the mark of a living process, one without a mark, and the socket overdeck, when a run begins, then none of them is ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left.ac3",
+            "title": "Given a local run, when it begins, then it still waits in the queue of the gates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own",
+        "to": "left",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -71,6 +71,7 @@ import {
 import { isXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { buildDoctorJsonReport, printDoctorTextReport, withStdoutReserved } from './doctor-report.js';
 import { checkAgentIsolation } from './doctor-agent-isolation.js';
+import { isRallyId } from '../../lib/issue-id-pattern.js';
 export { checkKimi };
 // Minimum supported omp harness version (PAN-1989); its lineage differs from pi and was baselined at 16.1.16.
 export const SUPPORTED_OMP_VERSION_MIN = '16.1.0';
@@ -579,7 +580,7 @@ export interface OrphanProposedSpec {
 }
 
 function normalizeDoctorIssueId(value: unknown): string | null {
-  return typeof value === 'string' && /^[A-Za-z]+-\d+$/.test(value.trim())
+  return typeof value === 'string' && (isRallyId(value.trim()) || /^[A-Za-z]+-\d+$/.test(value.trim()))
     ? value.trim().toUpperCase()
     : null;
 }

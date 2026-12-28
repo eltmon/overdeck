@@ -37,8 +37,10 @@ import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import type { TabStore } from './stored-tabs.js';
 import type { SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
+import { createSqliteClosedTabStore, type ClosedTabStore } from './closed-tab-store.js';
 import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
 import { createOwnerProject } from './owner-project.js';
+import { createOwnerWork, type OwnerWorkResolver } from './owner-work.js';
 import { documentAwareRecorder, documentAwareTabStore } from './documents/document-address.js';
 import { extensionAwareRecorder, extensionAwareTabStore } from './extensions/extension-pages.js';
 import { createSqliteFaviconStore, type FaviconStore } from './favicon-store.js';
@@ -120,6 +122,10 @@ export interface ServerBrowserDeps {
   };
   /** PAN-6046 (§5.4): saved passwords; absent (tests) installs nothing. Lazy: building it touches no key store. */
   readonly passwords?: BrowserPasswordHostPort;
+  /** PAN-7711 D-1: whether the work of each owner is finished. Absent: unknown, so no tab is closed for a person. */
+  readonly ownerWork?: OwnerWorkResolver;
+  /** PAN-7711 D-5: keeps the address of a tab before Overdeck closes it. Absent: no tab is closed for a person. */
+  readonly closedTabs?: ClosedTabStore;
 }
 
 /** PAN-6046 (§5.4): the saved-password port, over this home's vaults, the server re-auth and config. */
@@ -151,7 +157,8 @@ export async function defaultConversationExists(name: string): Promise<boolean> 
   return getConversationByName(name) !== null;
 }
 
-function defaultLinkLabel(environmentId: string): string | null {
+/** A linked machine's label, or null when it is no longer linked. */
+export function defaultLinkLabel(environmentId: string): string | null {
   return linksSnapshot().find((link) => link.environmentId === environmentId && link.revokedAt === null)?.label ?? null;
 }
 
@@ -212,6 +219,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),
     validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, executionHostDeps),
     linkedProxy: linkedProxyOf(sharedLinkedSocksServers()),
+    ownerWork: createOwnerWork(),
+    closedTabs: createSqliteClosedTabStore(),
     ...overrides,
   };
 }

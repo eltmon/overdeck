@@ -1,0 +1,616 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T22:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7669: Council: ask several models the same question and get one checked answer (/pan-council)",
+    "updated": "2026-12-27T22:43:35.820Z"
+  },
+  "plan": {
+    "id": "pan-7669",
+    "title": "Council: ask several models the same question and get one checked answer (/pan-council)",
+    "status": "running",
+    "uid": "e54d955f-ce4a-4af7-bc52-4c22e9faa263",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T22:40:00Z",
+    "updated": "2026-12-27T22:43:35.820Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7669",
+        "label": "PAN-7669",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "skill",
+      "cli",
+      "workers",
+      "multi-model"
+    ],
+    "metadata": {
+      "sizeJustification": "One feature that cannot ship in parts: the skill is useless without the command, and the command without the roster, the start or the saved result. About 20 of the 34 files are tests, generated lists, one-line registrations and docs pages; the new code is five modules in src/lib/council and one command file.",
+      "canonicalFilename": "2026-12-27-PAN-7669-council-ask-several-models-the-same-question-and-get-one-checked-answer-pan-council.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An operator who wants several models' views on a feature must ask each by hand, and Overdeck has only a one-reviewer check of a finished analysis.",
+      "Proposal": "A pan council command asks two to five connected models of different makers the same question as read-only workers, and the /pan-council skill turns their answers into one checked and saved answer.",
+      "NonGoals": "- No dashboard page or view for councils; members show where workers show today.\n- No start by the Flywheel, a schedule, a trigger or a pipeline role.\n- No new config setting, flag or environment variable.\n- No comment or post on the tracker or on a pull request.\n- No change to how pan-peer-review works; only links between the two skills.\n- No issue-less pan worker run; only a council works without an issue.\n- No council members on linked machines.\n- No fetching of issues or pull requests by the command; the asker supplies the text and the commit.\n- No removal of model names from the members' answers.\n- No repair of a harness that cannot report.\n- For an issue that spans several projects, the tree holds only the home project.\n- No text or code copied from tstack or t3-code-addons.\n- No council from an isolated agent; pan council gets no row in the forwarded verbs."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A pan council command does the exact parts and the skill the judgment",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "pan-peer-review stays a separate skill, not a council of one",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A council without an issue runs under COUNCIL_<PROJECT>",
+        "rationale": "PRD D-4 and D-5"
+      },
+      {
+        "summary": "Every council reads one detached tree at a fixed commit",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Makers without a configured model are represented by the provider's top slot, shown to the operator",
+        "rationale": "PRD D-7 and D-8"
+      },
+      {
+        "summary": "One connected maker still gives a council, with a plain notice",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Work and plan agents may run a council for their operator; other roles are refused",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Results are saved in .pan/notes/",
+        "rationale": "PRD D-12"
+      }
+    ],
+    "items": [
+      {
+        "id": "council-home",
+        "title": "A council has an identity, stored facts and one fixed tree to read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7669",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/council/home.ts",
+            "src/lib/council/__tests__/home.test.ts",
+            "src/lib/agent-directory-cleanup.ts",
+            "src/lib/__tests__/agent-directory-cleanup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/council/__tests__/home.test.ts src/lib/__tests__/agent-directory-cleanup.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "home.test.ts and agent-directory-cleanup.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "council-start",
+            "council-rounds",
+            "council-record"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7669.md: add council ids, facts and the detached tree, and keep worker directories in the agent-directory cleanup."
+        },
+        "items": [
+          {
+            "id": "council-home.ac1",
+            "title": "Given a project and no issue, when a council id is made for project overdeck, then the worker issue id returns COUNCIL_OVERDECK, which parseIssueId rejects, also for a project key that ends in a number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-home.ac2",
+            "title": "Given an agent directory named agent-council_overdeck-worker-1, when the agent-directory cleanup lists orphaned directories, then it does not return that directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-home.ac3",
+            "title": "Given an issue without a workspace, when the tree is made, then it creates a detached worktree at the fetched origin target branch under the project's workspaces folder; with a workspace it applies that workspace's HEAD, and with --at that commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-home.ac4",
+            "title": "Given an issue workspace with uncommitted changes, when the tree is made, then it returns a warning that names the commit the members read and the number of changes left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-home.ac5",
+            "title": "Given a tree with a changed file, when it is removed, then the tree survives and the message returns its path; a clean tree disappears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "council-roster",
+        "title": "The models for a council come from what the operator has connected",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7669",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/council/roster.ts",
+            "src/lib/council/__tests__/roster.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/council/__tests__/roster.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "roster.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "council-start"
+          ],
+          "inspectionDepth": "fast",
+          "parallelSafeReason": "Touches only its own new files and registrations; no other item that can run at the same time edits them."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7669.md: resolve makers, connected providers, one model for each maker and the harness, with a reason for every choice."
+        },
+        "items": [
+          {
+            "id": "council-roster.ac1",
+            "title": "Given five connected makers, when no model is named, then it returns three members of three different makers, and two or five when the count asks for that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-roster.ac2",
+            "title": "Given a connected provider that the settings name no model for, when a member of that maker is needed, then it falls back to the provider's top slot and returns a reason that says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-roster.ac3",
+            "title": "Given one connected maker, then it returns one member and the notice that there is nothing to compare; given none, it rejects with a message that names no connected model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-roster.ac4",
+            "title": "Given a maker whose harness is refused, for example Gemini without Antigravity, then it returns that maker under skipped with the refusal text and takes the next maker, and it never passes an explicit harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-roster.ac5",
+            "title": "Given --models with one, six or a not connected model, then it rejects before anything starts and names the reason; two models of one maker are accepted with a notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "council-start",
+        "title": "pan council asks all members the same question and collects their answers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7669",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/council/run.ts",
+            "src/lib/council/__tests__/run.test.ts",
+            "roles/council-member.md",
+            "src/cli/commands/council.ts",
+            "src/cli/commands/__tests__/council.test.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "scripts/slash-commands-curation.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/council/__tests__/run.test.ts src/cli/commands/__tests__/council.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "run.test.ts and council.test.ts pass",
+            "the help stubs and the slash-command manifest are current",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-13",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "council-rounds",
+            "council-record"
+          ],
+          "inspectionDepth": "fast",
+          "parallelSafeReason": "Touches only its own new files and registrations; no other item that can run at the same time edits them."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7669.md: add the member role text, the run module and the pan council command with members, start, wait, show, list and stop."
+        },
+        "items": [
+          {
+            "id": "council-start.ac1",
+            "title": "Given two, three and five members, when a council starts, then every startWorker call receives an identical prompt string and readOnly true, and pan council start prints each model with maker, harness and reason before the first of those calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-start.ac2",
+            "title": "Given one member that does not start, one that launches as another maker's model and one that never answers, when pan council wait ends, then it prints the remaining answers and a No answer line with the reason for each of the three",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-start.ac3",
+            "title": "Given --project and no issue, when a live council of a Claude and a GPT member runs from the branch, then both reports arrive, the ledger contains a row for each under COUNCIL_OVERDECK, and the pull request text contains the command, council id and output; if no member can run this way, pan council start without --issue exits 1 with the text of PRD WI-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-start.ac4",
+            "title": "Given pan council wait, then it exits 0 with at least one answer, 2 with none, 3 when the timeout passes while a member still works, and 1 for an unknown council; pan council stop stops every live member, removes the tree, and pan council show still prints the answers that had arrived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-start.ac5",
+            "title": "Given OVERDECK_SESSION_TYPE worker, review, test, ship, flywheel, sequencer, knowledge or strike, or the Flywheel conversation, when pan council start runs, then it exits 1 with the operator-only text and starts nothing; from a shell, a conversation, a work or a plan agent it starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "council-rounds",
+        "title": "A further round shows each member the others' answers without names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7669",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/council/round.ts",
+            "src/lib/council/__tests__/round.test.ts",
+            "src/cli/commands/council.ts",
+            "src/cli/commands/__tests__/council.test.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/council/__tests__/round.test.ts src/cli/commands/__tests__/council.test.ts"
+          ],
+          "expected_outputs": [
+            "round.test.ts and council.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7669.md: add pan council round with the lettered bundle, the round limits and the move of a review's tree."
+        },
+        "items": [
+          {
+            "id": "council-rounds.ac1",
+            "title": "Given three answers, when a round starts, then each live member receives the two other answers under letters, without the roster's model or maker names in the text the council adds and without its own answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-rounds.ac2",
+            "title": "Given a live member without a report since the last round, when a round is asked for, then the command rejects with that member's letter and sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-rounds.ac3",
+            "title": "Given a question after two rounds or a review after three, when a round is asked for, then the command rejects and names the limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-rounds.ac4",
+            "title": "Given a stopped member, when a round starts, then the member is not started again and its earlier answer survives with a mark that it is from the earlier round",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-rounds.ac5",
+            "title": "Given a round that has started, when pan council wait runs, then it returns only reports that are newer than the round",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "council-record",
+        "title": "What each model cost is shown, and the result is saved with the project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7669",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/council/record.ts",
+            "src/lib/council/__tests__/record.test.ts",
+            "src/lib/overdeck/cost-agent-stats.ts",
+            "tests/lib/overdeck/cost-agent-split.test.ts",
+            "src/cli/commands/council.ts",
+            "src/cli/commands/__tests__/council.test.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/council/__tests__/record.test.ts tests/lib/overdeck/cost-agent-split.test.ts src/cli/commands/__tests__/council.test.ts"
+          ],
+          "expected_outputs": [
+            "record.test.ts, cost-agent-split.test.ts and council.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7669.md: add the billed and covered cost read, the scoped reconcile, pan council save and the search in pan council list."
+        },
+        "items": [
+          {
+            "id": "council-record.ac1",
+            "title": "Given a member with billed usage, one covered by a plan and one without a ledger row, when costs are shown, then it renders the billed amount, the covered text with its worth, and \"not recorded yet\", and never $0 for the last two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-record.ac2",
+            "title": "Given a finished council, when pan council save runs, then it creates one file in the plan home's .pan/notes/ with the question, the answer, the members with their costs and every raw answer, and it applies the project's commit rule for notes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-record.ac3",
+            "title": "Given a project that does not commit notes, or a commit that fails, when pan council save runs, then the file survives on disk and the command prints why it was not committed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-record.ac4",
+            "title": "Given saved councils of two issues, when pan council list --issue runs, then it returns only the councils of that issue; with --project it returns those of the project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-record.ac5",
+            "title": "Given live members at the save, when the file is written, then the members are stopped and the tree is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "council-skill",
+        "title": "The operator asks a council with /pan-council and finds it in the docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7669",
+          "requiresInspection": false,
+          "files_scope": [
+            "sync-sources/skills/pan-council/SKILL.md",
+            "sync-sources/skills/pan-peer-review/SKILL.md",
+            "sync-sources/skills/pan/SKILL.md",
+            "tests/fixtures/synced-skills.txt",
+            "features/council.mdx",
+            "docs.json",
+            "cli/core-commands.mdx",
+            "reference/workers.mdx",
+            "features/skill-packs.mdx",
+            "docs/ACKNOWLEDGEMENTS.md",
+            "changelog.d/pan-7669.md",
+            "docs/ROLES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/fixtures/synced-skills.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "synced-skills.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-1",
+            "NFR-3",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7669.md: write the skill, link it with pan-peer-review, write the docs page and do the one live run."
+        },
+        "items": [
+          {
+            "id": "council-skill.ac1",
+            "title": "Given the skill text, then it accepts a start only when the operator asked for a council, and it produces the order: name the models to the operator, start, wait, check claims in the code, one answer, costs, save",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-skill.ac2",
+            "title": "Given the skill text, then it produces an answer with what all agree on, where they differ and why, what only one saw, what turned out wrong and the asker's own recommendation, and it rejects an invented score and a majority vote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-skill.ac3",
+            "title": "Given a pull request as the subject, then the skill applies its head commit with --at, returns findings with file and line, allows at most three rounds, and rejects fixes before all members are done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-skill.ac4",
+            "title": "Given features/council.mdx, then it renders in the site navigation and states how models are chosen, what happens with fewer makers, the round limits, where the result is saved, and the credits to tstack and t3-code-addons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "council-skill.ac5",
+            "title": "Given one live council of three makers with a one-line question, then each member appears as its own worker and pan council show returns an answer or a stated reason, and a cost line, for each of the three; a maker that could not report is named in features/council.mdx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "council-home",
+        "to": "council-start",
+        "type": "blocks"
+      },
+      {
+        "from": "council-roster",
+        "to": "council-start",
+        "type": "blocks"
+      },
+      {
+        "from": "council-start",
+        "to": "council-rounds",
+        "type": "blocks"
+      },
+      {
+        "from": "council-rounds",
+        "to": "council-record",
+        "type": "blocks"
+      },
+      {
+        "from": "council-record",
+        "to": "council-skill",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

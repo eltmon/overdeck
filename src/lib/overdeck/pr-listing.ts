@@ -17,14 +17,17 @@
  * never with `gh`; the caches and `gh` reads here serve every other process.
  */
 
+import { rememberCallers } from '../call-site.js';
 import { createSettledTtlPromiseCache, SharedLoadLimitError } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { settleWithin } from '../time-limit.js';
 import { gitHubRepoForListing } from './github-listing-repos.js';
+import { branchNow, lookAtNoMerged, type NoMerged, type TicketChangedAt } from './no-merged-pull-request.js';
 import { prListingTtlMs, shouldListPullRequests } from './pr-cache-policy.js';
 import { prListingActiveTtlMs, prListingIdleTtlMs } from './pr-freshness.js';
 import { readLocalListing } from './pr-listing-local.js';
@@ -254,40 +257,55 @@ async function loadClosedPullRequests(projectPath: string): Promise<ClosedListin
 
 /**
  * PAN-5310: the merged PR for one branch, for an issue older than the closed
- * listing reaches (~100 PRs). A settled answer — a row or null — never
- * changes for a closed issue, so it is kept for the process lifetime. In the
- * dashboard a row is kept over a restart (PAN-7464), and none is not: the branch
- * of an open issue can be merged later (PAN-7646). A failed read is not kept
- * and reads as null. For showing states only.
+ * listing reaches (~100 PRs). A merge is final, so its row is kept for the
+ * process lifetime, and in the dashboard over a restart (PAN-7464). That there
+ * is none is kept the same way, until something can have changed it
+ * (`no-merged-pull-request.ts`, PAN-7749). A failed read is not kept and reads
+ * as null. For showing states only.
  */
-const mergedPrByBranch = new Map<string, Promise<GhPrRow | null>>();
+const mergedPrByBranch = new Map<string, { row: GhPrRow } | NoMerged>();
+const mergedReads = new Map<string, Promise<GhPrRow | null>>();
 let keptMerged: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+let ticketChangedAt: TicketChangedAt = () => null;
 
 /** Only the dashboard calls this: one process writes the file. */
-export function keepMergedPullRequestsOfBranches(next: typeof keptMerged): void {
+export function keepMergedPullRequestsOfBranches(next: typeof keptMerged, changedAt: TicketChangedAt = () => null): void {
   keptMerged = next;
+  ticketChangedAt = changedAt;
+}
+
+async function findMergedPullRequest(projectPath: string, branch: string, key: string): Promise<GhPrRow | null> {
+  const inProcess = mergedPrByBranch.get(key);
+  // A "none" that an earlier version kept names no repository, so it does not stand (PAN-7646).
+  const known = inProcess ?? keptMerged?.get(`merged:${key}`, 'merged')?.value as { row: GhPrRow } | NoMerged | undefined;
+  const remember = (answer: { row: GhPrRow } | NoMerged): GhPrRow | null => {
+    mergedPrByBranch.set(key, answer);
+    if (answer !== known) keptMerged?.set(`merged:${key}`, 'merged', answer);
+    return answer.row;
+  };
+  if (inProcess?.row) return inProcess.row;
+  if (!(await shouldListPullRequests(projectPath))) return null;
+  if (known?.row) return remember(known);
+  const standing = known && await lookAtNoMerged(known, !inProcess, projectPath, branch, ticketChangedAt);
+  if (standing) return remember(standing);
+  const then = await branchNow(projectPath, branch, ticketChangedAt);
+  const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '30', '--json', GH_CLOSED_PR_FIELDS]);
+  const row = ownRepositoryRows(rows)[0];
+  return remember(row ? { row } : { row: null, ...then });
 }
 
 export function readMergedPullRequestForBranch(projectPath: string, branch: string): Promise<GhPrRow | null> {
   const key = `${projectPath}\0${branch}`;
-  let pending = mergedPrByBranch.get(key);
+  let pending = mergedReads.get(key);
   if (!pending) {
-    const read = async (): Promise<GhPrRow | null> => {
-      if (!(await shouldListPullRequests(projectPath))) return null;
-      const known = keptMerged?.get(`merged:${key}`, 'merged')?.value as { row: GhPrRow | null } | undefined;
-      if (known?.row) return known.row;
-      const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '30', '--json', GH_CLOSED_PR_FIELDS]);
-      const row = ownRepositoryRows(rows)[0] ?? null;
-      if (row) keptMerged?.set(`merged:${key}`, 'merged', { row });
-      return row;
-    };
     const limitError = () => new SharedLoadLimitError('merged PR read', key.replace('\0', ' '), PR_LISTING_LIMIT_MS);
-    pending = settleWithin(read(), PR_LISTING_LIMIT_MS, limitError).catch((error) => {
-      mergedPrByBranch.delete(key);
-      logPrListingFailure(projectPath, 'closed', error);
-      return null;
-    });
-    mergedPrByBranch.set(key, pending);
+    pending = settleWithin(rememberCallers(() => findMergedPullRequest(projectPath, branch, key)), PR_LISTING_LIMIT_MS, limitError)
+      .catch((error: unknown) => {
+        logPrListingFailure(projectPath, 'closed', error);
+        return null;
+      })
+      .finally(() => mergedReads.delete(key));
+    mergedReads.set(key, pending);
   }
   return pending;
 }
@@ -295,6 +313,7 @@ export function readMergedPullRequestForBranch(projectPath: string, branch: stri
 /** Test-only: drop every cached `readMergedPullRequestForBranch` answer. */
 export function resetMergedPullRequestCacheForTests(): void {
   mergedPrByBranch.clear();
+  mergedReads.clear();
 }
 
 /**
@@ -452,7 +471,7 @@ export function peekPullRequestIssueIds(projectPath: string): { merged: Readonly
   const open = new Set<string>();
   for (const row of last.rows) {
     // Same pattern as issueIdFromBranch in derived-issue-state.ts, which imports this module.
-    const m = /^feature\/([a-z]+-\d+)$/i.exec(row.headRefName ?? '');
+    const m = new RegExp(`^feature/(${RALLY_ID}|[a-z]+-\\d+)$`, 'i').exec(row.headRefName ?? '');
     if (!m?.[1]) continue;
     const id = m[1].toUpperCase();
     if (row.mergedAt) merged.add(id);

@@ -49,6 +49,7 @@ import {
   type ScopeInput,
   type ScopeLimits,
 } from './factory-limits.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 /** An open attempt younger than this is never settled for another run: its agent may not have written state yet. */
 export const LAUNCH_GRACE_MS = 5 * 60_000;
@@ -167,8 +168,12 @@ function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): 
     return row?.total ?? 0;
   }
   if (selector.kind === 'prefix') {
-    const row = db.prepare('SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events WHERE UPPER(issue_id) LIKE ? AND ts >= ?')
-      .get(`${selector.prefix.toUpperCase()}-%`, since) as { total: number } | undefined;
+    const prefix = selector.prefix.toUpperCase();
+    // A Rally id is the type and digits only (`US100`), so `US-%` never finds it (PAN-6605).
+    const rally = isRallyId(`${prefix}1`);
+    const row = db.prepare(`SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events
+      WHERE (UPPER(issue_id) LIKE ?${rally ? ' OR (UPPER(issue_id) GLOB ? AND UPPER(issue_id) NOT GLOB ?)' : ''}) AND ts >= ?`)
+      .get(`${prefix}-%`, ...(rally ? [`${prefix}[0-9]*`, `${prefix}*[^0-9]*`] : []), since) as { total: number } | undefined;
     return row?.total ?? 0;
   }
   if (selector.issueIds.length === 0) return 0;

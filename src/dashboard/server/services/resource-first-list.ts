@@ -13,6 +13,7 @@
 import type { BackendPane } from '@overdeck/contracts';
 
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 import type { ResourceAllocatedIssue } from './resource-discovery-types.js';
 import type { SharedResourceSignals } from './resource-discovery-shared.js';
 
@@ -28,6 +29,12 @@ export interface ProjectScan {
   scannedAt: string | null;
   /** The list has rows from this earlier scan, not checked since the start (`resource-kept-list.ts`). */
   keptAt?: string;
+  /** Only beside `waiting`: the limit for looks at GitHub refused it, and then it is asked again, as ISO time (PAN-7499). */
+  nextTryAt?: string;
+  /** Only beside `waiting`: not read since the start on purpose, because nothing is under way in it (PAN-7681). */
+  deferred?: true;
+  /** Only beside `waiting`: the project rests, so no scan comes until it wakes (PAN-7684). */
+  asleep?: true;
 }
 
 export interface ResourceScan {
@@ -41,13 +48,36 @@ interface ProjectLike { key: string; config: { path: string } }
 
 /** By project path: whether a full scan ever ended since the start. Absent: none was tried. */
 const scans = new Map<string, 'failed' | 'ready'>();
+/** By project path, in this process: when a scan last ended at all, and when a full one did (PAN-7681). */
+const triedAt = new Map<string, number>();
+const endedAt = new Map<string, number>();
 
-/** A failure after a full scan changes nothing: the last good list stays. */
+/** Told when the first full scan of a project since the start has ended (PAN-7499). */
+let onFirstScan: ((projectPath: string) => void) | null = null;
+export function setFirstScanListener(listener: ((projectPath: string) => void) | null): void { onFirstScan = listener; }
+
+/** A failure after a full scan leaves the state as it is: the last good list stays. */
 export function noteProjectScanFailed(projectPath: string): void {
+  triedAt.set(projectPath, Date.now());
   if (scans.get(projectPath) !== 'ready') scans.set(projectPath, 'failed');
 }
-export function noteProjectScanEnded(projectPath: string): void { scans.set(projectPath, 'ready'); }
-export function resetProjectScansForTests(): void { scans.clear(); }
+export function noteProjectScanEnded(projectPath: string): void {
+  const now = Date.now();
+  const isFirst = scans.get(projectPath) !== 'ready';
+  triedAt.set(projectPath, now);
+  endedAt.set(projectPath, now);
+  scans.set(projectPath, 'ready');
+  if (isFirst) onFirstScan?.(projectPath);
+}
+/** When the last full scan since the start ended, or null. */
+export function projectScanEndedAtMs(projectPath: string): number | null { return endedAt.get(projectPath) ?? null; }
+/** When the last scan since the start ended, well or not, or null. */
+export function projectScanTriedAtMs(projectPath: string): number | null { return triedAt.get(projectPath) ?? null; }
+export function resetProjectScansForTests(): void {
+  scans.clear();
+  triedAt.clear();
+  endedAt.clear();
+}
 /** True once a full scan ended since the start. */
 export function isScanned(projectPath: string): boolean { return scans.get(projectPath) === 'ready'; }
 /** True until the project's first scan since the start has ended, well or not. */
@@ -58,12 +88,18 @@ export function buildResourceScan(
   projects: readonly ProjectLike[],
   scannedAtMs: (projectPath: string) => number | null,
   keptAt: (projectPath: string) => string | null = () => null,
+  isDeferred: (projectPath: string) => boolean = () => false,
+  nextTryAt: (projectPath: string) => number | null = () => null,
 ): ResourceScan {
   const states = projects.map(({ key, config }): [string, ProjectScan] => {
     const state = scans.get(config.path) ?? 'waiting';
     const at = state === 'ready' ? scannedAtMs(config.path) : null;
     const from = state === 'ready' ? null : keptAt(config.path);
-    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }) }];
+    // One that rests is not asked again, so it names no time. A time says more than "on purpose": it was asked for already.
+    const again = state === 'waiting' && !isProjectResting(key) ? nextTryAt(config.path) : null;
+    const onPurpose = state !== 'waiting' ? {} : isProjectResting(key) ? { asleep: true as const }
+      : again !== null ? { nextTryAt: new Date(again).toISOString() } : isDeferred(config.path) ? { deferred: true as const } : {};
+    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }), ...onPurpose }];
   });
   return { complete: states.every(([, scan]) => scan.state === 'ready'), projects: Object.fromEntries(states) };
 }

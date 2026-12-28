@@ -32,7 +32,8 @@ left, then its text:
   **Side branch** when they apply, the **activity** (what the agent is doing,
   such as *Working*, *Needs you*, *Stalled* or *Spawn failed*, or how long ago
   it was last active, such as `44m`), the pull request (`#231`), the **cost**,
-  the **changes** (`+added −removed`), any machine or schedule chip, and the
+  the **changes** (`+added −removed`), how many **new answers** to
+  [your questions](#my-questions) it has, any machine or schedule chip, and the
   snooze time. The harness icon and model name sit at its right end. An item
   that does not fit is left out whole, never cut; the details card has it.
   Hover the activity for the reason behind a failure or a stall, and the
@@ -105,6 +106,7 @@ colleague.
 | **Copy link** | ⋯ → Copy link copies the `overdeck.localhost/conv/<id>` URL; ⋯ → Open in new window opens the conversation in its own window |
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
 | **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
+| **My questions** | Click **My questions** in the header for a list of what you asked, the answers, and what still waits for you |
 | **Message bars** | Point at a small line at the left edge of a conversation to see which message it is, and click it to go there; `Ctrl Alt K` and `Ctrl Alt J` go to the previous and next message |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
 
@@ -198,6 +200,9 @@ Terminal toggle, and these buttons on the right:
   chip selected. `Ctrl Shift G` (`⌘⇧G` on a Mac) shows or hides the same tab.
 - **Files** opens the side panel on its Files tab. `Ctrl Shift E` (`⌘⇧E`) shows
   or hides it.
+- **My questions** says how many answers are new and how many questions wait for
+  you, and opens [the list](#my-questions). In a narrow panel the other buttons
+  then show only their icon.
 - **Bookmarks** shows how many bookmarks the conversation has and opens the
   bookmarks list; `Ctrl Alt Shift B` (`⌃⌥⇧B`) shows or hides it.
 - **⋯** opens the conversation menu. A right-click on the header opens it too.
@@ -1044,7 +1049,10 @@ A line is stronger the more likely it is that you look for its message:
   agent's findings count as one.
 - **Shortest:** the first message of a handoff, and a compaction.
 
-A bookmark has its own color, at the length of its message. Timers, system
+A bookmark has its own color, at the length of its message. A thicker line in the
+accent color has a new answer to [your question](#my-questions), and a thicker
+amber line has a question that waits for you. On a shared line the waiting
+question wins over the new answer, and both win over a bookmark. Timers, system
 notifications and Overdeck's own notices have no line, because they'd hide the
 messages you look for.
 
@@ -1071,6 +1079,77 @@ dashed line at the top says that older messages are not listed yet. The column i
 hidden when the conversation has fewer than three lines, when the panel is
 narrower than 848 pixels or lower than 240, and in the phone app. The two
 shortcuts still work in a narrow panel.
+
+## My questions
+
+In a long conversation your questions and their answers scroll away between
+agent messages and tool calls. **My questions** in the header lists what you
+asked, newest first: the question, its time and the first sentence of the
+answer. It covers the whole conversation, also the part that isn't loaded.
+
+<ThemedImage
+  light="/images/dashboard/conversation-my-questions-light.png"
+  dark="/images/dashboard/conversation-my-questions-dark.png"
+  alt="The My questions list over a conversation, with three new answers and two questions that wait for the reader. A report that asks one of them has its own row with a Done button"
+/>
+
+Click a row to go to its answer. Overdeck loads older messages when it needs to,
+marks the answer and shows "Answer to: …" with your question at the top. If the
+answer is no longer in the conversation, for example after a rewind, the list
+stays open and says so.
+
+**What is listed.** Every message you typed counts, also one without a question
+mark. Messages of agents, timers, notices, slash commands and plain replies such
+as "yes, do it" don't. When you ask several things at once and the answer has a
+heading for each, every part gets its own row, and a click goes to that heading.
+
+**New.** A small square marks an answer you haven't seen. An answer counts as
+seen when any part of it was on screen for one second while you had the
+conversation open in a visible, focused window. The button, the
+[message bars](#message-bars) and the conversation's row in the list show the
+same marks, in every browser and on the phone. **Mark as read** in the row's
+**⋯** menu clears them all. Answers from before you installed this version never
+count as new.
+
+**Waits for you.** When the agent asks you something back, the row says "Waits
+for you" with that question. If it asked several things, the row shows the newest
+one that is still open. A question in a report that answers none of your messages
+has a row of its own while it waits: the time and the first sentence of that
+report, and a bar at its place in the [message bars](#message-bars). A click goes
+to the report.
+
+A reply in the conversation ends the waiting, and so does a button under **Needs
+you**. Asking the same in other words is still one question. It stands where the
+agent asked first, and your answer ends it everywhere. The agent's question also
+stops waiting after five more messages of yours that don't touch it.
+
+When Overdeck didn't recognize your answer, or the question needs none, click
+**Done** at the end of the line. The question stops waiting in every browser,
+also when the agent repeats it within a day. After that, the same words count as a
+new question. **Done** can't be undone, and there
+is no **Done** in the session of an issue's agent.
+
+The filters **New** and **Waits for me** show only those rows.
+
+**While you were away.** When you come back to a conversation whose oldest new
+answer is at least 10 minutes old, a line at the top says how many answers are new
+and how many questions wait. **Show them** opens the list on **New**.
+**Dismiss** hides the line and keeps the marks.
+
+**Guesses say so.** Overdeck matches questions and answers with fixed rules and
+without a model, so it can be wrong. A doubtful row has one of these notes:
+
+- "Not sure this was one of your questions": a heading of the answer matches
+  nothing you wrote.
+- "Answered together with other messages": one answer followed several of your
+  messages and shares no word with this one.
+- "Probably answered at 5:44 PM": the first answer promised more, and this later
+  text seems to be it. Click it to go there.
+
+**Where it works.** You find the button in the header, above embedded panels such
+as the Flywheel's, and in the phone app. It shows once you have asked something.
+Conversations with other agents than Claude Code follow the same rules. The
+session of an issue's agent has the list too, but nothing in it is marked as new.
 
 ## Scheduled runs
 
@@ -1135,7 +1214,9 @@ run time; a conversation whose schedules are all paused, or that has none,
 shows no badge.
 
 A delivered run also returns the conversation to Inbox: it clears any settle
-or snooze, so a scheduled check-in is never buried in Snoozed or Settled.
+or snooze, so a scheduled check-in is never buried in Snoozed or Settled. When
+the conversation continues another one, the top row of the thread leaves Settled
+too.
 
 ## Why hand off?
 
@@ -1578,11 +1659,10 @@ issue's derived state rather than a conversation's link. It appears within
 seconds of `pan done` opening the PR. A PR that closed without merging is not
 shown there.
 
-**Auto-settle on merge.** When a linked PR goes from open to merged or closed,
-and every PR still linked to the conversation is merged or closed, the
-conversation is settled: it moves to the Settled section with the reason
-`merge`. Its session keeps running, and nothing is archived or stopped. This is
-on by default. Turn it on or off for every conversation with Settings →
+**Auto-settle on merge.** When every PR linked to the conversation is merged or
+closed and nothing goes on in it any more, the conversation is settled: it moves
+to the Settled section with the reason `merge`. Its session keeps running, and
+nothing is archived or stopped. This is on by default. Turn it on or off for every conversation with Settings →
 Conversations → **Auto-settle on merge**, or with `pan conv auto-settle-on-merge`.
 Override it for one conversation from the row or tab menu → **Auto-settle on
 merge** (**Use global setting**, **Always**, or **Never**), or with
@@ -1595,10 +1675,26 @@ pan conv auto-settle <query>           # prints on, off, or inherit (global: on|
 pan conv auto-settle <query> off       # on, off, or inherit
 ```
 
-It happens once, at that change, so a conversation you unsettle stays in
-Inbox. A conversation that is already settled keeps its reason, and one snoozed
-until a later time keeps its snooze. Agent conversations are never
-auto-settled (the pipeline owns them).
+Overdeck looks every minute, so a conversation that was busy at the merge
+settles later. It stays open while one of these is true:
+
+- A PR linked to it or to a conversation that continues it is still open. A PR
+  that was linked after it was merged does not count.
+- The conversation, one that continues it or one of its lanes works, compacts,
+  runs a background task, or waits for a worker that has not reported.
+- It still watches a PR.
+- It waits for you: a question, a permission prompt, or a plan to approve.
+- You wrote to it since the last PR was merged or closed, or a message from an
+  agent or from Overdeck started 2 minutes of work there. The notice that a
+  watched PR was merged or closed does not count.
+- The issue of the merged PR needs somebody: it cannot close by itself, or its
+  deployment failed. The row says which one. If the conversation is settled
+  already, it comes back to Inbox.
+- It is snoozed, or its snooze ended after the last PR was merged or closed.
+
+A conversation you unsettle, or whose snooze ends, stays in Inbox until another
+PR of it is merged or closed. One that is already settled keeps its reason.
+Agent conversations and the Flywheel's own are never settled this way.
 
 Not yet shipped (tracked in [#3822](https://github.com/eltmon/overdeck/issues/3822)):
 GitLab merge request status, the Pull requests page, and search by PR number.
@@ -1742,6 +1838,28 @@ the list. This is different from [stopping or archiving](#stopping-or-archiving-
 which end the session. Settle (and Unsettle) are available from the row's
 checkbox, the row's overflow menu, and the tab menu.
 
+A settled row says when and why, in the list and on the phone:
+
+| Settled by | The row says |
+| --- | --- |
+| A merge | `Settled 18:46, #7693 merged` or `Settled 18:46, #7693 closed` |
+| You | `Settled 18:46 by hand` |
+| No activity | `Settled 18:46, no activity` |
+
+An older settle shows `yesterday 18:46` or the date. In the list, the PR number
+opens the PR.
+
+**A settled conversation comes back to Inbox when somebody writes to it**,
+whatever settled it. A message from you brings it back at once, from the
+dashboard, the phone, `pan tell`, or a shared session. Text you type straight
+into its terminal does so within a minute. A message from an agent or from
+Overdeck brings it back when the conversation has worked on it for 2 minutes, so
+a short notice leaves it where it is. A message to a conversation that continues
+another one brings back the whole thread.
+
+A row that comes back while your mouse is on it keeps its place until the mouse
+leaves it, so the row you want to click does not move.
+
 **Snoozing** hides a conversation until a chosen time, after which it moves
 back to Inbox on its own. There is no server timer and no dashboard restart
 can lose or delay it, since the wake check runs on the client against the
@@ -1781,8 +1899,8 @@ them back.
 
 Change the number of days in **Settings → Conversations → Auto-settle idle
 conversations**, or with `pan conv auto-settle-idle-days <days>`. `0` turns
-it off. Conversations also settle themselves when their pull requests merge
-([PAN-4653](https://github.com/eltmon/overdeck/issues/4653)); see
+it off. Conversations also settle themselves when their pull requests are merged
+and nothing goes on in them; see
 [Pull requests on conversations](#pull-requests-on-conversations).
 
 Settling hides a conversation but leaves its unfinished work inside it. To

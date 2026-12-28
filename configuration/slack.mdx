@@ -1,0 +1,153 @@
+---
+title: "Slack"
+description: "Install Overdeck in a Slack workspace to start issues, ask questions and follow the work from a channel, a thread or a direct message."
+---
+
+# Slack
+
+When Overdeck's Slack app is installed in your workspace, people on the installation's allowlist can mention Overdeck in a channel or send it a direct message, and the work runs on your machine. Overdeck answers in the thread, passes on later replies and posts the pull request.
+
+## Install
+
+<Note>
+Overdeck's Slack app is not available yet. Until it is, **Install Slack** and `pan integrations install --provider slack` answer "overdeck.ai does not offer the Slack app yet" and change nothing on your machine.
+</Note>
+
+Press **Settings → Anywhere → Integrations → Install Slack**, or run:
+
+```bash
+pan integrations install --provider slack
+```
+
+The panel opens the install link in a new tab; the command prints a link to open in a browser. The link works once and expires after 15 minutes. This machine must be signed in to overdeck.ai (`pan account login`).
+
+The link first checks, through overdeck.ai and GitHub, that the browser belongs to the same overdeck.ai account as this machine, and then opens Slack's approval page. Finish the install in that same browser. A link opened by another overdeck.ai account connects nothing.
+
+The machine you install from receives the workspace's requests. Other machines of your account list the installation and can edit its allowlist, but only that machine runs work.
+
+**Starting an install turns on Slack requests on this machine.** As soon as Overdeck has the link, it sets `integrations.slack.delegation: true` in `~/.overdeck/config.yaml`. That is also true for a reconnect, when you had set the value to `false` by hand, and when nobody finishes the link. Your comments and other settings in the file stay as they are. If the file has an error, Overdeck says what is wrong and gives you no link.
+
+Then add Overdeck to the channels where people should use it: write `/invite @Overdeck` in the channel.
+
+## Who can ask
+
+The person who installed the app (the installer) can always ask. Anyone else must be on the installation's allowlist, because a request starts an agent on your machine.
+
+- **Add people:** in the panel, open **Add people** on the Slack installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. Bots and deactivated accounts are not listed.
+- **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
+- **Limit:** the allowlist holds at most 200 people besides the installer.
+- **Where the member list loads:** only on the machine that receives the workspace's requests. On another machine, or when a large workspace's list is cut off, add a person by their Slack member id: `pan integrations allow <member id> --name <name>`. In Slack, the member id is under **Copy member ID** in the person's profile.
+
+With both a Linear and a Slack installation, add `--provider slack` or `--workspace <id-or-name>` to the `pan integrations` commands. When two installations have the same name, Overdeck lists both and changes neither.
+
+Someone who is not on the allowlist gets an answer that says so, and nothing runs.
+
+## Ask for work
+
+Mention `@Overdeck` in a channel it is in, or send it a direct message. Overdeck reads your words only, not the thread, to decide what to do:
+
+| You write | Overdeck does |
+| --- | --- |
+| `@Overdeck fix PAN-123` | Starts the issue as `pan start PAN-123 --plan auto` does. It resumes a stopped agent, and passes your message to one that already runs. A GitHub or Linear issue link works too. |
+| `@Overdeck why is the build slow in web?` | Opens a conversation in the project `web` and posts its answer in the thread. |
+| A reply in a thread where Overdeck works | Passes the reply to the issue's agent, or to the thread's conversation. No mention is needed. |
+| "thanks", "ok" | Starts nothing. In a thread without work, Overdeck answers how to ask. |
+
+A message that names two issues starts none; name one per thread. Overdeck does not start a closed issue, or one whose agent is held.
+
+In the thread, Overdeck posts when it starts, the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive.
+
+### Earlier messages in the thread
+
+When you mention Overdeck in the middle of a thread, the agent also gets the earlier messages as background. Slack lets Overdeck read one thread per minute and at most 15 messages of it. In a longer thread the agent does not see everything, and in a busy minute it sees only your message. Put what matters in the message that mentions Overdeck.
+
+## How Overdeck finds the project
+
+Overdeck uses the first of these that fits:
+
+1. The issue you name: the project that owns its prefix or repository.
+2. A project you name by its key or name, after "in", "project" or "repo", or at the start of the message before ":" or ",".
+3. The channel's default project.
+4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Only the person who asked can choose.
+
+### Channel defaults
+
+A channel default saves the question in a channel that is always about one project.
+
+On the machine that receives the workspace's requests, open **Settings → Anywhere → Integrations** and press **Channel defaults** on the Slack installation. The list shows the public and private channels Overdeck is in. Choose a project next to a channel; **Ask in the thread** removes the default. On another machine the panel says which machine keeps the defaults.
+
+**Example.** Your team talks about the website in `#web`, and the project's key is `site`. Choose the project next to `#web`. Overdeck saves this in `~/.overdeck/config.yaml`:
+
+```yaml
+integrations:
+  slack:
+    delegation: true
+    channel_projects:
+      C0123ABCD: "site"   # the id of #web
+```
+
+Now "@Overdeck why is the home page slow?" in `#web` goes to `site` without a question. "@Overdeck in krux, why is the login slow?" in the same channel still goes to `krux`, because a project you name comes first.
+
+An entry whose channel is not in the list shows by its id. It belongs to a channel Overdeck has left, a direct message or another Slack workspace. You can change or clear it there.
+
+## Questions and approvals
+
+When work that you started from Slack stops at a question or needs a permission, Overdeck sends you a direct message with buttons. The thread gets at most one short line for each agent or conversation, never the question or the command.
+
+- **A question:** click an answer, or reply in that message's thread in your own words. A new direct message outside the thread starts new work instead.
+- **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request. A typed reply allows nothing.
+
+Only the person who started the work can answer, and only while they are on the allowlist. If you only join an agent that already runs, its questions do not come to you.
+
+Some requests need the dashboard:
+
+- A request that is too long for the message, or in which Overdeck hid a secret, offers only **Deny**. Open it in Overdeck to allow it.
+- A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
+- Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only. So does a question that a conversation asks after its answer was posted in the thread, until somebody writes there again.
+
+You can always answer in the dashboard. The direct message then loses its buttons. Overdeck's own question about the project stays in the thread.
+
+## When your machine is offline
+
+overdeck.ai holds a request for up to 24 hours, says so in the thread and sends it when your machine connects again. After 24 hours the request is dropped; ask again.
+
+Installing, editing the allowlist, listing members and listing channels need a connection. Recorded requests still show offline, because they are on your machine.
+
+If Overdeck restarts while it waits for your answer about the project, it no longer has your message and asks you to mention it again.
+
+## Turn it off
+
+**Turn requests off and keep the installation.** Set the value to `false` on the machine that receives the requests:
+
+```yaml
+# ~/.overdeck/config.yaml
+integrations:
+  slack:
+    delegation: false
+```
+
+Your machine then records each request, starts nothing and says so in the thread. The panel and `pan integrations list` show the recorded requests. Starting an install or a reconnect from this machine sets the value to `true` again.
+
+Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Slack requests let other people start agents on your machine.
+
+**Uninstall.** Press **Uninstall** in the panel and confirm, or run:
+
+```bash
+pan integrations uninstall --provider slack --yes
+```
+
+Overdeck leaves the workspace and deletes the installation, its allowlist and any held requests. Both settings stay in `~/.overdeck/config.yaml`; without an installation they do nothing. Installing again starts with an empty allowlist, and the channel defaults apply again.
+
+## Recovery
+
+- **The installation shows Needs reconnect.** Slack no longer accepts Overdeck's access. Press **Reconnect**, or run `pan integrations install --provider slack`, on the machine that should receive the requests. The allowlist is kept. Reconnecting from another machine moves the requests to that machine; channel defaults do not move with them, so set them there again.
+- **"Slack requests are off on this machine".** Set `integrations.slack.delegation: true`, or press **Install Slack** again from this machine.
+- **Overdeck does not answer in a channel.** Invite it with `/invite @Overdeck`. To check the rest, send it a direct message.
+- **"config.yaml …" when you install or set a default.** The file has an error, and Overdeck does not write to a file it cannot read. Fix the line it names and try again.
+- **A channel is missing under Channel defaults.** Invite Overdeck to the channel, then close and open **Channel defaults**. Archived channels are not listed.
+
+## What overdeck.ai stores
+
+For each Slack installation, overdeck.ai keeps the workspace's bot token, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Slack ids and names, which machine receives its requests, and which threads Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The [privacy policy](https://overdeck.ai/privacy/) says how long the rest stays and how to have it deleted.
+
+Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, Overdeck replaces its text with one line. See [Remote access](/configuration/remote-access).

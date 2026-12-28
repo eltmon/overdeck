@@ -11,8 +11,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../tests/helpers/eventually.js';
+import { writesHaveEnded } from '../../../../tests/helpers/writes-have-ended.js';
 
-vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', forgetGhUserToken: () => undefined }));
+vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', noteGhTokenRefused: () => undefined }));
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
 const HOST = 'api.github.com';
@@ -107,6 +108,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  // The connections that end here are noted in the ledger.
+  await writesHaveEnded();
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -279,6 +282,7 @@ describe('without a server', () => {
     vi.resetModules();
     for (const [path, names] of [
       ['../services/github-quota.js', ['startGitHubQuotaPublisher']], ['../services/github-state-service.js', ['startGitHubStateService']],
+      ['../services/project-sleep.js', ['lookAtSleep']], ['../services/check-plan-log.js', ['lookAtCheckPlans']],
       ['../services/pr-state-freshness.js', ['startPrStateFreshness']], ['../services/pr-webhook-freshness.js', ['startPrWebhookFreshness']],
       ['../../../lib/telemetry/github-quota-telemetry.js', ['startGitHubQuotaTelemetry', 'registerGitHubRateLimitedTelemetry']],
     ] as const) vi.doMock(path, () => Object.fromEntries(names.map((name) => [name, () => () => undefined])));

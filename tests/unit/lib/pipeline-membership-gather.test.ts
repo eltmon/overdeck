@@ -828,6 +828,18 @@ describe('gatherProjectLensSignals', () => {
     });
   });
 
+  it.each([['linear', 'MIN', 'min-9'], ['jira', 'PROJ', 'proj-9'], ['rally', 'US', 'us9']] as const)(
+    'asks GitHub for no state of a ticket that %s holds, also for a branch whose ticket is not known (PAN-7640)', async (tracker, issue_prefix, id) => {
+      const mocked: PipelineMembershipGatherDeps = {
+        ...deps(), readTrackerIssue: vi.fn().mockResolvedValue(null), listOpenPullRequests: vi.fn().mockResolvedValue([{ headRefName: `feature/${id}` }]),
+        listSpecIssueIds: vi.fn().mockResolvedValue([]), run: vi.fn().mockImplementation(async (_command, args, cwd) => (args[0] === 'rev-parse' ? cwd : args[0] === 'rev-list' ? '1' : `feature/${id}\n`)),
+      };
+      await gatherProjectLensSignals({ name: 'web', path: '/web', issue_prefix, github_repo: 'acme/web', tracker }, mocked);
+      expect(mocked.listTrackerIssues).toHaveBeenCalledTimes(1);
+      expect(mocked.listOpenPullRequests).toHaveBeenCalledTimes(1);
+      expect(mocked.listIssueStates).not.toHaveBeenCalled();
+    });
+
   it('gathers tracker, branch, and spec lenses for a non-GitHub polyrepo', async () => {
     const mocked = deps();
     mocked.listTrackerIssues = vi.fn().mockResolvedValue([
@@ -943,7 +955,7 @@ describe('gatherProjectLensSignals', () => {
     mocked.listTrackerIssues = vi.fn(async () => projectTrackerIssueRows(
       await Effect.runPromise(jira.listIssues({ team: 'PROJ', includeClosed: true })),
       'jira',
-      'PROJ',
+      ['PROJ'],
     ));
     mocked.listOpenIssues = vi.fn().mockRejectedValue(new Error('GitHub issues must not be queried'));
     mocked.listPhaseLabeledIssues = vi.fn().mockRejectedValue(new Error('GitHub issue labels must not be queried'));
@@ -1745,7 +1757,7 @@ describe('projectTrackerIssueRows', () => {
     expect(projectTrackerIssueRows([
       trackerIssue({ ref: '#12', state: 'open', labels: ['ready'] }),
       trackerIssue({ ref: '#13', state: 'closed', labels: [] }),
-    ], 'github', 'PAN')).toEqual([
+    ], 'github', ['PAN'])).toEqual([
       { issueId: 'PAN-12', state: 'open', labels: ['ready'] },
       { issueId: 'PAN-13', state: 'closed', labels: [] },
     ]);
@@ -1755,7 +1767,7 @@ describe('projectTrackerIssueRows', () => {
     expect(projectTrackerIssueRows([
       trackerIssue({ ref: 'MIN-1', tracker: 'linear' }),
       trackerIssue({ ref: 'OTHER-2', tracker: 'linear' }),
-    ], 'linear', 'MIN')).toEqual([
+    ], 'linear', ['MIN'])).toEqual([
       { issueId: 'MIN-1', state: 'open', labels: [] },
     ]);
   });
@@ -1763,8 +1775,65 @@ describe('projectTrackerIssueRows', () => {
   it('maps every state other than closed to open', () => {
     expect(projectTrackerIssueRows([
       trackerIssue({ ref: 'MIN-3', tracker: 'linear', state: 'in_progress' }),
-    ], 'linear', 'min')).toEqual([
+    ], 'linear', ['min'])).toEqual([
       { issueId: 'MIN-3', state: 'open', labels: [] },
     ]);
+  });
+
+  it('keeps the tickets of every Rally type of the project (PAN-6605)', () => {
+    expect(projectTrackerIssueRows([
+      trackerIssue({ ref: 'US100', tracker: 'rally' }),
+      trackerIssue({ ref: 'DE100', tracker: 'rally', state: 'closed' }),
+      trackerIssue({ ref: 'TA100', tracker: 'rally' }),
+    ], 'rally', ['US', 'DE']).map((row) => row.issueId)).toEqual(['US100', 'DE100']);
+  });
+});
+
+describe('gatherProjectLensSignals for a Rally project with only issue_prefixes (PAN-6605)', () => {
+  const rallyProject: ProjectConfig = {
+    name: 'shop', path: '/shop', tracker: 'rally', github_repo: 'acme/shop', issue_prefixes: ['F', 'US', 'DE', 'TA', 'TC'],
+  };
+  function rallyDeps(): PipelineMembershipGatherDeps {
+    return {
+      ...deps(),
+      listOpenPullRequests: vi.fn().mockResolvedValue([{ headRefName: 'feature/us100' }, { headRefName: 'feature/pan-2' }]),
+      listMergedPullRequestHeads: vi.fn().mockResolvedValue([]),
+      listSpecIssueIds: vi.fn().mockResolvedValue([]),
+      run: vi.fn().mockImplementation(async (_command, args, cwd) => (args[0] === 'rev-parse' ? cwd : '')),
+    };
+  }
+
+  it('finds the open pull request of a listed ticket, and reads no ticket by itself', async () => {
+    const readTrackerIssue = vi.fn();
+    const listTrackerIssues = vi.fn().mockResolvedValue([{ issueId: 'US100', state: 'open', labels: [] }, { issueId: 'MIN-1', state: 'open', labels: [] }]);
+
+    const signals = await gatherProjectLensSignals(rallyProject, { ...rallyDeps(), listTrackerIssues, readTrackerIssue });
+
+    expect(signals).toEqual([expect.objectContaining({ issueId: 'US100', issueOpen: true, hasOpenPr: true })]);
+    expect(readTrackerIssue).not.toHaveBeenCalled();
+  });
+
+  it('reads a ticket that the listing lacks, and takes its state and labels', async () => {
+    const readTrackerIssue = vi.fn(async (issueId: string) => ({ issueId, state: 'open' as const, labels: ['ready'] }));
+
+    const signals = await gatherProjectLensSignals(rallyProject, { ...rallyDeps(), readTrackerIssue });
+
+    expect(readTrackerIssue.mock.calls).toEqual([['US100']]);
+    expect(signals).toEqual([expect.objectContaining({ issueId: 'US100', issueOpen: true, hasOpenPr: true, explicitlyReady: true })]);
+  });
+
+  it('keeps the ticket with an unknown state when its read fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const readTrackerIssue = vi.fn().mockRejectedValue(new Error('Rally API unavailable'));
+
+    const signals = await gatherProjectLensSignals(rallyProject, { ...rallyDeps(), readTrackerIssue });
+    warn.mockRestore();
+
+    expect(signals).toEqual([expect.objectContaining({ issueId: 'US100', issueOpen: false, hasOpenPr: true })]);
+  });
+
+  it('does not read issue_prefixes for a project on GitHub', async () => {
+    await expect(gatherProjectLensSignals({ ...rallyProject, tracker: 'github' }, rallyDeps()))
+      .rejects.toMatchObject({ reason: 'missing_issue_prefix' });
   });
 });

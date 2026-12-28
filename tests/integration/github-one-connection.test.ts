@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetworkLane } from '../../src/lib/network/network-call.js';
 import { eventually } from '../helpers/eventually.js';
 
-vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', forgetGhUserToken: () => undefined }));
+vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', noteGhTokenRefused: () => undefined }));
 
 const HOST = 'api.github.com';
 const AGENTS = ['agent-pan-1', 'agent-pan-2', 'agent-pan-3'];
@@ -109,9 +109,11 @@ async function newServer() {
 async function newDeacon(server: Awaited<ReturnType<typeof newServer>>) {
   const deacon = await newProcess();
   // As over IPC. What the Deacon sent, the server told it.
+  let hear: (message: unknown) => void = () => undefined;
   deacon.setGitHubBudgetDoor(deacon.deaconBudgetDoor({
-    send: (message) => { server.answerDeaconBudget(server.serverGitHubBudget(), structuredClone(message), () => undefined); },
-    onMessage: () => undefined,
+    // The limit acts, so the Deacon waits for the answer.
+    send: (message) => { server.answerDeaconBudget(server.serverGitHubBudget(), structuredClone(message), (answer) => { queueMicrotask(() => { hear(structuredClone(answer)); }); }); },
+    onMessage: (listener) => { hear = listener; },
   }));
   stops.push(deacon.useLocalGitHubDoor('deacon'));
   return deacon;
@@ -176,7 +178,8 @@ describe('server, Deacon and agents', () => {
     const deacon = await newDeacon(server);
     handle = (request, response) => { setImmediate(() => { answer(request, response); }); };
     const lanes: NetworkLane[] = ['foreground', 'pulse', 'background'];
-    const paths = Array.from({ length: 24 }, (_, i) => `/start/${i}`);
+    // As many as the limit for looks lets through in the first minute, with one left for later.
+    const paths = Array.from({ length: 14 }, (_, i) => `/start/${i}`);
     const [starts, agents] = await Promise.all([
       Promise.all(paths.map((path, i) => (i % 2 ? server : deacon).read(path, lanes[i % 3]!))),
       Promise.all(AGENTS.map(async (agent) => [await gh(agent, 'api', 'repos/o/shared'), await gh(agent, 'api', `repos/o/${agent}`)])),
@@ -185,7 +188,7 @@ describe('server, Deacon and agents', () => {
     expect(agents).toEqual(AGENTS.map((agent) => [full('/repos/o/shared'), full(`/repos/o/${agent}`)]));
     expect(mostOpen).toBeLessThanOrEqual(2);
     expect(direct).toEqual([]);
-    expect(server.serverStartReport()).toMatchObject({ connections: accepted, automatic: 24, outsideDoor: 0 });
+    expect(server.serverStartReport()).toMatchObject({ connections: accepted, automatic: 14, outsideDoor: 0 });
 
     // GitHub ends a connection that is quiet for half a minute. The next request opens one more.
     const before = accepted;
@@ -193,7 +196,7 @@ describe('server, Deacon and agents', () => {
     await eventually(() => { expect([open.size, toGitHub.size]).toEqual([0, 0]); });
     await deacon.read('/later', 'background');
     expect(accepted).toBe(before + 1);
-    expect(server.serverStartReport()).toMatchObject({ connections: accepted, automatic: 25 });
+    expect(server.serverStartReport()).toMatchObject({ connections: accepted, automatic: 15 });
     expect(mostOpen).toBeLessThanOrEqual(2);
   });
 });

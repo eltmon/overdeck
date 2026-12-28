@@ -1,0 +1,565 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:19:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7679: Projects: stars, last used, a search that understands links, and which project is open",
+    "updated": "2026-12-27T23:19:54.227Z"
+  },
+  "plan": {
+    "id": "pan-7679",
+    "uid": "045e2335-5a39-4486-9e10-0a760d386e13",
+    "title": "Projects: stars, last used, a search that understands links, and which project is open",
+    "status": "running",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T23:19:19Z",
+    "updated": "2026-12-27T23:19:54.227Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7679",
+        "label": "PAN-7679",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects"
+    ],
+    "metadata": {
+      "sizeJustification": "PAN-7680, PAN-7685 and PAN-7686 name this issue as their prerequisite for the stars, the last use and the open signal together, and \"Used lately\" cannot show anything without the open signal. Most files gain one line: a mount, a claim, a contract row or a test. The five items are separate commits that can each be reviewed alone.",
+      "canonicalFilename": "2026-12-27-PAN-7679-projects-stars-last-used-a-search-that-understands-links-and-which-project-is-open.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "With many projects the project lists are long, their filter knows only name and key, and Overdeck knows neither what a person prefers and used nor which project is open.",
+      "Proposal": "Store stars and last use for the person, let visible pages report the project they name, and order and search the switcher and Home by these in local data only.",
+      "NonGoals": "- No change to what Overdeck reads from GitHub or how often: no scheduler, pulse or fetch reads the stars, the last use or the open projects in this issue (PAN-7678, PAN-7680, PAN-7681, PAN-7683).\n- No \"Manage projects\" or \"Browse an organization\" button, page, tags or sleep (PAN-7684, PAN-7686).\n- No age of facts and no \"what changed since I was last there\" notes (PAN-7680, PAN-7685).\n- No two-minute grace after a switch away from a project; the later scheduler decides that.\n- No stars or use for each teammate, and no sync of them to other machines or to projects.yaml.\n- No projects group in the command palette and no project list in the phone app.\n- No search of repositories that are only members of a polyrepo project, of GitLab links, or of issues that the page has not loaded; no lookup on GitHub.\n- No first fill of \"Used lately\" from older data such as projects.last_accessed_at.\n- No detection of a browser that an agent drives with the operator's own dashboard session.\n- No new setting, feature flag or environment variable, no new pan.* RPC method and no file-size allowlist raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stars and use live in a new overdeck.db table keyed by registry key, without a person column.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "Only a person's credential may star or report; the approve scope is not enough.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Pages report over plain HTTP every 40 seconds with a 90 second limit, not over the page status stream.",
+        "rationale": "PRD D-5 and D-8."
+      },
+      {
+        "summary": "A remembered selection, a filter and a hover are not open; a conversation on screen is.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Last used needs a click, key or wheel on a page that names the project.",
+        "rationale": "PRD D-7; it needs no guess about how a tab was loaded."
+      },
+      {
+        "summary": "Used lately shows only with more than 8 projects.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The Home Projects grid gets stars and the new order but no search field; the Home project chip above it has the search.",
+        "rationale": "The grid is a glance list, and the chip and the switcher share the search."
+      },
+      {
+        "summary": "One issue with five items instead of sibling issues.",
+        "rationale": "plan.metadata.sizeJustification."
+      }
+    ],
+    "items": [
+      {
+        "id": "project-stars",
+        "title": "Star a project in the project lists, stored for the person",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:19:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7679",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-personal.ts",
+            "src/lib/overdeck/project-key-rename.ts",
+            "tests/unit/lib/overdeck/project-personal.test.ts",
+            "tests/unit/lib/overdeck/project-key-rename.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/projectPersonal.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectPersonal.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectStarButton.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-personal.test.ts tests/unit/lib/overdeck/project-key-rename.test.ts src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/projectPersonal.test.tsx src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-personal.test.ts passes in both the store and the route folder",
+            "the route contract tests pass with the new routes listed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "open-projects",
+            "project-order",
+            "project-search"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7679.md: add the project_personal table, its GET and star routes, and a star button on every row of the shared project list."
+        },
+        "items": [
+          {
+            "id": "project-stars.ac1",
+            "title": "Given a project with no star, when a person clicks its star in the switcher or in the Home project chip, then the star turns on at once, no row moves, and the choice persists in overdeck.db across a server restart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-stars.ac2",
+            "title": "Given the star route, when an agent, conversation, connector, linked-machine or internal token calls it, then it returns 403 and stores nothing; a root session, a paired device and a paired phone get 200.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-stars.ac3",
+            "title": "Given a starred project, when its display name is changed or its key is changed with pan project rename-key, then it keeps its star, and projects.yaml contains no star or use field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-stars.ac4",
+            "title": "Given a star request that fails, when the answer arrives, then the star returns to its earlier state and the page shows \"Could not save the star.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-stars.ac5",
+            "title": "Given a row with its star button, when the star is clicked, then the menu stays open and the selected project does not change; the DOM contains no button inside a button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-projects",
+        "title": "Know which project a visible page names, and when a person used it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:19:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7679",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/open-projects.ts",
+            "src/dashboard/server/services/__tests__/open-projects.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/openProjects.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openProjects.test.ts",
+            "src/dashboard/frontend/src/components/ProjectOpenSync.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ProjectOpenSync.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/lib/conversationReadReports.ts",
+            "src/dashboard/frontend/src/lib/uiCommands/useUiCommands.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/open-projects.test.ts src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/openProjects.test.ts src/components/__tests__/ProjectOpenSync.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "open-projects.test.ts passes with fake timers",
+            "ProjectOpenSync.test.tsx passes for two tabs, a direct link, hide and pagehide",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "project-search",
+            "browser-and-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7679.md: let visible pages report the projects they name, keep them in a leaf module with a 90 second limit, and stamp the last use on real input."
+        },
+        "items": [
+          {
+            "id": "open-projects.ac1",
+            "title": "Given two visible tabs on projects A and B, when GET /api/registered-projects/personal is read, then open contains both keys; when the tab on B is hidden or closed, then open contains only A, and a tab that falls silent is dropped after 90 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-projects.ac2",
+            "title": "Given a page opened by a direct link to a project, conversation, workspace or issue, when it loads visible, then its project is in open at once and lastUsed stays unchanged until the first click, key or wheel there, which updates it with server time; input ten minutes later moves it forward again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-projects.ac3",
+            "title": "Given the All projects deck, No project, Home, a hovered project row or a hidden restored tab, when the page reports, then it names no project for these; a conversation on screen in the All projects deck does name its project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-projects.ac4",
+            "title": "Given pan open from an agent moves a page to another project, when no person clicks, types or scrolls afterwards, then lastUsed of that project stays unchanged; an agent credential that posts an open note gets 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-projects.ac5",
+            "title": "Given a star, a use and an open note with the GitHub state reader mocked, when they are stored, then the reader and page-open receive no call; a page that names nothing sends no repeated request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-order",
+        "title": "Starred, used lately and the rest by owner, steady and quick with 500 projects",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:19:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/projectOrder.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectOrder.test.ts",
+            "src/dashboard/frontend/src/lib/useSteadyOrder.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useSteadyOrder.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/projectPickerParity.test.tsx",
+            "src/dashboard/frontend/src/components/sidebar/OtherMachineProjects.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposerProjectChip.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/ProjectsGrid.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/ProjectsGrid.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/projectOrder.test.ts src/lib/__tests__/useSteadyOrder.test.tsx src/components/frame/__tests__/ProjectPickerList.test.tsx src/components/frame/__tests__/ProjectSwitcher.test.tsx src/components/frame/__tests__/projectPickerParity.test.tsx src/components/home/__tests__/HomeComposerProjectChip.test.tsx src/components/home/advanced/__tests__/ProjectsGrid.test.tsx"
+          ],
+          "expected_outputs": [
+            "ProjectPickerList.test.tsx passes with 500 projects and at most 100 rows",
+            "ProjectsGrid.test.tsx passes with the three sections"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7679.md: order the switcher, the Home chip and the Home grid by one function, hold the order while the person uses the list, and cap the mounted rows."
+        },
+        "items": [
+          {
+            "id": "project-order.ac1",
+            "title": "Given more than 8 projects, some starred and ten used, when the switcher, the Home chip or the Home Projects grid shows them, then it renders Starred, then Used lately with the newest eight that have no star, then the rest by owner, and no project twice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-order.ac2",
+            "title": "Given an open menu or a pointer or focus inside the Home grid, when a star is toggled or a newer last use arrives, then no row changes its place; the new order applies at the next open or after pointer and focus leave.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-order.ac3",
+            "title": "Given 500 projects, when the menu opens, then it mounts at most 100 project rows, each owner group shows a \"<n> more\" button that adds 40 rows, and one list creates one observer each for agents, conversations and linked machines instead of one for each row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-order.ac4",
+            "title": "Given the open switcher or the Home chip, when only the keyboard is used, then Down leaves the search for the first row, Up and Down move between rows, Right moves to the star of the row, Enter picks the row, and Escape closes the menu and returns the focus to its button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-order.ac5",
+            "title": "Given the Home Projects grid, when the star of a tile is clicked, then the star is saved and the project does not open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-search",
+        "title": "Search projects by name, issue number, owner, path and pasted GitHub link",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:19:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/projectSearch.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectSearch.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/projectSearch.test.ts src/components/frame/__tests__/ProjectPickerList.test.tsx"
+          ],
+          "expected_outputs": [
+            "projectSearch.test.ts passes with one case for each form of query"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7679.md: add the pure searchProjects function and use it in the shared project list of the switcher and the Home chip."
+        },
+        "items": [
+          {
+            "id": "project-search.ac1",
+            "title": "Given a pasted GitHub link to a repository, pull request, issue or file, or a git@github.com address, when it is typed in the search, then the list shows only the projects with that repository, in any letter case; an unknown repository shows \"Nothing found.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-search.ac2",
+            "title": "Given an issue id such as PAN-7679, when it is typed, then the list shows the projects whose issue prefixes contain PAN; given 7679 or #7679, then projects with a loaded issue of that number come first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-search.ac3",
+            "title": "Given text that matches a name, key, owner, repository or path, when results show, then an equal name comes first, stars and newest use break ties, and a row whose name does not contain the text shows what matched on a second line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-search.ac4",
+            "title": "Given text in the field, when each letter is typed, then no network request is sent, the list shows \"<n> found\" with at most 40 rows, and Enter opens the first one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-and-docs",
+        "title": "Browser proof on an isolated dashboard, and the user documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:19:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7679-projects.spec.ts",
+            "src/dashboard/frontend/tests/pan-6126-project-picker.spec.ts",
+            "configuration/projects.mdx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7679.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7679-projects.spec.ts",
+            "npm run lint:docs",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "pan-7679-projects.spec.ts passes against the isolated dashboard",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7679.md: prove the journeys in isolated browser contexts at desktop and 390 px width, and describe the lists for users."
+        },
+        "items": [
+          {
+            "id": "browser-and-docs.ac1",
+            "title": "Given two tabs of one isolated dashboard, each test in its own fresh browser context, when a project is starred in tab A and tab B opens the switcher, then tab B shows the star turned on; when a tab is closed, then the server returns open without its project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac2",
+            "title": "Given 500 projects and only the keyboard, when the person opens the switcher, pastes a GitHub link and presses Enter, then that project opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac3",
+            "title": "Given a width of 390 px, when the switcher opens from the drawer, then it stays inside the screen without sideways scroll; when /m shows a conversation, then the server returns its project in open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac4",
+            "title": "Given configuration/projects.mdx, when a user reads \"Find a project\", then it shows how to star, what Used lately contains, every form the search understands, the keys, what counts as used, and that stars and use stay on this machine.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-stars",
+        "to": "open-projects",
+        "type": "blocks"
+      },
+      {
+        "from": "project-stars",
+        "to": "project-order",
+        "type": "blocks"
+      },
+      {
+        "from": "project-stars",
+        "to": "project-search",
+        "type": "blocks"
+      },
+      {
+        "from": "open-projects",
+        "to": "project-search",
+        "type": "blocks"
+      },
+      {
+        "from": "project-order",
+        "to": "project-search",
+        "type": "blocks"
+      },
+      {
+        "from": "open-projects",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "project-search",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

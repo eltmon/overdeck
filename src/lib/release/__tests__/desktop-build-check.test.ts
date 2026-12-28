@@ -1,0 +1,93 @@
+/** PAN-7790: a version needs a green desktop build of its own files. */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const gh = vi.hoisted(() => ({ run: null as unknown as (args: string[]) => Promise<{ stdout: string }> }));
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh: (args: string[]) => gh.run(args) }));
+
+import { checkDesktopBuild } from '../desktop-build-check.js';
+
+let repo: string;
+let runs: Array<{ head_sha: string; status: string; conclusion: string | null; html_url: string }>;
+let mainOfGitHub: string;
+let sent: string[];
+
+const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+/** Commits one file and gives the commit. */
+function commit(path: string, text: string): string {
+  mkdirSync(join(repo, path, '..'), { recursive: true });
+  writeFileSync(join(repo, path), text);
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', path);
+  return git('rev-parse', 'HEAD');
+}
+const run = (head_sha: string, conclusion: string | null, status = 'completed') => ({ head_sha, status, conclusion, html_url: `https://github.com/run/${head_sha.slice(0, 4)}` });
+const starts = () => sent.filter((what) => what.startsWith('workflow run'));
+
+beforeEach(() => {
+  repo = mkdtempSync(join(tmpdir(), 'desktop-build-'));
+  git('init', '-q', '-b', 'main');
+  mainOfGitHub = commit('src/a.ts', '1');
+  runs = [];
+  sent = [];
+  gh.run = async (args) => {
+    sent.push(args.join(' '));
+    if (args[0] === 'workflow') return { stdout: '' };
+    return { stdout: JSON.stringify(args[1]!.endsWith('/commits/main') ? { sha: mainOfGitHub } : { workflow_runs: runs }) };
+  };
+});
+afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+describe('checkDesktopBuild', () => {
+  it('starts the workflow on main when these files were never built, and is red', async () => {
+    runs = [run('0'.repeat(40), 'success')]; // a commit that is not here
+    expect(await checkDesktopBuild(repo)).toMatchObject({ ok: false, isRunning: true, detail: expect.stringContaining('started on main') });
+    expect(starts()).toEqual(['workflow run desktop-build.yml --repo eltmon/overdeck --ref main']);
+  });
+
+  it('starts nothing when HEAD is not the main of GitHub', async () => {
+    commit('src/a.ts', '2');
+    expect(await checkDesktopBuild(repo)).toMatchObject({ ok: false, isRunning: false, detail: expect.stringContaining('push or pull main first') });
+    expect(starts()).toEqual([]);
+  });
+
+  it('passes with a green run of a commit that differs only in the changelog or in plans', async () => {
+    runs = [run(mainOfGitHub, 'success')];
+    commit('changelog.mdx', 'words');
+    commit('changelog.d/pan-1.md', 'words');
+    commit('.pan/specs/pan-1.json', '{}');
+    expect(await checkDesktopBuild(repo)).toMatchObject({ ok: true, detail: expect.stringContaining(runs[0]!.html_url) });
+  });
+
+  it('does not count a run whose commit differs in another file', async () => {
+    runs = [run(mainOfGitHub, 'success')];
+    mainOfGitHub = commit('src/a.ts', '2');
+    expect((await checkDesktopBuild(repo)).ok).toBe(false);
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('asks only for runs that were started by hand', async () => {
+    runs = [run(mainOfGitHub, 'success')];
+    await checkDesktopBuild(repo);
+    expect(sent[0]).toContain('event=workflow_dispatch');
+  });
+
+  it.each([
+    ['is not finished', run('', null, 'in_progress'), true, 'still running'],
+    ['failed', run('', 'failure'), false, 'failure'],
+  ])('is red when the newest run %s, names it and starts nothing', async (_what, newest, isRunning, words) => {
+    runs = [{ ...newest, head_sha: mainOfGitHub }, run(mainOfGitHub, 'success')];
+    const build = await checkDesktopBuild(repo);
+    expect(build).toMatchObject({ ok: false, isRunning, detail: expect.stringContaining(words) });
+    expect(build.detail).toContain(newest.html_url);
+    expect(starts()).toEqual([]);
+  });
+
+  it('is red when GitHub does not answer', async () => {
+    gh.run = async () => { throw new Error('no network'); };
+    expect(await checkDesktopBuild(repo)).toEqual({ ok: false, isRunning: false, detail: 'GitHub did not say: no network' });
+  });
+});

@@ -13,10 +13,13 @@ import { startEventRecords } from '../../../lib/github-quota/event-record.js';
 import { answerGhApiReadsInProcess } from '../../../lib/github-quota/run-gh.js';
 import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../../lib/telemetry/github-quota-telemetry.js';
 import { startGitHubSocket } from '../github-socket.js';
+import { lookAtCheckPlans } from './check-plan-log.js';
 import { startGitHubQuotaPublisher } from './github-quota.js';
 import { startGitHubStateService } from './github-state-service.js';
+import { startOpenProjectPulse } from './open-project-pulse.js';
 import { startPrStateFreshness } from './pr-state-freshness.js';
 import { startPrWebhookFreshness } from './pr-webhook-freshness.js';
+import { lookAtSleep } from './project-sleep.js';
 
 /** Starts the services; returns one stop for all of them. */
 export function startGitHubQuotaServices(options: { readonly isPeerDashboard: boolean }): () => void {
@@ -33,7 +36,11 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
     isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry(),
     isPeerDashboard ? () => undefined : startEventRecords(),
     registerGitHubRateLimitedTelemetry(),
-    startGitHubStateService({ isPeerDashboard }),
+    startGitHubStateService({ isPeerDashboard }, {
+      // The first pulse leaves out what rests (PAN-7684), and begins with the projects where work goes on (PAN-7683).
+      beforeStart: async () => { await Promise.all([lookAtSleep(), lookAtCheckPlans()]); },
+    }),
+    isPeerDashboard ? () => undefined : startOpenProjectPulse(),
     startPrStateFreshness(),
   ];
   return () => {

@@ -5,9 +5,11 @@
  * The button shows the selected project's mark (two-letter initials) and name;
  * its tooltip holds the path, or the counts of All projects (PAN-7480). Its menu
  * renders every registered project through the shared
- * ProjectPickerList (PAN-6126 WI-2): owner groups (as the Sidebar did), each
- * row with its machine count and status word, then No project, projects on
- * other machines, Add a project, New workspace and, for a selected project, its
+ * ProjectPickerList (PAN-6126 WI-2): Starred, Used lately and the owner groups
+ * (PAN-7679), each row with its machine count, its status word and what changed there since the
+ * person looked (PAN-7685), then No project, projects on
+ * other machines, Add a project, Manage projects (PAN-7684), Browse an organization (PAN-7686), New workspace and,
+ * for a selected project, its
  * CI, deploy and identity, Review branches, which opens the branch review page
  * in a new window (PAN-6703), Rename (edited in place of the name) and Copy
  * project name. PAN-5343 H-D2: the first menu item selects the All projects
@@ -17,11 +19,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronsUpDown, Copy, FolderPlus, GitCompare, Pencil, Plus } from 'lucide-react';
+import { Building2, ChevronsUpDown, Copy, FolderPlus, GitCompare, ListChecks, Pencil, Plus } from 'lucide-react';
 import { branchReviewPath } from '@overdeck/contracts';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 import type { Conversation } from '../CommandDeck/ConversationList';
+import { navigateToProjects } from '../../lib/navigateToProjects';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { openOrganizationPage } from '../../lib/organizationCatalog';
+import { useProjectPersonal } from '../../lib/projectPersonal';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 import { OtherMachineProjects } from '../sidebar/OtherMachineProjects';
 import { Tooltip } from '../shared/Tooltip';
@@ -67,6 +72,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
   const [renaming, setRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const projects = useDeckProjectList();
+  useProjectPersonal(projects.length > 0); // read before the menu opens, so its first rows are in their final order
 
   const activeCount = useActiveConversationCount();
   const emptyWords = useEmptyProjectListWords();
@@ -145,7 +151,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
             returnFocusRef={triggerRef}
             anchorRef={triggerRef}
             anchorSide={collapsed ? 'right' : 'bottom-start'}
-            className="fixed z-[1000] w-[280px] max-h-[70vh] overflow-y-auto"
+            className="fixed z-[1000] w-[460px] max-w-[calc(100vw-16px)] max-h-[70vh] overflow-y-auto"
           >
             <ProjectPickerList
               projects={projects}
@@ -153,6 +159,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
               onPick={(p) => pick(p.name)}
               rowTestId={(p) => `project-switcher-row-${p.name}`}
               filterTestId="project-switcher-filter"
+              showNews
               rowTitle={(p) => tildeHomePath(p.path)}
               header={(
                 <>
@@ -198,6 +205,26 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
             >
               <Plus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
               Add a project
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { close(); navigateToProjects(); }}
+              data-testid="project-switcher-manage-projects"
+              className={ACTION_CLASS}
+            >
+              <ListChecks aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              Manage projects
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { close(); openOrganizationPage(); }}
+              data-testid="project-switcher-browse-organization"
+              className={ACTION_CLASS}
+            >
+              <Building2 aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              Browse an organization
             </button>
             {selected && (
               <>

@@ -46,7 +46,6 @@ import { CONTRACT_GATES_FILE, runContractGateCheck } from '../../lib/work/contra
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
 import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
-
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
@@ -56,6 +55,7 @@ import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
+import { RALLY_ID } from '../../lib/issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -198,6 +198,7 @@ async function updateGitHubToInReview(issueId: string, comment?: string): Promis
 async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
   const { resolveGitHubIssue, resolveTrackerType } = await import('../../lib/tracker-utils.js');
   if (resolveTrackerType(issueId) === 'jira') return refuseIfJiraIssueClosed(issueId);
+  if (resolveTrackerType(issueId) === 'rally') return null; // PAN-6605: never ask Linear about a Rally ticket.
   const ghInfo = resolveGitHubIssue(issueId);
   if (ghInfo.isGitHub) {
     try {
@@ -331,7 +332,7 @@ export async function recordTestWaiver(
   reason: string,
   gitRoots: readonly TrustedWorkspaceRepoRoot[],
 ): Promise<void> {
-  const issueId = workspacePath.match(/feature-([a-z]+-\d+)$/i)?.[1]?.toUpperCase();
+  const issueId = workspacePath.match(new RegExp(`feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'))?.[1]?.toUpperCase();
   if (!issueId) return;
   const planHome = resolvePlanHome(workspacePath);
   const summary = `Test gate waived: ${reason}`;
@@ -610,10 +611,9 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
-    const { trackerOwnsStatus } = await import('../../lib/tracker/status-owner.js');
     const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
     const gathered = trackerOwnsTicketStatus(issueId);
-    const trackerUpdated = gathered
+    const trackerUpdated = gathered || resolveTrackerType(issueId) === 'rally'
       ? false
       : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)

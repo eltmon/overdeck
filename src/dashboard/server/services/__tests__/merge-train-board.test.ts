@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getMergeTrainBoard, type BoardDeps, type OpenPr } from '../merge-train-board.js';
+import { getMergeTrainBoard, parseBranch, type BoardDeps, type OpenPr } from '../merge-train-board.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
@@ -110,6 +110,16 @@ async function onlyCar(f: Fixture) {
   return board.projects[0]!.cars[0]!;
 }
 
+describe('parseBranch', () => {
+  it.each([
+    ['feature/us100', { kind: 'feature', issueId: 'US100' }],
+    ['strike/de100', { kind: 'strike', issueId: 'DE100' }],
+    ['feature/pan-1', { kind: 'feature', issueId: 'PAN-1' }],
+    ['feature/us100abc', null],
+    ['feature/update2', null],
+  ])('%s', (branch, parsed) => expect(parseBranch(branch)).toEqual(parsed));
+});
+
 describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
   it('merging: a live merge run wins, with its step', async () => {
     const car = await onlyCar({
@@ -125,6 +135,16 @@ describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
       rows: { 'PAN-1': row('PAN-1', 'failed', { headSha: 'head-PAN-1', failureReason: 'rebase conflict' }) },
     });
     expect(car).toMatchObject({ state: 'failed', notes: 'rebase conflict' });
+  });
+
+  it('says how old the number of open review threads is while the limit for looks holds it back (PAN-7499)', async () => {
+    const f: Fixture = { open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') } };
+    const noticesOf = async (held: { countedAt: number | null; againAt: number } | null, over: Fixture = f) => (await getMergeTrainBoard({}, { ...deps(over), threadsHeldBack: () => held })).projects[0]!.notices;
+    expect(await noticesOf({ countedAt: NOW - 130_000, againAt: NOW + 40_000 })).toEqual(['The number of open review threads is 2 minutes old. Overdeck asks GitHub again in 1 minute. No merge waits for it.']);
+    expect(await noticesOf({ countedAt: null, againAt: NOW + 170_000 })).toEqual(['Whether review threads are open is not known yet. Overdeck asks GitHub again in 3 minutes. No merge waits for it.']);
+    expect(await noticesOf(null)).toEqual([]);
+    // With no pull request in the train there is no number to speak of.
+    expect(await noticesOf({ countedAt: null, againAt: NOW + 1 }, {})).toEqual([]);
   });
 
   it('blocked: forge blockers, including unresolved threads, with failing check names', async () => {

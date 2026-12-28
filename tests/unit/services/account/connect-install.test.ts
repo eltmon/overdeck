@@ -65,7 +65,7 @@ describe('parseConnectInstallConfig (PAN-6957 D-12)', () => {
   it('builds the three owner URLs from an https origin', () => {
     expect(parseConnectInstallConfig(makeEnv({ CONNECT_BASE_URL: ' https://connect.test ' }))).toEqual({
       baseUrl: CONNECT_BASE,
-      callbacks: [`${CONNECT_BASE}/i/linear/owner`, `${CONNECT_BASE}/i/slack/owner`, `${CONNECT_BASE}/i/jira/owner`],
+      callbacks: [`${CONNECT_BASE}/i/linear/owner`, `${CONNECT_BASE}/i/slack/owner`, `${CONNECT_BASE}/i/jira/owner`, `${CONNECT_BASE}/i/google-chat/owner`],
     });
   });
 
@@ -96,7 +96,7 @@ describe('GET /auth/connect-install and the connect-install callback (PAN-6957)'
     expect(JSON.parse(rows[0]?.payload ?? '{}')).toEqual({ redirectUri: JIRA_OWNER, clientState: STATE, codeChallenge: CHALLENGE });
   });
 
-  it.each(['linear', 'slack', 'jira'])('accepts the %s owner URL', async (provider) => {
+  it.each(['linear', 'slack', 'jira', 'google-chat'])('accepts the %s owner URL', async (provider) => {
     const s = setup();
     const res = await call('GET', startPath({ redirect_uri: `${CONNECT_BASE}/i/${provider}/owner` }), { env: s.env, deps: s.deps });
     expect(res.status).toBe(302);

@@ -20,6 +20,7 @@
 import { Octokit } from '@octokit/rest';
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { withRequestLimit } from '../time-limit.js';
+import { aboutRequest } from './about.js';
 import type { Patience } from './burst-pause.js';
 import { currentGitHubCaller } from './caller-context.js';
 import { familyForRestPath, opForRestPath } from './family.js';
@@ -54,6 +55,12 @@ function toHeaders(raw: unknown): Headers {
   return headers;
 }
 
+/** The ledger names the ticket that a request is about (PAN-7747). */
+function aboutTicket<T>(request: unknown, work: () => T): T {
+  const { issue_number: number } = (request ?? {}) as { issue_number?: unknown };
+  return typeof number === 'number' ? aboutRequest('issues', [`#${number}`], work) : work();
+}
+
 /** An `Octokit` whose requests are gated and metered as `caller` in the PAT pool. */
 export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuotaCaller | null): Octokit {
   const octokit = new Octokit(options);
@@ -66,7 +73,7 @@ export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuot
     const by = caller ?? currentGitHubCaller() ?? 'other';
     const signal = requestOptions.request?.signal as AbortSignal | undefined;
     const family = familyForRestPath(path);
-    return gitHubNetworkCall({
+    return aboutTicket(requestOptions, () => gitHubNetworkCall({
       caller: by, write: isWriteMethod(method), signal, waitLimitMs: REQUEST_LIMIT_MS, limit: { pool: 'pat', bucket: 'rest', family },
       patience: patienceOf.get(requestOptions),
       ledger: {
@@ -80,7 +87,7 @@ export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuot
         fetch: (url: string, init: RequestInit) => gitHubFetch((requestOptions.request?.fetch as typeof fetch | undefined) ?? fetch, url, init),
         signal: signal ? AbortSignal.any([limit, signal]) : limit,
       },
-    })));
+    }))));
   });
   if (caller === null) return octokit;
 
@@ -91,10 +98,10 @@ export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuot
   octokit.hook.after('request', async (response, request) => {
     const { path, method } = routeOf(request);
     const { status, headers } = response as { status: number; headers?: unknown };
-    await recordRestResponse({
+    await aboutTicket(request, () => recordRestResponse({
       caller, pool: 'pat', path, method,
       response: { ok: true, status, headers: toHeaders(headers) },
-    });
+    }));
   });
 
   octokit.hook.error('request', async (error, request) => {

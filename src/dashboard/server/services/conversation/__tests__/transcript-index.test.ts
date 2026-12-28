@@ -20,6 +20,7 @@ vi.mock('../../../../../lib/costs/transcript-line-stream.js', async (importOrigi
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { withMessageKinds } = await import('../../../../../lib/overdeck/message-kinds.js');
 const { parseEntireConversation } = await import('../parser.js');
+const { listTranscriptFacts } = await import('../transcript-facts.js');
 const { INDEX_VERSION, listTranscriptOutline, updateTranscriptIndex } = await import('../transcript-index.js');
 
 let dir: string;
@@ -42,6 +43,7 @@ async function index(stepBytes?: number): Promise<number> {
   }
 }
 const outline = (after?: number) => listTranscriptOutline(file, after, db());
+const facts = () => listTranscriptFacts(db(), file);
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'pan-7161-index-'));
@@ -115,13 +117,23 @@ describe('the outline of a transcript', () => {
     expect(outline().filter((row) => row.preview.startsWith('[Image: original')).map((row) => [row.messageId, row.kind])).toEqual([['u20', 'typed']]);
   });
 
+  it('has a fact for each message and each finished text, with the ids and positions of the parser (PAN-7670)', async () => {
+    await writeFile(file, transcript);
+    await index();
+    const parsed = await parseEntireConversation(file);
+    const shown = [...parsed.messages].sort((a, b) => a.sequence! - b.sequence!);
+    expect(facts().map((fact) => [fact.messageId, fact.position, fact.kind])).toEqual(
+      shown.map((message) => [message.id, message.sequence, message.role === 'user' ? 'message' : 'answer']));
+  });
+
   it('gives the same rows in small steps, also when a line is longer than a step', async () => {
     await writeFile(file, transcript);
     await index();
-    const whole = outline();
+    const [whole, wholeFacts] = [outline(), facts()];
     db().exec('DELETE FROM transcript_index');
     expect(await index(100)).toBeGreaterThan(5);
     expect(outline()).toEqual(whole);
+    expect(facts()).toEqual(wholeFacts);
   });
 });
 
@@ -161,6 +173,7 @@ describe('updateTranscriptIndex', () => {
     await change();
     expect(await name()).not.toBe(first);
     expect(outline().map((row) => row.preview)).toEqual(['other']);
+    expect(facts().filter((fact) => fact.kind === 'message')).toMatchObject([{ messageId: 'u5', text: 'other' }]);
   });
 
   it('drops the image note from an outline stored by version 2 (PAN-7375)', async () => {
@@ -173,6 +186,19 @@ describe('updateTranscriptIndex', () => {
     await index();
 
     expect(outline().map((row) => row.messageId)).toEqual(['u0']);
+  });
+
+  it('reads what a question points at in a transcript that was indexed with version 4 (PAN-7734)', async () => {
+    await writeFile(file, user(0, 'one') + answer(1));
+    await index();
+    const stored = facts();
+    db().prepare("UPDATE transcript_facts SET facts = '{\"answer\":{\"words\":[\"phone\"]}}' WHERE kind = 'answer'").run();
+    db().prepare('UPDATE transcript_index SET version = 4').run();
+    expect(facts()).not.toEqual(stored);
+
+    await index();
+
+    expect(facts()).toEqual(stored);
   });
 
   it('goes on with an index that was stored before its rows had a name of their own', async () => {

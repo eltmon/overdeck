@@ -25,8 +25,9 @@ import { FlyWorkAgentError, type StartFlyWorkAgentInput, startFlyWorkAgent } fro
 import { MachineLinkError } from '../services/machine-link-service.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { ERROR_STATUS, handleMachinesUnlink, notifyLinksChanged } from './machines.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
-const ISSUE_ID_RE = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+const ISSUE_ID_RE = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 const STRING_FIELDS = ['model', 'effort', 'startedBy'] as const;
 
 export function parseWorkAgentBody(text: string): StartFlyWorkAgentInput | string {

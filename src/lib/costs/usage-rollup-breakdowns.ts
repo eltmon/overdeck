@@ -21,6 +21,7 @@ import {
   type SeriesBucket,
   type UsagePeriod,
 } from './usage-rollup-totals.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 const REAL_ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/i;
 const ACTIVE_GAP_MS = 30 * 60 * 1000;
@@ -34,10 +35,11 @@ export const NO_ISSUE_LABELS: Record<NoIssueBucket, string> = {
 export const UNATTRIBUTED_PROJECT = 'Unattributed';
 
 export function isRealIssueId(issueId: string): boolean {
-  return REAL_ISSUE_ID.test(issueId);
+  return isRallyId(issueId) || REAL_ISSUE_ID.test(issueId);
 }
 
 export function issuePrefix(issueId: string): string | null {
+  if (isRallyId(issueId)) return issueId.replace(/\d+$/, '').toUpperCase();
   return isRealIssueId(issueId) ? issueId.slice(0, issueId.lastIndexOf('-')).toUpperCase() : null;
 }
 

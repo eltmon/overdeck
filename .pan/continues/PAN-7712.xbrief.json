@@ -1,0 +1,176 @@
+{
+  "version": "1",
+  "issueId": "PAN-7712",
+  "created": "2026-12-28T01:06:20.471Z",
+  "updated": "2026-12-28T01:49:19.607Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T01:49Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T01:49:19.607Z"
+    }
+  ],
+  "items": {
+    "message-wakes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:06:20.471Z",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "message-wakes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "message-wakes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "message-wakes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "message-wakes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "message-wakes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:09:02.532Z"
+    },
+    "work-wakes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:09:07.856Z",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "work-wakes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "work-wakes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "work-wakes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "work-wakes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "work-wakes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:14:13.814Z"
+    },
+    "merge-asks-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:14:14.537Z",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "merge-asks-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "merge-asks-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "merge-asks-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "merge-asks-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "merge-asks-first.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "needs-somebody": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:21:48.228Z",
+      "doneAt": "2026-12-28T01:23:49.638Z"
+    },
+    "needs-somebody.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:23:49.638Z"
+    },
+    "needs-somebody.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:23:49.638Z"
+    },
+    "needs-somebody.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:23:49.638Z"
+    },
+    "needs-somebody.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:23:49.638Z"
+    },
+    "row-says-why": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:23:50.368Z",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "row-says-why.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "row-says-why.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "row-says-why.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "row-says-why.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "row-says-why.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:26:37.063Z"
+    },
+    "settle-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:26:37.629Z",
+      "doneAt": "2026-12-28T01:27:19.657Z"
+    },
+    "settle-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:27:19.657Z"
+    },
+    "settle-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:27:19.657Z"
+    },
+    "settle-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:27:19.657Z"
+    },
+    "settle-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:27:19.657Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T01:49:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7712\n\n# Review — PAN-7712\n## Verdict: CHANGES REQUESTED — a conversation whose snooze ends after a merge goes to Settled within a minute, not back to Inbox\n## Context\n- Run ID: agent-pan-7712-review-ae53337b\n- Manifest: .pan/review/agent-pan-7712-review-ae53337b/context.json\n- Branch / workspace: feature/pan-7712, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7712 (PR #7724)\n- HEAD reviewed: ae53337b610d116d5b7ffe393afc9b6250398556\n- Base / prior cycle SHA: 502ce42dacbb1fc822f275fbf652a2686a3f59b2 / none (first cycle, no author replies)\n- CodeRabbit: no findings (skipped). Semgrep: absent.\n\n## Blocking Findings\n### [correctness] The merge rule settles a conversation as soon as its snooze ends — `src/lib/overdeck/conversation-triage-store.ts:189`\n- Severity: !\n- Classification / requirement scope: implementation defect against FR-4 and the non-goal \"No change to snooze\", helped by a gap in the plan (D-7 names unsettle, unsnooze and wake, but not a snooze that runs out). in_pr_scope.\n- Trigger and changed-code connection: `mayMergeSettle` (`conversation-settle-pass.ts`) and the `UPDATE` in `settleMergedConversation` only ask whether the snooze is over *now* (`snoozed_until <= nowMs`). A snooze that runs out writes nothing, and `snoozeConversation` does not write `idle_reset_at`. So the old merge still satisfies `finish time > idle_reset_at` when the snooze ends, and the next 60 s pass settles the thread. Two ordinary ways to get there:\n  - A: the user snoozes a conversation until tomorrow morning, and its PR merges overnight.\n  - B: a merge settles a conversation, and the user chooses Snooze on that settled row so that it comes back later.\n- Expected: `features/conversations.mdx` says that snoozing \"hides a conversation until a chosen time, after which it moves back to Inbox on its own\". For B, FR-4 says that a conversation opened again stays open until the next PR is finished; snoozing clears the settle.\n- Observed: in both cases the conversation is in Inbox for at most a minute, then it is under Settled, which is collapsed by default. The reminder the user asked for is lost.\n- Regression: at the base, `autoSettleMergedConversations` acted only in the sweep that saw the PR finish, and skipped a snoozed conversation for good. Both cases stayed in Inbox.\n- Evidence: runtime reproduction in an isolated home with the real store and the real pass (merge 18:46:42, snooze ends 14 h later, no live session):\n  ```\n  merge pass                   settled: ['fromsettled']\n  while snoozed                settled: []\n  30 s after the snooze ended  settled: ['fromsettled', 'before']   (reason merge)\n  ```\n  Limitation: the session was not live. A live and idle one takes the same path. The existing test covers only a snooze still in the future and an explicit unsnooze.\n- Fix: treat the end of a snooze like an opening, as the idle rule already does (`snoozed_until <= cutoff` in `settleIdleConversation`; the docs say \"so does the end of a snooze\"). Require `snoozed_until IS NULL OR snoozed_until < finishedAtMs` in `settleMergedConversation`, and the same in `finishToSettleBy`/`mayMergeSettle` so that no transcript is opened for it. The comment on `settleMergedConversation` already claims \"end of a snooze\". Add tests for A and B, and correct the bullet \"It is snoozed until a later time\" in `features/conversations.mdx` and the matching sentence in `docs/DASHBOARD-ARCHITECTURE.md`. Spec correction to note on the PR: D-7 should count the end of a snooze as an opening.\n\n## Non-blocking Findings\n### [performance] A transcript window that cannot answer is asked and logged every minute — `src/lib/overdeck/conversation-settle-pass.ts`, `wrote`\n- Severity: ~ (in_pr_scope)\n- When `wroteSince` throws because the part it read starts after the asked time, no look is stored. An unchanged idle thread is then asked again in every pass, with one log line each time. The parse itself normally comes from the `getCachedMessages` cache, so the cost is mostly log noise. Remembering the failed look for the same path, size and time would end it. Static trace only.\n\n### [validation gap] The schedule test replaces both the store and the wake — `src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts`\n- Severity: ?\n- It proves that `wakeConversation('successor')` is called; that this wakes the root is proved separately in `conversation-wake.test.ts`. Together they cover the criterion. One test with the real store would be stronger.\n\n## Coverage\n### Dimensions\n- **Correctness:** traced delivery (`deliverAgentMessage`, the Pi control channel, `pan tell`) through `withMessageOrigin` to the wake; the pass for settled and for finished threads; `/clear` chains sharing a session; queued messages; the resume notice (stored as `system`, so no false wake); interrupts and slash commands (classified as injected); Claude and Codex turn ends; the re-checks right before the write. One blocker, above.\n- **Security:** no new route, credential or input parser. New SQL is parameterised (`json_each(?)`). PR links use a stored URL with `rel=\"noopener noreferrer\"`; texts are rendered as React text. No finding.\n- **Performance:** database first, eight threads at once, watches, workers and questions read at most once per pass, no GitHub request, no blocking child process. One advisory above.\n- **Requirements and UX:** matrix below. No stub UI, flag, setting or column.\n\n### Changed-file ledger (70 files, second pass done)\n| Files | Result |\n| --- | --- |\n| `src/lib/overdeck/conversation-settle-pass.ts`, `conversation-triage-store.ts` | reviewed; blocker |\n| `src/lib/overdeck/conversation-wrote.ts`, `conversation-wake.ts`, `conversation-working.ts`, `conversation-finished-prs.ts`, `conversation-groups.ts`, `conversation-issue-need.ts`, `conversation-thread-fields.ts`, `conversation-list.ts`, `conversation-idle-settle.ts`, `message-origins.ts`, `worked-issues.ts` | reviewed; the working rule moved without a change in behaviour |\n| `src/lib/agents/message-origin.ts`, `src/lib/agents/worker/open-workers.ts` | reviewed |\n| `src/dashboard/server/main.ts`, services `conversation-settle-service`, `conversation-sweeps`, `conversation-idle-settle-service`, `conversation-idle-resurface` (deleted), `conversation-message-door`, `conversation-schedule-service`, `deploy-progress`, `issue-needs-somebody`, `pull-request-sync-service` | reviewed; no caller of the deleted code is left |\n| `packages/contracts/src/harness-capabilities.ts` and its test, `configuration/harnesses.mdx`, `scripts/harness-branches-baseline.txt` | reviewed; the capability matches the old transcript-kind test for every harness |\n| CommandDeck: `ConversationList`, `ConversationRowContent`, `VirtualConversationRows`, `conversation-triage`, `conversation-types`, `useConversationMutations`, `conversation-thread.module.css` | reviewed |\n| Changed and new test files, `transcript-fixtures.ts` | reviewed; all are in a normal test command (root, contracts or frontend) |\n| `features/conversations.mdx`, `docs/DASHBOARD-ARCHITECTURE.md`, `.overdeck/context/codebase/architecture.md`, `changelog.d/pan-7712.md` | reviewed; the snooze sentences change with the fix |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` for PAN-7712 | plan artifacts; PRD read in full, others not applicable (no runtime effect) |\n\n### Acceptance criteria (order of the manifest)\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 typed message clears any settle | met | `conversation-wake.test.ts` |\n| 2 phone socket and POST, before the answer | met | `conversation-message-origin.test.ts` |\n| 3 successor wakes the root, event per row | met | `conversation-wake.test.ts`; `publishSettleChange` traced |\n| 4 agent, system, refused; failing wake | met | `message-origin.test.ts` |\n| 5 schedule on a successor | met | schedule test plus wake test |\n| 6 119 s and 120 s | met | `conversation-settle-pass.test.ts`, `conversation-wrote.test.ts` |\n| 7 terminal text; task notification | met | `conversation-wrote.test.ts` |\n| 8 settled by hand during a turn; earlier message | met | `conversation-settle-pass.test.ts` |\n| 9 restart; unknown liveness; failed read | met | `conversation-settle-pass.test.ts` |\n| 10 45 s, 60 s, no overlap; no second open | met | service test and pass test |\n| 11 settles when all counted PRs are finished | met | `conversation-merge-settle.test.ts` |\n| 12 busy at the merge, settles later | met | same |\n| 13 question, permission, plan, watch | met | same |\n| 14 same second; 2 minutes of work; finish notice | met | same |\n| 15 opened again stays open; successor yes, lane no | **unmet** for a conversation opened by a snooze from Settled (blocker, case B); met for unsettle, wake, successor and lane | probe; `conversation-merge-settle.test.ts` |\n| 16 close-out needs somebody | met | `issue-needs-somebody.test.ts`, merge test, row test |\n| 17 failed deployment | met | same |\n| 18 same need does not repeat | met | merge test |\n| 19 no derived state gives null; no GitHub request | met | `issue-needs-somebody.test.ts`; trace |\n| 20 row text with link, no second badge | met | `ConversationRowContent.test.tsx` |\n| 21 all texts; newest PR before the settle | met | `conversation-triage.test.ts`, `conversation-list-triage.test.ts` |\n| 22 phone text without link; time returns | met | `MobileConversationThreads.test.tsx` |\n| 23 row stays under the mouse, not under a finger | met | `ConversationList.test.tsx` |\n| 24 Unsettle or Snooze moves at once | met | Unsettle tested; Snooze uses the same mutation (trace) |\n| 25 user docs | met as written; one bullet changes with the fix | read; old phrase absent |\n| 26 architecture doc | met | read; old names absent |\n| 27 codebase context | met | old phrase absent; `lint:last-verified` exit 0 |\n| 28 changelog | met | read; `lint:docs` exit 0 |\n\n## Verification\n- Root Vitest, named files at this HEAD: 10 files / 212 tests, 10 files / 143 tests, `conversations-key-routes` 10 tests: all passed.\n- Frontend Vitest: 4 files / 179 tests passed. Contracts `harness-behavior.test.ts`: 64 passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known, none new. `lint:circular`, `lint:last-verified`, `lint:docs`, `lint:harness-branches`: exit 0.\n- Snooze probe: reproduced the blocker in an isolated home outside the repository. No live operator state was used.\n- CI, looked at once: `dist` and `integrations` passed; build, lint, test, e2e and browser jobs were pending. Unverified, not counted either way.\n- Not run: full test suite and `npm run typecheck` (verification gate and CI), a live browser check of the row and the hold under the mouse.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7712/.pan/review/agent-pan-7712-review-ae53337b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7712 -m \"Fixed review issues\"`"
+    }
+  ]
+}

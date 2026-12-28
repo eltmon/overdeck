@@ -151,3 +151,20 @@ describe('loadProjectsConfigSync stat TTL (PAN-6440)', () => {
     expect(loadedName()).toBe('new');
   });
 });
+
+describe('findProjectByTeam (PAN-6605)', () => {
+  afterEach(() => { rmSync(projects.PROJECTS_CONFIG_FILE, { force: true }); projects.invalidateProjectsConfigCache(); });
+
+  it('reads issue_prefixes, and an issue_prefix of another project wins', () => {
+    writeFileSync(projects.PROJECTS_CONFIG_FILE, [
+      'projects:',
+      '  shop:', '    name: Shop', '    path: /shop', '    tracker: rally', '    issue_prefixes: [F, US, DE, TA, TC, MIN]',
+      '  myn:', '    name: Myn', '    path: /myn', '    issue_prefix: MIN', '',
+    ].join('\n'));
+    projects.invalidateProjectsConfigCache();
+
+    expect(['F', 'us', 'DE', 'TA', 'TC'].map((prefix) => projects.findProjectByTeam(prefix)?.name)).toEqual(Array(5).fill('Shop'));
+    expect(projects.findProjectByTeam('MIN')?.name).toBe('Myn');
+    expect(projects.findProjectByTeam('SHOP')).toBeNull(); // no prefix is made from the key
+  });
+});

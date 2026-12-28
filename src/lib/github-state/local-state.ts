@@ -45,13 +45,18 @@ export interface LocalDefaultBranch {
    * say, and when the project's CI runs on another branch.
    */
   workflows?: string | null;
+  /** The branch, and the date of its newest commit (PAN-7680). Both or none: left out when GitHub did not say the date, and in what an older version saved. */
+  name?: string;
+  committedAt?: string;
+  /** The repository as GitHub calls it now: another name than the one that was asked about after a rename (PAN-7743). */
+  nameOnGitHub?: string;
 }
 
 export interface RefreshOptions {
   repository?: string;
   /** Something changed that the state cannot have yet. Without it the asker only lacks an answer, and a copy takes the one of the dashboard while that is fresh (PAN-7615). */
   changed?: boolean;
-  /** Nobody waits for it: it goes with the next follow-up of an event, 2 minutes later at most (PAN-7615). */
+  /** An approval came, and a merge waits for the answer: it goes with the next follow-up, 2 minutes later at most, also in low-data mode (PAN-7615, PAN-7614). */
   soon?: boolean;
 }
 

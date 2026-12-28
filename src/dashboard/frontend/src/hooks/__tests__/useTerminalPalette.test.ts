@@ -1,4 +1,4 @@
-import { BUILTIN_COLOR_THEMES, DESIGN_LANGUAGES, effectiveTerminalPalette, type ColorTheme } from '@overdeck/contracts';
+import { BUILTIN_COLOR_THEMES, DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES, effectiveTerminalPalette, type ColorTheme } from '@overdeck/contracts';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useColorTheme } from '../useColorTheme';
@@ -19,10 +19,18 @@ describe('useTerminalPalette (PAN-7134)', () => {
     expect(renderHook(() => useTerminalPalette(mode)).result.current).toBe(DESIGN_LANGUAGES.blueprint.terminal[mode]);
   });
 
-  it('keeps the palette of a color theme the user chose', () => {
-    useDesignLanguage.setState({ designLanguage: 'blueprint' });
-    useColorTheme.setState({ active: { ...BUILTINS, dark: AYU } });
-    expect(renderHook(() => useTerminalPalette('dark')).result.current).toEqual(effectiveTerminalPalette(AYU));
+  it.each(['light', 'dark'] as const)('keeps a custom %s palette while switching dashboard themes', (mode) => {
+    const custom: ColorTheme = mode === 'dark' ? AYU : {
+      id: 'paper', name: 'Paper', type: 'light', builtin: false, terminal: { background: '#faf9f5' },
+    };
+    useColorTheme.setState({ active: { ...BUILTINS, [mode]: custom } });
+    const { result } = renderHook(() => useTerminalPalette(mode));
+    const palette = result.current;
+    expect(palette).toEqual(effectiveTerminalPalette(custom));
+    for (const designLanguage of DESIGN_LANGUAGE_IDS) {
+      act(() => useDesignLanguage.setState({ designLanguage }));
+      expect(result.current, designLanguage).toBe(palette);
+    }
   });
 
   it('follows a theme change, and returns the same object until one happens', () => {

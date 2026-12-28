@@ -420,6 +420,8 @@ These overlap Overdeck's own pipeline: inside an Overdeck issue, review, the mer
 
 `full-send` uses `sol-loop`, `file-pr` and `babysit-pr`; `full-stop` uses `full-send`; `takeover` uses `modernize`, `file-pr`, `babysit-pr` and `leaving-pr-comments`; `file-pr`, `babysit-pr`, `modernize` and `catch-up` use `leaving-pr-comments`; `catch-up` can hand off to `modernize`. Turn on the skills an opt-in skill uses when you turn it on, for example `pan skills set tstack/babysit-pr on` with `tstack/full-send`. `file-pr` continues with `babysit-pr` only when you also ask it to babysit the PR.
 
+Overdeck has its own [council](/features/council), `/pan-council`, which works in every harness and needs no pack. tstack's `council` is a separate skill; with both turned on, say which one you mean.
+
 `council` and `sol-loop` need a harness that can run subagents on other providers' models; tstack's README names T3 Code's `delegate_task`.
 
 `gstack` also has a skill named `modernize`; the agent sees them as `gstack:modernize` and `tstack:modernize`.

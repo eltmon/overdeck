@@ -37,6 +37,7 @@ pan-code-review
 pan-computer-use
 pan-consolidate-conversations
 pan-conversations
+pan-council
 pan-dev
 pan-diagnose
 pan-docker

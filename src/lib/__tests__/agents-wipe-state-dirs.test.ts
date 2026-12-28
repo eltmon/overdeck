@@ -69,6 +69,19 @@ function makeAgentDir(name: string, files: string[] = ['state.json', 'session.id
   return dir;
 }
 
+describe('wipeAgentStateDirs for a Rally issue (PAN-6605)', () => {
+  it('wipes the review dir of US100 only', async () => {
+    const work = makeAgentDir('agent-us100');
+    const review = makeAgentDir('agent-us100-review');
+    const other = makeAgentDir('agent-de100-review');
+
+    await expect(wipeAgentStateDirs('US100', { rolePrefix: 'review' })).resolves.toMatchObject({ removed: ['agent-us100-review'] });
+
+    expect([work, review, other].map((dir) => existsSync(dir))).toEqual([true, false, true]);
+    await expect(wipeAgentStateDirs('US100/..')).rejects.toThrow('invalid issueId');
+  });
+});
+
 describe('wipeAgentStateDirs (PAN-1985) — work agent wipe', () => {
   it('wipes only the work agent dir when no rolePrefix is given', async () => {
     const workDir = makeAgentDir('agent-pan-1866');

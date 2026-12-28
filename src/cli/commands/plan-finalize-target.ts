@@ -15,12 +15,13 @@ import { basename, dirname, resolve } from 'node:path';
 import { getLegacyWorkspacePanPaths, getWorkspacePanPaths } from '../../lib/pan-dir/continue.js';
 import { homeWorkspacePath, resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
 import { findPlanSync, findWorkspaceDraftPlanSync, issueIdFromWorkspacePath, readPlanSync } from '../../lib/xbrief/io.js';
+import { RALLY_ID } from '../../lib/issue-id-pattern.js';
 
 export type FinalizeTarget =
   | { ok: true; workspacePath: string; issueId: string; planPath: string }
   | { ok: false; error: string };
 
-const ISSUE_ID = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+const ISSUE_ID = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 const NO_SPEC = 'No workspace spec found in current directory or any parent. Run this from a workspace where the planning agent wrote .overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json).';
 
 const refuse = (error: string): FinalizeTarget => ({ ok: false, error });

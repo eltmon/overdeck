@@ -7,6 +7,7 @@ import {
   byIssue,
   byModel,
   byProject,
+  issuePrefix,
   models,
   sessions,
   stats,
@@ -47,6 +48,13 @@ describe('byProject', () => {
     ]);
     expect(projects[0]!.share).toBeCloseTo(0.7, 10);
     expect(projects.map((project) => project.prefixes)).toEqual([['PAN'], ['MIN']]);
+  });
+
+  it('gives a Rally row to the project that has its type as a prefix (PAN-6605)', () => {
+    const rows = priceRows([row({ issueId: 'US100', cost: 2 }), row({ issueId: 'DE100', cost: 3 }), row({ issueId: 'MIN-2', cost: 1 })], NO_PRICING);
+    const rally: ProjectResolver = { ...resolver, prefixToProject: new Map([['US', 'shop'], ['DE', 'shop'], ['MIN', 'myn']]) };
+    expect(byProject(rows, rows, rally).map(({ project, cost }) => [project, cost])).toEqual([['shop', 5], ['myn', 1]]);
+    expect(['US100', 'us100', 'PAN-1', 'T2OOSDP-5', 'UNKNOWN', 'US100abc'].map(issuePrefix)).toEqual(['US', 'US', 'PAN', 'T2OOSDP', null, null]);
   });
 
   it('reports "this week" from the week rows, not the period rows', () => {

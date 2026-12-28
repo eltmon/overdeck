@@ -99,7 +99,7 @@ describe('the start of the server', () => {
 
     const written = await lines();
     expect(written).toEqual([{
-      startedAt: START, endedAt: START + START_WINDOW_MS, limit: 20, enforced: false, automatic: 2, work: 2, writes: 2, deliberate: 2,
+      startedAt: START, endedAt: START + START_WINDOW_MS, limit: 20, enforced: true, automatic: 2, work: 2, writes: 2, deliberate: 2,
       connections: 4, refused: 0, outsideDoor: 0, otherCommands: 2, estimated: false,
       callers: [
         { caller: 'close-out', from: 'deacon', automatic: 2, work: 0, writes: 0, deliberate: 0, connections: 1, refused: 0 },
@@ -143,14 +143,17 @@ describe('the start of the server', () => {
 
   it('the line of the start knows the whole gap of a look that was refused in its last seconds (PAN-7648)', async () => {
     vi.advanceTimersByTime(START_WINDOW_MS - 10_000);
-    // Two places each: the last one finds none, and has one when the first two came back after the start.
+    // Two places each: the last one finds none, and its caller asks again when it was told.
     for (let i = 1; i <= 11; i += 1) send(`1-${i}`, 'background');
-    vi.advanceTimersByTime(10_000 + GAPS_END_MS);
+    vi.advanceTimersByTime(30_000);
+    send('1-12', 'background');
+    vi.advanceTimersByTime(GAPS_END_MS - 20_000);
     await finishServerStart();
     const [line] = await lines();
     expect(line!.looks).toMatchObject({ endedAt: START + START_WINDOW_MS, longestGapCaller: 'close-out' });
     expect(line!.looks!.longestGapMs).toBeGreaterThan(10_000);
-    expect(line!.looks!.made).toBe(line!.looks!.wanted);
+    // The refused one was not made. When its caller asked again, it was a look of the hour after the start.
+    expect(line!.looks).toMatchObject({ wanted: 21, made: 20, refused: 1 });
   });
 
   it('does not fail the shutdown when the line cannot be written', async () => {

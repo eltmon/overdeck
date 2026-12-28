@@ -16,8 +16,9 @@ interface Item { number: number; state: 'open' | 'closed'; at: number; isPull?: 
 
 /** GitHub's list: the oldest change first, `since` included, 100 at a time. */
 function answer(items: readonly Item[], { list, since, page }: IssueQuestion): IssuePiece {
-  const listed = items.filter((item) => (list === 'all' || item.state === list) && (since === undefined || item.at >= Date.parse(since)))
-    .sort((a, b) => a.at - b.at || a.number - b.number).slice((page - 1) * 100, page * 100);
+  const [state, turn] = list === 'newest' ? ['open', -1] : [list, 1];
+  const listed = items.filter((item) => (state === 'all' || item.state === state) && (since === undefined || item.at >= Date.parse(since)))
+    .sort((a, b) => turn * (a.at - b.at || a.number - b.number)).slice((page - 1) * 100, page * 100);
   const rowsOf = (state: string) => listed.filter((item) => !item.isPull && item.state === state).map((item) => row(`R-${item.number}`, seconds(item.at)));
   return {
     open: rowsOf('open'), closed: rowsOf('closed'), numbers: listed.filter((item) => !item.isPull).map(({ number }) => number),
@@ -123,8 +124,47 @@ describe('reading in pieces (PAN-7656)', () => {
   it('names every ticket of a long list, and pull requests move the position too', () => {
     const items = [...tickets(250), ...tickets(120, 'open', Date.parse('2026-12-01T00:00:00Z')).map((item) => ({ ...item, number: item.number + 1_000, isPull: true }))];
     const { pieces } = readAll(begin(), items);
-    expect(pieces.map(({ isFull }) => isFull)).toEqual([true, true, true, false, false]);
+    // The second one is that of the newest.
+    expect(pieces.map(({ isFull }) => isFull)).toEqual([true, true, true, true, false, false]);
     expect(named(pieces)).toEqual(new Set(items.filter((item) => !item.isPull).map(({ number }) => number)));
+  });
+
+  it('has the newest open tickets after its first full piece, and then goes on where it was (PAN-7690)', () => {
+    const items = tickets(350);
+    const cursors = begin();
+    const asked: IssueQuestion[] = [];
+    for (let question = cursors.piece('o/r'), more: boolean | EndedRead = true; more === true; question = cursors.piece('o/r')) {
+      asked.push(question!);
+      more = cursors.took('o/r', question!, answer(items, question!), T);
+      if (asked.length === 2) expect(cursors.hasNewestOnly('o/r')).toBe(true);
+    }
+    expect(asked.map(({ list, page }) => [list, page])).toEqual([['open', 1], ['newest', 1], ['open', 1], ['open', 1], ['open', 1], ['closed', 1]]);
+    // A second before the end of the first piece, as without the newest.
+    expect(asked[2]!.since).toBe(new Date(items[99]!.at - 1_000).toISOString());
+    // Nobody waits for a slow read, so it needs none.
+    expect(readAll(begin(true), items).pieces).toHaveLength(asked.length - 1);
+    // A list of one piece has its newest in it.
+    expect(readAll(begin(), tickets(99)).pieces).toHaveLength(2);
+  });
+
+  it.each([1, 2, 3])('goes on after a restart that came after piece %i, and asks for the newest once (PAN-7690)', (restart) => {
+    const items = tickets(350);
+    let cursors = begin();
+    const lists: string[] = [];
+    const seen = new Set<number>();
+    for (let more: boolean | EndedRead = true; more === true;) {
+      const question = cursors.piece('o/r')!;
+      const piece = answer(items, question);
+      lists.push(question.list);
+      for (const number of piece.numbers) seen.add(number);
+      more = cursors.took('o/r', question, piece, T);
+      if (lists.length !== restart) continue;
+      const saved = JSON.parse(JSON.stringify(cursors.save())) as unknown;
+      cursors = new IssueCursors();
+      cursors.restore(saved);
+    }
+    expect(lists.filter((list) => list === 'newest')).toHaveLength(1);
+    expect(seen.size).toBe(350);
   });
 
   it('leaves none out when others change, close or go between the pieces', () => {
@@ -265,9 +305,10 @@ describe('reading in pieces (PAN-7656)', () => {
     after.restore(JSON.parse(JSON.stringify(before.save())));
     expect(after.reading('o/r')).toBe('fast');
     expect(after.plan('o/r', known, at(T + 60_000))).toEqual(before.piece('o/r'));
-    expect(after.piece('o/r')!.since).toBe(new Date(items[99]!.at - 1_000).toISOString());
+    expect(after.piece('o/r')).toEqual({ list: 'newest', page: 1 });
     const { pieces, ended } = readAll(after, items);
-    expect(pieces).toHaveLength(3);
+    // The newest, the rest of the open ones from where it stopped, and the closed ones.
+    expect(pieces.map(({ numbers }) => numbers[0])).toEqual([250, 100, 199, undefined]);
     // The first piece was named before the restart.
     expect(ended.isGone(row('R-5', seconds(items[4]!.at)))).toBe(false);
   });

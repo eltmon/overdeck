@@ -10,6 +10,7 @@
 import type { BrowserProfileBindingScope, BrowserProfileSource } from '@overdeck/contracts';
 import { getOverdeckDatabase, runSchemaTopUp } from '../overdeck/infra.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
+import { deleteClosedTabsForProfile } from './closed-tab-store.js';
 import { deleteHistoryForProfile } from './history-store.js';
 
 const CREATE_BROWSER_PROFILES =
@@ -254,6 +255,7 @@ export function createSqliteProfileStore(options: ProfileStoreOptions = {}): Pro
         db.prepare('DELETE FROM browser_profiles WHERE profile_id = ?').run(profileId);
         // PAN-6039 §6.4: a deleted profile's history goes with it.
         deleteHistoryForProfile(db, profileId);
+        deleteClosedTabsForProfile(db, profileId);
       })();
       await sites.deleteProfileSiteRows(profileId);
     },

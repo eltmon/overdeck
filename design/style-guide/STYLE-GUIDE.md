@@ -23,15 +23,15 @@ This is the canonical reference for all Overdeck dashboard UI decisions. Every n
 - Typography carries hierarchy, not size alone
 - Motion is functional (feedback, state transitions), never gratuitous
 - Both light and dark modes are first-class citizens
-- **Ledger**, **Broadsheet** and **Blueprint** are all first-class design languages (§2) — the choice between them is a setting, not a migration
+- Settings → Appearance offers eight themes (§2).
 
 ---
 
 ## 2. Themes
 
-Overdeck ships three complete, named design languages, selectable via the **Overdeck Theme** setting rather than migrated wholesale. Every rule in this guide from here on applies to **Broadsheet** (the default) unless explicitly marked **Ledger**. Ledger is the frozen legacy baseline: the current, pre-PAN-3410 style, kept working and documented, but receiving bug fixes only. **Blueprint** (PAN-7134) is Broadsheet with other colors: the look of the xBRIEF viewer. A rule about Broadsheet's type, sizes or patterns also holds for Blueprint; only its colors differ (§4 "Blueprint").
+Choose a dashboard theme with **Overdeck Theme**. Every rule in this guide from here on applies to **Broadsheet** (the default) unless explicitly marked **Ledger**. Ledger is the frozen legacy baseline: the current, pre-PAN-3410 style, kept working and documented, but receiving bug fixes only. **Blueprint** (PAN-7134) is Broadsheet with other colors: the look of the xBRIEF viewer. A rule about Broadsheet's type, sizes or patterns also holds for Blueprint; only its colors differ (§4 "Blueprint").
 
-### The Three Themes
+### Ledger, Broadsheet and Blueprint
 
 | | Ledger | Broadsheet | Blueprint |
 |---|---|---|---|
@@ -42,13 +42,15 @@ Overdeck ships three complete, named design languages, selectable via the **Over
 | Badge radius | `rounded-sm` (unchanged) | `rounded-md` (texture consistency, see §6) | 4px |
 | Colors | Cool grays, blue actions | Warm grays, blue actions | Navy header, white page, blue-gray navigation, **teal** actions, mint selection |
 
+**Graphite, Iris, Kelp, Kiln and Rosewood** use the same component patterns with their own fonts, corners, selection styles and colors in `src/dashboard/frontend/src/themes/studio.css`. Like Blueprint, each supplies a matching terminal palette unless the user chose a custom color theme.
+
 ### Configuration
 
-`ui.theme` in `~/.overdeck/config.yaml` — one of the ids in the theme registry, `packages/contracts/src/design-language.ts` (`broadsheet`, `ledger`, `blueprint`), default `broadsheet` when unset. The registry is the only list: names, descriptions and terminal palettes live there, and nothing else in product code names a theme except its CSS. An invalid value fails loudly at config resolution with a clear error naming the field and the allowed values — never a silent fallback (consistent with the no-hardcoded-fallback rule). Settings → Appearance carries an **Overdeck Theme** picker with one card per registered theme: each card shows the theme name, a one-line description, and a live mini-specimen in that theme's own fonts and colors, with its header strip and a selected row. Selecting a card writes through the existing settings write door and flips the theme live — no reload, no rebuild, no network fetch beyond the settings write itself.
+`ui.theme` in `~/.overdeck/config.yaml` — one of the ids in the theme registry, `packages/contracts/src/design-language.ts` (`broadsheet`, `ledger`, `blueprint`, `graphite`, `iris`, `kelp`, `kiln`, `rosewood`), default `broadsheet` when unset. The registry is the only list: names, descriptions and terminal palettes live there, and nothing else in product code names a theme except its CSS. An invalid value fails loudly at config resolution with a clear error naming the field and the allowed values — never a silent fallback (consistent with the no-hardcoded-fallback rule). Settings → Appearance carries an **Overdeck Theme** picker with one card per registered theme: each card shows the theme name, a one-line description, and a live mini-specimen in that theme's own fonts and colors, with its header strip and a selected row. Selecting a card writes through the existing settings write door and flips the theme live — no reload, no rebuild, no network fetch beyond the settings write itself.
 
 ### Theme Scope
 
-A single `data-theme` attribute on `<html>` (`ledger`, `broadsheet` or `blueprint`) carries the theme, alongside the independent `.dark` class that carries light/dark color-scheme (§12 — the two axes never interact). Every theme-varying token — font-family CSS variables, the display-scale utilities' custom properties, and (as of PAN-3706) the full color/surface/elevation/type/motion vocabulary in §4-§4a — is defined per-scope: Ledger's values are declared on **both** `:root`/`.dark` (the document-level default, unscoped) **and** `[data-theme="ledger"]`/its `.dark` combination explicitly, and the `[data-theme="broadsheet"]` forms override them. Declaring Ledger's values a second time, on the attribute selector and not just `:root`/`.dark`, is what makes nesting work: a component that sets its own `data-theme` attribute on a container (e.g. a side-by-side theme specimen) re-declares — and so resets — every token underneath it at that DOM level, independently of the document root, regardless of which theme the ancestor document is in. This is how the Settings → Appearance picker renders every theme's mini-specimen in its own fonts and colors at the same time, whichever theme the page has. Relying on `:root`/`.dark` alone would only reset the tokens for the true document root, not for a nested scope. The exact scope mechanics — and why a token needs a light and a dark block in each of the three themes, six in all — are spelled out in the new §4a "The Four-Scope Selector Contract" below; see `src/dashboard/frontend/src/index.css`'s `:root, [data-theme="ledger"] { ... }` for the font-token instance of the pattern and §4a's block for the color-token instance.
+`<html>` carries the theme ID in `data-theme` and uses the independent `.dark` class for dark mode. Each Appearance preview sets its own `data-theme` and inherits the page's mode. Define every theme-varying token in each theme's scope so a preview never inherits the surrounding theme's values (§4a).
 
 ### Ledger-Safe Fallbacks
 
@@ -579,15 +581,11 @@ cd src/dashboard/frontend && PAN_7134_WRITE=1 npx playwright test tests/pan-7134
 
 ---
 
-## 4a. The Four-Scope Selector Contract
+## 4a. Theme selectors
 
-> **Six blocks since PAN-7134.** The contract below was written for two themes. Blueprint adds a light and a dark block with the same two dark forms, in `themes/blueprint.css`, which `main.tsx` imports right after `index.css` so that it also comes after `.dark`. A new theme-varying token therefore goes into all three light scopes, and into each dark scope where its value differs. `src/__tests__/index-css-theme-scopes.test.ts` fails when a theme leaves one out.
+Define a new theme-varying token in all eight light scopes. Under `src/dashboard/frontend/src/`, use `index.css` for Ledger and Broadsheet, `themes/blueprint.css` for Blueprint and `themes/studio.css` for Graphite, Iris, Kelp, Kiln and Rosewood. In the last file, group identical values and override them per palette. Run `src/__tests__/index-css-theme-scopes.test.ts` to check every theme and its nested previews.
 
-This is the mechanism that makes every PAN-3706 color, surface, and elevation token differ correctly by theme — it is now the load-bearing pattern for the whole theme system, not just the font tokens and display-scale utilities that introduced it in PAN-3410.
-
-### Why four scopes, not two
-
-Both the dark-mode class and the theme attribute live on `<html>` simultaneously: `useTheme.ts` toggles `.dark` on `document.documentElement`, and `useDesignLanguage.ts` sets `document.documentElement.dataset.theme` to the theme id (default `'broadsheet'` when unset). A token that varies by *both* axes — which every PAN-3706 color token does — needs one block per combination of {theme} × {light/dark}, and each block needs both a same-element and a descendant form:
+Where dark mode changes a value, include both dark selectors for that theme. Ledger and Broadsheet illustrate the pattern.
 
 ```css
 [data-theme="ledger"]     { /* today's light value, restated verbatim */ }
@@ -603,7 +601,7 @@ Both the dark-mode class and the theme attribute live on `<html>` simultaneously
 
 ### Placement rule
 
-All four-scope blocks for a given token MUST be placed **after** `:root` and `.dark` in `index.css` — the unscoped blocks stay first, as the untouched document-level default, and the four scoped blocks come after so equal-specificity attribute selectors win on source order rather than relying on specificity tricks. `index.css` marks the boundary with a banner comment (`PAN-3706 — Broadsheet completion: surface, shape, and type tokens`) immediately after the `.dark` block closes.
+Place theme selectors after the unscoped `:root` and `.dark` defaults. Keep the import order in `main.tsx` as `index.css`, `themes/blueprint.css`, then `themes/studio.css` so the theme wins at equal specificity.
 
 ### The custom-property technique — preferred over descendant-selector overrides
 
@@ -652,10 +650,12 @@ Ledger restates its existing look by reference (`--surface-overlay: var(--popove
 
 Every centered modal dialog renders through `components/shared/Modal.tsx`. No component draws its own backdrop or panel. The primitive owns the scrim, the raised `--surface-overlay` panel with `--shadow-overlay`, Escape and scrim dismissal, focus entry, the Tab trap and focus restore, and the phone bottom sheet.
 
+- **Title bars** use `--chrome` with `--chrome-foreground`, `--chrome-muted-foreground` and `--chrome-ring`. Scope `chrome-control` to the header controls so their colors stay out of the body. Use `--radius` for panels and form controls. Search and Plan reuse the modal surface and `--overlay-scrim` while keeping their own layout and dismissal.
+- **Preview** the shared dialog in Settings → Appearance → Preview dialog. Its theme belongs on the portal scrim so the header, body and backdrop change together. Check both modes and keep sample answers local.
 - **Fields:** form controls inside a modal (labels, inputs, selects, textareas, help text, footer buttons) use `components/shared/ModalForm.module.css`. Content such as markdown, tables, task lists, diffs and QR codes keeps its own classes.
 - **Sizes:** `size="narrow"` 440px, `"default"` 600px, `"wide"` 760px, `"xl"` 1000px. At 600px and below every size is a full-width bottom sheet.
 - **Roles and tone:** `alert` gives `role="alertdialog"` (confirm and alert prompts). `tone="warning"` is for needs-you dialogs only: the decision dialog and the terminal permission dialog.
-- **Headless:** `headless` is only for dialogs that own their heading: Add project, the decision dialog and plan approval.
+- **Headless:** `headless` is only for dialogs that own their heading: Add project, the decision dialog, restart recovery and plan approval.
 - **Not modal dialogs** (they keep their own surfaces): popovers, menus, tooltips, command palettes, side drawers, phone sheets, lightboxes, full-screen viewers, the God View help overlay, the Plan window and the emergency-stop overlay.
 
 ### When to Use Shadows

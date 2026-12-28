@@ -47,10 +47,10 @@ const markOf = (name: string) => within(rowByName(name)).queryByTestId('unread-m
 
 /** Answers read-state posts with `answer`; every other request gets an empty list. */
 function stubPosts(answer: () => Response) {
-  const posts: Array<{ url: string; action: unknown }> = [];
+  const posts: Array<{ url: string; action: unknown; answers?: unknown }> = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     if (init?.method !== 'POST') return new Response('[]');
-    posts.push({ url: input, action: (JSON.parse(String(init.body)) as { action: unknown }).action });
+    posts.push({ url: input, ...(JSON.parse(String(init.body)) as { action: unknown; answers?: unknown }) });
     return answer();
   }));
   return posts;
@@ -81,7 +81,18 @@ describe('the row menu', () => {
     expect(itemsOf(second)).toEqual(['Mark as read']);
     fireEvent.click(within(second).getByText('Mark as read'));
     await waitFor(() => expect(markOf('a')).toBeNull());
-    expect(posts.at(-1)).toEqual({ url: '/api/conversations/a/read-state', action: 'read' });
+    expect(posts.at(-1)).toEqual({ url: '/api/conversations/a/read-state', action: 'read', answers: 'all' });
+  });
+
+  it('offers Mark as read for a read conversation with new answers, and clears their count (PAN-7670)', async () => {
+    const posts = stubPosts(() => Response.json({ unread: false, markedUnread: false }));
+    renderList([conv(1, 'a', { unread: false, newAnswerCount: 2 })]);
+    expect(within(rowByName('a')).getByText('2 new answers')).toBeInTheDocument();
+    const menu = openMenu('a');
+    expect(itemsOf(menu)).toEqual(['Mark as read', 'Mark as unread']);
+    fireEvent.click(within(menu).getByText('Mark as read'));
+    await waitFor(() => expect(within(rowByName('a')).queryByText('2 new answers')).toBeNull());
+    expect(posts).toEqual([{ url: '/api/conversations/a/read-state', action: 'read', answers: 'all' }]);
   });
 
   it('stands directly before Add to favorites, also on a nested successor', () => {

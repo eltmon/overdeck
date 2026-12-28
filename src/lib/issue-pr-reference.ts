@@ -7,9 +7,11 @@
  * request of the issue's plan", next to GitHub's own closing references.
  */
 import { extractNumber } from './issue-id.js';
+import { isRallyId, RALLY_ID } from './issue-id-pattern.js';
 
-/** The line that opens the body of every pull request Overdeck opens for an issue's plan. */
+/** The line that opens the body of every pull request Overdeck opens for an issue's plan. A Rally id stays whole: US100 and DE100 share the number. */
 export function issueReferenceLine(issueId: string): string {
+  if (isRallyId(issueId)) return `**Issue:** ${issueId.toUpperCase()}`;
   return `**Issue:** #${extractNumber(issueId) ?? issueId}`;
 }
 
@@ -18,13 +20,13 @@ export function issueReferenceLine(issueId: string): string {
  * issue. It opens a line or a sentence; a text that quotes another pull request
  * ("Part of #7176") says nothing about its own.
  */
-const PART_OF = /(?:^|[.!?:;)]\s+)(?:[-*>]\s+)?(?:\*\*)?part(?:\s+\w+)?\s+of\s+((?:(?:[a-z]+-|#)\d+|[\s,&]|\band\b)+)/gim;
+const PART_OF = new RegExp(`(?:^|[.!?:;)]\\s+)(?:[-*>]\\s+)?(?:\\*\\*)?part(?:\\s+\\w+)?\\s+of\\s+((?:${RALLY_ID}|(?:[a-z]+-|#)\\d+|[\\s,&]|\\band\\b)+)`, 'gim');
 
 /** Whether the body calls itself a part of the issue: "Part of #n", "Part 1 of PAN-n". */
 export function saysPartOfIssue(body: string, issueId: string): boolean {
   const number = extractNumber(issueId);
   if (number === null) return false;
-  const id = new RegExp(`(?:#|\\b${issueId.replace(/\d+$/, '')})${number}(?!\\d)`, 'i');
+  const id = isRallyId(issueId) ? new RegExp(`\\b${issueId}\\b`, 'i') : new RegExp(`(?:#|\\b${issueId.replace(/\d+$/, '')})${number}(?!\\d)`, 'i');
   return [...body.matchAll(PART_OF)].some((match) => id.test(match[1] ?? ''));
 }
 

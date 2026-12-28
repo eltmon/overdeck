@@ -322,6 +322,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agents/:id/classify-completion`
 - `/api/agents/:id/conversation`
 - `/api/agents/:id/conversation/outline`
+- `/api/agents/:id/conversation/questions`
 - `/api/agents/:id/heartbeat`
 - `/api/agents/:id/message`
 - `/api/agents/:id/permissions/:requestId/respond`
@@ -377,6 +378,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/captures/:name`
 - `/api/browser/captures/:name/reveal`
 - `/api/browser/captures/prune`
+- `/api/browser/closed-tabs`
+- `/api/browser/closed-tabs/:closedTabId`
 - `/api/browser/cookie-import/:checkId`
 - `/api/browser/cookie-import/:checkId/run`
 - `/api/browser/cookie-import/check`
@@ -397,6 +400,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/extensions/settings`
 - `/api/browser/history`
 - `/api/browser/history/:entryId`
+- `/api/browser/open-tabs`
+- `/api/browser/open-tabs/close-finished`
 - `/api/browser/passwords/:profileId/entries`
 - `/api/browser/passwords/:profileId/entries/:entryId`
 - `/api/browser/passwords/:profileId/entries/:entryId/reveal`
@@ -479,6 +484,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/preview-ports`
 - `/api/conversations/:name/pull-requests`
 - `/api/conversations/:name/pull-requests/sync`
+- `/api/conversations/:name/questions`
 - `/api/conversations/:name/read-state`
 - `/api/conversations/:name/release`
 - `/api/conversations/:name/release/complete`
@@ -536,6 +542,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
 - `/api/github/local-state`
+- `/api/github/organizations`
+- `/api/github/organizations/repositories`
+- `/api/github/organizations/star`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`
 - `/api/github/pull-requests/by-issue/:issueId`
@@ -632,6 +641,15 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/questions/:id/dismiss`
 - `/api/questions/:id/resolve`
 - `/api/registered-projects`
+- `/api/registered-projects/freshness`
+- `/api/registered-projects/news`
+- `/api/registered-projects/news/seen`
+- `/api/registered-projects/personal`
+- `/api/registered-projects/personal/change`
+- `/api/registered-projects/personal/filters`
+- `/api/registered-projects/personal/open`
+- `/api/registered-projects/personal/star`
+- `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
 - `/api/self/cli`
@@ -859,7 +877,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `metrics`
 - `orders`
 - `pipeline`
+- `project-browse`
 - `project-new`
+- `projects`
 - `resources`
 - `sessions`
 - `settings`
@@ -877,6 +897,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `ci_repair`
 - `cli`
 - `close_out`
+- `github_app`
 - `github_state`
 - `issue_poller`
 - `lifecycle`

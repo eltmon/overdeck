@@ -3,7 +3,8 @@ import { access, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import type { ChatMessage, ConversationResponse, WorkLogEntry } from '@overdeck/contracts';
+import type { ChatMessage, ConversationResponse, HarnessTranscriptKind, WorkLogEntry } from '@overdeck/contracts';
+import type { TranscriptCandidateKind } from '../../../../lib/session-history.js';
 import type { RecordLocation } from '../../services/conversation/types.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore, toolBodyQuery } from '../../services/conversation/codex-transcript-ranges.js';
 import { Effect, Option } from 'effect';
@@ -38,6 +39,7 @@ import {
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { NOT_INDEXED, outlineAfterParam, readTranscriptOutline } from '../conversation-outline.js';
+import { questionsOfMessages, readClaudeQuestions } from '../../services/conversation/questions.js';
 import {
   execAsync,
   getAgentWorkspace,
@@ -334,6 +336,30 @@ export async function buildAgentOutlineResult(id: string, url: string): Promise<
   }
 }
 
+const TRANSCRIPT_KINDS: Record<Exclude<TranscriptCandidateKind, 'claude'>, HarnessTranscriptKind> = {
+  codex: 'codex-rollout-jsonl', acp: 'acp-jsonl', kimi: 'kimi-wire-jsonl', muse: 'muse-jsonl', 'prime-agent': 'prime-agent-jsonl',
+  pi: 'ohmypi-jsonl', ohmypi: 'ohmypi-jsonl',
+};
+
+/** PAN-7670: the questions of an agent session. Nothing is new there, because an agent has no unread mark. */
+export async function buildAgentQuestionsResult(id: string): Promise<{ status: number; body: unknown }> {
+  try {
+    const { selected, checked } = await selectAgentTranscript(id, await agentWorkspaceFor(id));
+    if (!selected) return missingTranscript(id, checked);
+    const { path, kind } = selected;
+    const source = { path, session: id, isHandoff: false, seenIn: null, doneIn: null };
+    if (kind === 'claude') return { status: 200, body: { ...await readClaudeQuestions(source), tracksSeen: false } };
+    const conversation = await buildAgentConversationResult(id);
+    if (conversation.status !== 200) return conversation;
+    const loaded = { messages: conversation.body.messages, historyStartOffset: conversation.historyStartOffset };
+    const questions = await questionsOfMessages(loaded, { ...source, transcriptKind: TRANSCRIPT_KINDS[kind] });
+    return { status: 200, body: { ...questions, tracksSeen: false } };
+  } catch (err) {
+    console.error('[conversation] questions failed for', id, err);
+    return { status: 500, body: { error: `Failed to load the questions for ${id}.` } };
+  }
+}
+
 /** PAN-4558: the full, unprojected work entry behind an omitted tool body. */
 export async function buildAgentToolBodyResult(
   id: string,
@@ -380,6 +406,16 @@ export const getAgentConversationOutlineRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const { status, body } = yield* Effect.promise(() => buildAgentOutlineResult(params['id'] ?? '', request.url));
+    return jsonResponse(body, { status });
+  })),
+);
+
+export const getAgentConversationQuestionsRoute = HttpRouter.add(
+  'GET',
+  '/api/agents/:id/conversation/questions',
+  httpHandler(Effect.gen(function* () {
+    const params = yield* HttpRouter.params;
+    const { status, body } = yield* Effect.promise(() => buildAgentQuestionsResult(params['id'] ?? ''));
     return jsonResponse(body, { status });
   })),
 );

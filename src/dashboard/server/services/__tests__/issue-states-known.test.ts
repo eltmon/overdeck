@@ -1,7 +1,8 @@
 /** PAN-7255: a project counts as known only after its issue states were derived once. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { beginFullRead, ISSUE_STATES_WAIT_MS, issueStateGaps, NOT_A_FULL_READ, resetIssueStatesKnownForTests } from '../issue-states-known.js';
+import { beginFullRead, ISSUE_STATES_WAIT_MS, issueStateGaps, NOT_A_FULL_READ, noteCheckedProjects, resetIssueStatesKnownForTests } from '../issue-states-known.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 
 const projects = ['b', 'a', 'c'].map((key) => ({ key, config: { name: key.toUpperCase() } }));
 const keys = () => {
@@ -29,6 +30,19 @@ describe('issueStateGaps', () => {
     expect(keys()).toEqual({ waiting: [], failed: [] });
   });
 
+  it('lists a project that was not checked lately once, and not while its states are not known (PAN-7680)', () => {
+    const read = beginFullRead(['a', 'b', 'c']);
+    read.failed('b');
+    read.known('c');
+    noteCheckedProjects({ old: ['a', 'b', 'c', 'not-registered'], unreadable: ['b'] });
+    expect(issueStateGaps(projects)).toEqual({ waiting: [{ key: 'a', name: 'A' }], failed: [{ key: 'b', name: 'B' }], old: [{ key: 'c', name: 'C' }], unreadable: [] });
+    read.known('a');
+    read.known('b');
+    expect(issueStateGaps(projects)).toEqual({ waiting: [], failed: [], old: [{ key: 'a', name: 'A' }, { key: 'c', name: 'C' }], unreadable: [{ key: 'b', name: 'B' }] });
+    noteCheckedProjects({ old: [], unreadable: [] });
+    expect(issueStateGaps(projects)).toEqual({ waiting: [], failed: [], old: [], unreadable: [] });
+  });
+
   it('learns nothing from a refresh of single issues', () => {
     beginFullRead(['a', 'b']).failed('b');
     for (const key of ['a', 'b', 'c']) { NOT_A_FULL_READ.started(key); NOT_A_FULL_READ.known(key); NOT_A_FULL_READ.failed(key); }
@@ -48,4 +62,15 @@ describe('issueStateGaps', () => {
     read.started('b');
     expect(keys()).toEqual({ waiting: ['b'], failed: [] });
   });
+});
+
+it('a project that rests is in no list, because nothing would ever take it out (PAN-7684)', () => {
+  setResting({ projects: ['b'], repositories: [], linear: false }, 24 * 60 * 60_000);
+  try {
+    beginFullRead(['a', 'b']);
+    expect(issueStateGaps(projects).waiting).toEqual([{ key: 'a', name: 'A' }]);
+  } finally {
+    setResting(NOTHING_RESTS, 0);
+    resetIssueStatesKnownForTests();
+  }
 });

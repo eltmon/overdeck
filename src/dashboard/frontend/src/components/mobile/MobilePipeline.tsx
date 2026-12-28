@@ -29,6 +29,8 @@ import type { Agent, DerivedIssueState, Issue } from '../../types';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
 import PhaseHeader, { PHASE_LABELS } from '../primitives/PhaseHeader';
 import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
+import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
+import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 export function issueNeedsOperator(derived?: DerivedIssueState | null, agent?: Agent | null): boolean {
   return issueNeedsYou(derived) || hasActualPendingQuestion(agent);
@@ -46,6 +48,7 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
+  const reading = ticketsBeingReadWords(useTicketsBeingRead());
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
 
@@ -59,12 +62,16 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
     return <MobilePipelineSkeleton />;
   }
 
+  if (nonEmptyPhases.length === 0 && reading !== null) {
+    return <MobileEmptyState title="Nothing here yet." detail={`${reading}.`} />;
+  }
   if (nonEmptyPhases.length === 0) {
     return <MobileEmptyState title="No active issues." detail="Issues being planned, worked or reviewed show up here." />;
   }
 
   return (
     <section aria-label="Pipeline">
+      <TicketsBeingRead className="block px-4 pt-3" />
       {nonEmptyPhases.map((phase) => (
         <section key={phase} data-phase={phase}>
           <PhaseHeader phase={phase} count={groups[phase].length} />

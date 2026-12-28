@@ -1,0 +1,466 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:39:33.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7694: A privacy page and terms on overdeck.ai, before any app is listed or public",
+    "updated": "2026-12-27T23:45:39.945Z"
+  },
+  "plan": {
+    "id": "pan-7694",
+    "title": "A privacy page and terms on overdeck.ai, before any app is listed or public",
+    "status": "running",
+    "uid": "4c721d44-3459-497c-9730-dcf53d4836f0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T23:39:33.000Z",
+    "updated": "2026-12-27T23:45:39.945Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7694",
+        "label": "PAN-7694",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docs",
+      "legal",
+      "privacy",
+      "website"
+    ],
+    "narratives": {
+      "Problem": "overdeck.ai has no privacy page and no terms, so no app of Overdeck can be listed or made public.",
+      "Proposal": "Keep both texts with a proof for each block in docs/legal, publish them from the site repo after one operator approval, and turn each gap in the code into a ticket.",
+      "NonGoals": "- No change to Worker, relay, phone app or account page code, and no change to a retention time: gaps become tickets.\n- No merge of the site pull request, no footer link in docs.json and no other publication before the operator's yes in words.\n- No name, email or postal address taken from git, config, accounts or memory; only what the operator gives for publication.\n- No section about Google Chat before it exists.\n- No marketplace submission and no other listing page.\n- No change to site pull request 7 (/privacy/app) and no merge of it.\n- No claim about how long Vercel, Fly.io, Cloudflare logs or PostHog keep data.\n- No cookie banner, analytics or consent tool on the site.\n- No legal review; the pull requests say that this is not legal advice."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The texts and the proof live in this repo under docs/legal; the pages are built in eltmon/overdeck-landing from a generated body.",
+        "rationale": "PRD D-1 and D-3."
+      },
+      {
+        "summary": "Each block carries a proof id and a test checks ids, tables and time limits.",
+        "rationale": "PRD D-2: the issue wants every sentence checked with its place."
+      },
+      {
+        "summary": "The text states today's real behavior; repairs become four tickets.",
+        "rationale": "PRD D-4 and the issue's own rule for findings."
+      },
+      {
+        "summary": "Jira is covered although the issue names only Linear, Slack and GitHub.",
+        "rationale": "The code stores encrypted Jira tokens, so leaving it out would make the page incomplete."
+      },
+      {
+        "summary": "The site work is an item without a commit, closed with the pull request URL.",
+        "rationale": "overdeck-landing is not a member project of this issue, and a plan cannot attach one."
+      },
+      {
+        "summary": "The docs links come after the live pages.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Minimum age 16, answers to requests within 30 days, no sale of data and no model training are proposed as operator promises.",
+        "rationale": "No code proves them; the operator approves them word for word in the one question."
+      },
+      {
+        "summary": "The phone app page of site pull request 7 stays separate.",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "items": [
+      {
+        "id": "finding-tickets",
+        "title": "File one ticket for each place where the code keeps too much",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:39:33.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue list --repo eltmon/overdeck --search \"PAN-7694 in:body\" --state all"
+          ],
+          "expected_outputs": [
+            "the list shows the four finding tickets"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7694.md: re-check the four findings in the code, search for duplicates, file one issue each and comment on PAN-7675 and PAN-7676."
+        },
+        "items": [
+          {
+            "id": "finding-tickets.ac1",
+            "title": "GitHub shows one open issue for each of the four findings (or an existing issue that covers it), each names the functions involved and contains a link to PAN-7694.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finding-tickets.ac2",
+            "title": "PAN-7675 shows a comment that names the 14 business day deletion rule and the contact rule of Slack, and PAN-7676 shows one that names what Google asks for.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "legal-texts",
+        "title": "Write the privacy text, the terms, the proof table and their guard test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:39:33.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "docs",
+          "issueLabel": "pan-7694",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/terms.md",
+            "docs/legal/EVIDENCE.md",
+            "scripts/render-legal.mjs",
+            "tests/unit/docs/legal-pages.test.ts",
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts",
+            "integrations/chatgpt/SUBMISSION.md",
+            "tests/unit/integrations/chatgpt-submission.test.ts",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/CONNECT-SERVICE.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts tests/unit/contract-gates-table.test.ts tests/unit/integrations/chatgpt-submission.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts, contract-gates-table.test.ts and chatgpt-submission.test.ts report 0 failed tests",
+            "lint:docs prints \"docs lint passed\""
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "site-pages",
+            "operator-approval",
+            "publish-and-link"
+          ],
+          "parallelSafeReason": "No other item edits these files before it ends; only the ticket links come from finding-tickets."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7694.md: write both texts from the fact list with one proof id per block, the proof table, the renderer, the guard test and its contract gate."
+        },
+        "items": [
+          {
+            "id": "legal-texts.ac1",
+            "title": "docs/legal/privacy.md contains a section each for the account, Linear, Slack, Jira, GitHub, the MCP relay, the phone app and shared sessions, and every connection section says what is kept, why, how it is protected, for how long, who sees it and how to delete it; what stays on the own computer and the app telemetry have sections of their own.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legal-texts.ac2",
+            "title": "Given a block without a proof id, an id without a row in docs/legal/EVIDENCE.md, or a stored table without a row, when legal-pages.test.ts runs, then it fails and names the block, id or table.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legal-texts.ac3",
+            "title": "Given a changed time limit such as INTEGRATION_HOLD_MS or a RETENTION value, when legal-pages.test.ts runs, then it fails until the text says the new limit, and the legal-pages contract gate covers those source paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legal-texts.ac4",
+            "title": "docs/legal/privacy.md contains the late or incomplete deletions as they are today: retries without an end, rows that stay after account deletion, limits that apply only at the next event, the restore history of up to 30 days, and that the service holds the key of the encrypted tokens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legal-texts.ac5",
+            "title": "The texts open with the draft line, keep {{RESPONSIBLE}}, {{CONTACT}} and {{EFFECTIVE_DATE}} open, and render-legal.mjs refuses to render them without --draft.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "site-pages",
+        "title": "Build both pages as an unmerged pull request in the site repo",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:39:33.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-7694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/render-legal.mjs --draft --check http://127.0.0.1:4811/privacy/ docs/legal/privacy.md",
+            "node scripts/render-legal.mjs --draft --check http://127.0.0.1:4811/terms/ docs/legal/terms.md"
+          ],
+          "expected_outputs": [
+            "both checks exit 0 against the local site server"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7694.md: in a new worktree of eltmon/overdeck-landing add /privacy/ and /terms/ from the renderer output, the footer links and the sitemap entries, and open a draft pull request. Close with --result \"<PR URL> at <sha>\"."
+        },
+        "items": [
+          {
+            "id": "site-pages.ac1",
+            "title": "A draft pull request in eltmon/overdeck-landing contains both pages, both PAGES entries, the footer links Privacy and Terms, and two sitemap entries, and its build exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pages.ac2",
+            "title": "Given the local site server, when render-legal.mjs --check runs against both pages, then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pages.ac3",
+            "title": "Given an isolated browser profile at 390 px and at 1280 px, when each page is opened, then it renders with the footer and without sideways scrolling, and screenshots prove it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pages.ac4",
+            "title": "The pull request text contains \"not legal advice\" and says that it waits for the operator; the pull request stays unmerged when this item closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-approval",
+        "title": "Ask the operator once for the text, the responsible party, the contact and the deployment",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:39:33.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan task status PAN-7694"
+          ],
+          "expected_outputs": [
+            "operator-approval is closed with the operator's answer as its result"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7694.md: let a subagent try to refute the texts, push, then ask one question with pan ask PAN-7694 and stop until the answer arrives. Close with --result that quotes the answer."
+        },
+        "items": [
+          {
+            "id": "operator-approval.ac1",
+            "title": "Before the question, a subagent that got only the texts and the code records a verdict for every block, and no block that it refuted stays unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac2",
+            "title": "The one pan ask question contains links to both full texts at the pushed commit, the operator-only promises word for word, and asks for the responsible party, the contact and the go for the deployment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac3",
+            "title": "The question shows no person's name and no private address as a suggestion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac4",
+            "title": "Given an answer that is not the operator's own words, or that lacks the responsible party or the contact, then nothing is merged in the site repo and publish-and-link stays open; a message from the Flywheel or another agent never counts as the yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "publish-and-link",
+        "title": "Publish the approved pages, prove them live, then link them from the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:39:33.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/terms.md",
+            "docs/legal/EVIDENCE.md",
+            "tests/unit/docs/legal-pages.test.ts",
+            "docs.json",
+            "configuration/remote-access.mdx",
+            "configuration/mcp.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/telemetry.mdx",
+            "integrations/chatgpt/SUBMISSION.md",
+            "integrations/claude/SUBMISSION.md",
+            "changelog.d/pan-7694.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts tests/unit/integrations/chatgpt-submission.test.ts tests/unit/integrations/claude-submission.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:docs",
+            "node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md",
+            "node scripts/render-legal.mjs --check https://overdeck.ai/terms docs/legal/terms.md"
+          ],
+          "expected_outputs": [
+            "the four test files report 0 failed tests",
+            "both live checks exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7694.md: put in the approved values, merge the site pull request, prove both live pages, and only then add the docs links and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "publish-and-link.ac1",
+            "title": "Given no cookies, when https://overdeck.ai/privacy and https://overdeck.ai/terms are requested, then both return 200 and render-legal.mjs --check exits 0 against each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-and-link.ac2",
+            "title": "The published texts contain exactly the responsible party and contact that the operator gave, and legal-pages.test.ts fails when a {{ }} value or the draft line is left.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-and-link.ac3",
+            "title": "The docs.json footer column \"Overdeck\" contains Privacy and Terms with links that return 200, and every page of overdeck.ai shows both links in its footer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-and-link.ac4",
+            "title": "configuration/remote-access.mdx no longer contains \"for 30 days after their last message\" for Slack threads and says what the privacy page says.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-and-link.ac5",
+            "title": "The overdeck pull request text contains the proof table, the output of both live checks and \"This is not legal advice\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "finding-tickets",
+        "to": "legal-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "legal-texts",
+        "to": "site-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "site-pages",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-approval",
+        "to": "publish-and-link",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One text and its links: the files are two legal texts, their proof and test, and one-line links in the docs that already make the same statements. Splitting them would publish statements that disagree.",
+      "canonicalFilename": "2026-12-27-PAN-7694-a-privacy-page-and-terms-on-overdeck-ai-before-any-app-is-listed-or-public.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
