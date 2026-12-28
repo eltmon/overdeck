@@ -4,17 +4,17 @@
     "created": "2026-12-28T00:52:22.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7698: Account deletion promises \"all of your hosted data within 24 hours\", but has no upper limit and some rows stay",
-    "updated": "2026-12-28T00:56:54.711Z"
+    "updated": "2026-12-28T00:57:13.906Z"
   },
   "plan": {
     "id": "pan-7698",
     "title": "Account deletion promises \"all of your hosted data within 24 hours\", but has no upper limit and some rows stay",
-    "status": "proposed",
+    "status": "running",
     "uid": "cff0f22f-5fbf-4a5e-8dee-8876ea76c243",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T00:52:22.000Z",
-    "updated": "2026-12-28T00:56:54.711Z",
+    "updated": "2026-12-28T00:57:13.906Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7698",
@@ -392,5 +392,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
