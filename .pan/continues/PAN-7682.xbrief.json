@@ -1,0 +1,192 @@
+{
+  "version": "1",
+  "issueId": "PAN-7682",
+  "created": "2026-12-28T08:09:40.552Z",
+  "updated": "2026-12-28T09:35:22.932Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T08:51Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T08:51:02.342Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T09:13Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-28T09:13:31.428Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T09:32Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-28T09:32:55.475Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-28T09:35:17.703Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T09:35Z] coderabbit → FINDINGS — seq 4",
+      "timestamp": "2026-12-28T09:35:22.932Z"
+    }
+  ],
+  "items": {
+    "plan-order": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:09:40.551Z",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "plan-order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "plan-order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "plan-order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "plan-order.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "plan-order.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:13:32.677Z"
+    },
+    "ticket-turns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:13:36.451Z",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "ticket-turns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "ticket-turns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "ticket-turns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "ticket-turns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "ticket-turns.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "open-reads-all": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:18:14.904Z",
+      "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "open-reads-all.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "open-reads-all.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "open-reads-all.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "open-reads-all.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "no-rank-while-reading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:21:09.766Z",
+      "doneAt": "2026-12-28T08:23:17.570Z"
+    },
+    "no-rank-while-reading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:23:17.570Z"
+    },
+    "no-rank-while-reading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:23:17.570Z"
+    },
+    "no-rank-while-reading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:23:17.570Z"
+    },
+    "no-rank-while-reading.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:23:17.570Z"
+    },
+    "measure-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:23:17.961Z",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    },
+    "measure-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    },
+    "measure-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    },
+    "measure-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    },
+    "measure-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    },
+    "measure-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T08:30:15.635Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T08:51:02Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7682\n\nPull request: https://github.com/eltmon/overdeck/pull/7757 (head `e4c6f288`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161606925707/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52258338095/job/161606925707  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 60000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/integration/github-start-new-user.test.ts:\u001b[2m160:3\u001b[22m\u001b[39m\n    \u001b[90m158|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m159|\u001b[39m\n    \u001b[90m160|\u001b[39m   it('with 3000 tickets in one project: nearly half at once, the newes…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m161|\u001b[39m     const { shown, newestAt, told } = await firstStart(1, 8, { moreTic…\n    \u001b[90m162|\u001b[39m     \u001b[35mconst\u001b[39m all \u001b[33m=\u001b[39m shown\u001b[33m.\u001b[39m\u001b[34mat\u001b[39m(\u001b[33m-\u001b[39m\u001b[34m1\u001b[39m)\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 1487 to be greater than or equal to 3000\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/integration/github-start-new-user.test.ts:\u001b[2m163:17\u001b[22m\u001b[39m\n    \u001b[90m161|\u001b[39m     const { shown, newestAt, told } = await firstStart(1, 8, { moreTic…\n    \u001b[90m162|\u001b[39m     \u001b[35mconst\u001b[39m all \u001b[33m=\u001b[39m shown\u001b[33m.\u001b[39m\u001b[34mat\u001b[39m(\u001b[33m-\u001b[39m\u001b[34m1\u001b[39m)\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m163|\u001b[39m     \u001b[34mexpect\u001b[39m(all)\u001b[33m.\u001b[39m\u001b[34mtoBeGreaterThanOrEqual\u001b[39m(\u001b[34m3_000\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m164|\u001b[39m     \u001b[34mexpect\u001b[39m(shown[\u001b[34m4\u001b[39m]\u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1208 passed\u001b[39m\u001b[22m\u001b[90m (1209)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T09:13:31Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7682\n\nPull request: https://github.com/eltmon/overdeck/pull/7757 (head `14c7367f`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161618690065/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52261778071/job/161618690065  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/github-app-installations.test.ts\u001b[2m > \u001b[22mrepo installation lookup (PAN-5153)\u001b[2m > \u001b[22man App with selected repositories (PAN-7657)\u001b[2m > \u001b[22min a start, when two answers of different age are there\u001b[2m > \u001b[22m\"not installed\" counts when it is the newer one\n\u001b[31m\u001b[1mError\u001b[22m: ENOTEMPTY: directory not empty, rmdir '/tmp/pt-HFqFMn/pan-app-installations-9CudKd/github-quota'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m Proxy.guardedFsWrite tests/setup/no-real-home-writes.ts:\u001b[2m60:20\u001b[22m\u001b[39m\n    \u001b[90m 58|\u001b[39m   \u001b[35mreturn\u001b[39m \u001b[35mfunction\u001b[39m \u001b[34mguardedFsWrite\u001b[39m(\u001b[35mthis\u001b[39m\u001b[33m:\u001b[39m unknown\u001b[33m,\u001b[39m \u001b[33m...\u001b[39margs\u001b[33m:\u001b[39m unknown[]) {\n    \u001b[90m 59|\u001b[39m     assertNotRealOverdeckHome(pathArgIndexes.map(index => args[index])…\n    \u001b[90m 60|\u001b[39m     \u001b[35mreturn\u001b[39m \u001b[33mReflect\u001b[39m\u001b[33m.\u001b[39m\u001b[34mapply\u001b[39m(original\u001b[33m,\u001b[39m \u001b[35mthis\u001b[39m\u001b[33m,\u001b[39m args)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m 61|\u001b[39m   } \u001b[35mas\u001b[39m \u001b[33mT\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m 62|\u001b[39m }\n\u001b[90m \u001b[2m❯\u001b[22m tests/unit/lib/github-app-installations.test.ts:\u001b[2m84:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/github-app-installations.test.ts\u001b[2m > \u001b[22mrepo installation lookup (PAN-5153)\u001b[2m > \u001b[22man App with selected repositories (PAN-7657)\u001b[2m > \u001b[22min a start, when two answers of different age are there\u001b[2m > \u001b[22m\"not installed\" counts when it is the newer one\n\u001b[31m\u001b[1mError\u001b[22m: ENOTEMPTY: directory not empty, rmdir '/tmp/pt-HFqFMn/pan-app-installations-yY39WO/github-quota'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m Proxy.guardedFsWrite tests/setup/no-real-home-writes.ts:\u001b[2m60:20\u001b[22m\u001b[39m\n    \u001b[90m 58|\u001b[39m   \u001b[35mreturn\u001b[39m \u001b[35mfunction\u001b[39m \u001b[34mguardedFsWrite\u001b[39m(\u001b[35mthis\u001b[39m\u001b[33m:\u001b[39m unknown\u001b[33m,\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1208 passed\u001b[39m\u001b[22m\u001b[90m (1209)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T09:32:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7682\n\nPull request: https://github.com/eltmon/overdeck/pull/7757 (head `b6cf0673`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161627431017/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52264530044/job/161627431017  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/project-details-many.test.ts\u001b[2m > \u001b[22m100 projects that were never read, and never more than 7 free places (PAN-7682)\u001b[2m > \u001b[22meach is read in the end, and the last few of them together\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/project-details-many.test.ts\u001b[2m > \u001b[22m100 projects that were never read, and never more than 7 free places (PAN-7682)\u001b[2m > \u001b[22meach is read in the end, and the last few of them together\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/dashboard/project-details-many.test.ts:\u001b[2m163:3\u001b[22m\u001b[39m\n    \u001b[90m161|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m162|\u001b[39m\n    \u001b[90m163|\u001b[39m   it('each is read in the end, and the last few of them together', asy…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m164|\u001b[39m     \u001b[35mconst\u001b[39m { \u001b[35mof\u001b[39m } \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mstart\u001b[39m(never)\u001b[33m;\u001b[39m\n    \u001b[90m165|\u001b[39m     \u001b[35mawait\u001b[39m vi\u001b[33m.\u001b[39m\u001b[34madvanceTimersByTimeAsync\u001b[39m(\u001b[34m98\u001b[39m \u001b[33m*\u001b[39m \u001b[33mROUND_MS\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1208 passed\u001b[39m\u001b[22m\u001b[90m (1209)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-28T09:35:22Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7682 (PR #7757)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5072385295 · src/dashboard/server/services/details-plan.ts:177 [Minor]: Reset the cold-project timer when warm-up admits a project.\n  https://github.com/eltmon/overdeck/pull/7757#discussion_r5072385295\n- Thread 5072385306 · src/dashboard/server/services/issue-data-service.ts:588 [Minor]: A project-open or “Refresh now” read is dropped while the cache is still loading.\n  https://github.com/eltmon/overdeck/pull/7757#discussion_r5072385306\n- Thread 5072385314 · src/dashboard/server/services/issue-data-service.ts:1311 [Major]: Invalidate cached issue views before reporting completion.\n  https://github.com/eltmon/overdeck/pull/7757#discussion_r5072385314\n- Thread 5072385325 · src/dashboard/server/services/project-ci-refill-startup.ts:90 [Minor]: Apply the deferral to scheduled CI passes too.\n  https://github.com/eltmon/overdeck/pull/7757#discussion_r5072385325\n- Thread 5072385336 · src/lib/backlog/early-pass.ts:28 [Major]: Retry an incomplete ticket read instead of applying the four-hour hold.\n  https://github.com/eltmon/overdeck/pull/7757#discussion_r5072385336\n\n## What to do\n\nPR #7757 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7757/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-7682 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ],
+  "agentModel": "claude-opus-5-6"
+}

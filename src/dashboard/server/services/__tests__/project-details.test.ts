@@ -6,7 +6,7 @@ const h = vi.hoisted(() => {
   return {
     look: vi.fn(), warmUp: vi.fn(), rotation: vi.fn(), log: vi.fn(), stops, stopping: (name: string) => () => { stops.push(name); },
     projects: [] as Array<{ key: string; config: { name: string; path: string } }>,
-    enqueue: vi.fn(), firstLists: vi.fn(), queue: { activeProjectPaths: [] as string[], pendingProjectPaths: [] as string[], lastError: null },
+    readCold: vi.fn(), enqueue: vi.fn(), firstLists: vi.fn(), queue: { activeProjectPaths: [] as string[], pendingProjectPaths: [] as string[], lastError: null },
   };
 });
 
@@ -19,6 +19,8 @@ vi.mock('../../../../lib/projects.js', () => ({
 vi.mock('../../../../lib/project-repos.js', () => ({ getRepoForge: () => 'github' }));
 vi.mock('../check-plan-log.js', () => ({ startCheckPlanLog: h.log }));
 vi.mock('../pipeline-membership.js', () => ({ membershipSnapshotAgeMs: () => null, setFirstListsListener: h.firstLists }));
+vi.mock('../issue-service-singleton.js', () => ({ getSharedIssueService: () => ({ readCold: h.readCold }) }));
+vi.mock('../project-repositories.js', () => ({ projectRepositories: async () => new Map([['quiet', ['o/quiet', 'o/docs']]]) }));
 vi.mock('../project-freshness.js', () => ({ sharedProjectLook: h.look }));
 vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: h.enqueue, enqueueProjectsResourceRefresh: vi.fn(), getProjectResourceRefreshQueueState: () => h.queue,
@@ -112,6 +114,7 @@ describe('a page that opens a project', () => {
     _resetOpenProjectsForTests();
     resetProjectScansForTests();
     h.enqueue.mockReset();
+    h.readCold.mockReset().mockResolvedValue(undefined);
     Object.assign(h.queue, { activeProjectPaths: [], pendingProjectPaths: [] });
     start();
   });
@@ -141,10 +144,36 @@ describe('a page that opens a project', () => {
     expect(h.enqueue).toHaveBeenCalledTimes(count);
   });
 
-  it.each(['activeProjectPaths', 'pendingProjectPaths'] as const)('does nothing while it is among the %s', (list) => {
+  it.each(['activeProjectPaths', 'pendingProjectPaths'] as const)('does nothing while it is among the %s, unless a person used it (PAN-7682)', (list) => {
     h.queue[list] = ['/quiet'];
     open();
     expect(h.enqueue).not.toHaveBeenCalled();
+    _resetOpenProjectsForTests();
+    stop();
+    start();
+    open(['quiet']);
+    expect(h.enqueue.mock.calls).toEqual([[quiet, 'project-opened']]);
+  });
+
+  it.each([[['quiet'], true], [[], false]] as const)('used %j: reads its tickets too, deliberate %s, also when its details are young (PAN-7682)', async (used, deliberate) => {
+    const asked: boolean[] = [];
+    h.readCold.mockImplementation(async () => { asked.push(isDeliberate()); });
+    noteProjectScanEnded('/quiet');
+    open([...used]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.enqueue).not.toHaveBeenCalled();
+    expect(h.readCold.mock.calls).toEqual([[['o/quiet', 'o/docs']]]);
+    expect(asked).toEqual([deliberate]);
+  });
+
+  it('says so when its tickets could not be read, and gathers it all the same (PAN-7682)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    h.readCold.mockRejectedValue(new Error('no config'));
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn.mock.calls[0]!.join(' ')).toMatch(/quiet.*no config/);
+    expect(h.enqueue).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it.each([[['quiet'], 'foreground', true], [[], undefined, false]] as const)('used %j: lane %s, deliberate %s', (used, lane, deliberate) => {

@@ -30,7 +30,7 @@ const defaultDeps = {
   listProjects: listProjectsAsync,
   projectRepositories,
   localState: gitHubLocalStateForDisplay,
-  issues: () => getSharedIssueService() as Pick<ReturnType<typeof getSharedIssueService>, 'invalidateTracker' | 'issuesChecked'>,
+  issues: () => getSharedIssueService() as Pick<ReturnType<typeof getSharedIssueService>, 'invalidateTracker' | 'issuesChecked' | 'readCold'>,
   scanDetails: enqueueProjectResourceRefresh,
   freshness: () => readProjectFreshness(Date.now(), { fresh: true }),
 };
@@ -52,6 +52,8 @@ async function refresh(key: string, deps: ProjectRefreshDeps): Promise<ProjectRe
     deps.scanDetails(config, 'operator-refresh');
     return Promise.allSettled([
       ...repositories.map((repository) => local?.refresh({ repository, changed: true })),
+      // Its tickets, when they were never read: the poller would leave them to their turn, or to its waking (PAN-7682).
+      ...(tracker === 'github' ? [deps.issues().readCold(repositories)] : []),
       ...(tracker !== null && tracker !== 'github' ? [deps.issues().invalidateTracker(tracker, { operator: true })] : []),
     ]);
   });

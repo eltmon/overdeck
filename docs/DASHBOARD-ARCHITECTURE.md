@@ -346,14 +346,16 @@ detailed list, and a project's own scan replaces them. The scans wait for the fi
 at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
 with a live agent are scanned first, together. Of the others only those follow that need it (PAN-7681), one at a
 time, each when the queue is idle: the ones that are worked on or open, that were never read, that have an open
-pull request of the pipeline, or of which the pulse has news. The rotation scans the rest when they are due
+pull request of the pipeline, or of which the pulse has news. Before each, the best one is picked anew: open on a
+page, then worked on, then the others. When more than three were never read, those that nobody works on and no page
+shows are left to the rotation while too few places for looks are free (PAN-7682). The rotation scans the rest when they are due
 ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). While that cannot be decided, a start scans every project. A
 project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
 confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
 parameter the body stays the plain list, for tabs opened before an update. A `waiting` project that is not read on
-purpose, because nothing is under way in it and it is not due, has `deferred: true` beside it (PAN-7681). A page
+purpose, because nothing is under way in it and it is not due or waits for its turn, has `deferred: true` beside it (PAN-7681). A page
 that opens it reads it at once, so the page does not poll for it. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
 "loading", "not read yet" (deferred) or "not known" for it, never a zero. The picker shows the age or "idle" for a
@@ -1694,7 +1696,8 @@ door that does not exist; a real record read door would be a separate change.
   dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
   Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
   resolve the issue's own project; a dependency across two projects answers 400. Regenerate
-  answers 409 `sequencer_already_running` while that project's pass runs, 422 `empty_backlog`
+  answers 409 `sequencer_already_running` while that project's pass runs, 409 `tickets_not_read`
+  while its tickets are still being read from GitHub (PAN-7682), 422 `empty_backlog`
   for a project with no open issues, and 400 when no project resolves. Route project
   resolution lives in `routes/backlog-project.ts`; the status route's per-path progress caches
   in `routes/backlog-sequencer-progress.ts`.

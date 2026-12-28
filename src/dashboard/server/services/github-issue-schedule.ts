@@ -8,6 +8,8 @@
  * read behind it can wait 15 minutes (`issue-events.ts`). Pure bookkeeping: no requests and no timers.
  *
  * PAN-7684: a repository that rests is read only when an event says that something changed. Its rows stay.
+ *
+ * PAN-7682: one that was never read can wait for its turn (`ticket-turns.ts`), also when an event names it.
  */
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
 import { isRepositoryResting } from '../../../lib/projects/resting.js';
@@ -50,9 +52,11 @@ export class GitHubIssueSchedule {
 
   /**
    * `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574).
+   * `waitsUntil`: when it is looked again whether a repository that was never read may begin; null when it does not wait.
    */
   constructor(
     private readonly checkDueAt: (repository: string, mark: string, since: number) => number | null = () => null,
+    private readonly waitsUntil: (repository: string) => number | null = () => null,
   ) {}
 
   private entry(repository: string): RepositoryPoll {
@@ -77,6 +81,15 @@ export class GitHubIssueSchedule {
     return Object.fromEntries([...this.polls].flatMap(([key, { polledAt, changedAt }]) => (polledAt === null ? [] : [[key, { polledAt, changedAt }]])));
   }
 
+  /** It was never read to its end. */
+  isCold(repository: string): boolean {
+    return this.entry(repository).polledAt === null;
+  }
+
+  failuresOf(repository: string): number {
+    return this.entry(repository).failures;
+  }
+
   noteChanged(repository: string): void {
     this.entry(repository).noted = true;
   }
@@ -92,7 +105,7 @@ export class GitHubIssueSchedule {
   /** When the repository is to be read next (ms). Infinity: not until its issues change. */
   private dueAt(repository: string, entry: RepositoryPoll, answer: LocalAnswer<string> | null, lowData: boolean): number {
     if (isLeftAlone(repository, entry)) return Infinity;
-    if (entry.polledAt === null) return entry.notBefore;
+    if (entry.polledAt === null) return Math.max(entry.notBefore, this.waitsUntil(repository) ?? 0);
     if (this.changed(entry, answer)) {
       // The rows are right already, but an event may have got lost before the newest one: so only later, not never.
       const checkAt = entry.noted || answer === null ? null : this.checkDueAt(repository, answer.value, entry.polledAt);
@@ -110,6 +123,7 @@ export class GitHubIssueSchedule {
     return repositories.filter((repository) => {
       if (options.force === 'all') return true;
       const entry = this.entry(repository);
+      if (entry.polledAt === null && this.waitsUntil(repository) !== null) return false;
       const answer = answers(repository);
       if (options.force === 'unknown' && isLeftAlone(repository, entry)) return false;
       if (options.force === 'unknown') return answer === null || this.changed(entry, answer);

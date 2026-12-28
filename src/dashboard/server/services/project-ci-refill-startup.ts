@@ -7,6 +7,7 @@ import { lastProjectCi, readProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';
 import { keptCi } from './kept-answers-start.js';
 import { onProjectOpened } from './open-projects.js';
+import { bestFirst } from './room-for-rest.js';
 import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
@@ -58,6 +59,8 @@ export async function showLastProjectCi(append: typeof appendDomainEventAsync = 
  *
  * PAN-7681: the CI of a project that is gathered only when it is due is asked
  * for once after each gather (`details-plan.ts`), and at once when it opens.
+ * Projects that a page shows go first, then those with work. One that was never read, and that a page opened by itself, has
+ * its CI asked for after its first gather: a start has places for its tickets and lists, but not for all three (PAN-7682).
  */
 export async function startProjectCiRefillAfterProjectionReady(
   intervalMs: number,
@@ -76,16 +79,24 @@ export async function startProjectCiRefillAfterProjectionReady(
   const refill = (deps.start ?? startProjectCiRefill)(intervalMs, {
     initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi(),
     // The plan is read at each call: this may start before it.
+    projects: () => bestFirst(listProjectsSync(), ({ config }) => detailsPlan()?.rankOfProject(config) ?? 'rest'),
     mayAsk: (projectKey) => detailsPlan()?.mayAskCi(projectKey) ?? true,
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });
   // As for its details: a page's own note is no person's action.
-  const stopOpened = onProjectOpened((projectKey, used) => (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey)));
+  const afterGather = new Set<string>();
+  const stopOpened = onProjectOpened((projectKey, used) => {
+    const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
+    if (!used && config && detailsPlan()?.lastGoodMs(config.path) === null) afterGather.add(projectKey);
+    else (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey));
+  });
   // The limit for looks can make the first gather come after the first pass, which passes over a project that is not gathered
   // yet. One whose CI is known waits for the next pass (PAN-7499).
   setFirstScanListener((path) => {
     const key = findProjectKeyByPath(path);
-    if (key !== null && readProjectCi(key) === null) refill.noteGathered(key);
+    if (key === null) return;
+    if (afterGather.delete(key)) asOwnWork(() => refill.fillSoon(key));
+    else if (readProjectCi(key) === null) refill.noteGathered(key);
   });
   return {
     stop: () => {

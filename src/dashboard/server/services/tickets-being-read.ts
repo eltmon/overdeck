@@ -28,11 +28,21 @@ export class TicketReadProgress {
     this.#listener = listener;
   }
 
+  /** `owner/name` of each list. */
+  repositories(): string[] {
+    return this.#current().map(({ repository }) => repository);
+  }
+
   current(): TicketsBeingRead[] {
     const reading = this.#current();
     if (reading.length === 0) return [];
     const projects = projectPrefixes();
     return reading.map((list) => ({ ...list, projectKeys: projects.filter(({ prefixes }) => prefixes.includes(list.prefix.toUpperCase())).map(({ key }) => key) }));
+  }
+
+  /** Not every ticket of the project is there. One of a list that GitHub does not let this account read is not waited for. */
+  isBeingRead(projectKey: string): boolean {
+    return this.current().some(({ projectKeys }) => projectKeys.includes(projectKey));
   }
 
   tell(): void {

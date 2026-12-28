@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDetailsPlan } from '../../../src/dashboard/server/services/current-details-plan.js';
+import type { DetailsPlan } from '../../../src/dashboard/server/services/details-plan.js';
 import {
   createProjectResourceRefreshQueue,
   membershipRefreshForProject,
   PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS,
   shouldRefreshMembershipForResourceRefresh,
 } from '../../../src/dashboard/server/services/project-resource-refresh-queue.js';
+
+import { asOwnWork, isDeliberate, withDeliberateLane } from '../../../src/lib/network/network-call.js';
 
 const project = (name: string) => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase() });
 
@@ -18,6 +22,21 @@ function deferred() {
 describe('a refresh that a person asked for (PAN-7680), and one of a project that opens (PAN-7681)', () => {
   it.each(['operator-refresh', 'project-opened'])('%s reads the membership at once, however young the snapshot is', (reason) => {
     expect(membershipRefreshForProject(project('alpha'), new Set([reason]), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
+  });
+});
+
+describe('a project that waits for its turn (PAN-7682)', () => {
+  afterEach(() => setDetailsPlan(null));
+  const reads = (...reasons: string[]) =>
+    membershipRefreshForProject(project('alpha'), new Set(reasons), { ageMs: () => null, fallbackMs: () => 0, trackerType: () => 'github' });
+
+  it('is not asked for its pipeline lists when its tickets arrive, but at its turn and when somebody opens it', () => {
+    let waits = true;
+    setDetailsPlan({ waitsForTurn: ({ path }: { path: string }) => waits && path === '/alpha' } as unknown as DetailsPlan);
+    expect(reads('tracker:issues-changed')).toBe(false);
+    for (const reason of ['project-opened', 'operator-refresh', 'boot-warm', 'details-due']) expect(reads('tracker:issues-changed', reason)).toBe(true);
+    waits = false;
+    expect(reads('tracker:issues-changed')).toBe(true);
   });
 });
 
@@ -158,6 +177,36 @@ describe('project resource refresh queue', () => {
     expect(refreshProjects.mock.calls[1]?.[1].reasonsByProjectPath.get(alpha.path)).toEqual(
       new Set(['agent.started', 'agent.stopped']),
     );
+    queue.stop();
+  });
+
+  it('a project that a person opens while another is gathered goes next, and as asked for, and those before it do not (PAN-7682)', async () => {
+    const first = deferred();
+    const gathered: Array<[string, boolean]> = [];
+    const refreshProjects = vi.fn(async (projects: Array<{ name: string }>) => {
+      gathered.push([projects.map(({ name }) => name).join('+'), isDeliberate()]);
+      if (gathered.length === 1) await first.promise;
+    });
+    const queue = createProjectResourceRefreshQueue({ refreshProjects: refreshProjects as never });
+    asOwnWork(() => queue.enqueueProject(project('a'), 'boot-warm'));
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    queue.enqueueProject(project('c'), 'agent.created');
+    queue.enqueueProject(project('b'), 'boot-warm');
+    withDeliberateLane(() => queue.enqueueProject(project('b'), 'project-opened'));
+    first.resolve();
+    await queue.whenIdle();
+    expect(gathered).toEqual([['a', false], ['b', true], ['c', false]]);
+
+    // The timer that a person armed does not make the others theirs, and the mark ends with the gather.
+    gathered.length = 0;
+    withDeliberateLane(() => queue.enqueueProject(project('b'), 'project-opened'));
+    queue.enqueueProject(project('c'), 'agent.created');
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+    queue.enqueueProject(project('b'), 'agent.created');
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+    expect(gathered.slice(-3)).toEqual([['b', true], ['c', false], ['b', false]]);
     queue.stop();
   });
 

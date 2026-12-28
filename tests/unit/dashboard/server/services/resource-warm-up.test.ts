@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createProjectResourceRefreshQueue, PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS } from '../../../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 import { FIRST_PULSE_WAIT_MS, startResourceWarmUp, type ResourceWarmUpDeps } from '../../../../../src/dashboard/server/services/resource-warm-up.js';
+import type { DetailsRank } from '../../../../../src/dashboard/server/services/room-for-rest.js';
 import type { ProjectConfig } from '../../../../../src/lib/projects.js';
 import { NOTHING_RESTS, setResting } from '../../../../../src/lib/projects/resting.js';
 
@@ -27,7 +28,7 @@ const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
       openPullRequests: (repository) => (confirmed.has(repository.toLowerCase()) ? { value: [], confirmedAt: 1, restored: false } : null),
       onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     } : null),
-    isWanted: async () => true,
+    rankOf: async () => () => 'rest', isWanted: async () => true,
     enqueue: (list, reason) => queue.enqueueProjects(list, reason), whenIdle: () => queue.whenIdle(), lastError: () => queue.getState().lastError,
     ...over,
   });
@@ -99,6 +100,34 @@ describe('startResourceWarmUp', () => {
     expect(gathered).toEqual([['b+c', 1_000], ['d', 1_000 + step]]);
     expect(asked).toEqual([['a', step], ['d', step]]);
     expect(vi.mocked(console.log).mock.lastCall![0]).toMatch(/complete in 8s; 1 of 4 projects were left to their turn$/);
+  });
+
+  it('the project on a page first, then the one with a running agent, then the others in registry order (PAN-7682)', async () => {
+    const five = ['a', 'b', 'c', 'd', 'e'].map(project);
+    const ranks: Record<string, DetailsRank> = { d: 'open', e: 'work' };
+    const over: Partial<ResourceWarmUpDeps> = {
+      listProjects: () => five.map((config) => ({ key: config.name, config })), localState: () => null, rankOf: async () => ({ name }) => ranks[name] ?? 'rest',
+    };
+    // Its agent works on an issue, or is a conversation.
+    for (const live of [['/e'], []]) {
+      gathered = [];
+      const { done } = start({ ...over, loadFirstList: async () => new Set(live) });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await done;
+      expect(names().join('+')).toBe('d+e+a+b+c');
+    }
+  });
+
+  it('takes a project that a page opens meanwhile before the others that are left (PAN-7682)', async () => {
+    let open = '';
+    const { done } = start({ loadFirstList: async () => new Set(), rankOf: async () => ({ name }) => (name === open ? 'open' : 'rest') });
+    pulse();
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    expect(names()).toEqual(['a']);
+    open = 'd';
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    expect(names()).toEqual(['a', 'd', 'b', 'c']);
   });
 
   it('a project that was unknown is gathered once when its repository is confirmed', async () => {

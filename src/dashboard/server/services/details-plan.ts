@@ -6,6 +6,9 @@
  * Two groups. A `round` project has a turn in each round of the rotation, because
  * local facts change without an event. A `pace` project has one only when it is
  * due, and the pulse is its safety net. Whatever is not known counts as `round`.
+ *
+ * PAN-7682: a `pace` project that was never read in this home is cold. More than a few of them wait for their turn:
+ * one begins only while a project that opens next would still find places for its looks (`room-for-rest.ts`).
  */
 import type { CheckPlan } from '@overdeck/contracts';
 
@@ -14,7 +17,10 @@ import type { GitHubLocalState, LocalPullRequest } from '../../../lib/github-sta
 import { isPaceOver } from '../../../lib/github-state/repository-priority.js';
 import { getRepoForge } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
+import type { DetailsGroup, PlanAnswers } from './current-details-plan.js';
 import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
+import { bestFirst, FEW_COLD, mayBegin, type DetailsRank } from './room-for-rest.js';
 
 const MINUTE = 60_000;
 /** No project gets two turns within this time. */
@@ -24,30 +30,11 @@ const RETRY_MS = 30 * MINUTE;
 /** GitHub's clock and this one differ. */
 const CLOCKS_DIFFER_MS = 5 * MINUTE;
 
-export type DetailsGroup = 'round' | 'pace';
+export type { DetailsGroup };
 
-export interface DetailsPlan {
+export interface DetailsPlan extends PlanAnswers {
   /** The decisions of the last look; null when it failed. */
   take(decisions: RepositoryDecisions | null): void;
-  groupOf(project: ProjectConfig): DetailsGroup;
-  /** Whether the project gets the next turn that is free. For both groups. */
-  isDue(project: ProjectConfig): boolean;
-  noteTurn(project: ProjectConfig): void;
-  /** A turn came round, and no project was due. */
-  noteNothingDue(): void;
-  /** When everything about the project was last read, also before the start. */
-  lastGoodMs(projectPath: string): number | null;
-  /** Whether the warm-up gathers it, although no agent runs in it. */
-  wantedAtStart(project: ProjectConfig): boolean;
-  /** Not gathered since the start, on purpose. */
-  isDeferred(project: Pick<ProjectConfig, 'path'>): boolean;
-  /** Whether GitHub may be asked for the CI runs of its main branch: for a `pace` project once after each gather. */
-  mayAskCi(projectKey: string): boolean;
-  noteCiStored(projectKey: string): void;
-  /** Whether a question about other repositories always takes this one along. */
-  asksAlong(repository: string): boolean;
-  /** What happened since the last call. `ciLeft`: the CI reads that wait now. */
-  takeCounts(): { turns: number; nothingDue: number; ciLeft: number };
 }
 
 export interface DetailsPlanDeps {
@@ -64,6 +51,8 @@ export interface DetailsPlanDeps {
   keptAt: (projectPath: string) => string | null;
   /** True while the project waits for its gather or is being gathered. */
   isQueued: (projectPath: string) => boolean;
+  /** The places for looks that are free now. Null without a limit: then no project waits. */
+  freePlaces: () => number | null;
 }
 
 interface Planned {
@@ -84,7 +73,13 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
   let planned = new Map<string, Planned>();
   /** By lowercase repository: its projects, where undefined stands for one that is always `round`. */
   let projectsOf = new Map<string, Array<Planned | undefined>>();
+  /** By project path, also those that are always `round`. */
+  let ranked = new Map<string, { key: string; hasWork: boolean }>();
+  /** By lowercase repository: the paths of its projects. */
+  let pathsOf = new Map<string, string[]>();
   const turnAt = new Map<string, number>();
+  /** The last turn of a cold project; at first the start. */
+  let coldTurnAt = Date.now();
   /** By project key: the gather after which its CI was last stored. */
   const ciReadAfter = new Map<string, number | null>();
   const ciWaits = new Set<string>();
@@ -115,6 +110,28 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
         answer?.value.some((pr) => isPipelinePullRequest(pr) && Date.parse(pr.updatedAt ?? '') > sinceMs - CLOCKS_DIFFER_MS)));
   };
 
+  const isCold = (project: Planned): boolean => lastGoodMs(project.path) === null && groupOf(project) === 'pace';
+
+  /** Cold, and too many others are too. Without a limit for looks nobody is. */
+  const isOfMany = (project: Planned | undefined): boolean => {
+    if (!project || deps.freePlaces() === null || !isCold(project)) return false;
+    let cold = 0;
+    for (const other of planned.values()) {
+      if (!isProjectResting(other.key) && isCold(other)) cold += 1;
+      if (cold > FEW_COLD) return true;
+    }
+    return false;
+  };
+
+  const waitsForTurn = (path: string): boolean => !mayBegin(deps.freePlaces(), coldTurnAt, Date.now()) && isOfMany(planned.get(path));
+
+  const rankOfProject = (path: string): DetailsRank => {
+    const project = ranked.get(path);
+    if (!project) return 'rest';
+    if (deps.openProjects(Date.now()).includes(project.key)) return 'open';
+    return project.hasWork ? 'work' : 'rest';
+  };
+
   const isPaceDue = (project: Planned): boolean => {
     const now = Date.now();
     const good = lastGoodMs(project.path);
@@ -127,7 +144,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
     const turn = turnAt.get(path);
     if (turn !== undefined && !isPaceOver(turn, Date.now(), TURN_GAP_MS)) return false;
     const project = planned.get(path);
-    return groupOf(project) === 'round' || isPaceDue(project!);
+    return groupOf(project) === 'round' || (!waitsForTurn(path) && isPaceDue(project!));
   };
 
   return {
@@ -135,20 +152,29 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
       const projects = decisions === null ? [] : deps.listProjects();
       planned = new Map();
       projectsOf = new Map();
+      ranked = new Map();
+      pathsOf = new Map();
       for (const { key, config } of projects) {
         const repositories = decisions!.projects.get(key) ?? [];
         const plan = projectPlan(decisions!, key);
         const project = plan === null || hasGitLab(config) ? undefined : { key, path: config.path, plan, repositories };
         if (project) planned.set(project.path, project);
+        ranked.set(config.path, { key, hasWork: plan?.kind === 'work' });
         for (const repository of repositories) {
           const name = repository.toLowerCase();
           projectsOf.set(name, [...projectsOf.get(name) ?? [], project]);
+          pathsOf.set(name, [...pathsOf.get(name) ?? [], config.path]);
         }
       }
     },
     groupOf: ({ path }) => groupOf(planned.get(path)),
+    rankOf: (repository) => bestFirst((pathsOf.get(repository.toLowerCase()) ?? []).map(rankOfProject), (rank) => rank)[0] ?? 'rest',
+    rankOfProject: ({ path }) => rankOfProject(path),
+    waitsForTurn: ({ path }) => waitsForTurn(path),
     isDue: ({ path }) => isDue(path),
     noteTurn({ path }) {
+      const project = planned.get(path);
+      if (project && isCold(project)) coldTurnAt = Date.now();
       turnAt.set(path, Date.now());
       counts.turns += 1;
     },
@@ -157,11 +183,14 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
     wantedAtStart({ path }) {
       const project = planned.get(path);
       if (!project || groupOf(project) === 'round') return true;
+      if (waitsForTurn(path)) return false;
       const good = lastGoodMs(path);
       return good === null || hasNews(project, good)
         || project.repositories.some((repository) => deps.localState()?.openPullRequests(repository)?.value.some(isPipelinePullRequest));
     },
-    isDeferred: ({ path }) => groupOf(planned.get(path)) === 'pace' && deps.scanTriedAtMs(path) === null && !isDue(path) && !deps.isQueued(path),
+    // Whatever the room: it changes every few seconds, and the page would change its words with it.
+    isDeferred: ({ path }) => groupOf(planned.get(path)) === 'pace' && deps.scanTriedAtMs(path) === null && !deps.isQueued(path)
+      && (isOfMany(planned.get(path)) || !isDue(path)),
     mayAskCi(projectKey) {
       const project = byKey(projectKey);
       const tried = project ? deps.scanTriedAtMs(project.path) : null;
