@@ -49,7 +49,7 @@ This verifies:
 - you are on `main`
 - the working tree is clean
 - `npm run build` passes
-- a clean install of the packed package prints no "deprecated" line and has no critical or high finding
+- a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
 - CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
 - the desktop app was built from these files on macOS, Windows and Linux
