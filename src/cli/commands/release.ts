@@ -15,6 +15,7 @@ import {
   hasVersionBlock,
   parseChangelogEntry,
 } from '../../lib/release/changelog-fold.js';
+import { checkCiRun } from '../../lib/release/ci-run-check.js';
 import { checkDesktopBuild } from '../../lib/release/desktop-build-check.js';
 
 type ReleaseChannel = 'stable' | 'canary';
@@ -72,19 +73,13 @@ export function registerReleaseCommands(program: Command): void {
     .command('stable')
     .description('Create a stable release commit and tag')
     .option('--version <version>', 'Stable semver version (x.y.z)')
-    .option('--skip-tests', 'Skip the test suite in preflight (build + guards still run)')
-    .action((options: { version?: string; skipTests?: boolean }) =>
-      releaseCreateCommand('stable', options.version, { skipTests: options.skipTests })
-    );
+    .action((options: { version?: string }) => releaseCreateCommand('stable', options.version));
 
   release
     .command('canary')
     .description('Create a canary release commit and tag')
     .option('--version <version>', 'Canary semver version (x.y.z-canary.n)')
-    .option('--skip-tests', 'Skip the test suite in preflight (build + guards still run)')
-    .action((options: { version?: string; skipTests?: boolean }) =>
-      releaseCreateCommand('canary', options.version, { skipTests: options.skipTests })
-    );
+    .action((options: { version?: string }) => releaseCreateCommand('canary', options.version));
 
   release
     .command('sourcemaps')
@@ -457,7 +452,7 @@ function ensureTagDoesNotExist(repoRoot: string, tagName: string): void {
   }
 }
 
-function runPreflight(repoRoot: string, opts: { skipTests?: boolean } = {}): PreflightResult[] {
+function runPreflight(repoRoot: string): PreflightResult[] {
   const results: PreflightResult[] = [];
 
   const branch = getCurrentBranch(repoRoot);
@@ -531,29 +526,6 @@ function runPreflight(repoRoot: string, opts: { skipTests?: boolean } = {}): Pre
     });
   }
 
-  if (opts.skipTests) {
-    results.push({
-      name: 'Tests',
-      ok: true,
-      detail: 'skipped (--skip-tests)',
-    });
-  } else {
-    try {
-      runStreaming('npm test', repoRoot);
-      results.push({
-        name: 'Tests',
-        ok: true,
-        detail: 'npm test passed',
-      });
-    } catch {
-      results.push({
-        name: 'Tests',
-        ok: false,
-        detail: 'npm test failed',
-      });
-    }
-  }
-
   try {
     runStreaming('node dist/cli/index.js release --help', repoRoot);
     results.push({
@@ -583,10 +555,13 @@ async function releaseCheckCommand(): Promise<void> {
   console.log(`Latest tag:      ${chalk.cyan(latestTag ?? 'none')}`);
   console.log('');
 
-  // First, so that a build that has to be started runs beside the local build and tests.
-  let desktop = await checkDesktopBuild(repoRoot);
+  // First, so that a build that has to be started runs beside the local build.
+  let [ci, desktop] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot)]);
+  console.log(`Tests on CI:     ${ci.detail}`);
   console.log(`Desktop builds:  ${desktop.detail}\n`);
   const results = runPreflight(repoRoot);
+  if (ci.isRunning) ci = await checkCiRun(repoRoot);
+  results.push({ name: 'Tests on CI', ok: ci.ok, detail: ci.detail });
   if (desktop.isRunning) desktop = await checkDesktopBuild(repoRoot);
   results.push({ name: 'Desktop builds', ok: desktop.ok, detail: desktop.detail });
   for (const result of results) {
@@ -692,8 +667,7 @@ export function applyChangelogFold(plan: ChangelogFoldPlan): void {
 
 async function releaseCreateCommand(
   channel: ReleaseChannel,
-  version?: string,
-  opts: { skipTests?: boolean } = {}
+  version?: string
 ): Promise<void> {
   const repoRoot = getRepoRoot();
   const currentVersion = getCurrentVersion(repoRoot);
@@ -718,14 +692,15 @@ async function releaseCreateCommand(
   }
   console.log('');
 
-  const desktop = await checkDesktopBuild(repoRoot);
+  const [ci, desktop] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot)]);
+  console.log(`${ci.ok ? chalk.green('✓') : chalk.red('✗')} Tests on CI: ${ci.detail}`);
   console.log(`${desktop.ok ? chalk.green('✓') : chalk.red('✗')} Desktop builds: ${desktop.detail}`);
-  if (!desktop.ok) {
-    console.log(chalk.red('\nNo version is tagged without them.'));
+  if (!ci.ok || !desktop.ok) {
+    console.log(chalk.red('\nNo version is tagged without both.'));
     return exitCli(1);
   }
 
-  const results = runPreflight(repoRoot, { skipTests: opts.skipTests });
+  const results = runPreflight(repoRoot);
   for (const result of results) {
     const marker = result.ok ? chalk.green('✓') : chalk.red('✗');
     console.log(`${marker} ${result.name}: ${result.detail}`);
