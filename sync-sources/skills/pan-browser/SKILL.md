@@ -84,19 +84,44 @@ pan browser annotations                          # the operator's unsent Design 
 
 ## When a page needs a sign-in (agents)
 
-Open the site's sign-in page in your tab, then ask (tool: `request_sign_in`, then `sign_in_wait`):
+The operator is often signed in already, in their own Chrome. Go in this order:
+
+1. **A helper in their Chrome**, for one task (tool: `delegate_task` with `chrome: true`). Name the pages in
+   the task.
+2. **A sign-in**, when the helper reports a sign-in page, a code or a CAPTCHA. Give the public address
+   (tool: `request_sign_in` with `url`, then `sign_in_wait`).
+3. **A new helper**, when the operator has pressed Done.
 
 ```bash
-pan browser sign-in --site Slack --reason "Create the Overdeck app"
+pan worker run <ISSUE> --chrome --prompt "Open https://api.slack.com/apps and list the names of the apps."
+pan browser sign-in --site Slack --reason "Create the Overdeck app" --url https://api.slack.com/apps
 ```
 
-- The operator gets one button that opens that page. Do not describe a way to it, and never ask for
-  a password or a code in chat.
+- The operator gets one button that opens the address in their own browser. Do not describe a way to it,
+  and never ask for a password or a code in chat.
+- Never give a person a localhost link, or a link to Overdeck's own tab view: neither works on their phone.
+- A page that shows a key, a token or a password is for the operator, not for you or a helper. Call
+  `request_secret` with the `url` of that page; they copy the value into the dashboard.
+- A value on a page that is no secret, such as a Slack app id: let the helper read it, or ask for it with
+  `ask_operator` and give the page as its `link`.
+- End your turn after you asked: Overdeck sends you the result.
+
+**In Overdeck's browser instead** (`browser: 'overdeck'` with `why`) only in these cases:
+
+- You need the signed-in session itself for hours.
+- Nobody uses Chrome on this computer.
+- The helper was refused.
+
+Open the sign-in page in your tab first, then ask. The operator reads your `why`:
+
+```bash
+pan browser sign-in --site Grafana --reason "Watch the board" --browser overdeck --why "The board stays open for the whole rollout"
+```
+
 - Add `--done-url <url>` when the site ends on another address than it starts on (start
   `id.atlassian.com`, end `https://acme.atlassian.net`).
-- Until the sign-in is over, the tab and its popups are closed to agents
-  (`browser_sign_in_pending`). End your turn: Overdeck sends you the result. Then take a snapshot
-  of the tab it names: a tab that got lost is opened again as a new one.
+- Until the sign-in is over, the tab and its popups are closed to agents (`browser_sign_in_pending`).
+  Then take a snapshot of the tab the result names: a tab that got lost is opened again as a new one.
 
 ## Observing and changing the environment (agents)
 
