@@ -223,7 +223,7 @@ describe('how long a look is missing (PAN-7648)', () => {
     expect(looks(budget).callers.find(({ caller }) => caller === 'pr-facts')).toEqual({ caller: 'pr-facts', from: 'server', wanted: 1, refused: 1, longestGapMs: 40_000 });
   });
 
-  it('one that is refused twice is missing until the next place of its caller, and was not made', async () => {
+  it('one that is refused twice is missing until the next place that is free, also when its caller never comes back (PAN-7743)', async () => {
     const budget = await full();
     ask(budget, 'background', 'pr-facts');
     await vi.advanceTimersByTimeAsync(39_000);
@@ -232,11 +232,46 @@ describe('how long a look is missing (PAN-7648)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(looks(budget)).toMatchObject({ made: 16, longestGapCaller: 'pr-facts' });
     await vi.advanceTimersByTimeAsync(60_000);
-    // Still missing: the gap reaches until now.
-    expect(looks(budget)).toMatchObject({ made: 16, longestGapMs: 100_000, longestGapCaller: 'pr-facts' });
-    expect(ask(budget, 'background', 'pr-facts')).toBe(true);
+    expect(looks(budget)).toMatchObject({ wanted: 17, made: 17, refused: 1, longestGapMs: 100_000, longestGapCaller: 'pr-facts' });
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(looks(budget)).toMatchObject({ wanted: 18, made: 17, refused: 1, longestGapMs: 100_000 });
+    expect(looks(budget)).toMatchObject({ longestGapMs: 100_000 });
+  });
+
+  it('16 questions at once of a caller that has its answers leave a gap of seconds, not one to the end of the hour (PAN-7743)', async () => {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    for (let i = 0; i < 16; i += 1) ask(budget, 'background', 'other');
+    // As at 21:49 on 2026-12-27: the regular question takes the place that they were told, so their second try finds none.
+    await vi.advanceTimersByTimeAsync(2_000);
+    ask(budget, 'pulse', 'github-state');
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    const hour = looks(budget, 1);
+    expect(hour.callers.find(({ caller }) => caller === 'other')).toMatchObject({ wanted: 16, refused: 5 });
+    expect(hour.longestGapMs).toBeGreaterThan(0);
+    expect(hour.longestGapMs).toBeLessThanOrEqual(90_000);
+  });
+
+  it('a look that sent nothing leaves no gap, also when it was given a place meanwhile (PAN-7743)', async () => {
+    const budget = await full();
+    // The caller has another look that was made, so it stays in the report.
+    expect(ask(budget, 'pulse', 'pr-facts')).toBe(true);
+    const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    expect(looks(budget)).toMatchObject({ wanted: 17, made: 16 });
+    await vi.advanceTimersByTimeAsync(100_000);
+    const { made, longestGapMs } = looks(budget);
+    expect(made).toBe(17);
+    expect(longestGapMs).toBeGreaterThanOrEqual(40_000);
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(looks(budget)).toMatchObject({ refused: 0, longestGapMs: 0, longestGapCaller: null });
+  });
+
+  it('while the limit acts nothing is tried for a refused look: its caller comes back', async () => {
+    const budget = budgetFor(true);
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    for (let i = 0; i < 12; i += 1) ask(budget, 'background', 'other');
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(looks(budget, 1)).toMatchObject({ made: 11, longestGapMs: 20 * MINUTE, longestGapCaller: 'other' });
   });
 
   it('a refused look that sent nothing was none: neither wanted nor refused nor missing (PAN-7653)', async () => {

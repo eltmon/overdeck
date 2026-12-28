@@ -4,8 +4,8 @@
  * One place that sends a PAN-6140 integration request frame to the overdeck.ai directory and waits
  * for its answer, so the installs cache, the token client and the management routes share one
  * correlation, timeout and error mapping. `integration-install-start` answers
- * `integration-install-url`, `integration-token` answers `integration-token-result`, and
- * `integration-list`, `integration-allowlist` and `integration-uninstall` answer `integration-installs`.
+ * `integration-install-url`, `integration-token` answers `integration-token-result`, `integration-chat`
+ * answers `integration-chat-result` (PAN-7718), and `integration-list`, `integration-allowlist` and `integration-uninstall` answer `integration-installs`.
  * An `error` frame with the same `requestId` rejects with its code.
  *
  * Error messages come from the directory's `error.message` or fixed strings here, never from a token
@@ -35,25 +35,29 @@ export class IntegrationRequestError extends Error {
 
 type IntegrationRequest = Extract<
   MachineToDirectoryFrame,
-  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-uninstall' }
+  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-chat' | 'integration-uninstall' }
 >;
 type WithoutRequestId<F> = F extends unknown ? Omit<F, 'requestId'> : never;
 
 /** An integration request frame without its `requestId`; `requestIntegration` mints one. */
 export type IntegrationRequestFrame = WithoutRequestId<IntegrationRequest>;
 
-/** The directory frame that answers a request of type `T`. */
-export type IntegrationAnswerOf<T extends IntegrationRequest['type']> = T extends 'integration-install-start'
-  ? Extract<DirectoryToMachineFrame, { type: 'integration-install-url' }>
+/** The type of the directory frame that answers a request of type `T`. */
+type AnswerTypeOf<T extends IntegrationRequest['type']> = T extends 'integration-install-start'
+  ? 'integration-install-url'
   : T extends 'integration-token'
-    ? Extract<DirectoryToMachineFrame, { type: 'integration-token-result' }>
-    : Extract<DirectoryToMachineFrame, { type: 'integration-installs' }>;
+    ? 'integration-token-result'
+    : T extends 'integration-chat'
+      ? 'integration-chat-result'
+      : 'integration-installs';
 
-type AnswerType = 'integration-install-url' | 'integration-token-result' | 'integration-installs';
+/** The directory frame that answers a request of type `T`. */
+export type IntegrationAnswerOf<T extends IntegrationRequest['type']> = Extract<DirectoryToMachineFrame, { type: AnswerTypeOf<T> }>;
 
-function answerTypeOf(type: IntegrationRequest['type']): AnswerType {
+function answerTypeOf(type: IntegrationRequest['type']): AnswerTypeOf<IntegrationRequest['type']> {
   if (type === 'integration-install-start') return 'integration-install-url';
   if (type === 'integration-token') return 'integration-token-result';
+  if (type === 'integration-chat') return 'integration-chat-result';
   return 'integration-installs';
 }
 

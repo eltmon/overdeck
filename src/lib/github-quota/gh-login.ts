@@ -6,6 +6,7 @@
  * SHA-256, so another login is another answer. The token itself is never written, and the file never leaves this
  * computer.
  */
+import { rememberCallers } from '../call-site.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -83,7 +84,7 @@ export async function ghLogin(options: GhLoginOptions): Promise<GhLogin | null> 
   if (isGood(kept, key)) return { login: kept.login, id: kept.id };
   let running = asking.get(key);
   if (!running) {
-    running = ask(key, options).finally(() => { asking.delete(key); });
+    running = rememberCallers(() => ask(key, options)).finally(() => { asking.delete(key); });
     asking.set(key, running);
   }
   return running;

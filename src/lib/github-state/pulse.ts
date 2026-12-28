@@ -53,6 +53,8 @@ export interface PulseBranch {
 
 /** Every part is undefined when GitHub did not say, which is never "none". */
 export interface PulseAnswer {
+  /** `owner/name` as it is called now, also when it was asked for under an older name (PAN-7743). */
+  nameOnGitHub?: string;
   open?: { total: number; prs: PulsePullRequest[] };
   finished?: PulsePullRequest[];
   /** PRs asked for by number. */
@@ -74,7 +76,7 @@ fragment C on Commit{oid statusCheckRollup{state}}
 fragment B on Ref{name target{...C ...on Commit{committedDate}}}
 fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
 fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}
-fragment R on Repository{issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
+fragment R on Repository{nameWithOwner issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
 
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
@@ -124,6 +126,7 @@ interface RawPullRequest {
 interface RawRepository {
   issues?: { nodes?: Array<{ updatedAt?: string } | null> | null } | null;
   branch?: RawRef | null;
+  nameWithOwner?: string;
   workflows?: { oid?: string } | null;
   ci?: RawRef | null;
   open?: { totalCount: number; nodes?: Array<RawPullRequest | null> | null } | null;
@@ -185,6 +188,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): Puls
       return row ? [pullRequestOf(row, failed(`p${number}`))] : [];
     }),
     ...(raw.issues?.nodes && !failed('issues') ? { issuesChangedAt: raw.issues.nodes[0]?.updatedAt ?? null } : {}),
+    ...(raw.nameWithOwner ? { nameOnGitHub: raw.nameWithOwner } : {}),
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
     ...(raw.workflows === undefined || failed('workflows') ? {} : { workflows: raw.workflows?.oid ?? null }),
     ...(ciBranch === undefined ? {} : { ciBranch }),

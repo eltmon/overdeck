@@ -1,0 +1,171 @@
+/**
+ * PAN-7718 WI-3: the frames a post becomes, their ids, the pauses between them and what each failure
+ * means. The directory is a fake, and every delay runs on fake timers.
+ */
+import type { DirectoryToMachineFrame, IntegrationChatResult, MachineToDirectoryFrame } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
+import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
+import type { IntegrationDirectoryPort } from '../integration-requests.js';
+
+type ChatFrame = Extract<MachineToDirectoryFrame, { type: 'integration-chat' }>;
+type PostCall = Extract<ChatFrame['call'], { op: 'post' }>;
+type Answer = IntegrationChatResult | { readonly code: 'upstream_unavailable' | 'not_target_machine' } | 'silent';
+
+const POSTED: Answer = { ok: true, answer: { op: 'post', thread: 't1' } };
+const refused = (error: Extract<IntegrationChatResult, { ok: false }>['error'], retryAfterSeconds: number | null = null): Answer => ({ ok: false, error, retryAfterSeconds });
+const TO = { space: 'AAAA', thread: 't1', viewer: null };
+const KEY = '42|4-AAAA-t1';
+
+let online: boolean;
+let sent: Array<{ readonly at: number; readonly frame: ChatFrame }>;
+/** What the Worker answers, one per frame; `POSTED` when the list is empty. */
+let answers: Answer[];
+let api: GoogleChatApi;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 0 });
+  online = true;
+  sent = [];
+  answers = [];
+  const handlers = new Map<string, Set<(frame: never) => void>>();
+  const emit = (frame: DirectoryToMachineFrame): void => {
+    for (const handler of [...(handlers.get(frame.type) ?? [])]) handler(frame as never);
+  };
+  const directory: IntegrationDirectoryPort = {
+    isOnline: () => online,
+    send(frame) {
+      sent.push({ at: Date.now(), frame: frame as ChatFrame });
+      const { requestId } = frame as ChatFrame;
+      const answer = answers.shift() ?? POSTED;
+      if (answer === 'silent') return true;
+      queueMicrotask(() =>
+        emit('code' in answer ? { type: 'error', code: answer.code, message: 'no', requestId } : { type: 'integration-chat-result', requestId, ...answer }),
+      );
+      return true;
+    },
+    on(type, handler) {
+      const set = handlers.get(type) ?? new Set();
+      handlers.set(type, set.add(handler as (frame: never) => void));
+      return () => set.delete(handler as (frame: never) => void);
+    },
+  };
+  api = createGoogleChatApi({ directory });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const calls = (): PostCall[] => sent.map(({ frame }) => frame.call as PostCall);
+const ids = (): string[] => calls().map((call) => call.postId);
+const textOf = (call: PostCall): string => (call.message.kind === 'text' ? call.message.text : call.message.card.text);
+const post = (what: string, markdown = 'hello', key = KEY, patienceMs = 0): Promise<void> => api.post('42', TO, { key, what, markdown }, { patienceMs });
+/** Runs the timers until the post settles, and gives its error or null. */
+async function settle(work: Promise<void>): Promise<unknown> {
+  const outcome = work.then(() => null, (error: unknown) => error);
+  await vi.runAllTimersAsync();
+  return outcome;
+}
+
+describe('a post', () => {
+  it('is one frame with the connection, the place and the message', async () => {
+    const card = { title: 'Which project?', text: 'Click one.', buttons: [{ label: 'Web', value: 'project:c1:web' }], input: null };
+    await settle(api.post('42', { space: 'AAAA', thread: null, viewer: '7' }, { key: KEY, what: 'w', card }));
+    expect(sent[0]!.frame).toMatchObject({
+      type: 'integration-chat', provider: 'google-chat', workspaceId: '42',
+      call: { op: 'post', space: 'AAAA', thread: null, viewer: '7', message: { kind: 'card', card } },
+    });
+  });
+
+  it('a repeated post carries the same postId, and two posts differ', async () => {
+    await settle(post('turn:1'));
+    await settle(post('turn:1', 'another text'));
+    await settle(post('turn:2'));
+    await settle(post('turn:1', 'hello', '42|4-AAAA-t2'));
+    const [first, again, other, elsewhere] = ids();
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(again).toBe(first);
+    expect(new Set([first, other, elsewhere]).size).toBe(3);
+  });
+
+  it('sends three parts in order, 1,100 ms apart, and stops at the first failure', async () => {
+    const answer = Array.from({ length: 3 }, (_, i) => `${i}`.repeat(3_500)).join('\n\n');
+    expect(await settle(post('turn:1', answer))).toBeNull();
+    expect(sent.map(({ at }) => at)).toEqual([0, 1_100, 2_200]);
+    expect(calls().map((call) => textOf(call)[0])).toEqual(['0', '1', '2']);
+    const [first] = ids();
+    expect(ids()).toEqual([first, `${first}-2`, `${first}-3`]);
+
+    sent = [];
+    answers = [POSTED, refused('refused')];
+    expect(await settle(post('turn:1', answer))).toMatchObject({ reason: 'refused' });
+    expect(ids()).toEqual([first, `${first}-2`]);
+  });
+
+  it('cuts an answer of 10,000 characters with a code block, and shows neither its secret nor a mention', async () => {
+    const token = ['xoxb', 'a1b2c3d4e5f6g7h8i9j0k1l2'].join('-');
+    const code = 'npm run test -- --watch=false\n'.repeat(320);
+    const answer = `<users/all> [log](https://a.test/x) ${token}\n\n\`\`\`sh\n${code}\`\`\`\n\nDone.`.padEnd(10_000, '.');
+    expect(await settle(post('turn:1', safeGoogleChatText(answer)))).toBeNull();
+    const texts = calls().map(textOf);
+    expect(texts).toHaveLength(3);
+    for (const text of texts) {
+      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PART_MAX_BYTES);
+      expect(text.match(/^```/gm)).toHaveLength(2);
+      expect(text).not.toContain(token);
+      expect(text).not.toContain('<users/');
+    }
+    expect(texts[0]).toContain('[log](https://a.test/x)');
+    expect(texts[1]!.startsWith('```sh\n')).toBe(true);
+  });
+});
+
+describe('a post that fails', () => {
+  it('waits for try_later within its patience and gives up after it', async () => {
+    answers = [refused('try_later', 2), refused('try_later', 5)];
+    expect(await settle(post('w', 'hello', KEY, 30_000))).toBeNull();
+    expect(sent.map(({ at }) => at)).toEqual([0, 2_000, 7_000]);
+    expect(new Set(ids()).size).toBe(1);
+
+    sent = [];
+    const start = Date.now();
+    answers = [refused('try_later', 20), refused('try_later', 20)];
+    expect(await settle(post('w', 'hello', KEY, 30_000))).toMatchObject({ reason: 'try_later', retryAfterSeconds: 20 });
+    expect(sent.map(({ at }) => at - start)).toEqual([0, 20_000]);
+  });
+
+  it('gives up at once without patience', async () => {
+    answers = [refused('try_later', 2)];
+    const error = await settle(post('w'));
+    expect(error).toBeInstanceOf(GoogleChatPostError);
+    expect(isGoogleChatTransient(error)).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each<[string, Answer, 'transient' | 'final']>([
+    ['try_later', refused('try_later', 1), 'transient'],
+    ['timeout', 'silent', 'transient'],
+    ['upstream_unavailable', { code: 'upstream_unavailable' }, 'transient'],
+    ['not_target_machine', { code: 'not_target_machine' }, 'final'],
+    ['unknown_space', refused('unknown_space'), 'final'],
+    ['not_allowed', refused('not_allowed'), 'final'],
+    ['refused', refused('refused'), 'final'],
+  ])('maps each error to transient, offline or final: %s', async (reason, answer, kind) => {
+    answers = [answer];
+    const error = await settle(post('w', 'a private text'));
+    expect(error).toMatchObject({ reason });
+    expect(isGoogleChatTransient(error)).toBe(kind === 'transient');
+    expect(isGoogleChatOffline(error)).toBe(false);
+    expect(String(error)).not.toContain('private');
+  });
+
+  it('is offline, and sends nothing, without a directory connection', async () => {
+    online = false;
+    expect(api.isOnline()).toBe(false);
+    const error = await settle(post('w', 'hello', KEY, 30_000));
+    expect(isGoogleChatOffline(error)).toBe(true);
+    expect(isGoogleChatTransient(error)).toBe(false);
+    expect(sent).toEqual([]);
+  });
+});

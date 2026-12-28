@@ -1,0 +1,232 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T05:10:54Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7747: After every restart an open ticket page asks GitHub for a pull request that does not exist, and some looks do not say what they are"
+  },
+  "plan": {
+    "id": "pan-7747",
+    "title": "After every restart an open ticket page asks GitHub for a pull request that does not exist, and some looks do not say what they are",
+    "status": "running",
+    "uid": "941f1063-0abf-4095-a77a-8df2be9311c7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T05:10:54Z",
+    "updated": "2026-12-28T05:10:54Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7747",
+        "label": "PAN-7747",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The start of 23:56:44 on 2026-12-27 had 22 looks at GitHub, where 20 are allowed. Two were for the pull request of open ticket pages without one: readIssueMrUrl keeps that answer in the process only, and asks again after 30 minutes and after every restart. Three were the open review threads, of which the ledger said only askGitHub, the name of five functions. They were taken for something else at first, and the limit is decided by that ledger.",
+      "Proposal": "What GitHub said about the pull request of a ticket is kept on disk and stands until the ticket changes. The names of who asked are carried across a timer, a shared question and the Octokit client. The start test fails for a look whose names are all general ones.",
+      "NonGoals": "- What the pages show does not change.\n- No change of the limit, its places or its times.\n- No new store, setting, flag or environment variable: the kept answers of the pages take it.\n- Writes and requests of an agent keep the names they have; they are no looks."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "no-second-question",
+        "title": "A ticket page asks once for a pull request that does not exist",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:10:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7747",
+          "files_scope": [
+            "src/dashboard/server/services/issue-mr-url.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/dashboard/server/services/__tests__/issue-mr-url.test.ts",
+            "tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-mr-url.test.ts tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-mr-url.ts: askGitHub tells \"no pull requests found\" from a failure. An answer, also that one, is kept with the kept answers of the pages under the updatedAt of the ticket (polledIssues), and stands while that is the same, without the 30 minutes. A ticket that no list holds at the moment keeps its answer. A failure is kept nowhere. kept-answers-start.ts hands the store over."
+        },
+        "items": [
+          {
+            "id": "no-second-question.ac1",
+            "title": "Given a ticket for which GitHub knows no pull request, when its page stays open for hours or Overdeck starts again, then GitHub is not asked again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-question.ac2",
+            "title": "Given that ticket, when it changes, then the next read of its page asks once more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-question.ac3",
+            "title": "Given a request that failed, when Overdeck starts again, then it is asked again, because nothing was said",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-question.ac4",
+            "title": "Given a pull request that is opened for the ticket, when the local state knows it, then the page shows it without a question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-question.ac5",
+            "title": "Given a start with an open page of a ticket without a pull request, when its looks are counted, then none is for that ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "names",
+        "title": "Every look says who asked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:10:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7747",
+          "files_scope": [
+            "src/lib/call-site.ts",
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/lib/flywheel/substrate-issues.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/tracker/github.ts",
+            "src/lib/github-quota/octokit-meter.ts",
+            "src/lib/__tests__/call-site.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/call-site.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/call-site.ts: withCallersOf(work) takes the names now and runs the work later under them. Used where the chain ended: askTogether in unresolved-threads.ts, readOnce in substrate-issues.ts, the read of merged branches in pr-listing.ts, octokitToProgram in tracker/github.ts. octokit-meter.ts writes the ticket number of a REST path into `about`."
+        },
+        "items": [
+          {
+            "id": "names.ac1",
+            "title": "Given a question about review threads that starts from a timer, when it is in the ledger, then its names include listUnresolvedThreadCounts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac2",
+            "title": "Given a ticket that is read through the tracker client, when it is in the ledger, then its names include who asked, and it says which ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac3",
+            "title": "Given a shared question of several askers, when it leaves, then it has the names of the first of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rule",
+        "title": "A look with general names only fails the start test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:10:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7747",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7747.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-open-tabs.test.ts: for each look of all starts there, the names without the general ones (ask, askGitHub, read, get, list, listRows, query, send, request) must not be empty, or it says what it is about. docs/GITHUB-STATE.md says the rule. changelog.d/pan-7747.md."
+        },
+        "items": [
+          {
+            "id": "rule.ac1",
+            "title": "Given a look whose chain is only askGitHub, when the start test runs, then it fails and names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rule.ac2",
+            "title": "Given the starts of that test, when they run, then every look has a name of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "no-second-question",
+        "to": "names",
+        "type": "blocks"
+      },
+      {
+        "from": "names",
+        "to": "rule",
+        "type": "blocks"
+      }
+    ]
+  }
+}

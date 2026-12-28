@@ -56,7 +56,7 @@ import {
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
-import { defaultCreateConversation, defaultMessageConversation, type DoorAnswer } from './delegation-conversations.js';
+import { defaultCreateConversation, defaultMessageConversation, defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import type {
   IntegrationHandler,
   IntegrationHandlerContext,
@@ -416,16 +416,6 @@ async function startMapped(
 function follow(run: Run, work: Promise<void>): void {
   const guarded = work.catch(() => run.log('follower_failed'));
   run.deps.follow?.(guarded);
-}
-
-// The stop door loads on first use, like the doors in `delegation-conversations.ts`: a static import
-// would tie this handler (and anywhere-boot.ts) to the dashboard's route modules in an import cycle.
-async function defaultStopConversation(name: string): Promise<DoorAnswer> {
-  const [{ handleConversationStop }, { decodeDoorResponse }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-runtime.js'),
-    import('../../../lib/overdeck/scheduled-message-delivery.js'),
-  ]);
-  return decodeDoorResponse(await handleConversationStop(name, {}));
 }
 
 async function defaultConversationLastMessageId(name: string): Promise<string | null> {

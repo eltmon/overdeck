@@ -11,6 +11,9 @@
  *   each one that has only selected ones (`GET /installation/repositories`,
  *   PAN-7657). A repository in neither is asked about by itself once, because its
  *   account may have been renamed. That answer holds while the lists say the same.
+ * - The lists know the name of now. With it, which the regular question brings, a
+ *   renamed repository is found, also after a "no" under its old name (PAN-7743).
+ * - A hint for all repositories asks for none by itself (`appSeemsToCover`).
  * - In the first 10 minutes of the server what was known last counts, so that a
  *   start does not ask for it (`start-wait.ts`).
  * - GitHub's events about the App forget all of it (`forgetAppInstallations`).
@@ -44,10 +47,12 @@ import {
   storeInstallationListing,
   storeRepoInstallation,
 } from './github-quota/installation-cache.js';
+import { withDefaultGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { clearAppNotes, clearAppNotesOf, clearAppNotInstalled, isAppMarkedNotInstalled, markAppNotInstalled, wasNotInstalledUnder } from './github-quota/repo-notes.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { goodSince } from './github-quota/start-wait.js';
+import { gitHubLocalState } from './github-state/local-state.js';
 
 const LISTING_PAGE_SIZE = 100;
 /** After a list that got no answer. */
@@ -159,6 +164,38 @@ async function listRepositories(id: string, config: GitHubAppConfig, deps: RepoI
   }
 }
 
+function readLists(config: GitHubAppConfig, deps: RepoInstallationDeps): Promise<void> {
+  listing ??= listInstallations(config, deps).finally(() => { listing = null; });
+  return listing;
+}
+
+/**
+ * PAN-7743: the lists name each repository as it is called now, and the regular question brings that name. So a renamed one
+ * is found, whatever was noted under its old name. That it is not found says nothing: the name can be older than the lists.
+ */
+function underPresentName(appId: string, owner: string, repo: string, nowMs: number): string | null {
+  const nameNow = gitHubLocalState()?.defaultBranch(`${owner}/${repo}`)?.value.nameOnGitHub;
+  if (!nameNow || nameNow.toLowerCase() === `${owner}/${repo}`.toLowerCase()) return null;
+  const [ownerNow, repoNow] = nameNow.split('/') as [string, string];
+  const id = cachedInstallationId(appId, ownerNow, repoNow, nowMs) ?? lastInstallationId(appId, ownerNow, repoNow, goodSince(nowMs));
+  if (id !== null) clearAppNotInstalled(owner, repo);
+  return id;
+}
+
+/** Without a question: the installation, null when the App is known not to be there, undefined when nobody knows. */
+function knownAnswer(appId: string, owner: string, repo: string, nowMs: number): string | null | undefined {
+  const renamed = underPresentName(appId, owner, repo, nowMs);
+  if (renamed !== null) return renamed;
+  if (isAppMarkedNotInstalled(owner, repo, nowMs)) return null;
+  const cached = cachedInstallationId(appId, owner, repo, nowMs);
+  if (cached !== null) return cached;
+  const sinceMs = goodSince(nowMs);
+  if (sinceMs >= nowMs) return undefined;
+  // What ran out while the server was off. A note is always the newer one: it goes when the App is found.
+  if (isAppMarkedNotInstalled(owner, repo, sinceMs)) return null;
+  return lastInstallationId(appId, owner, repo, sinceMs) ?? undefined;
+}
+
 async function lookUpInstallationId(
   owner: string,
   repo: string,
@@ -168,9 +205,8 @@ async function lookUpInstallationId(
   const now = deps.now ?? Date.now;
   const began = generation;
   if (installationListingDue(config.appId, now())) {
-    listing ??= listInstallations(config, deps).finally(() => { listing = null; });
-    await listing;
-    const listed = cachedInstallationId(config.appId, owner, repo, now());
+    await readLists(config, deps);
+    const listed = cachedInstallationId(config.appId, owner, repo, now()) ?? underPresentName(config.appId, owner, repo, now());
     if (listed !== null) return listed;
   }
   const lists = installationLists(config.appId, now());
@@ -204,27 +240,42 @@ export async function resolveRepoInstallationId(
   deps: RepoInstallationDeps = {},
 ): Promise<string | null> {
   if (!(deps.isConfigured ?? isGitHubAppConfigured)()) return null;
-  const nowMs = (deps.now ?? Date.now)();
-  if (isAppMarkedNotInstalled(owner, repo, nowMs)) return null;
   const config = (deps.loadConfig ?? loadGitHubAppConfig)();
   if (!config) return null;
-  const cached = cachedInstallationId(config.appId, owner, repo, nowMs);
-  if (cached !== null) return cached;
-  const sinceMs = goodSince(nowMs);
-  if (sinceMs < nowMs) {
-    // What ran out while the server was off. A note is always the newer one: it goes when the App is found.
-    if (isAppMarkedNotInstalled(owner, repo, sinceMs)) return null;
-    const last = lastInstallationId(config.appId, owner, repo, sinceMs);
-    if (last !== null) return last;
-  }
+  const known = knownAnswer(config.appId, owner, repo, (deps.now ?? Date.now)());
+  if (known !== undefined) return known;
 
   const key = `${owner}/${repo}`.toLowerCase();
   const running = lookups.get(key);
   if (running) return running;
-  const lookup = lookUpInstallationId(owner, repo, config, deps)
+  // Only where nobody named it: `agent` and `cli` are deliberate by their name, and a look called otherwise could be refused.
+  const lookup = withDefaultGitHubCaller('github-app', () => lookUpInstallationId(owner, repo, config, deps))
     .finally(() => { if (lookups.get(key) === lookup) lookups.delete(key); });
   lookups.set(key, lookup);
   return lookup;
+}
+
+/**
+ * PAN-7743: whether the App covers owner/repo as far as is known. Two lists answer for all, however many there are; only
+ * when one of them cannot be read is this one repository asked about. For what looks at every project again and again: the
+ * hint whether events arrive, and the page that shows who acts on each repository. A "no" can be wrong until the lists are
+ * read again, and is stored nowhere. Whoever acts on the answer asks `resolveRepoInstallationId` or `appCoversRepo`. Throws
+ * without an answer.
+ */
+export async function appSeemsToCover(owner: string, repo: string, deps: RepoInstallationDeps = {}): Promise<boolean> {
+  if (!(deps.isConfigured ?? isGitHubAppConfigured)()) return false;
+  const config = (deps.loadConfig ?? loadGitHubAppConfig)();
+  if (!config) return false;
+  const now = deps.now ?? Date.now;
+  let known = knownAnswer(config.appId, owner, repo, now());
+  // In the first 10 minutes of the server lists that ran out still count. Those that were never read are read.
+  if (known === undefined && installationListingDue(config.appId, goodSince(now()))) {
+    await withDefaultGitHubCaller('github-app', () => readLists(config, deps));
+    known = knownAnswer(config.appId, owner, repo, now());
+  }
+  if (known !== undefined) return known !== null;
+  // Without one of the lists they say nothing about a repository that they do not name.
+  return installationLists(config.appId, goodSince(now())) === null && await resolveRepoInstallationId(owner, repo, deps) !== null;
 }
 
 /** True when the App covers owner/repo. Never throws: a lookup failure returns isConfigured(). */
