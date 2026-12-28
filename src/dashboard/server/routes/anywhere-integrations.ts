@@ -1,6 +1,7 @@
 /**
  * `/api/anywhere/integrations` (PAN-6528): the management routes behind Settings → Anywhere →
- * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603) and the Jira sign-in.
+ * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603), the connected Google
+ * Chat accounts (PAN-7720) and the Jira sign-in.
  *
  * Admin only (no `route-scopes.ts` row, D-1), and never from a channel: one machine must not edit
  * the account's installs through another machine's dashboard. Every answer, refusals included,
@@ -9,11 +10,13 @@
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
  * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
- * delegation opt-ins of Linear and Slack (D-12). When the installs cannot be read it still answers 200 with
+ * delegation opt-ins of Linear, Slack and Google Chat (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
  * single-use install URL (install and reconnect). For Slack it first turns on
  * `integrations.slack.delegation` in this machine's config (`slack-settings.ts`); if that write fails,
- * the answer is its error, without the URL. `GET …/:provider/:workspaceId/members` lists the
+ * the answer is its error, without the URL. Google Chat does the same with
+ * `integrations.google_chat.delegation` (`google-chat-settings.ts`), and first asks overdeck.ai's
+ * `/healthz` whether it offers the app (`directory-health.ts`). `GET …/:provider/:workspaceId/members` lists the
  * people of the Linear or Slack workspace, only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
@@ -49,6 +52,7 @@ import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { turnOnGoogleChatDelegation } from '../../../lib/integrations/google-chat-settings.js';
 import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
@@ -56,6 +60,7 @@ import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, pa
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
+import { googleChatOffered } from '../services/directory-health.js';
 import { currentIntegrationInstalls, type IntegrationInstalls } from '../services/integration-installs.js';
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
@@ -85,7 +90,7 @@ export interface IntegrationsResponse {
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
   /** What this machine runs instead of only recording it. */
-  readonly delegation: { readonly linear: boolean; readonly slack: boolean };
+  readonly delegation: { readonly linear: boolean; readonly slack: boolean; readonly googleChat: boolean };
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
@@ -181,8 +186,11 @@ export function statusOfIntegrationError(code: string): number {
 
 const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally', 'google-chat': 'Google Chat' };
 
-/** PAN-6603 D-3: until overdeck.ai has the Slack app, its own message says what is missing. */
-const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
+/** PAN-6603 D-3: until overdeck.ai has a provider's app, a message of ours says what is missing. */
+const NOT_OFFERED: Partial<Record<IntegrationProvider, string>> = {
+  slack: 'overdeck.ai does not offer the Slack app yet',
+  'google-chat': 'overdeck.ai does not offer the Google Chat app yet',
+};
 
 /**
  * D-5: an `IntegrationRequestError`, `LinearApiError` or `SlackApiError` answers its own fixed message; a
@@ -191,7 +199,7 @@ const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
  */
 function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
-    const message = provider === 'slack' && error.code === 'integration_not_configured' ? SLACK_NOT_OFFERED : error.message;
+    const message = (error.code === 'integration_not_configured' ? NOT_OFFERED[provider] : undefined) ?? error.message;
     return json({ error: message, code: error.code }, statusOfIntegrationError(error.code));
   }
   if (error instanceof IntegrationsConfigError) return json({ error: error.message, code: 'config_invalid' }, 422);
@@ -246,10 +254,10 @@ async function recordedRequests(): Promise<readonly IntegrationRequestRow[]> {
 
 async function delegationOptIns(): Promise<IntegrationsResponse['delegation']> {
   try {
-    const { linear, slack } = (await loadConfigNoMigration()).config.integrations;
-    return { linear: linear.delegation === true, slack: slack.delegation === true };
+    const { linear, slack, googleChat } = (await loadConfigNoMigration()).config.integrations;
+    return { linear: linear.delegation === true, slack: slack.delegation === true, googleChat: googleChat.delegation === true };
   } catch {
-    return { linear: false, slack: false };
+    return { linear: false, slack: false, googleChat: false };
   }
 }
 
@@ -327,7 +335,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Providers that are connected from here. */
-const CONNECTABLE = ['linear', 'slack', 'jira'] as const;
+const CONNECTABLE = ['linear', 'slack', 'jira', 'google-chat'] as const;
 type ConnectableProvider = (typeof CONNECTABLE)[number];
 
 /** D-10: the install body is exactly `{ provider }`, with a provider that can be connected from here. */
@@ -337,12 +345,20 @@ function installProviderOf(body: unknown): ConnectableProvider | null {
 }
 
 /**
- * PAN-6603 D-1: the Slack opt-in is written once the URL has arrived, so an install that overdeck.ai
- * refused changes nothing here, and it is on before the first Slack event can come.
+ * PAN-6603 D-1: the opt-in of Slack or Google Chat is written once the URL has arrived, so an install
+ * that overdeck.ai refused changes nothing here, and it is on before the first event can come.
+ *
+ * PAN-7720 D-1: a Worker that does not know Google Chat answers the frame without its request id, so
+ * `/healthz` is asked first. When it does not answer, the frame decides. Offline sends neither.
  */
 async function installAnswer(provider: ConnectableProvider): Promise<HttpServerResponse.HttpServerResponse> {
-  const { url, expiresAt } = await requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider });
+  const directory = currentDirectoryClient();
+  if (provider === 'google-chat' && directory?.isOnline() && (await googleChatOffered()) === false) {
+    throw new IntegrationRequestError('integration_not_configured', 'overdeck.ai has no Google Chat app');
+  }
+  const { url, expiresAt } = await requestIntegration(directory, { type: 'integration-install-start', provider });
   if (provider === 'slack') await turnOnSlackDelegation();
+  if (provider === 'google-chat') await turnOnGoogleChatDelegation();
   return json({ url, expiresAt } satisfies IntegrationInstallUrlResponse);
 }
 
@@ -356,7 +372,7 @@ const installRoute = HttpRouter.add(
     if (refused) return refused;
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     const provider = installProviderOf(body);
-    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" } or { "provider": "jira" }', code: 'bad_request' }, 400);
+    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" }, { "provider": "jira" } or { "provider": "google-chat" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
       installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
     );

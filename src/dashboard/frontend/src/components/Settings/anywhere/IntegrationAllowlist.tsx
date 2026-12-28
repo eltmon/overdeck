@@ -1,11 +1,12 @@
 /**
- * The allowlist editor of one Linear or Slack install (PAN-6528 WI-8, FR-4, FR-6; PAN-6603 WI-2).
+ * The allowlist editor of one Linear or Slack install or Google Chat connection (PAN-6528 WI-8, FR-4,
+ * FR-6; PAN-6603 WI-2; PAN-7720).
  *
  * The installer is always allowed and has no Remove button. **Add people** opens a member picker
  * only on the install's target machine: the member list needs the install's access token,
  * which overdeck.ai gives only to that machine (D-6). Elsewhere it says where to go instead. Every
  * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
- * Linear and Slack names are third-party text and render as React text only.
+ * Linear, Slack and Google names are third-party text and render as React text only.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -131,7 +132,7 @@ export interface IntegrationAllowlistProps {
   onInstalls(installs: readonly IntegrationInstallRow[]): void;
 }
 
-/** Who may ask Overdeck for work in one Linear or Slack workspace: the installer plus the allowlist. */
+/** Who may ask Overdeck for work: the installer, or the person who connected Google Chat, plus the allowlist. */
 export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowlistProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -155,12 +156,13 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
     addButton.current?.focus();
   };
 
+  const googleChat = install.provider === 'google-chat';
   const where = install.target.label ?? 'the machine this installation sends events to';
 
   return (
     <div data-testid="integration-allowlist" className="mt-2">
       <ul className="space-y-0.5">
-        <li className="text-xs text-foreground break-words">{install.installer.name} (installer, always allowed)</li>
+        <li className="text-xs text-foreground break-words">{install.installer.name} ({googleChat ? 'connected' : 'installer'}, always allowed)</li>
         {install.allowlist.map((user) => (
           <li key={user.id} className="flex items-center justify-between gap-2">
             <span className="min-w-0 flex-1 break-words text-xs text-foreground">{user.name}</span>
@@ -178,7 +180,7 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <span className="text-xs text-muted-foreground">
-          {install.allowlist.length} of {ALLOWLIST_MAX} people besides the installer
+          {install.allowlist.length} of {ALLOWLIST_MAX} people besides the {googleChat ? 'connected person' : 'installer'}
         </span>
         <button ref={addButton} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={buttonClass}>
           Add people

@@ -37,8 +37,8 @@ export interface IntegrationsResponse {
   readonly installsError: { readonly code: string; readonly message: string } | null;
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
-  /** `slack` is absent only in the answer of a server older than PAN-6603. */
-  readonly delegation: { readonly linear: boolean; readonly slack?: boolean };
+  /** `slack` is absent only in the answer of a server older than PAN-6603, `googleChat` in one older than PAN-7720. */
+  readonly delegation: { readonly linear: boolean; readonly slack?: boolean; readonly googleChat?: boolean };
   /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
   readonly jiraSignIn: 'available' | 'unavailable' | 'unknown';
   /** Which sign-in each Jira site uses on this machine; null when the local file cannot be read. */
@@ -137,7 +137,7 @@ export async function loadIntegrations(): Promise<IntegrationsResponse> {
 }
 
 /** Install or reconnect: a single-use URL that opens the provider's approval page. */
-export function startInstall(provider: 'linear' | 'slack' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
+export function startInstall(provider: 'linear' | 'slack' | 'jira' | 'google-chat'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
 }
 
