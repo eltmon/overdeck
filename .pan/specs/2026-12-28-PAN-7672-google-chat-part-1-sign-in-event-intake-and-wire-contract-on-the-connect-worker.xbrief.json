@@ -1,0 +1,683 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:25:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7672: Google Chat, part 1: sign-in, event intake and wire contract on the connect Worker",
+    "updated": "2026-12-28T01:26:27.092Z"
+  },
+  "plan": {
+    "id": "pan-7672",
+    "title": "Google Chat, part 1: sign-in, event intake and wire contract on the connect Worker",
+    "status": "running",
+    "uid": "eab899f8-5d90-4fa3-af0b-d26b8ced9f67",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 6,
+    "created": "2026-12-28T01:25:48Z",
+    "updated": "2026-12-28T01:26:27.092Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7672",
+        "label": "PAN-7672",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-7672.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "connect-service",
+      "google-chat",
+      "integrations",
+      "cloudflare-worker",
+      "durable-objects",
+      "oauth"
+    ],
+    "narratives": {
+      "Problem": "People cannot hand work to Overdeck from Google Chat, because the connect Worker serves only Linear, Slack and Jira.",
+      "Proposal": "A person connects their Google account, and the Worker checks each signed Google Chat event, strips it, seals it to the allowed person's machine and answers in the thread.",
+      "NonGoals": "- Posting, updating or listing anything through the Chat API, the chat.bot token and the 24-hour notice (PAN-7717).\n- Any handler, config key or run on the machine (PAN-7718), and cards for questions or permission requests (PAN-7719).\n- Settings, pan integrations, CONNECTABLE, configuration/google-chat.mdx and a changelog entry (PAN-7720).\n- Creating the Google Cloud project or app, setting secrets, deploying a Worker, or claiming a live check (PAN-7721).\n- A Marketplace listing (PAN-7676).\n- Reading earlier messages of a thread, slash commands, dialogs and link previews.\n- A company-wide connection, or more than one connection per space for people without their own.\n- Handing a Google token to a machine, or forwarding Google's body as it came.\n- A feature flag or setting that nobody asked for.\n- Any change to how Linear, Slack or Jira behave.\n- A sentence that says Google Chat needs a paid account."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: PAN-7672 keeps the connect Worker and the wire contract; filed PAN-7717 to PAN-7721 and added them to the order book.",
+        "rationale": "The issue asks for the split. See the PRD section Sibling issues. PAN-7676 now waits for the live check, PAN-7721."
+      },
+      {
+        "summary": "Google Workspace add-on format, not the classic Chat format.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "A connection is one person's Google account, not a company.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The Google id comes from a sign-in and the People API.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "No Google token reaches a machine; the Worker posts for it.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The Worker strips Google's event body before it forwards it.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "An ordered list of connections decides who gets a message, and a space belongs to the first connected person who mentions Overdeck there.",
+        "rationale": "PRD D-7 and D-8."
+      },
+      {
+        "summary": "One status line for first messages and follow-ups.",
+        "rationale": "PRD D-9 and D-10."
+      },
+      {
+        "summary": "Tests use fixtures built from Google's documentation; the operator is asked for a Workspace account only in PAN-7721.",
+        "rationale": "The issue comment says so, and no recorded request exists yet."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "30 files in 9 subsystems. Three subsystems are the documentation pages, each counted as its own, and two are test folders. The new code is five files in packages/contracts and services/connect. The others are forced by one new provider name: two display-name records, the owner-path list on the account Worker, the healthz body and the test files that assert these lists. A further split would leave a sign-in that receives no events, or an events route that nobody can sign in to. The issue is already split into six parts.",
+      "canonicalFilename": "2026-12-28-PAN-7672-google-chat-part-1-sign-in-event-intake-and-wire-contract-on-the-connect-worker.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "chat-contract",
+        "title": "Read every Google Chat event through one contract function",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7672",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/google-chat.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/google-chat.test.ts packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "google-chat.test.ts and factory-bridge.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "chat-config",
+            "chat-install-objects",
+            "chat-sign-in",
+            "chat-events"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7672.md: add the Google Chat reader, the stripped forward body and the thread key to the contracts package, and decode google-chat envelopes with them."
+        },
+        "items": [
+          {
+            "id": "chat-contract.ac1",
+            "title": "Given a mention in a space, a direct message, a threaded direct message and a card click, when each google-chat envelope is decoded, then decodeDelegation returns start, start, steer and answer, each with a google-chat-thread reply address and the event id of PRD D-11",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac2",
+            "title": "Given an event whose body has authorizationEventObject with three tokens, when googleChatForwardBody runs, then its output contains none of the three token strings and readGoogleChatEvent returns the same value for the output as for the original",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac3",
+            "title": "Given a bot as sender, a message.sender different from chat.user, a message or thread of another space, a click without overdeckValue or overdeckInstall, or ids whose thread key is longer than 64 characters, then readGoogleChatEvent returns null and never throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac4",
+            "title": "Given space and thread ids that contain - and _, then parseGoogleChatThreadKey returns exactly the space and thread that googleChatThreadKey was given, and null for any other text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac5",
+            "title": "Given a click whose overdeckInstall names another connection than the envelope, or an actorId that is not the event's person, then decodeDelegation rejects it with cross_install or spoofed_actor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-bearer-check",
+        "title": "Check the bearer token that Google signs for each event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7672",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/google-id-token.ts",
+            "tests/unit/services/connect/google-id-token.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-id-token.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "google-id-token.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "chat-events"
+          ],
+          "parallelSafeReason": "It creates two new files that no other item edits."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7672.md: verify the RS256 token against the keys, issuer, address and sender of Google, with a bounded key cache."
+        },
+        "items": [
+          {
+            "id": "google-bearer-check.ac1",
+            "title": "Given a token signed at run time by a key of the served key set with the right iss, aud, email, email_verified, iat and exp, then verifyGoogleBearer returns ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-bearer-check.ac2",
+            "title": "Given a wrong signature, alg none or HS256, a missing kid, another aud, another email, email_verified false, an expired token, a token from the future or another iss, then verifyGoogleBearer returns bad_token for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-bearer-check.ac3",
+            "title": "Given a token with an unknown kid, then the key set is fetched again at most once in 60 seconds, and a known kid inside max-age sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-bearer-check.ac4",
+            "title": "Given a key server that fails or does not answer within 5 seconds and no usable cached key, then verifyGoogleBearer returns unavailable and not bad_token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-config",
+        "title": "Configure Google Chat on the Worker and report it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/env.ts",
+            "services/connect/src/routes.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "services/connect/wrangler.jsonc",
+            "services/connect/.dev.vars.example",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/routes.test.ts tests/unit/services/connect/integration-account.test.ts tests/integration/services/connect/miniflare.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "routes.test.ts, integration-account.test.ts and miniflare.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7672.md: add the three secrets, the healthz field and the provider to the account store, and refuse a token request for it."
+        },
+        "items": [
+          {
+            "id": "chat-config.ac1",
+            "title": "Given all three secrets and an https PUBLIC_BASE_URL, then /healthz shows googleChat true; with any one of them missing, or a project number that is not digits, it shows googleChat false and every other field keeps its value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-config.ac2",
+            "title": "Given a configured Worker, when a machine sends integration-token for google-chat, then the answer is the error bad_frame with the requestId, and no request goes to Google",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-config.ac3",
+            "title": "Given a Worker without the secrets, when a machine sends integration-install-start for google-chat, then the answer is integration_not_configured, and integration-list still returns the account's Linear, Slack and Jira installs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-install-objects",
+        "title": "Keep connections and space routes in Durable Objects",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7672",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-install.ts",
+            "services/connect/src/index.ts",
+            "tests/unit/services/connect/integration-google-chat-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-install.test.ts tests/unit/services/connect/integration-slack-install.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-google-chat-install.test.ts passes",
+            "integration-slack-install.test.ts passes unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "chat-sign-in",
+            "chat-events"
+          ],
+          "parallelSafeReason": "After its two blockers, no item that can run at the same time edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7672.md: add the connection host with its event path and the small route host, and pick them in index.ts by the provider header."
+        },
+        "items": [
+          {
+            "id": "chat-install-objects.ac1",
+            "title": "Given a connection of an online machine, when the connected person's message arrives, then the object sends the account DO one version 2 envelope with the stripped body and returns forwarded with the machine's label; for an offline machine it returns held",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-install-objects.ac2",
+            "title": "Given a person who is neither the connected one nor on the allowlist, then the object returns refused, calls no account DO and records no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-install-objects.ac3",
+            "title": "Given the same message twice, also at the same moment, then one envelope is sent and the second answer returns duplicate; after an account DO failure the key is not recorded, so a repeat is sent again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-install-objects.ac4",
+            "title": "Given a sign-in of the same Google account from another overdeck.ai account, then the previous account loses the connection and the allowlist is empty; an uninstall deletes the connection, the allowlist, the seen keys and every space and user route that names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-install-objects.ac5",
+            "title": "Given a space that already has a route, when a second connected person's message is taken there, then the first route survives; given a failed route call, the message still returns forwarded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-sign-in",
+        "title": "Connect a Google account through the owner check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-routes.ts",
+            "services/connect/src/integrations/install-owner.ts",
+            "services/connect/src/routes.ts",
+            "services/account/src/connect-install.ts",
+            "tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "tests/unit/services/connect/install-owner.test.ts",
+            "tests/unit/services/account/connect-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-routes.test.ts tests/unit/services/connect/install-owner.test.ts tests/unit/services/account/connect-install.test.ts",
+            "npm run typecheck:connect",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It runs alone in its wave; the edge to chat-events covers the shared routes files."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7672.md: add the install, owner and callback routes for google-chat and allow the owner path on the account Worker."
+        },
+        "items": [
+          {
+            "id": "chat-sign-in.ac1",
+            "title": "Given a fresh install link, when the browser that passed the owner check returns from Google, then the connection is stored under the digits of the People API resourceName with the person's name, and the page shows Connected as that name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-sign-in.ac2",
+            "title": "Given a callback without the owner cookie, with another browser's cookie, or with a spent state, then nothing is stored and no request goes to Google",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-sign-in.ac3",
+            "title": "Given a refused code, a People API answer without people/<digits>, or no answer within 5 seconds, then the page says that nothing was connected or that Google did not answer, and nothing is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-sign-in.ac4",
+            "title": "Given a finished sign-in, then no page, log line, object storage or call to another object contains the Google access token or the code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-sign-in.ac5",
+            "title": "Given /auth/connect-install on the account Worker, then it accepts the redirect https://connect.overdeck.ai/i/google-chat/owner and still refuses any path that is not in its list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-events",
+        "title": "Answer Google Chat events and route them to the right machine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare-google-chat.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-google-chat-routes.test.ts and miniflare-google-chat.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Seven criteria, because the events route answers many cases that share one handler and one test file and cannot be reverted apart.",
+          "parallelSafeReason": "It is the last item, and every item that shares a file with it is a blocker."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7672.md: add the signed events route with the ordered choice of connections, the direct answers and the end-to-end test on the built Worker."
+        },
+        "items": [
+          {
+            "id": "chat-events.ac1",
+            "title": "Given a request with a missing or bad bearer, then the route returns 401 before it reads the body and calls no Durable Object; it returns 503 when Google's keys cannot be read, 413 above the size limit and 400 for a body that is not a JSON object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac2",
+            "title": "Given a space without a route, when a connected person mentions Overdeck, then the message goes to their machine and the answer is Sent to <machine>.; afterwards an allowed colleague without a connection reaches the same machine from that space and by direct message, and each answer names whose machine it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac3",
+            "title": "Given a person with their own connection who is also on the allowlist of the space's connection, then their mention goes to their own machine and the space's route survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac4",
+            "title": "Given a person without a connection, then the answer is the refusal text with the name of the space's connected person when that connection refuses, and the not connected text when no route exists; in both cases no machine receives anything",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac5",
+            "title": "Given a card click, then only the connection named in overdeckInstall is asked; a delivered click, a repeated event and an unknown event each return an empty JSON object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac6",
+            "title": "Given an added event, then the answer is the welcome text, or an empty JSON object when a mention added the app; a removed event deletes the space's route; a full queue, a signed-out machine and a person over the rate limit each return status 200 with their own text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-events.ac7",
+            "title": "Given the built Worker in Miniflare, when a sign-in, a live mention, a held message and a refusal have run, then the machine opens a box that decodeDelegation accepts, and no token of Google appears in a box, in storage or in a log line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-docs",
+        "title": "Describe the Google Chat intake and what overdeck.ai keeps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:25:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "docs/ACCOUNT-SERVICE.md",
+            "configuration/remote-access.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7672.md: document the objects, sign-in, token rules, routes and deploy order, and add Google Chat to the privacy list for remote access."
+        },
+        "items": [
+          {
+            "id": "chat-docs.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains a Google Chat section that explains why the raw Google body is never forwarded, who gets a message in a space, a direct message and a click, and one worked example from Google's request to the decoded command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac2",
+            "title": "docs/CONNECT-SERVICE.md contains the four google-chat endpoints, the three secrets, the googleChat field of /healthz, and the deploy order with the account Worker first; docs/ACCOUNT-SERVICE.md contains /i/google-chat/owner in both lists of owner paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac3",
+            "title": "configuration/remote-access.mdx shows what overdeck.ai keeps for a Google Chat connection and that it keeps no Google token, and no changed page says that Google Chat needs a paid account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "chat-contract",
+        "to": "chat-config",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-contract",
+        "to": "chat-install-objects",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-config",
+        "to": "chat-install-objects",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-install-objects",
+        "to": "chat-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-sign-in",
+        "to": "chat-events",
+        "type": "blocks"
+      },
+      {
+        "from": "google-bearer-check",
+        "to": "chat-events",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

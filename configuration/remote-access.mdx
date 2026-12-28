@@ -443,6 +443,13 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   and not stored. overdeck.ai uses the token to post short status lines such as "Queued: your
   machine is offline" and to tell people who are not on the allowlist. Events for your machine are
   stored only sealed to its key, for at most 24 hours.
+- **Google Chat connections:** if you connect Google Chat, overdeck.ai keeps your Google id and
+  name, the Google ids and names of the people you allow, which machine receives the messages,
+  and which spaces and colleagues your connection serves. It keeps no Google token: the sign-in
+  only tells it who you are. Google sends overdeck.ai the messages that mention Overdeck, direct
+  messages to it and clicks on its cards. Messages for your machine are stored only sealed to its
+  key, for at most 24 hours. All of this is deleted when you remove the connection, remove that
+  machine from your account or delete the account.
 - **Jira sign-ins:** if you use **Connect Jira**, overdeck.ai keeps your Atlassian access and
   refresh tokens for that site, encrypted, plus the site's address and Atlassian id, and the
   machine you signed in on. It uses them only to renew the sign-in and hands an access token,

@@ -123,8 +123,8 @@ describe("factory-bridge contract", () => {
     expect(DELEGATION_DEDUPE_MS).toBe(2 * INTEGRATION_HOLD_MS)
   })
 
-  it("lists linear, slack, github, rally and jira as delegation providers", () => {
-    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira"])
+  it("lists linear, slack, github, rally, jira and google-chat as delegation providers", () => {
+    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira", "google-chat"])
   })
 
   it("treats capabilities as unavailable unless explicitly true", () => {
@@ -1027,6 +1027,99 @@ describe("jira delegations (PAN-6508)", () => {
       { kind: "jira-issue", site: "https://acme.atlassian.net" },
     ]) {
       expect(parseDelegationCommand(JSON.stringify({ ...JIRA_START, replyTo }))).toEqual({ ok: false, code: "malformed" })
+    }
+  })
+})
+
+describe("google chat delegations (PAN-7672)", () => {
+  const PERSON = "1234567890"
+  const INSTALL: DelegationInstall = { provider: "google-chat", installationId: "42", capabilities: { start: true, steer: true, answer: true } }
+  const user = { name: `users/${PERSON}`, displayName: "Ada", type: "HUMAN" }
+
+  function message(overrides: Record<string, unknown> = {}, spaceType = "SPACE"): Record<string, unknown> {
+    return {
+      chat: {
+        user,
+        messagePayload: {
+          space: { name: "spaces/S-1", spaceType },
+          message: { name: "spaces/S-1/messages/m1.m1", sender: user, argumentText: "fix the login", thread: { name: "spaces/S-1/threads/t_1" }, ...overrides },
+        },
+      },
+    }
+  }
+  function click(overdeckInstall = "42"): Record<string, unknown> {
+    return {
+      commonEventObject: { parameters: { overdeckValue: "tok_abc", overdeckInstall } },
+      chat: {
+        user,
+        eventTime: "2026-12-27T10:00:05Z",
+        buttonClickedPayload: { space: { name: "spaces/S-1", spaceType: "SPACE" }, message: { name: "spaces/S-1/messages/c1", thread: { name: "spaces/S-1/threads/t_1" } } },
+      },
+    }
+  }
+  function envelope(body: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      v: 2,
+      eventId: DELIVERY_ID,
+      provider: "google-chat",
+      installationId: "42",
+      receivedAt: 1_700_000_000_000,
+      actorId: PERSON,
+      body: JSON.stringify(body),
+      ...overrides,
+    }
+  }
+
+  it("decodes a mention, a direct message, a threaded direct message and a click", () => {
+    const replyTo = { kind: "google-chat-thread", space: "S-1", thread: "t_1" }
+    const cases = [
+      { body: message(), action: "start", id: "msg:S-1:m1.m1" },
+      { body: message({ threadReply: true }), action: "start", id: "msg:S-1:m1.m1" },
+      { body: message({}, "DIRECT_MESSAGE"), action: "start", id: "msg:S-1:m1.m1" },
+      { body: message({ threadReply: true }, "DIRECT_MESSAGE"), action: "steer", id: "msg:S-1:m1.m1" },
+      { body: click(), action: "answer", id: `act:S-1:c1:2026-12-27T10:00:05Z:${PERSON}` },
+    ]
+    for (const { body, action, id } of cases) {
+      const result = decodeDelegation(envelope(body), INSTALL)
+      expect(result).toMatchObject({
+        ok: true,
+        disposition: "run",
+        command: { provider: "google-chat", installationId: "42", actorId: PERSON, action, event: { id }, sessionId: "3-S-1-t_1", replyTo, text: action === "answer" ? "tok_abc" : "fix the login" },
+      })
+      if (!result.ok) throw new Error("expected a command")
+      expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+    }
+  })
+
+  it("reads the first issue link of a message, and none of a click", () => {
+    const subjectOf = (argumentText: string) => {
+      const result = decodeDelegation(envelope(message({ argumentText })), INSTALL)
+      return result.ok ? result.command.subject : undefined
+    }
+    expect(subjectOf("please (see https://github.com/Acme/web/issues/42), then https://github.com/acme/web/issues/43")).toEqual({
+      tracker: "github",
+      ref: "acme/web#42",
+      url: "https://github.com/Acme/web/issues/42",
+    })
+    expect(subjectOf(`fix <${ISSUE_URL}>.`)).toEqual({ tracker: "linear", ref: "ENG-12", url: ISSUE_URL })
+    expect(subjectOf("fix https://example.com/issues/1")).toBeNull()
+    expect(decodeDelegation(envelope(click()), INSTALL)).toMatchObject({ command: { subject: null } })
+  })
+
+  it("rejects a click of another connection, another actor and a body that is not work", () => {
+    expect(decodeDelegation(envelope(click("43")), INSTALL)).toMatchObject({ ok: false, code: "cross_install" })
+    expect(decodeDelegation(envelope(message()), { ...INSTALL, installationId: "43" })).toMatchObject({ ok: false, code: "cross_install" })
+    for (const body of [message(), click()]) expect(decodeDelegation(envelope(body, { actorId: "7" }), INSTALL)).toMatchObject({ ok: false, code: "spoofed_actor" })
+    expect(decodeDelegation(envelope({ chat: { user } }), INSTALL)).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("rejects a persisted reply address with a malformed space or thread", () => {
+    const result = decodeDelegation(envelope(message({ thread: undefined })), INSTALL)
+    if (!result.ok) throw new Error("expected a command")
+    expect(result.command.replyTo).toEqual({ kind: "google-chat-thread", space: "S-1", thread: null })
+    for (const replyTo of [{ space: "", thread: null }, { space: "S-1" }, { space: "S/1", thread: null }, { space: "S-1", thread: "" }]) {
+      const text = JSON.stringify({ ...result.command, replyTo: { kind: "google-chat-thread", ...replyTo } })
+      expect(parseDelegationCommand(text)).toEqual({ ok: false, code: "malformed" })
     }
   })
 })

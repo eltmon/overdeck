@@ -64,7 +64,7 @@ describe('conversation message HTTP receipts', () => {
     const body = { clientMessageId: 'send-1', message: 'hello', deliverAs: 'steer' };
     await send('a', body, deliver);
     for (const change of [{ message: 'different' }, { deliverAs: 'follow_up' }, { confirmationNonce: 'approved' }]) {
-      expect(await send('a', { ...body, ...change, retry: true }, deliver)).toMatchObject({ status: 409 });
+      expect(await send('a', { ...body, ...change, retry: true }, deliver)).toMatchObject({ status: 409, body: { code: 'different-send' } });
     }
     await send('b', body, deliver);
     expect(deliver).toHaveBeenCalledTimes(2);
@@ -174,6 +174,45 @@ describe('conversation message HTTP receipts', () => {
     expect(handleConversationMessageCancel('known', { clientMessageId: 'handler-tombstone' }, exists)).toMatchObject({
       status: 200,
       body: { outcome: 'unknown' },
+    });
+  });
+
+  describe('a send that replaces a refused one (PAN-7710)', () => {
+    const refusal = jsonResponse({ error: 'Session has ended' }, { status: 422 });
+    const FIRST = { clientMessageId: 'q1', message: 'yes', replaceRefused: true };
+    const SECOND = { ...FIRST, message: 'yes, both' };
+    const pasted = (gate: ConversationDeliveryGate) => { gate.commit(); return Promise.resolve(jsonResponse({ ok: true })); };
+
+    it.each([
+      ['before the commit point', async () => refusal],
+      ['by the transport, after it', async (gate: ConversationDeliveryGate) => { gate.commit(); gate.notDelivered?.(); return refusal; }],
+    ])('is delivered once under the same id when the first was refused %s', async (_when, refuse) => {
+      const { deliver } = createConversationMessageReceipts('journal-x', { note: () => {}, mayHaveDelivered: () => false });
+      expect(await deliver('a', FIRST, refuse)).toBe(refusal);
+      const run = vi.fn(pasted);
+      expect(await deliver('a', SECOND, run)).toMatchObject({ status: 200 });
+      expect(await deliver('a', SECOND, run)).toMatchObject({ status: 200 });
+      expect(await deliver('a', FIRST, run)).toMatchObject({ status: 409, body: { code: 'different-send' } });
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not delivered when the first is under way, may have arrived, was cancelled, or when it does not ask', async () => {
+      const { deliver, cancel } = createConversationMessageReceipts('journal-x', { note: () => {}, mayHaveDelivered: () => false });
+      const run = vi.fn(pasted);
+      const post = (id: string, body: object, handler: (gate: ConversationDeliveryGate) => Promise<ReturnType<typeof jsonResponse>>) =>
+        deliver('a', { ...body, clientMessageId: id }, handler);
+      void post('under-way', FIRST, () => new Promise(() => {}));
+      await post('unknown', FIRST, async (gate) => { gate.commit(); return jsonResponse({}, { status: 503 }); });
+      await post('threw', FIRST, async () => { throw new Error('lost'); }).catch(() => {});
+      for (const id of ['under-way', 'unknown', 'threw']) {
+        expect(await post(id, SECOND, run)).toMatchObject({ body: { code: 'different-send' } });
+      }
+      await post('cancelled', FIRST, async () => refusal);
+      expect(cancel('a', 'cancelled')).toBe('cancelled');
+      expect(await post('cancelled', FIRST, run)).toBe(refusal);
+      await post('composer', FIRST, async () => refusal);
+      expect(await post('composer', { message: 'yes' }, run)).toBe(refusal);
+      expect(run).not.toHaveBeenCalled();
     });
   });
 

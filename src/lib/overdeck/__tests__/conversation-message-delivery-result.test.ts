@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ConversationDeliveryGate } from '../../../dashboard/server/services/conversation-message-receipts.js';
 import type { DeliveryResult } from '../../agents/delivery.js';
 import type { PromptSender } from '../../terminal-backends/types.js';
 
@@ -44,7 +45,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function send(result: DeliveryResult, sender?: PromptSender, origin?: 'typed') {
+async function send(result: DeliveryResult, sender?: PromptSender, origin?: 'typed', deliveryGate?: ConversationDeliveryGate) {
   const { createConversation } = await import('../conversations.js');
   const { handleConversationMessage } = await import('../conversation-message.js');
   createConversation({
@@ -65,6 +66,7 @@ async function send(result: DeliveryResult, sender?: PromptSender, origin?: 'typ
     deliverAgentMessage: deliver,
     ...(sender ? { sender } : {}),
     ...(origin ? { origin } : {}),
+    ...(deliveryGate ? { deliveryGate } : {}),
   })) as unknown as { status: number; body: Record<string, unknown> };
   return { response, deliver };
 }
@@ -91,6 +93,17 @@ describe('handleConversationMessage delivery result', () => {
     const { response } = await send({ ok: false, path: 'herdr', failure: 'herdr socket closed' });
     expect(response.status).toBe(502);
     expect(response.body).toMatchObject({ code: 'not-delivered', error: 'Not delivered: herdr socket closed' });
+  });
+
+  it.each([
+    [{ ok: false, path: 'herdr', failure: 'refused: agent_blocked' }, 1],
+    [{ ok: true, path: 'herdr' }, 0],
+  ] as const)('tells the receipt that nothing was delivered: %o (PAN-7710)', async (result, times) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const notDelivered = vi.fn();
+    await send(result, undefined, undefined, { isCancelled: () => false, commit: () => true, notDelivered });
+    expect(notDelivered).toHaveBeenCalledTimes(times);
   });
 
   it('success logs delivered via herdr', async () => {
