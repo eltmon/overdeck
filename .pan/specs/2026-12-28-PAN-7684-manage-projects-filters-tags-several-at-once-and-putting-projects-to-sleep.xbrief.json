@@ -4,17 +4,17 @@
     "created": "2026-12-28T02:34:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7684: a Projects page with filters, tags and changes to several projects, and projects that sleep",
-    "updated": "2026-12-28T02:34:35.603Z"
+    "updated": "2026-12-28T02:35:01.385Z"
   },
   "plan": {
     "id": "pan-7684",
     "uid": "b9d11726-f1af-48f6-962b-d2be0c8c6cf4",
     "title": "Manage projects: filters, tags, several at once, and putting projects to sleep",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T02:34:26Z",
-    "updated": "2026-12-28T02:34:35.603Z",
+    "updated": "2026-12-28T02:35:01.385Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7684",
@@ -884,5 +884,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
