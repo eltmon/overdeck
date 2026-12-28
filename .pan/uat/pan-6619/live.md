@@ -1,8 +1,13 @@
 # PAN-6619 live check (WI-3)
 
-**State on 2026-12-27: the app is still private. The last step waits for PAN-7694.**
+**State on 2026-12-28: the app is still private. Waiting for the operator's answer to `q-ec9f07ef`.**
 
-## Why it waits
+`https://overdeck.ai/privacy` and `/terms` answered 200 on 2026-12-28, about 12:57 UTC, so the wait for PAN-7694 is over.
+One question (`q-ec9f07ef`, linked to the privacy page) then went to the operator. Only its delivered answer
+"A: Yes, make it public" is a yes. Steps 1 to 3 below are done; the Linear sign-in tab is open in the `agents`
+profile of Overdeck's browser, owned by PAN-6619.
+
+## Why it waited
 
 overdeck.ai has no privacy page or terms (PAN-7694). The Flywheel said on 2026-12-27 that the page comes first:
 
