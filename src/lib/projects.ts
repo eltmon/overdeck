@@ -74,7 +74,8 @@ import {
 } from './projects-config-write.js';
 import { extractPrefix, parseIssueId } from './issue-id.js';
 import { notifyProjectsConfigInvalidated } from './projects-cache-events.js';
-import { markProjectsStatChecked, projectsPrefixIndex, projectsStatFresh, resetProjectsStatCheck } from './projects-lookup-cache.js';
+import { homeAmongSharers } from './issue-home-record.js';
+import { markProjectsStatChecked, prefixSharers, projectsPrefixIndex, projectsStatFresh, resetProjectsStatCheck } from './projects-lookup-cache.js';
 import { findContainingProject, findContainingProjectAsync } from './projects/path-containment.js';
 import type { DatabaseConfig, ProjectVerificationConfig, QualityGateConfig, RepoConfig } from './workspace-config.js';
 import type { EffortLevel } from '@overdeck/contracts';
@@ -950,26 +951,24 @@ export function resolveProjectPath(project: ProjectConfig, labels: string[] = []
 }
 
 /**
- * Resolve project from an issue ID (and optional labels)
- *
- * @param issueId - Issue ID in any supported format (e.g., "MIN-123", "F29698")
- * @param labels - Optional array of label names
- * @param config - Optional config snapshot to resolve against; defaults to `loadProjectsConfigSync()`
- * @returns Resolved project info or null if not found
+ * PAN-7807: the projects that claim an issue prefix, in registry order. For facts that belong to the
+ * prefix (tracker, site, status owner). The project of one ticket is `resolveProjectFromIssueSync`.
  */
-export function resolveProjectFromIssueSync(
-  issueId: string,
-  labels: string[] = [],
-  config?: ProjectsConfig,
-): ResolvedProject | null {
-  const parsed = parseIssueId(issueId);
-  if (!parsed) {
-    return null;
-  }
-
-  // PAN-6440: one map lookup instead of a scan over every project.
+export function projectsForPrefix(prefix: string, config?: ProjectsConfig): Array<{ key: string; config: ProjectConfig }> {
   const projects = (config ?? loadProjectsConfigSync()).projects ?? {};
-  const entry = projectsPrefixIndex(projects, getIssuePrefix).get(parsed.prefix);
+  const wanted = prefix.toUpperCase();
+  const only = projectsPrefixIndex(projects, getIssuePrefix).get(wanted);
+  const claimants = prefixSharers(projects, getIssuePrefix).get(wanted) ?? (only ? [only] : []);
+  return claimants.map(({ key, project }) => ({ key, config: project }));
+}
+
+/** The one lookup behind both resolver variants. PAN-6440: a map lookup, not a scan over every project. */
+function resolveIssueIn(config: ProjectsConfig, issueId: string, labels: string[]): ResolvedProject | null {
+  const parsed = parseIssueId(issueId);
+  if (!parsed) return null;
+  const projects = config.projects ?? {};
+  const sharers = prefixSharers(projects, getIssuePrefix).get(parsed.prefix);
+  const entry = sharers ? homeAmongSharers(issueId, sharers) : projectsPrefixIndex(projects, getIssuePrefix).get(parsed.prefix);
   if (!entry) return null;
   return {
     projectKey: entry.key,
@@ -977,6 +976,25 @@ export function resolveProjectFromIssueSync(
     projectPath: resolveProjectPath(entry.project, labels),
     linearTeam: entry.linearTeam,
   };
+}
+
+/**
+ * The project a ticket runs in (and its path for the optional labels).
+ *
+ * PAN-7807: when several projects share the prefix, this is the ticket's home: the stored one, else
+ * the one sharer that has its workspace. Null then means that no home was chosen, so a reader skips
+ * the ticket and a door refuses with `requireIssueHome` (`issue-home.ts`).
+ *
+ * @param issueId - Issue ID in any supported format (e.g., "MIN-123", "F29698")
+ * @param labels - Optional array of label names
+ * @param config - Optional config snapshot to resolve against; defaults to `loadProjectsConfigSync()`
+ */
+export function resolveProjectFromIssueSync(
+  issueId: string,
+  labels: string[] = [],
+  config?: ProjectsConfig,
+): ResolvedProject | null {
+  return resolveIssueIn(config ?? loadProjectsConfigSync(), issueId, labels);
 }
 
 /**
@@ -1149,43 +1167,7 @@ export const resolveProjectFromIssue = (
   issueId: string,
   labels: string[] = [],
 ): Effect.Effect<ResolvedProject | null, ConfigParseError | FsError> =>
-  loadProjectsConfig().pipe(
-    Effect.map((config) => {
-      const parsed = parseIssueId(issueId);
-      if (!parsed) return null;
-      for (const [key, projectConfig] of Object.entries(config.projects)) {
-        const singlePrefix = getIssuePrefix(projectConfig);
-        if (singlePrefix?.toUpperCase() === parsed.prefix) {
-          return {
-            projectKey: key,
-            projectName: projectConfig.name,
-            projectPath: resolveProjectPath(projectConfig, labels),
-            linearTeam: singlePrefix,
-          } satisfies ResolvedProject;
-        }
-        if (projectConfig.issue_prefixes?.some((p) => p.toUpperCase() === parsed.prefix)) {
-          return {
-            projectKey: key,
-            projectName: projectConfig.name,
-            projectPath: resolveProjectPath(projectConfig, labels),
-            linearTeam: projectConfig.issue_prefixes?.find((p) => p.toUpperCase() === parsed.prefix),
-          } satisfies ResolvedProject;
-        }
-        if (!singlePrefix && !projectConfig.issue_prefixes) {
-          const derivedPrefix = key.toUpperCase().replace(/-/g, '');
-          if (derivedPrefix === parsed.prefix) {
-            return {
-              projectKey: key,
-              projectName: projectConfig.name,
-              projectPath: resolveProjectPath(projectConfig, labels),
-              linearTeam: undefined,
-            } satisfies ResolvedProject;
-          }
-        }
-      }
-      return null;
-    }),
-  );
+  loadProjectsConfig().pipe(Effect.map((config) => resolveIssueIn(config, issueId, labels)));
 
 /** Effect variant of {@link getProjectSync}. */
 export const getProject = (key: string): Effect.Effect<ProjectConfig | null, ConfigParseError | FsError> =>

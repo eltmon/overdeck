@@ -86,10 +86,9 @@ describe('resolveProjectFromIssueSync with the prefix index (PAN-6440)', () => {
       '  plain-key:',
       '    name: Plain',
       '    path: /plain',
-      '  second:',
-      '    name: Second',
-      '    path: /second',
-      '    issue_prefixes: [SHR]',
+      '  shr:',
+      '    name: Derived',
+      '    path: /derived',
       '',
     ].join('\n'));
     expect(projects.PROJECTS_CONFIG_FILE).toBe(join(home, 'projects.yaml'));

@@ -1,0 +1,227 @@
+/**
+ * The home project of a ticket (PAN-7807): which one it is, how to choose it, and what to suggest.
+ *
+ * Ownership. A prefix can be shared by several registered projects; each of its tickets runs in one
+ * of them, its home. `resolveProjectFromIssueSync` answers the home to every reader. This module is
+ * for the doors: `requireIssueHome` before the first write of a start, and `setIssueHome`, the only
+ * way to choose or change a home. The value lives in the issue's membership record
+ * (`workspace-manager/issue-members.ts`), which this module imports and never the reverse.
+ *
+ * Moving. A home that has work stays: `setIssueHome` refuses while another project that shares the
+ * prefix (or the old home) has the ticket's workspace, its branch or attached members, and while the
+ * old home has an open pull request on that branch. The forge is asked only when a different home is
+ * stored, and a read that fails refuses.
+ */
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { promisify } from 'node:util';
+
+import { Effect } from 'effect';
+
+import { getForgeAdapter } from './forge.js';
+import { extractPrefix } from './issue-id.js';
+import { forgetStoredHome, homeWorkspacePath, listNames, missingHomeText, readStoredHome } from './issue-home-record.js';
+import { getIssueDraftPath } from './pan-dir/drafts.js';
+import { findSpecByIssue } from './pan-dir/specs.js';
+import { resolveConfiguredRepos, type ResolvedProjectRepo } from './project-repos.js';
+import { getProjectSync, listProjectsSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
+import {
+  IssueHomeMissingError,
+  normalizeRepoPath,
+  readIssueMembersSync,
+  registryRepositoryIdentity,
+  withIssueRecordLock,
+  writeIssueRecord,
+} from './workspace-manager/issue-members.js';
+
+const execFileAsync = promisify(execFile);
+const GIT_TIMEOUT_MS = 15_000;
+
+export type IssueHomeStatus =
+  | { kind: 'home'; project: ResolvedProject }
+  | { kind: 'missing'; prefix: string; sharers: Array<{ key: string; name: string }>; message: string }
+  | { kind: 'unclaimed' };
+
+/** Thrown when a home cannot be chosen; the message names what was found and where. */
+export class IssueHomeRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IssueHomeRefusedError';
+  }
+}
+
+interface Claimant { key: string; config: ProjectConfig }
+
+/**
+ * Whether the ticket has a home, for a door that starts or writes something. Beyond the resolver it
+ * compares the stored home when one claimant of the prefix is left: work that was chosen for a
+ * project that left the prefix must not move to the last one without a word.
+ */
+export function issueHomeStatus(issueId: string): IssueHomeStatus {
+  const prefix = extractPrefix(issueId);
+  const claimants = prefix ? projectsForPrefix(prefix) : [];
+  if (!prefix || claimants.length === 0) return { kind: 'unclaimed' };
+  const project = resolveProjectFromIssueSync(issueId);
+  const stored = readStoredHome(issueId);
+  if (project && (stored.kind !== 'home' || stored.home === project.projectKey)) return { kind: 'home', project };
+  return {
+    kind: 'missing',
+    prefix,
+    sharers: claimants.map(({ key, config }) => ({ key, name: config.name })),
+    message: missingHomeText(issueId, prefix, claimants.map(({ key }) => key)),
+  };
+}
+
+/** The ticket's home, or null when no project claims its prefix. Throws `IssueHomeMissingError` when it has none. */
+export function requireIssueHome(issueId: string): ResolvedProject | null {
+  const status = issueHomeStatus(issueId);
+  if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
+  return status.kind === 'home' ? status.project : null;
+}
+
+function reposOf({ key, config }: Claimant, issueId: string): ResolvedProjectRepo[] {
+  return resolveConfiguredRepos(key, config.path, config, issueId);
+}
+
+/** The ticket's local and `origin` branches in one checkout, as git last saw them. A folder without a repository has none. */
+async function branchesIn(repo: ResolvedProjectRepo): Promise<string[]> {
+  if (!existsSync(repo.repoPath)) return [];
+  const args = ['for-each-ref', '--format=%(refname:short)', `refs/heads/${repo.sourceBranch}`, `refs/remotes/origin/${repo.sourceBranch}`];
+  try {
+    const { stdout } = await execFileAsync('git', args, { cwd: repo.repoPath, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, env: { ...process.env, LC_ALL: 'C' } });
+    return stdout.split('\n').filter(Boolean);
+  } catch (error) {
+    if (/not a git repository/i.test(String((error as { stderr?: string }).stderr))) return [];
+    throw new IssueHomeRefusedError(`Overdeck could not check the branches in ${repo.repoPath}: ${(error as Error).message}`);
+  }
+}
+
+/** What `project` holds of the ticket: its workspace and its branches, each as "the … in …". */
+async function workIn(project: Claimant, issueId: string): Promise<Array<{ kind: 'workspace' | 'branch'; name: string; text: string }>> {
+  const workspace = homeWorkspacePath(project.config, issueId);
+  const found: Awaited<ReturnType<typeof workIn>> = existsSync(workspace)
+    ? [{ kind: 'workspace', name: workspace, text: `the workspace ${workspace}` }]
+    : [];
+  for (const repo of reposOf(project, issueId)) {
+    for (const branch of await branchesIn(repo)) found.push({ kind: 'branch', name: branch, text: `the branch ${branch} in ${repo.repoPath}` });
+  }
+  return found;
+}
+
+/** The open pull requests of the ticket's branch in the project's repositories. */
+async function openPullRequestsIn(project: Claimant, issueId: string): Promise<string[]> {
+  const identity = registryRepositoryIdentity(project.config);
+  const urls: string[] = [];
+  const repos = reposOf(project, issueId);
+  for (const repo of repos) {
+    const repository = repos.length === 1 && identity ? normalizeRepoPath(identity.slice(identity.indexOf(':') + 1)) : undefined;
+    try {
+      const open = await getForgeAdapter(repo.forge).discoverArtifact({ sourceBranch: repo.sourceBranch, cwd: repo.repoPath, ...(repository ? { repository } : {}) });
+      if (open) urls.push(open.url ?? `#${open.id}`);
+    } catch (error) {
+      throw new IssueHomeRefusedError(`Overdeck could not check the open pull requests of ${repository ?? repo.repoPath}: ${(error as Error).message}`);
+    }
+  }
+  return urls;
+}
+
+/** Choose the home of a ticket. Throws `IssueHomeRefusedError`, and then the stored home is as it was. */
+export async function setIssueHome(issueId: string, key: string): Promise<void> {
+  const id = issueId.toUpperCase();
+  const prefix = extractPrefix(id);
+  const claimants = prefix ? projectsForPrefix(prefix) : [];
+  if (!prefix || claimants.length === 0) throw new IssueHomeRefusedError(`${id} belongs to no registered project, so it needs no home.`);
+  if (!claimants.some((claimant) => claimant.key === key)) {
+    throw new IssueHomeRefusedError(`${key} does not use the prefix ${prefix}. The home of ${id} can be ${listNames(claimants.map((claimant) => claimant.key))}.`);
+  }
+  await withIssueRecordLock(id, async () => {
+    forgetStoredHome(id);
+    const stored = readStoredHome(id);
+    if (stored.kind === 'unreadable') throw new IssueHomeRefusedError(missingHomeText(id, prefix, claimants.map((claimant) => claimant.key)));
+    if (stored.kind === 'home' && stored.home === key) return;
+    if (stored.kind === 'none' && claimants.length === 1) return;
+    // A workspace already makes `key` the home: storing that moves nothing.
+    if (stored.kind === 'home' || resolveProjectFromIssueSync(id)?.projectKey !== key) {
+      await refuseWhenWorkElsewhere(id, key, claimants, stored.kind === 'home' ? stored.home : null);
+    }
+    // The checks can outlast the lock's stale time, so the record must still say what they were made for.
+    forgetStoredHome(id);
+    const now = readStoredHome(id);
+    if (now.kind !== stored.kind || (now.kind === 'home' && stored.kind === 'home' && now.home !== stored.home)) {
+      throw new IssueHomeRefusedError(`The home of ${id} was changed meanwhile. Look at it and try again.`);
+    }
+    await writeIssueRecord(id, { version: 1, issue: id, home: key, members: [] });
+  });
+}
+
+async function refuseWhenWorkElsewhere(id: string, key: string, claimants: readonly Claimant[], oldHome: string | null): Promise<void> {
+  const found: string[] = [];
+  const members = readIssueMembersSync(id)?.members.map((member) => member.key) ?? [];
+  if (members.length > 0) found.push(`${oldHome} is its home with the attached projects ${listNames(members)}`);
+  const others = claimants.filter((claimant) => claimant.key !== key);
+  const oldConfig = oldHome ? getProjectSync(oldHome) : null;
+  if (oldHome && oldConfig && !others.some((claimant) => claimant.key === oldHome)) others.push({ key: oldHome, config: oldConfig });
+  for (const project of others) {
+    const work = (await workIn(project, id)).map(({ text }) => text);
+    if (work.length > 0) found.push(`${project.key} has ${listNames(work)}`);
+  }
+  // The forge is asked last, and only when nothing on this machine has refused already.
+  if (found.length === 0 && oldHome && oldConfig) {
+    const urls = await openPullRequestsIn({ key: oldHome, config: oldConfig }, id);
+    if (urls.length > 0) found.push(`${oldHome} has the open pull request ${listNames(urls)}`);
+  }
+  if (found.length > 0) throw new IssueHomeRefusedError(`${id} cannot have the home project ${key}: ${found.join('; ')}.`);
+}
+
+/**
+ * Keep the project that a workspace is about to be created in as the ticket's home, so that the home
+ * outlives the workspace. Only for a prefix that several projects share. Never moves a stored home.
+ */
+export async function storeWorkspaceHome(issueId: string, projectPath: string): Promise<void> {
+  const prefix = extractPrefix(issueId);
+  if (!prefix || projectsForPrefix(prefix).length < 2) return;
+  const key = listProjectsSync().find(({ config }) => config.path === projectPath)?.key;
+  if (!key) return;
+  const stored = readStoredHome(issueId);
+  if (stored.kind === 'home' && stored.home !== key) {
+    throw new IssueHomeRefusedError(`${issueId.toUpperCase()} has the home project ${stored.home}, so its workspace cannot be created in ${key}.`);
+  }
+  await setIssueHome(issueId, key);
+}
+
+/** The one sharer for which `evidence` holds, with its reason; null when none or several do, or a read failed. */
+async function onlySharer(
+  sharers: readonly Claimant[],
+  evidence: (sharer: Claimant) => Promise<string | null>,
+): Promise<{ key: string; reason: string } | null> {
+  const found: Array<{ key: string; reason: string }> = [];
+  try {
+    for (const sharer of sharers) {
+      const reason = await evidence(sharer);
+      if (reason) found.push({ key: sharer.key, reason });
+    }
+  } catch {
+    return null; // A suggestion on half the evidence could name the wrong project.
+  }
+  return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * The likely home of a ticket that has none: the only sharer with a workspace or branch of it, else
+ * the only one with a draft or spec, else the only one that a label names. Never stored here.
+ */
+export async function suggestIssueHome(id: string, labels: string[]): Promise<{ key: string; reason: string } | null> {
+  const status = issueHomeStatus(id);
+  if (status.kind !== 'missing') return null;
+  const sharers = projectsForPrefix(status.prefix);
+  return await onlySharer(sharers, async (sharer) => {
+    const [work] = await workIn(sharer, id);
+    return work ? `${sharer.key} has the ${work.kind} ${work.name}` : null;
+  }) ?? await onlySharer(sharers, async ({ key, config }) => (
+    existsSync(getIssueDraftPath(config.path, id)) || await Effect.runPromise(findSpecByIssue(config.path, id))
+      ? `${key} has a draft or a spec for it` : null
+  )) ?? await onlySharer(sharers, async ({ key, config }) => {
+    const label = labels.find((name) => [key, config.name].some((known) => known.toLowerCase() === name.toLowerCase()));
+    return label ? `the ticket has the label ${label}` : null;
+  });
+}

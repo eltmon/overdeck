@@ -7,16 +7,15 @@ type Project = { name: string; path: string; issue_prefix?: string; github_repo?
 
 const registry = vi.hoisted(() => ({ projects: {} as Record<string, Project> }));
 
-vi.mock('../../../src/lib/projects.js', () => ({
-  getIssuePrefix: (config: Project) => config.issue_prefix,
-  getProjectSync: (key: string) => registry.projects[key] ?? null,
-  listProjectsSync: () => Object.entries(registry.projects).map(([key, config]) => ({ key, config })),
-  resolveProjectFromIssueSync: (issueId: string) => {
-    const prefix = issueId.split('-')[0]!.toUpperCase();
-    const entry = Object.entries(registry.projects).find(([, config]) => config.issue_prefix === prefix);
-    return entry ? { projectKey: entry[0], projectName: entry[1].name, projectPath: entry[1].path } : null;
-  },
-}));
+// The real lookup over a registry that each test sets.
+vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../src/lib/projects.js')>();
+  return {
+    getProjectSync: (key: string) => registry.projects[key] ?? null,
+    projectsForPrefix: (prefix: string) => real.projectsForPrefix(prefix, { projects: { ...registry.projects } }),
+    resolveProjectFromIssueSync: (issueId: string) => real.resolveProjectFromIssueSync(issueId, [], { projects: { ...registry.projects } }),
+  };
+});
 
 const {
   IncompleteMembershipError,
@@ -110,8 +109,23 @@ describe('issue membership record', () => {
     writeRecord({ version: 1, issue: 'SVC-42', home: 'service', members: [entry('service', 'github:acme/service'), { ...entry('deploy', 'github:acme/deploy'), baseSha: undefined }] });
     expect(() => resolveIssueMembers('SVC-42')).toThrow(/ready without a base commit/);
 
-    registry.projects.other = { name: 'other', path: join(root, 'service'), issue_prefix: 'SVC' };
-    expect(() => resolveIssueMembers('SVC-42')).toThrow(/shared by projects/);
+  });
+
+  it('keeps its home when a second project joins the prefix, and refuses an issue that has none', async () => {
+    await reserveIssueMembers('SVC-42', entry('service', 'github:acme/service'), [entry('deploy', 'github:acme/deploy')]);
+    registry.projects.other = { name: 'other', path: join(root, 'other'), issue_prefix: 'SVC' };
+    expect(resolveIssueMembers('SVC-42')?.map((member) => member.key)).toEqual(['service', 'deploy']);
+    const refused = reserveIssueMembers('SVC-43', entry('service', 'github:acme/service'), []);
+    await expect(refused).rejects.toThrow('SVC-43 has no home project. The prefix SVC is shared by service and other.');
+    await expect(refused).rejects.toBeInstanceOf(IncompleteMembershipError);
+  });
+
+  it('answers a home-only record as no record (PAN-7807)', () => {
+    writeRecord({ version: 1, issue: 'SVC-42', home: 'service', members: [] });
+    expect(readIssueMembersSync('SVC-42')).toBeNull();
+    expect(resolveIssueMembers('SVC-42')).toBeNull();
+    expect(hasRegisteredMembers('SVC-42')).toBe(false);
+    expect(() => hasRegisteredMembers('SVC-42', { mergeSetLayout: 'members' })).toThrow(/no membership record/);
   });
 
   it('writes new members with no host setting, reads them back and removes one', async () => {
