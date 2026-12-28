@@ -282,3 +282,36 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     expectInstall(join(base, 'pkg'), 'none');
   });
 });
+
+describe('postinstall.mjs — hook bundles (PAN-7828)', () => {
+  const setup = (gitKind: GitKind, bundles: boolean) => {
+    const root = makeTempDir('pan-postinstall-checkout-');
+    makeCheckout(root, gitKind);
+    if (bundles) {
+      mkdirSync(join(root, 'dist', 'hooks'), { recursive: true });
+      writeFileSync(join(root, 'dist', 'hooks', 'record-cost-event.js'), 'new');
+    }
+    const home = makeTempDir('pan-postinstall-home-');
+    const bin = join(home, '.overdeck', 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'record-cost-event.js'), 'old');
+    const { status } = runPostinstall(root, home);
+    return { status, bin, bundle: readFileSync(join(bin, 'record-cost-event.js'), 'utf-8') };
+  };
+
+  it('an installed package brings its bundles', () => {
+    const { status, bin, bundle } = setup('none', true);
+    expect([status, bundle]).toEqual([0, 'new']);
+    expect(statSync(join(bin, 'record-cost-event.js')).mode & 0o777).toBe(0o755);
+  });
+
+  it('an installed package without them copies the other hooks and leaves the old bundle', () => {
+    const { status, bin, bundle } = setup('none', false);
+    expect([status, bundle, existsSync(join(bin, 'stop-hook'))]).toEqual([0, 'old', true]);
+  });
+
+  it('a checkout never does: its dist can be older', () => {
+    const { bin, bundle } = setup('dir', true);
+    expect([bundle, existsSync(join(bin, 'stop-hook'))]).toEqual(['old', true]);
+  });
+});

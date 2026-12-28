@@ -401,6 +401,12 @@ Either way: fix it on `main`, then cut the next version through `pan release sta
 
 A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
 
+### A file is missing in the package
+
+The release packs `@overdeck/core` after the tests and stops when the tarball lacks one of the files in `scripts/package-files.mjs` (PAN-7828). CI does the same on a pull request that touches the build, and so does the clean install check. The build made the file, so look for a later step that removes it: `npm test` starts with `pretest`, which builds the CLI again and empties `dist/`. Put the folder on the list in `scripts/kept-dist.mjs`. To check a published version: `node scripts/clean-install-check.mjs --version X.Y.Z`.
+
+When you add a build step that puts something new into the package, add one of its files to `REQUIRED` in `scripts/package-files.mjs`.
+
 ### CI is red on the no-loss matrix
 
 A new HTTP route isn't registered in `tests/unit/lib/overdeck/no-loss-matrix.ts`. Add the route with a `door`/reason string that reflects which canonical door it uses (mirror the nearest sibling route), then re-run.
