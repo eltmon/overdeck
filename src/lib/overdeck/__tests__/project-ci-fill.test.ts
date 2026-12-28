@@ -674,3 +674,64 @@ it('the refill leaves out the projects that rest (PAN-7684)', async () => {
     vi.useRealTimers();
   }
 });
+
+describe('red ones that nobody confirmed since the start (PAN-7623)', () => {
+  const of = (key: string): Project => ({ key, config: { name: key, path: `/tmp/${key}`, github_repo: `o/${key}` } });
+  const failed = (id: number) => ({ [id]: { status: 'completed', conclusion: 'failure', htmlUrl: 'u', observedAt: '2026-12-28T00:00:00Z' } });
+  let heads: Record<string, string>;
+  let unregister: () => void;
+  beforeEach(() => {
+    heads = { a: 'a1', b: 'b1' };
+    unregister = setGitHubLocalState({
+      defaultBranch: (repo: string) => ({ value: { sha: heads[repo.slice(2)], checks: 'failure' }, confirmedAt: 1, restored: false }), refresh: async () => undefined,
+    } as unknown as GitHubLocalState);
+  });
+  afterEach(() => unregister());
+
+  const single = () => vi.fn(async (path: string) => {
+    const sha = heads[path.split('/')[2]!]!;
+    return { workflow_runs: [run(1, { head_sha: sha, conclusion: 'failure' })] };
+  });
+  const fill = (over: Partial<Parameters<typeof fillAllProjectCi>[0]>) => {
+    const stored: Array<[string, string]> = [];
+    const append = async ({ payload }: { payload: { projectKey: string; headSha: string } }) => { stored.push([payload.projectKey, payload.headSha]); return true; };
+    return fillAllProjectCi({ projects: [of('a'), of('b')], waitsFor: () => 'red', append: append as never, ...over }).then(() => stored);
+  };
+
+  it('are asked about together, and a project of the answer needs no request of its own', async () => {
+    const ghApi = single();
+    const askTogether = vi.fn(async () => [{ headSha: 'a1', suites: failed(1) }, { headSha: 'b1', suites: failed(2) }]);
+    expect(await fill({ ghApi, askTogether })).toEqual([['a', 'a1'], ['b', 'b1']]);
+    expect(askTogether).toHaveBeenCalledTimes(1);
+    expect(ghApi).not.toHaveBeenCalled();
+  });
+
+  it('a project whose main moved after the question is read by itself', async () => {
+    const ghApi = single();
+    const stored: string[] = [];
+    await fill({
+      ghApi, askTogether: async () => [{ headSha: 'a1', suites: failed(1) }, { headSha: 'b1', suites: failed(2) }],
+      append: (async ({ payload }: { payload: { headSha: string } }) => { stored.push(payload.headSha); heads.b = 'b2'; return true; }) as never,
+    });
+    expect(stored).toEqual(['a1', 'b2']);
+  });
+
+  it('one that the question does not answer is read by itself, and is not put into the next question', async () => {
+    const [ghApi, state] = [single(), createProjectCiFillState()];
+    const askTogether = vi.fn(async (branches: readonly unknown[]) => branches.map((_, index) => (index === 0 ? null : { headSha: 'b1', suites: failed(2) })));
+    expect(await fill({ ghApi, askTogether, state })).toEqual([['a', 'a1'], ['b', 'b1']]);
+    heads.a = 'a2';
+    expect(await fill({ ghApi, askTogether, state })).toEqual([['a', 'a2']]);
+    expect(askTogether).toHaveBeenCalledTimes(1);
+  });
+
+  it('when the question was not sent, nobody is read one by one, and the next pass asks together again', async () => {
+    const [ghApi, state, onError] = [single(), createProjectCiFillState(), vi.fn()];
+    const offline = new NetworkPausedError('api.github.com', 'offline', Date.now() + 60_000);
+    expect(await fill({ ghApi, state, onError, askTogether: async () => { throw offline; } })).toEqual([]);
+    expect(onError.mock.calls).toEqual([['a', offline], ['b', offline]]);
+    expect(ghApi).not.toHaveBeenCalled();
+    expect(await fill({ ghApi, state, askTogether: async () => [{ headSha: 'a1', suites: failed(1) }, { headSha: 'b1', suites: failed(2) }] })).toHaveLength(2);
+    expect(ghApi).not.toHaveBeenCalled();
+  });
+});
