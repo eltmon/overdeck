@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7807",
   "created": "2026-12-28T18:32:16.266Z",
-  "updated": "2026-12-28T19:10:20.224Z",
+  "updated": "2026-12-28T19:10:21.367Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "choose-homes-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T19:10:20.223Z"
+    },
+    "one-lookup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7807",
+      "claimedAt": "2026-12-28T19:10:21.367Z"
     }
   }
 }
