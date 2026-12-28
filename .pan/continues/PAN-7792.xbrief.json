@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7792",
   "created": "2026-12-28T14:45:14.963Z",
-  "updated": "2026-12-28T14:47:24.494Z",
+  "updated": "2026-12-28T14:47:28.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "live-repositories.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T14:47:24.494Z"
+    },
+    "doctor-asks-dashboard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7792",
+      "claimedAt": "2026-12-28T14:47:28.354Z"
     }
   }
 }
