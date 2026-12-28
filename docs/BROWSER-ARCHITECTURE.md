@@ -695,18 +695,30 @@ Errors carry a PRD D-24 code in `error` with a message that names the next step.
   usable only while a person watches it, and never for `evaluate` or `wait fn`.
 - **Gate (D-11).** `browser.agent_access` and the managed policy decide per call.
 
-### Sign-ins (PAN-7797)
+### Sign-ins (PAN-7797, PAN-7838)
 
-An agent asks for a sign-in on its tab; a person signs in there; the agent goes on. The request is a row of kind
-`sign-in` in `agent_requests` (`tabId`, `startOrigin`, `doneUrl` without query and hash; never more of an address).
+An agent asks for a sign-in in one of two places. The default is the **person's own browser**: the agent gives a public
+address (`url`), the person opens it there, and a helper in their Chrome (`delegate_task` with `chrome: true`) goes on. With
+`browser: 'overdeck'` and a reason (`why`) it is the **agent's tab in Overdeck's browser**. Both are rows of kind `sign-in` in
+`agent_requests`: the first has `url` and no tab, the second has `sign_in` facts and no `url`.
+
+**In the own browser.** Overdeck cannot see that browser, so only Done, Decline, 24 hours and the end of the asker end the
+request. `sign-in/own.ts` (`OwnSignIns`, one instance in `services/sign-ins.ts`) looks once a minute while a request is pending
+and sends the agent the result after 10 s if it has not read it. `routes/sign-ins-start.ts` resumes it at the start of the
+dashboard. `agentRoute` answers these requests before the access check and the bridge (`beforeBrowser`), so an agent whose browser
+use is off, or whose browser is on another machine, can ask too. The address may carry state: it is in the row and in
+`GET /api/agent-requests`, and never in a log line, an activity entry or a message.
+
+**In Overdeck's browser.** A person signs in on the agent's tab, and the agent goes on there. The request is a row of kind
+`sign-in` in `agent_requests` (`tabId`, `startOrigin`, `why`, `doneUrl` without query and hash; never more of an address).
 `sign-in/watch.ts` (`SignInWatch`) belongs to the agent browser's runtime and holds every pending request.
 
 | Method and path | Scope | Answer |
 | --- | --- | --- |
 | `POST /api/browser/agent/sign-in` | `tell` | 201 `{ requestId, status, message, next }`; 200 for the request that is pending already |
-| `GET /api/browser/agent/sign-in/:id/wait` | `read:state` | The status after at most 50 s; at the end with `tabId` and `message` |
+| `GET /api/browser/agent/sign-in/:id/wait` | `read:state` | The status after at most 50 s; at the end with `message`, and with `tabId` when it had a tab |
 
-Both are off the bridge's list, so an agent on a linked machine gets 501 `browser_bridge_unsupported`. A person's answers are
+Both are off the bridge's list, so an agent on a linked machine gets 501 `browser_bridge_unsupported` for a sign-in on a tab. A person's answers are
 in [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md) "Agent requests".
 
 - **Start, in this order:** store the row; block the tab; release the asker's claim, so that the first viewer gets control by

@@ -26,6 +26,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.useRealTimers();
+  messageAgent.mockClear();
+  emitActivityEntry.mockClear();
   await stopSignInHarness();
   vi.restoreAllMocks();
 });
@@ -50,11 +52,11 @@ it('keeps a code of the page out of logs, rows, activity, answers and the messag
     return answer;
   };
 
-  const { requestId } = (await ask('POST', '/api/browser/agent/sign-in', { tabId, site: 'Slack', reason: 'Create the app' })).body as { requestId: string };
+  const { requestId } = (await ask('POST', '/api/browser/agent/sign-in', { browser: 'overdeck', why: 'It stays open for hours.', tabId, site: 'Slack', reason: 'Create the app' })).body as { requestId: string };
   await personOpens(tabId);
   fill();
   await vi.advanceTimersByTimeAsync(5_000);
-  await ask('POST', '/api/browser/agent/sign-in', { tabId, site: 'Slack', reason: 'Create the app' });
+  await ask('POST', '/api/browser/agent/sign-in', { browser: 'overdeck', why: 'It stays open for hours.', tabId, site: 'Slack', reason: 'Create the app' });
   for (const name of ['console', 'network', 'snapshot', 'screenshot']) {
     expect(await ask('POST', `/api/browser/agent/${name}`, { tabId })).toMatchObject({ status: 409, body: { error: 'browser_sign_in_pending' } });
   }
@@ -85,4 +87,24 @@ it('keeps a code of the page out of logs, rows, activity, answers and the messag
   expect(emitActivityEntry).toHaveBeenCalled();
   const sinks = { logged, rows, activity: emitActivityEntry.mock.calls, answers, messages: messageAgent.mock.calls };
   for (const [name, sink] of Object.entries(sinks)) expect(JSON.stringify(sink), name).not.toContain(code);
+});
+
+it("keeps the address of a sign-in in the operator's own browser out of logs, activity, answers and the message (PAN-7838)", async () => {
+  const state = ['st', 'ate', String(Date.now())].join('-');
+  const logged: string[] = [];
+  for (const level of LEVELS) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(JSON.stringify(args)));
+  const { call } = signInHarness();
+  const url = `https://slack.com/oauth?state=${state}`;
+  const answers = [await call(OTHER_AGENT, 'POST', '/api/browser/agent/sign-in', { url, site: 'Slack', reason: 'Create the app' })];
+  const { requestId } = answers[0].body as { requestId: string };
+  answers.push(await call(OTHER_AGENT, 'POST', '/api/browser/agent/sign-in', { url: `http://localhost/?state=${state}`, site: 'Slack', reason: 'x' }));
+  answers.push(await call({ credential: { kind: 'root-session' } }, 'POST', `/api/agent-requests/${requestId}/sign-in`, { outcome: 'done' }));
+  await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS);
+  await eventually(() => expect(messageAgent).toHaveBeenCalledOnce());
+  answers.push(await call(OTHER_AGENT, 'GET', `/api/browser/agent/sign-in/${requestId}/wait?timeoutMs=1`));
+
+  expect(answers.map(({ status }) => status)).toEqual([201, 400, 200, 200]);
+  expect(emitActivityEntry).toHaveBeenCalledOnce();
+  const sinks = { logged, activity: emitActivityEntry.mock.calls, answers, messages: messageAgent.mock.calls };
+  for (const [name, sink] of Object.entries(sinks)) expect(JSON.stringify(sink), name).not.toContain(state);
 });

@@ -54,6 +54,14 @@ describe('pan browser agent verbs', () => {
     expect(logs).toEqual(['The operator sees a button.']);
   });
 
+  it('sign-in sends the public address, or the reason for Overdeck\'s browser (PAN-7838)', async () => {
+    callDashboard.mockImplementation(async () => json(201, { requestId: 'r1', status: 'pending', message: 'm' }));
+    await run(['sign-in', '--site', 'Slack', '--reason', 'Create the app', '--url', 'https://api.slack.com/apps?team=T1']);
+    expect(lastCall()[1]).toEqual({ method: 'POST', body: { site: 'Slack', reason: 'Create the app', url: 'https://api.slack.com/apps?team=T1' } });
+    await run(['sign-in', '--site', 'Slack', '--reason', 'Create the app', '--browser', 'overdeck', '--why', 'It stays open']);
+    expect(lastCall()[1]).toEqual({ method: 'POST', body: { site: 'Slack', reason: 'Create the app', browser: 'overdeck', why: 'It stays open' } });
+  });
+
   it('click --element posts act with a ref target', async () => {
     await run(['click', '--element', 'e5']);
     expect(lastCall()).toEqual(['/api/browser/agent/act', { method: 'POST', body: { action: 'click', target: { ref: 'e5' } } }]);

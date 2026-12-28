@@ -45,6 +45,7 @@ const row = (id: string, site: string, minute: number): AgentRequestRow => ({
   name: site,
   prompt: `To create the ${site} app`,
   tabId: `tab-${site.toLowerCase()}`,
+  why: `${site} stays open for hours.`,
   createdAt: `2026-12-28T10:0${minute}:00.000Z`,
   expiresAt: '2026-12-29T10:00:00.000Z',
 });
@@ -97,6 +98,7 @@ describe('SignInScreen', () => {
     await open([SLACK]);
     expect(screen.getByRole('heading', { name: 'Sign in to Slack for PAN-6604' })).toBeInTheDocument();
     expect(screen.getByText('To create the Slack app')).toBeInTheDocument();
+    expect(screen.getByText('Why there: Slack stays open for hours.')).toBeInTheDocument();
     expect(screen.getByText("This is Overdeck's browser. A sign-in in your own Chrome does not reach the agent.")).toBeInTheDocument();
     expect(screen.getByTestId('stream')).toHaveTextContent('tab-slack');
     expect(screen.queryByRole('group', { name: 'Sites' })).toBeNull();

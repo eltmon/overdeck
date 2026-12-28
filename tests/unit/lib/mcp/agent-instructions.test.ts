@@ -96,6 +96,25 @@ describe('agent-instructions (PAN-4935 W-1)', () => {
     }
   });
 
+  it('both blocks and the skill give a public address, never a localhost link (PAN-7838)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    expect(OVERDECK_MCP_INSTRUCTIONS).toContain('give its public `url` to `request_sign_in`/`request_secret`; never a localhost link');
+    expect(OVERDECK_CLI_INSTRUCTIONS).toContain('`pan browser sign-in --site <name> --reason <why> --url <public address>`');
+
+    const skill = readFileSync(join(process.cwd(), 'sync-sources/skills/pan-browser/SKILL.md'), 'utf8');
+    const section = skill.split('## When a page needs a sign-in (agents)')[1]!.split('\n## ')[0]!;
+    // The order, then the three cases for Overdeck's browser, then keys and values that are no secret.
+    const inOrder = [
+      'A helper in their Chrome', 'A sign-in', 'A new helper',
+      '`request_secret` with the `url`', '`ask_operator` and give the page as its `link`',
+      "`browser: 'overdeck'` with `why`", 'for hours', 'Nobody uses Chrome', 'helper was refused',
+    ].map((text) => section.indexOf(text));
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
+    expect(section).toContain('Never give a person a localhost link');
+  });
+
   it('overdeckInstructionsBlock picks the block by the overdeckMcp flag', () => {
     expect(overdeckInstructionsBlock(true)).toBe(OVERDECK_MCP_INSTRUCTIONS);
     expect(overdeckInstructionsBlock(false)).toBe(OVERDECK_CLI_INSTRUCTIONS);
