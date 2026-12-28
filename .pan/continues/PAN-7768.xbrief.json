@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-7768",
+  "created": "2026-12-28T10:21:07Z",
+  "updated": "2026-12-28T10:21:07Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The name of the socket stays the one that the home gives. A name of its own by OVERDECK_TMUX_SOCKET_NAME would be easier, but the browser tests that run pan with the same home would then talk to another server.",
+      "recordedAt": "2026-12-28T10:21:07Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The mark lies in the home, so no list has to be kept. A process id that was given out again counts as living: then the server stays until the next run.",
+      "recordedAt": "2026-12-28T10:21:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The clean-up ends a server that somebody uses.",
+      "mitigation": "Only with the mark of the helper, only when its process is dead, never the socket overdeck. Each of these has a test."
+    }
+  ],
+  "items": {
+    "own": {
+      "status": "pending"
+    },
+    "own.ac1": {
+      "status": "pending"
+    },
+    "own.ac2": {
+      "status": "pending"
+    },
+    "own.ac3": {
+      "status": "pending"
+    },
+    "own.ac4": {
+      "status": "pending"
+    },
+    "left": {
+      "status": "pending"
+    },
+    "left.ac1": {
+      "status": "pending"
+    },
+    "left.ac2": {
+      "status": "pending"
+    },
+    "left.ac3": {
+      "status": "pending"
+    }
+  }
+}
