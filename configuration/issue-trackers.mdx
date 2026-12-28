@@ -665,7 +665,7 @@ Overdeck keeps one status comment per run and edits it in place without notifyin
 `Overdeck status 3b1f0c1d-…`
 ```
 
-A question and the result are new comments, so Jira notifies the issue's watchers. Every comment Overdeck writes starts with `**[Overdeck]**` and ends with a marker line, so Overdeck never reads its own comments as commands. The dashboard link uses the first `https` trusted address that is not a local host, else `DASHBOARD_URL`; the page needs sign-in.
+A question and the result are new comments, so Jira notifies the issue's watchers. Every comment Overdeck writes starts with `**[Overdeck]**` and ends with a marker line, so Overdeck never reads its own comments as commands. The dashboard link uses the first `https` trusted address that is not a local host, else `DASHBOARD_URL`, else `http://localhost` with the port this dashboard listens on; the page needs sign-in.
 
 #### Comment commands
 
