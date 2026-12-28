@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7755",
   "created": "2026-12-28T08:55:41Z",
-  "updated": "2026-12-28T08:55:41Z",
+  "updated": "2026-12-28T10:16:17.394Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -42,40 +42,52 @@
   ],
   "items": {
     "signed-in": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "signed-in.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "signed-in.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "signed-in.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "signed-in.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "asked-for": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "asked-for.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "asked-for.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "bound": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "bound.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "bound.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     },
     "bound.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T10:16:17.393Z"
     }
   }
 }
