@@ -157,9 +157,9 @@ Work can join a read that a look started (`getPrFacts`). When the budget refuses
 | `wanted` | requests of looks that Overdeck wanted to make. Trying again is the same look |
 | `made` | those that had a place |
 | `refused` | looks that found no place at first. One that then sent nothing is in none of the numbers (PAN-7653) |
-| `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process. While the limit only counts: until a place was free for it, whichever comes first (PAN-7743) |
+| `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process |
 
-A refused look is missing until its caller gets the next place. A record from before PAN-7499 has `enforced: false`: the limit only counted then, and the numbers are an estimate of what it would have done. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
+A refused look is missing until its caller gets the next place. A record from before PAN-7499 has `enforced: false`: the limit refused nothing then, and the numbers are an estimate of what it would have done: a gap ended when a place was free, or when the caller had its next one (PAN-7743). The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
 
 In the report of a start, `automatic` are the looks, and `work` and `writes` stand beside them. A record without `work` is from before PAN-7520 and has all three in `automatic`, so nothing compares it with 20.
 
