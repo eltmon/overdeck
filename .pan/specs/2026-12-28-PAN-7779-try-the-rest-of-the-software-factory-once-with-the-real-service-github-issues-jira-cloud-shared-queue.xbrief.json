@@ -4,17 +4,17 @@
     "created": "2026-12-28T13:40:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7779: Try the rest of the software factory once with the real service: GitHub Issues, Jira Cloud, shared queue",
-    "updated": "2026-12-28T13:42:53.407Z"
+    "updated": "2026-12-28T13:43:14.796Z"
   },
   "plan": {
     "id": "pan-7779",
     "title": "Try the rest of the software factory once with the real service: GitHub Issues, Jira Cloud, shared queue",
-    "status": "proposed",
+    "status": "running",
     "uid": "a7f2a2ee-0916-4e45-859d-1fc80b7e7655",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T13:40:06Z",
-    "updated": "2026-12-28T13:42:53.407Z",
+    "updated": "2026-12-28T13:43:14.796Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7779",
@@ -294,5 +294,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
