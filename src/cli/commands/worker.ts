@@ -29,6 +29,7 @@ import { isAlive as livenessIsAlive, isConfirmedDead, type LivenessVerdict } fro
 import {
   PARENT_ID_RE,
   WORKER_ID_RE,
+  isChromeHelper,
   isWorkerReportStatus,
   listWorkers,
   startWorker,
@@ -42,6 +43,7 @@ import {
   type WorkerListing,
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
+import { callDashboard, errorText } from './dashboard-call.js';
 import {
   defaultRemoteWorkerCliDeps,
   parseNeedsFlag,
@@ -59,6 +61,8 @@ import {
 
 export const WORKER_EXIT = { done: 0, usage: 1, noReport: 2, timeout: 3, blocked: 4 } as const;
 
+const DASHBOARD_STOP_TIMEOUT_MS = 30_000;
+
 const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
@@ -69,6 +73,9 @@ export interface WorkerCliDeps {
   isAlive: (id: string) => Promise<LivenessVerdict>;
   stopWorker: (id: string) => Promise<void>;
   workerExists: (id: string) => Promise<boolean>;
+  isChromeHelper: (id: string) => boolean;
+  /** Asks the dashboard to stop the worker, so that a worker's own command does not end half-way. */
+  stopThroughDashboard: (id: string) => Promise<void>;
   registerExternal: (request: ExternalRegisterRequest) => Promise<{ id: string; created: boolean }>;
   cwd: () => string;
   readFile: (path: string) => Promise<string>;
@@ -102,6 +109,11 @@ export function defaultWorkerCliDeps(): WorkerCliDeps {
       await Effect.runPromise(stopAgent(id, 'operator'));
     },
     workerExists: (id) => access(workerDir(id)).then(() => true, () => false),
+    isChromeHelper,
+    stopThroughDashboard: async (id) => {
+      const response = await callDashboard(`/api/workers/${encodeURIComponent(id)}/stop`, { method: 'POST', body: {}, signal: AbortSignal.timeout(DASHBOARD_STOP_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(await errorText(response));
+    },
     registerExternal: (request) => performExternalRegistration(request),
     cwd: () => process.cwd(),
     readFile: (path) => readFile(path, 'utf8'),
@@ -197,6 +209,8 @@ export interface WorkerRunOptions {
   needs?: string;
   pushFirst?: boolean;
   ignoreUnpushed?: boolean;
+  /** PAN-7838: a helper in the operator's own Chrome. */
+  chrome?: boolean;
 }
 
 export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCliDeps): Promise<number> {
@@ -214,6 +228,10 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
   }
   if (options.effort && !isEffortLevel(options.effort)) {
     deps.stderr(`Unknown --effort ${options.effort}; expected one of ${EFFORT_LEVELS.join(', ')}.`);
+    return WORKER_EXIT.usage;
+  }
+  if (options.chrome && (options.machine || options.needs || options.cwd)) {
+    deps.stderr("--chrome cannot be combined with --machine, --needs or --cwd: the helper uses the operator's Chrome on this machine.");
     return WORKER_EXIT.usage;
   }
   const timeoutMs = parseSeconds(options.timeout, '--timeout', deps);
@@ -256,6 +274,7 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
       cwd: options.cwd,
       name: options.name,
       effort: options.effort,
+      ...(options.chrome ? { chrome: true } : {}),
     });
   } catch (error) {
     const workerId = (error as { workerId?: string }).workerId;
@@ -402,11 +421,16 @@ export async function workerReportCommand(
   try {
     const seq = await deps.writeWorkerReport(id, { body, status });
     deps.stderr(`report ${seq} recorded`);
-    return WORKER_EXIT.done;
   } catch (error) {
     deps.stderr(`Could not record the report: ${error instanceof Error ? error.message : String(error)}`);
     return WORKER_EXIT.usage;
   }
+  if (deps.isChromeHelper(id)) {
+    await deps.stopThroughDashboard(id).catch((error: unknown) => {
+      deps.stderr(`The report is recorded, but ${id} still runs: ${error instanceof Error ? error.message : String(error)}. Stop it with pan kill ${id}`);
+    });
+  }
+  return WORKER_EXIT.done;
 }
 
 export function livenessLabel(verdict: LivenessVerdict): string {
@@ -533,6 +557,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--detach', 'Print the worker id and return without waiting')
     .option('--timeout <seconds>', 'Stop waiting after this many seconds (exit 3; the worker keeps running)')
     .option('--stop-after-report', 'Stop the worker after its first report')
+    .option('--chrome', "Start a helper in the operator's own Chrome for this one task; it stops after its report")
     .option('--machine <label|auto>', 'Run on a linked machine (label or environment id), or auto to place it by load')
     .option('--needs <tags>', 'Comma-separated capability tags the machine must have (docker, gpu, ios-sim, …)')
     .option('--push-first', 'With --machine: push unpushed commits before starting on the other machine')

@@ -29,8 +29,10 @@
  * Pipeline roles (PAN-7457): a Claude launch of a pipeline role passes `--role`,
  * so the step adds that role's settings (`./role-launch.ts`), and starts Claude
  * with `--no-chrome`. Conversations, remote launches and Codex get neither.
+ * A worker marked as a Chrome helper (PAN-7838) gets `CHROME_HELPER_ARGS` instead.
  */
 import { dirname, join } from 'node:path';
+import { CHROME_HELPER_ARGS, isChromeHelper } from '../agents/worker/chrome-marker.js';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
 import { launchPipelineRole, type PipelineRole } from './role-profile.js';
@@ -189,8 +191,9 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
   if (!appliesTo(config, 'claude-code')) return { config, lines: [] };
   const link = skillPackLinkPath(config);
   const role = launchPipelineRole(config);
-  // PAN-7457: Claude in Chrome drives the user's own browser; no pipeline role uses it.
-  const suffix = (role ? ' --no-chrome' : '') + claudeSkillSettingsArg(true) + claudeSkillPluginDirArg(link !== undefined);
+  // PAN-7457: Claude in Chrome drives the user's own browser; of the pipeline roles, only a Chrome helper uses it.
+  const chrome = isChromeHelper(config.overdeckEnv?.agentId ?? config.managedStateKey) ? CHROME_HELPER_ARGS : '--no-chrome';
+  const suffix = (role ? ` ${chrome}` : '') + claudeSkillSettingsArg(true) + claudeSkillPluginDirArg(link !== undefined);
   return {
     config: config.baseCommand ? { ...config, baseCommand: config.baseCommand + suffix } : config,
     lines: launcherSkillOverrideLines({

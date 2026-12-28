@@ -257,10 +257,15 @@ for planning agents and conversations after that date, set
 
 #### Claude in Chrome
 
-Claude in Chrome lets Claude Code act in your own browser. Only conversations
-use it. Overdeck starts its plan, work, review, test, worker and sequencer
-agents with `--no-chrome`, because they work in browsers of their own and the
-Chrome instructions cost about 2,000 tokens per session.
+Claude in Chrome lets Claude Code act in your own browser. Conversations use it.
+Overdeck starts its plan, work, review, test, worker and sequencer agents with
+`--no-chrome`, because they work in browsers of their own and the Chrome
+instructions cost about 2,000 tokens per session.
+
+The one exception is a [Chrome helper](/reference/workers#a-helper-in-your-own-chrome):
+an agent starts it for a single task on a site where you are signed in, and it
+stops after its report. It needs a Claude subscription, and Chrome on this computer
+with the Claude extension connected. It does not work in WSL.
 
 #### Automatic updates
 
