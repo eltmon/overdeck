@@ -57,7 +57,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
               data-testid="needs-you-row"
               data-kind={item.kind}
               // PAN-6977: home.module.css lays the row out, so the action button shows in full at every pane width.
-              className={styles.needsRow}
+              className={`${styles.needsRow} border-border`}
             >
               <span className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`}>{itemId(item)}</span>
               <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
