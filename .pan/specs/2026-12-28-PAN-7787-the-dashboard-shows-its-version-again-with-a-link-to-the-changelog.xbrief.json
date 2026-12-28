@@ -4,17 +4,17 @@
     "created": "2026-12-28T13:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7787: The dashboard shows its version again, with a link to the changelog",
-    "updated": "2026-12-28T13:39:46.832Z"
+    "updated": "2026-12-28T13:40:06.204Z"
   },
   "plan": {
     "id": "pan-7787",
     "title": "The dashboard shows its version again, with a link to the changelog",
-    "status": "proposed",
+    "status": "running",
     "uid": "36f36e74-7c04-460f-855c-4217ef1af856",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T13:45:00Z",
-    "updated": "2026-12-28T13:39:46.832Z",
+    "updated": "2026-12-28T13:40:06.204Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7787",
@@ -377,5 +377,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
