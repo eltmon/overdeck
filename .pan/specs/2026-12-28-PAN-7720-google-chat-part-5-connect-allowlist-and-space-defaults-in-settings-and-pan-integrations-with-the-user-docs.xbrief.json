@@ -1,0 +1,679 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T14:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7720: Google Chat, part 5: connect, allowlist and space defaults in Settings and pan integrations, with the user docs",
+    "updated": "2026-12-28T14:51:16.405Z"
+  },
+  "plan": {
+    "id": "pan-7720",
+    "title": "Google Chat, part 5: connect, allowlist and space defaults in Settings and pan integrations, with the user docs",
+    "status": "proposed",
+    "uid": "1ca6d676-f700-4068-897a-7747c3736e94",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T14:50:00Z",
+    "updated": "2026-12-28T14:51:16.405Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7720",
+        "label": "PAN-7720",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "integrations",
+      "settings",
+      "cli",
+      "privacy"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-facing feature over surfaces that already exist: of the 44 files, 14 are tests or test tables, 11 are docs, legal or skill text and 2 are generated command lists. Connect, the people list and the space editor share one route file, one panel and one API client, so sibling issues would edit the same files in turn. This issue is itself the last of five parts of PAN-7672, and PAN-7721 needs all of it before the app can go live.",
+      "canonicalFilename": "2026-12-28-PAN-7720-google-chat-part-5-connect-allowlist-and-space-defaults-in-settings-and-pan-integrations-with-the-user-docs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "overdeck.ai and the machine can run Google Chat requests, but nobody can connect a Google account, choose who may use it or give a space its project without the wire protocol and a hand edit of config.yaml, and the privacy policy does not describe it.",
+      "Proposal": "The existing integration routes, the Integrations panel and pan integrations learn Google Chat beside Linear and Slack, a health check says when it is not offered yet, and the privacy policy gets an operator-approved section.",
+      "NonGoals": "- Registering the Google app, setting Worker secrets, deploying a Worker, or a check against the real Google (PAN-7721)\n- Publishing the privacy page on overdeck.ai (PAN-7721), or the Marketplace listing (PAN-7676)\n- Any change under services/ beyond exporting the four Google Chat table schemas\n- A change to the wire contract in packages/contracts beyond the regenerated command list\n- A change to the shape or meaning of integrations.google_chat.delegation and integrations.google_chat.space_projects\n- A switch in Settings that turns Google Chat requests on or off, a feature flag or a new config key\n- Turning Google Chat requests off, or clearing space defaults, on a disconnect\n- Removing the Overdeck app from Google Chat spaces on a disconnect\n- A pan command for Slack channel defaults\n- Editing space defaults of another machine, or labels for direct messages\n- Changes to Linear, Slack or Jira behavior, texts or CLI output beyond those the PRD names (NFR-1)\n- A changelog.d entry while nobody can use Google Chat"
+    },
+    "autoDecisions": [
+      {
+        "summary": "While the live Worker is older than PAN-7672, a connect asks /healthz first, so that \"not offered\" shows at once",
+        "rationale": "PRD D-1: the older Worker answers without a requestId, and the request would time out"
+      },
+      {
+        "summary": "The button stays visible and a click shows the not-offered text",
+        "rationale": "PRD D-3, as for Slack"
+      },
+      {
+        "summary": "Connecting turns on Google Chat requests on this machine; disconnecting leaves both config keys",
+        "rationale": "PRD D-4, as for Slack"
+      },
+      {
+        "summary": "One people list makes at most 20 calls within 15 seconds",
+        "rationale": "PRD D-6: the calls share a limit with the machine's posts"
+      },
+      {
+        "summary": "Direct messages are not in the space list",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "pan integrations gets a space-defaults verb",
+        "rationale": "PRD D-8: the first criterion of the issue asks for defaults in Settings and with the command"
+      },
+      {
+        "summary": "The words are Connect and Disconnect",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "No changelog.d file; the entry waits as a comment on PAN-7721",
+        "rationale": "PRD D-10: the issue asks for the file, but changelog.d/README.md is newer and keeps out what nobody can use yet"
+      },
+      {
+        "summary": "The operator approves the privacy text in this issue; PAN-7721 publishes it before it sets the Google secrets",
+        "rationale": "PRD D-11: PAN-7721 already holds that order"
+      },
+      {
+        "summary": "Seven items although the plan touches more than 25 files",
+        "rationale": "See sizeJustification"
+      },
+      {
+        "summary": "The PRD is longer than 200 lines, with the reason on its line 3",
+        "rationale": "It holds the privacy text that the operator approves and every user text in full"
+      }
+    ],
+    "items": [
+      {
+        "id": "privacy-text",
+        "title": "The Google Chat section and the Limited Use statement in the privacy policy, approved by the operator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "tests/unit/docs/legal-pages.test.ts",
+            "scripts/contract-gates.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts tests/unit/services/connect/integration-google-chat-install.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts and integration-google-chat-install.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7720.md: write the section and its proof rows, cover the four chat tables in the legal test, have the text refuted once, and get the operator's yes. Start here, because it waits for a person."
+        },
+        "items": [
+          {
+            "id": "privacy-text.ac1",
+            "title": "docs/legal/privacy.md contains a Google Chat section that names what overdeck.ai keeps (the Google id and name, the allowlist, spaces, people who used it, routes, waiting messages, handled ids), for how long each stays, what a disconnect deletes, and that the app stays in the spaces.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac2",
+            "title": "The section contains the Limited Use statement with links to the Google User Data Policy and its Limited Use requirements, and shows that answers, questions and commands of the machine pass through overdeck.ai in readable form and are not stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac3",
+            "title": "Given the exported Google Chat table schemas, when legal-pages.test.ts runs without a row for chat_routes, chat_spaces, chat_people or chat_route in EVIDENCE.md, then its stored-table case fails; with the rows it passes, and no row still says that Google Chat is not described.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac4",
+            "title": "docs/legal/EVIDENCE.md contains one proof row for every new block, each naming a file and symbol or a public page, and records the id of the operator's answer that approved the new and changed blocks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-text.ac5",
+            "title": "A comment on PAN-7720 shows every new and changed block in full with the result of the independent check, and a comment on PAN-7721 shows the publishing steps that come before its Google secrets.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-settings",
+        "title": "Connect and disconnect Google Chat in Settings, with \"not offered yet\"",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7720",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/directory-health.ts",
+            "src/dashboard/server/services/jira-sign-in-availability.ts",
+            "src/dashboard/server/services/__tests__/directory-health.test.ts",
+            "src/lib/integrations/settings-door.ts",
+            "src/lib/integrations/slack-settings.ts",
+            "src/lib/integrations/google-chat-settings.ts",
+            "src/lib/integrations/__tests__/google-chat-settings.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/directory-health.test.ts src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts src/lib/integrations/__tests__/google-chat-settings.test.ts src/lib/integrations/__tests__/slack-settings.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The nine named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "google-chat-people",
+            "space-defaults"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7720.md: add the health check, the shared config door with the Google Chat writers, the install route for google-chat, and the panel's Google Chat texts."
+        },
+        "items": [
+          {
+            "id": "connect-settings.ac1",
+            "title": "Given a /healthz answer without googleChat or with googleChat false, when POST /api/anywhere/integrations/install gets { \"provider\": \"google-chat\" }, then the route returns 503 with \"overdeck.ai does not offer the Google Chat app yet\", sends no frame, and config.yaml keeps its bytes (or stays absent). The same text returns when the directory answers integration_not_configured.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-settings.ac2",
+            "title": "Given googleChat true and a URL from overdeck.ai, when the same route runs, then it sends one google-chat install frame, returns the URL, and integrations.google_chat.delegation is true in the global config.yaml with every comment and other key preserved; the next list answer has delegation.googleChat true. An offline directory returns 503 offline without a /healthz request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-settings.ac3",
+            "title": "Given a config.yaml that the loader refuses, a Google Chat connect returns 422 config_invalid without the URL and preserves the bytes; saveGoogleChatSpaceProject stores, changes and deletes defaults for the space ids 123456, 1e5, -1 and null as quoted keys, also finds a bare 123456, and the config loader returns the same map.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-settings.ac4",
+            "title": "Given a Google Chat connection in the list, the panel shows the person's Google name, \"Google Chat · Events go to …\" and \"Connected …\", its own on or off line for this machine, and the texts of PRD WI-2; Disconnect opens a dialog and sends one DELETE to the google-chat path after the confirmation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-settings.ac5",
+            "title": "Given only Linear, Slack or Jira rows, the panel shows the same rows and lines as before; the existing test files pass with no change except the two shared texts, the added googleChat key and the config mock that the PRD names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-chat-people",
+        "title": "Pick people of the connection's spaces for the allowlist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/google-chat-lists.ts",
+            "src/dashboard/server/services/__tests__/google-chat-lists.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-lists.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx"
+          ],
+          "expected_outputs": [
+            "google-chat-lists.test.ts, both route tests and IntegrationAllowlist.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7720.md: list spaces and people through integration-chat frames within the call budget, and let the members route and the allowlist editor use them."
+        },
+        "items": [
+          {
+            "id": "google-chat-people.ac1",
+            "title": "Given spaces with overlapping people over several pages and a direct message, listGoogleChatMembers returns each person once, sorted by name, asks nothing about the direct message, and skips a space that answers unknown_space.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-people.ac2",
+            "title": "Given 21 spaces, listGoogleChatMembers sends 20 people calls and returns truncated true; it starts no call later than 15 seconds after its first; after try_later it returns the people found so far with truncated true, or throws when there are none, and never waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-people.ac3",
+            "title": "GET /api/anywhere/integrations/google-chat/:workspaceId/members returns the people on the target machine, 409 not_target_machine with \"Only <machine> can read the Google Chat member list\" elsewhere without a frame and also when the Worker says so, and 502 google_chat_<reason> when Google fails; no log line contains a name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-people.ac4",
+            "title": "Allow on a person sends one allowlist POST to the google-chat path. An empty list shows how to get people into it, and when the editor opens again the list is read again; a cut list shows the text of PRD WI-3.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "space-defaults",
+        "title": "See and set each space's default project in Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ProjectDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SlackChannelDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/GoogleChatSpaceDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/GoogleChatSpaceDefaults.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/GoogleChatSpaceDefaults.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SlackChannelDefaults.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/lib/config-yaml/__tests__/integrations.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass",
+            "The React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7720.md: add the two space routes, share the Slack editor through ProjectDefaults, and show Space defaults on a Google Chat row."
+        },
+        "items": [
+          {
+            "id": "space-defaults.ac1",
+            "title": "Given the real config loader and a temporary home, when POST …/google-chat/:workspaceId/spaces saves a registered project, then the next GET returns it and the Google Chat handler's own config read routes a request from that space to that project; projectKey null deletes the entry, and comments and other keys survive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "space-defaults.ac2",
+            "title": "POST …/spaces rejects an extra or missing field, a malformed space id and an unregistered project with 400, an unknown connection with 404 and a machine that is not the target with 409, and writes nothing; both routes refuse a linked machine with 403 and send Cache-Control: no-store.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "space-defaults.ac3",
+            "title": "The editor sends no request until Space defaults opens it; a change sends one POST and then shows the stored project, a failed POST shows a toast and the stored value again, and \"Ask in the thread\" deletes the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "space-defaults.ac4",
+            "title": "The editor shows a space without a name as \"Space without a name (<id>)\", a stored id that is not listed with a way to clear it, and the empty text that says to mention Overdeck in a space; on another machine it shows where the defaults are kept and sends no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "space-defaults.ac5",
+            "title": "SlackChannelDefaults.test.tsx passes unchanged, and a Linear or Slack row shows no Space defaults button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-cli",
+        "title": "Google Chat in pan integrations, with space-defaults",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "sync-sources/skills/pan-help/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes",
+            "The slash-command manifest and the help stubs match the CLI"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7720.md: teach every verb the google-chat provider, add space-defaults, and regenerate the command lists."
+        },
+        "items": [
+          {
+            "id": "integrations-cli.ac1",
+            "title": "pan integrations install --provider google-chat sends { \"provider\": \"google-chat\" } and prints the link once and that Google Chat requests are on; when the route answers 503 it prints the not-offered text to stderr and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac2",
+            "title": "Given one Google Chat connection and nothing else, allow, disallow and uninstall --yes each send one request to the google-chat path without --provider and exit 0, and print the texts of PRD WI-5; list prints the Google name, the connected person and the on or off line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac3",
+            "title": "Given a Linear install and a Google Chat connection with one name, a verb without --provider exits 1, prints both with provider and id, and sends no write.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac4",
+            "title": "pan integrations space-defaults prints each space with its default; with a space and a project it sends one POST and prints the result, --clear sends projectKey null, and a space name that two spaces share prints their ids, sends no write and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-cli.ac5",
+            "title": "Every existing case of tests/unit/cli/integrations.test.ts passes unchanged, except that the unknown-provider text now contains \"Use linear, slack or google-chat.\"; the account with no install prints its two lines first and then the Google Chat line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Check the Google Chat panel in a browser at phone and desktop width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7720-google-chat.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7720-google-chat.spec.ts tests/pan-6603-slack-integrations.spec.ts tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "expected_outputs": [
+            "The three specs pass; the new one at 390 px and 1440 px in light and dark"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7720.md: add a Playwright spec with an isolated dashboard and browser context whose intercepted routes keep what was saved."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "At 390 px and 1440 px, light and dark, each in a new isolated browser context, the spec presses Connect Google Chat and the new tab opens the link, sees the Google name, allows a person and sets a space's default project; after a reload all three show, and Disconnect removes the row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given an install route that answers 503 with the not-offered text, the page shows that text in a toast, the new tab closes and no Google Chat row appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "In each of the four runs the page shows no sideways scroll with the space editor open, and the spec saves a screenshot under test-results/pan-7720/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-chat-docs",
+        "title": "The Google Chat page and the pages that link to it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "docs.json",
+            "configuration/bots.mdx",
+            "configuration/issue-trackers.mdx",
+            "configuration/remote-access.mdx",
+            "reference/settings.mdx",
+            "docs/CONNECT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7720.md: write configuration/google-chat.mdx, correct the pages this change makes incomplete, and park the changelog entry on PAN-7721."
+        },
+        "items": [
+          {
+            "id": "google-chat-docs.ac1",
+            "title": "configuration/google-chat.mdx, listed in docs.json after configuration/slack, shows connect, the allowlist, asking for work, space defaults with a worked example, questions and approvals, stop, offline behavior, turning it off, recovery and what overdeck.ai stores, and a Note that overdeck.ai does not offer the app yet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-docs.ac2",
+            "title": "The page contains each of these: a personal Google account is enough for a published app; an external member of a work account's space cannot use apps there; Overdeck hears only messages that mention it and cannot read earlier ones; a space belongs to one connection; someone with their own connection works on their own machine; an allowed person without one mentions Overdeck in a space once before direct messages work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-docs.ac3",
+            "title": "A search of configuration/, features/ and reference/ returns no sentence that says Google Chat needs a paid account; bots.mdx, issue-trackers.mdx and remote-access.mdx each contain a link to the new page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-docs.ac4",
+            "title": "docs/CONNECT-SERVICE.md contains the two space routes, the health check before a connect and the limits of the people list, and no longer contains \"Nothing writes them yet\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-docs.ac5",
+            "title": "changelog.d/ contains no entry for this issue, and a comment on PAN-7721 contains the entry text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "connect-settings",
+        "to": "google-chat-people",
+        "type": "blocks"
+      },
+      {
+        "from": "google-chat-people",
+        "to": "space-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-settings",
+        "to": "space-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "space-defaults",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
