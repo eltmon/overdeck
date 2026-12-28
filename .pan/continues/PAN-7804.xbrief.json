@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7804",
   "created": "2026-12-28T17:35:57.750Z",
-  "updated": "2026-12-28T18:25:35.924Z",
+  "updated": "2026-12-28T18:29:03.843Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,30 @@
       "doneAt": "2026-12-28T18:25:23.166Z"
     },
     "lock-audit-and-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7804",
-      "claimedAt": "2026-12-28T18:25:35.924Z"
+      "claimedAt": "2026-12-28T18:25:35.924Z",
+      "doneAt": "2026-12-28T18:29:03.842Z"
+    },
+    "lock-audit-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:03.842Z"
+    },
+    "lock-audit-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:03.842Z"
+    },
+    "lock-audit-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:03.842Z"
+    },
+    "lock-audit-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:03.842Z"
+    },
+    "lock-audit-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:03.842Z"
     }
   }
 }
