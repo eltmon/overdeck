@@ -2,7 +2,7 @@
  * PAN-7699: the account Worker records which revoked devices the directory deleted the records of,
  * and the hourly cron pushes the others again.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mintDevice, revokeAllForUser, revokeDevice } from '../../../../services/account/src/devices.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import { revokeGrant } from '../../../../services/account/src/grants.ts';
@@ -156,6 +156,21 @@ describe('hourly maintenance forgets revoked devices (PAN-7699)', () => {
     await addRevoked(env, 'd-deleted', 'u-1', NOW - HOUR, 'account-deletion');
     expect((await runMaintenance(env, deps)).directoryForgotten).toBe(0);
     expect(directory.pushes).toEqual([]);
+  });
+
+  it('does not stop the purges when forgetting revoked devices fails', async () => {
+    const { env, deps } = await setup();
+    // The state of a Worker deployed before migration 0015.
+    await env.DB.prepare('ALTER TABLE devices DROP COLUMN directory_forgotten_at').run();
+    await env.DB.prepare("INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES ('retired-bucket', 'old', 0, 1)").run();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const report = await runMaintenance(env, deps);
+
+    expect(report.directoryForgotten).toBe(0);
+    expect(report.purged.rate_limits).toBe(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it('pushes nothing without a DIRECTORY binding', async () => {

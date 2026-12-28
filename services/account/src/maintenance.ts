@@ -96,7 +96,12 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
   if (billing !== null) await runPendingCancels(rc, billing);
 
   // Before the purge: a device row that is gone can no longer be pushed.
-  const directoryForgotten = await forgetRevokedDevices(rc);
+  let directoryForgotten = 0;
+  try {
+    directoryForgotten = await forgetRevokedDevices(rc);
+  } catch (error) {
+    console.error('forgetting revoked devices failed', error);
+  }
 
   const purge = async (sql: string, ...values: number[]) => (await db.prepare(sql).bind(...values).run()).meta.changes;
   const purged: MaintenanceReport['purged'] = {
