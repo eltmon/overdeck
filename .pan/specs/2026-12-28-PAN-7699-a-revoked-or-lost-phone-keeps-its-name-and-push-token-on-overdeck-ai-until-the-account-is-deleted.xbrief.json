@@ -4,17 +4,17 @@
     "created": "2026-12-28T00:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7699: A revoked or lost phone keeps its name and push token on overdeck.ai until the account is deleted",
-    "updated": "2026-12-28T00:56:22.574Z"
+    "updated": "2026-12-28T00:56:43.313Z"
   },
   "plan": {
     "id": "pan-7699",
     "title": "A revoked or lost phone keeps its name and push token on overdeck.ai until the account is deleted",
-    "status": "proposed",
+    "status": "running",
     "uid": "40af6512-ca84-4d8b-8f2f-a5ee1b40821f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T00:55:00Z",
-    "updated": "2026-12-28T00:56:22.574Z",
+    "updated": "2026-12-28T00:56:43.313Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7699",
@@ -347,5 +347,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
