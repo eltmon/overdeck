@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createConversation } from '../conversations.js';
 import { EMPTY_CONVERSATION_TRIAGE, getConversationTriage, listIdleClocks, settleConversation, type SettleReason } from '../conversation-triage-store.js';
-import { onConversationsWoken, wakeConversation } from '../conversation-wake.js';
+import { onSettleChanged, wakeConversation } from '../conversation-wake.js';
 import { closeOverdeckDatabase } from '../infra.js';
 
 const MERGED_AT = Date.parse('2026-12-27T18:46:42.000Z');
@@ -66,7 +66,7 @@ describe('wakeConversation', () => {
   it('changes nothing and tells nobody for an unknown session or an open conversation', () => {
     create('open');
     const listener = vi.fn();
-    const stop = onConversationsWoken(listener);
+    const stop = onSettleChanged(listener);
 
     expect(wakeConversation('agent-pan-1', WROTE_AT)).toEqual([]);
     expect(wakeConversation('conv-open', WROTE_AT)).toEqual([]);
@@ -80,7 +80,7 @@ describe('wakeConversation', () => {
     create('lead');
     settleConversation('lead', 'merge', MERGED_AT);
     const listener = vi.fn();
-    const stop = onConversationsWoken(listener);
+    const stop = onSettleChanged(listener);
 
     wakeConversation('lead', WROTE_AT);
     expect(listener.mock.calls).toEqual([[['lead']]]);
@@ -96,7 +96,7 @@ describe('wakeConversation', () => {
     create('lead');
     settleConversation('lead', 'merge', MERGED_AT);
     const other = vi.fn();
-    const stops = [onConversationsWoken(() => { throw new Error('no event store'); }), onConversationsWoken(other)];
+    const stops = [onSettleChanged(() => { throw new Error('no event store'); }), onSettleChanged(other)];
 
     expect(wakeConversation('lead', WROTE_AT)).toEqual(['lead']);
     expect(other).toHaveBeenCalledWith(['lead']);

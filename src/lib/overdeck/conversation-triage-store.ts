@@ -182,6 +182,23 @@ export function settleIdleConversation(name: string, cutoffMs: number, nowMs: nu
   return result.changes > 0;
 }
 
+/**
+ * PAN-7712: settle as 'merge' only if the row is still open and nobody opened
+ * it (unsettle, end of a snooze, a wake) since its last pull request finished.
+ */
+export function settleMergedConversation(name: string, finishedAtMs: number, nowMs: number = Date.now()): boolean {
+  const result = getOverdeckDatabase()
+    .prepare(
+      `UPDATE conversations
+       SET settled_at = ?, settle_reason = 'merge', snoozed_until = NULL
+       WHERE name = ? AND archived_at IS NULL AND settled_at IS NULL
+         AND (snoozed_until IS NULL OR snoozed_until <= ?)
+         AND (idle_reset_at IS NULL OR idle_reset_at < ?)`,
+    )
+    .run(nowMs, name, nowMs, finishedAtMs);
+  return result.changes > 0;
+}
+
 /** PAN-4653: 'inherit' stores NULL. False when no row. */
 export function setAutoSettleOverride(name: string, override: AutoSettleOverride): boolean {
   const result = getOverdeckDatabase()
@@ -190,7 +207,7 @@ export function setAutoSettleOverride(name: string, override: AutoSettleOverride
   return result.changes > 0;
 }
 
-/** PAN-4653 D4: whether the merge sweep settles a conversation. */
+/** PAN-4653 D4: whether a merge settles a conversation. */
 export function autoSettlesOnMerge(override: AutoSettleOverride, globalEnabled: boolean): boolean {
   return override === 'inherit' ? globalEnabled : override === 'on';
 }

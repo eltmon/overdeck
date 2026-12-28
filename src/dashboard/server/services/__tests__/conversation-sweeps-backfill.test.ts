@@ -27,7 +27,7 @@ vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({
 vi.mock('../../../../lib/overdeck/conversation-list.js', () => ({ invalidateConversationListEnrichmentCache: mocks.invalidate }));
 vi.mock('../../../../lib/overdeck/conversation-schedules.js', () => ({ emitConversationSchedulesChanged: mocks.emitChanged }));
 vi.mock('../../../../lib/overdeck/conversation-wake.js', () => ({
-  onConversationsWoken: (listener: (names: readonly string[]) => void) => {
+  onSettleChanged: (listener: (names: readonly string[]) => void) => {
     mocks.wokenListeners.add(listener);
     return () => mocks.wokenListeners.delete(listener);
   },

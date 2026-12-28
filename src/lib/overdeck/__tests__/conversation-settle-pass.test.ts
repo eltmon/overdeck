@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConversation } from '../conversations.js';
 import { runConversationSettlePass, type SettlePassDeps } from '../conversation-settle-pass.js';
 import { getConversationTriage, listIdleClocks, settleConversation, unsettleConversation, type SettleReason } from '../conversation-triage-store.js';
-import { onConversationsWoken } from '../conversation-wake.js';
+import { onSettleChanged } from '../conversation-wake.js';
 import { closeOverdeckDatabase } from '../infra.js';
 import { recordMessageOrigin } from '../message-origins.js';
 import { getCachedMessages } from '../conversation-reads.js';
@@ -47,6 +47,9 @@ beforeEach(() => {
     listLiveSessions: async () => live,
     resolveTranscript: async (conv) => join(home, `${conv.name}.jsonl`),
     isWorking: async (conv) => working.has(conv.name),
+    hasOpenWork: async () => false,
+    listOpenWorkerParents: async () => new Set(),
+    listWaitingNames: async () => new Set(),
     readTranscript: vi.fn(getCachedMessages),
     looks: new Map(),
     log: vi.fn(),
@@ -65,7 +68,7 @@ describe('runConversationSettlePass wakes', () => {
     settleConversation('lead', reason, SETTLED_AT);
     noticeTurn('lead', 120);
     const listener = vi.fn();
-    const stop = onConversationsWoken(listener);
+    const stop = onSettleChanged(listener);
 
     expect((await runConversationSettlePass(deps)).woken).toEqual(['lead']);
     stop();

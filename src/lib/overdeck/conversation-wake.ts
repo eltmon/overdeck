@@ -1,6 +1,7 @@
 /**
  * PAN-7712: takes a settled conversation and the root of its thread out of
- * Settled, whatever settled it (merge, by hand, idle).
+ * Settled, whatever settled it (merge, by hand, idle), and settles one whose
+ * pull requests are finished. Both tell the listeners.
  *
  * `withMessageOrigin` loads this module in every process that delivers a
  * message, so it imports nothing that leads back to the delivery code. The
@@ -8,15 +9,15 @@
  * (services/conversation-sweeps.ts) that refreshes the list and tells clients.
  */
 import { displayRootNameOf } from './conversation-groups.js';
-import { wakeSettledConversation } from './conversation-triage-store.js';
+import { settleMergedConversation, wakeSettledConversation } from './conversation-triage-store.js';
 import { getConversationByAgentId, listConversations } from './conversations.js';
 
-type WokenListener = (names: readonly string[]) => void;
+type SettleListener = (names: readonly string[]) => void;
 
-const listeners = new Set<WokenListener>();
+const listeners = new Set<SettleListener>();
 
-/** Calls `listener` with the names each wake changed. Returns the way to stop. */
-export function onConversationsWoken(listener: WokenListener): () => void {
+/** Calls `listener` with the names that woke or settled. Returns the way to stop. */
+export function onSettleChanged(listener: SettleListener): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
@@ -54,6 +55,13 @@ export function wakeConversation(nameOrSession: string, nowMs: number = Date.now
 /** Ends exactly the settle of `settledAtMs` on a root: a later one, for example by hand, stays. */
 export function wakeSettledRoot(name: string, nowMs: number, settledAtMs: number): boolean {
   if (!wakeSettledConversation(name, nowMs, settledAtMs)) return false;
+  tellListeners([name]);
+  return true;
+}
+
+/** Settles a root as `merge`, unless something the user did after `finishedAtMs` says otherwise. */
+export function settleMergedRoot(name: string, finishedAtMs: number, nowMs: number): boolean {
+  if (!settleMergedConversation(name, finishedAtMs, nowMs)) return false;
   tellListeners([name]);
   return true;
 }

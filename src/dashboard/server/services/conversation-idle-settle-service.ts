@@ -27,15 +27,18 @@ export interface IdleSettlePatrolDeps {
   log?: (line: string) => void;
 }
 
+/** Names that wait for the user (the pending-input feed); null when the feed failed. */
+export async function listWaitingConversationNames(live: ReadonlySet<string>): Promise<ReadonlySet<string> | null> {
+  const result = await getConversationsPendingInputFeed({ resolveSessionFile, listSessionNames: async () => [...live] });
+  if (result.status !== undefined || !Array.isArray(result.body)) return null;
+  return new Set(result.body.map((row) => (row as { name: string }).name));
+}
+
 /** The sweep with the dashboard's real liveness, feed, and transcript doors. */
 function sweepWithRealDeps(): Promise<string[]> {
   return sweepIdleConversations({
     listLiveSessions: () => listLiveConversationSessions(),
-    listWaitingNames: async (live) => {
-      const result = await getConversationsPendingInputFeed({ resolveSessionFile, listSessionNames: async () => [...live] });
-      if (result.status !== undefined || !Array.isArray(result.body)) return null;
-      return new Set(result.body.map((row) => (row as { name: string }).name));
-    },
+    listWaitingNames: listWaitingConversationNames,
     resolveTranscript: resolveSessionFile,
   });
 }

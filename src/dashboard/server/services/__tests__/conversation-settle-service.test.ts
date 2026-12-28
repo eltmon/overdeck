@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { startConversationSettleService, stopConversationSettleService } from '../conversation-settle-service.js';
 
-const none = { woken: [] };
+const none = { woken: [], settled: [] };
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
@@ -44,10 +44,11 @@ describe('startConversationSettleService', () => {
     await vi.advanceTimersByTimeAsync(0);
   });
 
-  it('logs what a pass woke', async () => {
+  it('logs what a pass woke and settled', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    startConversationSettleService({ pass: async () => ({ woken: ['lead'] }) });
+    startConversationSettleService({ pass: async () => ({ woken: ['lead'], settled: ['done'] }) });
     await vi.advanceTimersByTimeAsync(45_000);
     expect(log).toHaveBeenCalledWith('[settle-pass] woke 1 conversation(s): lead');
+    expect(log).toHaveBeenCalledWith('[settle-pass] settled 1 conversation(s) whose pull requests finished: done');
   });
 });
