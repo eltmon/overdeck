@@ -207,6 +207,19 @@ describe('taking out what was counted twice', () => {
     expect(await run()).toMatchObject({ done: true, sessions: 0 });
   });
 
+  it('deletes the rows in small steps, with a pause for other writers', async () => {
+    const { run, recorded, counted } = await load();
+    const { createCostWritePacer } = await import('../../overdeck/cost-batch.js');
+    transcript(1, Array.from({ length: 8 }, () => 'a'));
+    recorded(1, 8);
+    const rowsAtPause: number[] = [];
+    const pacer = createCostWritePacer({ maxRowsPerTx: 3, maxLockHoldMs: 1, now: clock(() => {}), sleep: async () => { rowsAtPause.push(counted().rows); } });
+    expect(await run({ pacer })).toMatchObject({ done: true, entries: 7 });
+    expect(rowsAtPause.length).toBeGreaterThan(1);
+    expect(rowsAtPause.every((left, i) => (rowsAtPause[i - 1] ?? 8) - left <= 3)).toBe(true);
+    expect(counted()).toEqual(everywhere(1));
+  });
+
   it('takes a proof in place of transcripts, after the normal run', async () => {
     const { run, recorded, counted, corrected } = await load();
     for (const n of [1, 2]) recorded(n, 2);

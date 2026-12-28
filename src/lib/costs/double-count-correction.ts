@@ -4,7 +4,8 @@
  * For each session, in this order:
  * 1. what is too many goes into `double-counted.jsonl` beside the archive: the archive lines with their offset and the
  *    rows of cost_events, as one line that is on the disk before anything changes;
- * 2. the rows are deleted; the triggers of the four sums follow;
+ * 2. the rows are deleted, a few in each transaction; the triggers of the four sums follow, and the one for the days adds
+ *    up a whole day again for each row, so that all rows of a session at once would hold the lock for seconds;
  * 3. the archive lines are overwritten in place with spaces, only where exactly the copied text stands;
  * 4. a line says that this session is finished.
  * After a stop the next run does an unfinished session again from its copy; a step that was done changes nothing then.
@@ -21,6 +22,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { getSetting, setSetting } from '../overdeck/control-settings.js';
+import { createCostWritePacer, type CostWritePacer } from '../overdeck/cost-batch.js';
 import { costArchivePath, getOverdeckDatabase } from '../overdeck/infra.js';
 import { claudeProjectsRoot, listClaudeSessionSubagentTranscripts } from '../runtimes/storage/claude-code.js';
 import { repliesWithoutRequestId, replyKey, surplusEntries, type TranscriptReplies } from './double-count-proof.js';
@@ -151,13 +153,25 @@ function changeArchive(lines: readonly ArchiveLine[], action: 'check' | 'blank' 
   }
 }
 
+async function deleteRows({ session, rows }: Batch, pacer: CostWritePacer): Promise<void> {
+  const db = getOverdeckDatabase();
+  const remove = db.prepare('DELETE FROM cost_events WHERE id = ? AND session_id = ? AND request_id IS NULL AND source_file IS NULL');
+  for (let next = 0; next < rows.length;) {
+    const budgetMs = pacer.remainingBudgetMs();
+    const [first, start] = [next, pacer.now()];
+    db.transaction(() => {
+      do remove.run(rows[next++]!.id, session);
+      while (next < rows.length && next - first < pacer.pacing.maxRowsPerTx && pacer.now() - start < budgetMs);
+    })();
+    await pacer.afterCommit({ heldMs: pacer.now() - start, inserted: next - first, duplicates: 0 });
+  }
+}
+
 /** Steps 2 to 4; false when the archive was replaced and the lines are still there. */
-function takeOut(batch: Batch): boolean {
+async function takeOut(batch: Batch, pacer: CostWritePacer): Promise<boolean> {
   let lines = changeArchive(batch.lines, 'check');
   if (lines) {
-    const db = getOverdeckDatabase();
-    const remove = db.prepare('DELETE FROM cost_events WHERE id = ? AND session_id = ? AND request_id IS NULL AND source_file IS NULL');
-    db.transaction(() => { for (const row of batch.rows) remove.run(row.id, batch.session); })();
+    await deleteRows(batch, pacer);
     lines = changeArchive(batch.lines, 'blank');
   }
   appendCopy({ finished: batch.session, lines });
@@ -275,6 +289,7 @@ export async function correctDoubleCounts(opts: {
   maxMs: number;
   now?: () => number;
   proof?: ReadonlyMap<string, TranscriptReplies>;
+  pacer?: CostWritePacer;
 }): Promise<DoubleCountResult> {
   const now = opts.now ?? Date.now;
   const state = readState();
@@ -283,8 +298,9 @@ export async function correctDoubleCounts(opts: {
   if (state.restored || (state.done && !opts.proof)) return result;
 
   /** False when the archive was replaced: the next run reads it again. */
-  const finish = (batch: Batch): boolean => {
-    if (!takeOut(batch)) return false;
+  const pacer = opts.pacer ?? createCostWritePacer();
+  const finish = async (batch: Batch): Promise<boolean> => {
+    if (!await takeOut(batch, pacer)) return false;
     result.sessions += 1;
     result.entries += batch.lines.length;
     result.removedUsd += batch.usd;
@@ -303,7 +319,7 @@ export async function correctDoubleCounts(opts: {
     unfinished = finished ? undefined : batch;
     if (finished?.lines) addTo(state, batch);
   });
-  if (unfinished && !finish(unfinished)) return replaced(1);
+  if (unfinished && !await finish(unfinished)) return replaced(1);
 
   const transcripts = opts.proof ? null : transcriptsBySession(result.errors);
   const sessions = await groupsInArchive(opts.proof ?? transcripts!);
@@ -315,7 +331,7 @@ export async function correctDoubleCounts(opts: {
       const batch = makeBatch(session, sessions.get(session)!, opts.proof?.get(session) ?? await repliesWithoutRequestId(transcripts!.get(session)!));
       if (batch !== null) {
         appendCopy(batch);
-        if (!finish(batch)) return replaced(chosen.length - i);
+        if (!await finish(batch)) return replaced(chosen.length - i);
       }
     } catch (err) {
       if (err instanceof ArchiveReplaced) return replaced(chosen.length - i);

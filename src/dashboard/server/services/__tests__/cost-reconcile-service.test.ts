@@ -47,6 +47,7 @@ function agentPane(agentId: string): BackendPane {
 const BATCH = 250;
 const NOTHING_TO_CORRECT = { filesRead: 0, remaining: 0, corrected: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [] };
 const NOTHING_TO_MAKE_UP = { done: true, remaining: 0, waiting: 0, sessions: 0, requests: 0, addedUsd: 0, errors: [] };
+const NOTHING_COUNTED_TWICE = { done: true, remaining: 0, sessions: 0, entries: 0, removedUsd: 0, errors: [] };
 
 function piEvent(i: number) {
   return {
@@ -79,6 +80,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
       if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
+      if (payload.source === 'claude-double-count') return NOTHING_COUNTED_TWICE;
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
@@ -145,6 +147,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
       if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
+      if (payload.source === 'claude-double-count') return NOTHING_COUNTED_TWICE;
       if (payload.source === 'pi') {
         await onProgress!({
           events: [],
@@ -260,6 +263,7 @@ describe('cost reconcile service (PAN-6109)', () => {
         if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
       if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
+      if (payload.source === 'claude-double-count') return NOTHING_COUNTED_TWICE;
         if (payload.source === 'pi') {
           await onProgress?.({ events: [], verdicts: [] });
           return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
@@ -286,8 +290,10 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
   let home: string;
   let corrections: number;
   let makeups: number;
+  let doubles: number;
   let answer: () => Promise<unknown>;
   let makeupAnswer: () => Promise<unknown>;
+  let doublesAnswer: () => Promise<unknown>;
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'pan-7459-reconcile-service-'));
@@ -298,6 +304,8 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
     answer = async () => NOTHING_TO_CORRECT;
     makeups = 0;
     makeupAnswer = async () => NOTHING_TO_MAKE_UP;
+    doubles = 0;
+    doublesAnswer = async () => NOTHING_COUNTED_TWICE;
     mocks.getBackendPanes.mockReset().mockResolvedValue([]);
     mocks.runDashboardDbJob.mockReset().mockImplementation(async (op: string, payload?: { source: string }) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
@@ -308,6 +316,10 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
       if (payload!.source === 'claude-makeup') {
         makeups += 1;
         return makeupAnswer();
+      }
+      if (payload!.source === 'claude-double-count') {
+        doubles += 1;
+        return doublesAnswer();
       }
       return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
     });
@@ -327,9 +339,10 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
     answer = async () => ({ ...NOTHING_TO_CORRECT, filesRead: 5, remaining: 3 });
     startCostReconcileService();
     await vi.advanceTimersByTimeAsync(0);
-    expect(mocks.runDashboardDbJob.mock.calls.slice(-2)).toEqual([
+    expect(mocks.runDashboardDbJob.mock.calls.slice(-3)).toEqual([
       ['costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }],
       ['costReconcileSweep', { source: 'claude-makeup', maxMs: 30_000 }],
+      ['costReconcileSweep', { source: 'claude-double-count', maxMs: 30_000 }],
     ]);
     expect(corrections).toBe(1);
 
@@ -349,7 +362,7 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(warn).toHaveBeenCalledWith('[cost-reconciler] Claude cost correction failed:', 'disk full');
     const sources = mocks.runDashboardDbJob.mock.calls.map(([, payload]) => (payload as { source: string } | undefined)?.source);
-    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction', 'claude-makeup']);
+    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction', 'claude-makeup', 'claude-double-count']);
     // The tick counts as a full sweep, so the next one is scoped and corrects nothing.
     await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
     expect(corrections).toBe(1);
@@ -385,5 +398,30 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
     expect(makeups).toBe(1);
     await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
     expect(makeups).toBe(2);
+  });
+
+  it('takes out what was counted twice in every tick while sessions are left, and never again once it is done', async () => {
+    doublesAnswer = async () => ({ ...NOTHING_COUNTED_TWICE, done: false, remaining: 2, sessions: 3 });
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(doubles).toBe(2);
+    doublesAnswer = async () => NOTHING_COUNTED_TWICE;
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(doubles).toBe(3);
+    await vi.advanceTimersByTimeAsync(2 * FULL_SWEEP_INTERVAL_MS);
+    expect(doubles).toBe(3);
+  });
+
+  it('logs when taking out fails, after the other steps, and tries again with the next full sweep', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    doublesAnswer = async () => { throw new Error('disk full'); };
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn).toHaveBeenCalledWith('[cost-reconciler] Taking out costs that were counted twice failed:', 'disk full');
+    expect([corrections, makeups]).toEqual([1, 1]);
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(doubles).toBe(1);
+    await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
+    expect(doubles).toBe(2);
   });
 });
