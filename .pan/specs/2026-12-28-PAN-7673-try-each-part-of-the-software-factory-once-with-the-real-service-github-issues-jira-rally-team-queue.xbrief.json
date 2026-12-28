@@ -4,17 +4,17 @@
     "created": "2026-12-28T01:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7673: Try each part of the software factory once with the real service",
-    "updated": "2026-12-28T01:52:24.834Z"
+    "updated": "2026-12-28T01:52:57.345Z"
   },
   "plan": {
     "id": "pan-7673",
     "title": "Try each part of the software factory once with the real service: GitHub Issues, Jira, Rally, team queue",
-    "status": "proposed",
+    "status": "running",
     "uid": "1c407c91-f88e-4c2c-9e9c-fa1f150cd014",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T01:55:00Z",
-    "updated": "2026-12-28T01:52:24.834Z",
+    "updated": "2026-12-28T01:52:57.345Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7673",
@@ -419,5 +419,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
