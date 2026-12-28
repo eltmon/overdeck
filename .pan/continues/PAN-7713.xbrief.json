@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7713",
   "created": "2026-12-28T01:03:05.162Z",
-  "updated": "2026-12-28T01:03:05.162Z",
+  "updated": "2026-12-28T01:11:03.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "dialogs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261227-2700",
-      "claimedAt": "2026-12-28T01:03:05.162Z"
+      "claimedAt": "2026-12-28T01:03:05.162Z",
+      "doneAt": "2026-12-28T01:11:03.863Z"
+    },
+    "dialogs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:11:03.863Z"
+    },
+    "dialogs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:11:03.863Z"
+    },
+    "dialogs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:11:03.863Z"
     }
   }
 }
