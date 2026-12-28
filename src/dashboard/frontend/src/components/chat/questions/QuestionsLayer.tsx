@@ -11,6 +11,8 @@ import styles from './questions.module.css';
 
 interface QuestionsLayerProps {
   scrollRef: RefObject<HTMLElement | null>;
+  /** Stops a reveal that still runs. The timeline calls it when it goes somewhere else. */
+  revealCancelRef: RefObject<(() => void) | null>;
   visibleRange: VisibleRangeStore;
 }
 
@@ -20,17 +22,19 @@ export function QuestionsLayer(props: QuestionsLayerProps) {
   return questions && <Layer {...props} questions={questions} />;
 }
 
-function Layer({ scrollRef, visibleRange, questions }: QuestionsLayerProps & { questions: ConversationQuestionsValue }) {
-  const { conversationName, rows, markSeen, jump } = questions;
-  useSeenAnswers({ conversationName, rows, visibleRange, markSeen });
+function Layer({ scrollRef, revealCancelRef, visibleRange, questions }: QuestionsLayerProps & { questions: ConversationQuestionsValue }) {
+  const { conversationName, rows, isReady, markSeen, jump } = questions;
+  useSeenAnswers({ conversationName, rows, isReady, visibleRange, markSeen });
   const landed = jump?.state === 'found' ? jump : null;
   const nonce = landed?.request.nonce;
   const messageId = landed?.request.messageId;
   const heading = landed?.heading;
   useEffect(() => {
     if (nonce === undefined || messageId === undefined || !scrollRef.current) return;
-    return revealHeading(scrollRef.current, messageId, heading);
-  }, [nonce, messageId, heading, scrollRef]);
+    const stop = revealHeading(scrollRef.current, messageId, heading);
+    revealCancelRef.current = stop;
+    return stop;
+  }, [nonce, messageId, heading, scrollRef, revealCancelRef]);
 
   return (
     <div className={styles.layer}>

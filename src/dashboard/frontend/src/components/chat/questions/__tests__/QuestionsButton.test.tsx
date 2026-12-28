@@ -8,7 +8,8 @@ import type { Conversation } from '../../../CommandDeck/ConversationList';
 import { EmbeddedBookmarksBar } from '../../bookmarks/BookmarksButton';
 import { ConversationHeader, type ConversationHeaderProps } from '../../header/ConversationHeader';
 import { QuestionsButton } from '../QuestionsButton';
-import { answerAt, message, MESSAGES, question, renderQuestions, ROWS } from './questionsFixture';
+import type { WorkLogEntry } from '../../chat-types';
+import { answerAt, at, message, MESSAGES, question, renderQuestions, ROWS } from './questionsFixture';
 
 vi.mock('../../header/headerChanges', () => ({
   HeaderDockButtons: () => null,
@@ -88,6 +89,25 @@ describe('the requests', () => {
 
     // A paint with the same messages: scrolling, typing, another row of the list.
     await update({ messages: [...done] });
+    expect(asked()).toEqual([]);
+  });
+
+  it('one for a question in a dialog without a text, and one for its answer', async () => {
+    const { asked, update } = await renderQuestions(<QuestionsButton />);
+    asked();
+    const messages = [...MESSAGES, message('q5', 5, 'user')];
+    await update({ messages, isWorking: true });
+    asked();
+    const tool = (id: string, minute: number, extra: Partial<WorkLogEntry> = {}): WorkLogEntry => ({ id, createdAt: at(minute), label: 'x', toolTitle: 'Bash', tone: 'tool', sequence: minute, ...extra });
+    const old = tool('t0', 3, { toolTitle: 'AskUserQuestion', result: 'yes' });
+    await update({ messages, workLog: [old, tool('t1', 6)], isWorking: true });
+    expect(asked()).toEqual([]);
+    const ask = tool('t2', 7, { toolTitle: 'AskUserQuestion' });
+    await update({ messages, workLog: [old, tool('t1', 6), ask], isWorking: true });
+    expect(asked()).toHaveLength(1);
+    await update({ messages, workLog: [old, tool('t1', 6), { ...ask, result: 'Green' }, tool('t3', 8)], isWorking: true });
+    expect(asked()).toHaveLength(1);
+    await update({ messages, workLog: [old, tool('t1', 6), { ...ask, result: 'Green' }, tool('t3', 8), tool('t4', 9)], isWorking: true });
     expect(asked()).toEqual([]);
   });
 

@@ -383,7 +383,7 @@ export function ConversationPanel({
   }, [onViewModeChange, conversation.name]);
 
   const showMessages = () => { // PAN-7670: "My questions" lies over them.
-    clearSubagent();
+    if (selectedSubagentId !== null) clearSubagent();
     if (viewMode === 'terminal') handleViewMode('conversation');
   };
 
@@ -423,7 +423,7 @@ export function ConversationPanel({
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed });
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
-    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationQuestionsProvider conversationName={conversation.name} agentId={agentId} messages={headerMessages} isWorking={isWorking} onOpen={showMessages}><ConversationChangesScope conversation={conversation}><div
+    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationQuestionsProvider conversationName={conversation.name} agentId={agentId} messages={headerMessages} workLog={headerWorkLog} isWorking={isWorking} onOpen={showMessages}><ConversationChangesScope conversation={conversation}><div
       ref={panelRootRef}
       className={styles.conversationTerminal}
       data-conversation-panel=""

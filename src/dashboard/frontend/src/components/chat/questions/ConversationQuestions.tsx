@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { useQuery } from '@tanstack/react-query';
 import { countQuestions, isNewQuestion, type ConversationQuestions, type QuestionRow, type TimelineKey } from '@overdeck/contracts';
 import { fetchWithTimeout } from '../../../lib/apiFetch';
-import type { ChatMessage } from '../chat-types';
+import type { ChatMessage, WorkLogEntry } from '../chat-types';
 import type { TimelineJumpRequest, TimelineJumpState } from '../messagesTimeline/useTimelineJump';
 
 export type QuestionsFilter = 'all' | 'new' | 'waits';
@@ -83,17 +83,32 @@ async function readQuestions(path: string, signal: AbortSignal): Promise<Convers
   throw new Error('The transcript could not be read to its end');
 }
 
+interface Newest {
+  user: string | null;
+  finished: string | null;
+  /** The newest AskUserQuestion after `user`, and whether it was answered. It can come without a text. */
+  ask: string | null;
+}
+
 /** The newest message of the user side and the newest finished text, without rows that only the browser has. */
-function newestIds(messages: readonly ChatMessage[]): { user: string | null; finished: string | null } {
+function newestOf(messages: readonly ChatMessage[], workLog: readonly WorkLogEntry[]): Newest {
   let user: string | null = null;
   let finished: string | null = null;
+  let userSequence = -1;
   for (let i = messages.length - 1; i >= 0 && (user === null || finished === null); i -= 1) {
     const message = messages[i]!;
     if (message.sequence === undefined) continue;
-    if (message.role === 'user') user ??= message.id;
-    else if (message.role === 'assistant' && message.completedAt && !message.streaming) finished ??= message.id;
+    if (message.role === 'user') {
+      if (user === null) userSequence = message.sequence;
+      user ??= message.id;
+    } else if (message.role === 'assistant' && message.completedAt && !message.streaming) finished ??= message.id;
   }
-  return { user, finished };
+  for (let i = workLog.length - 1; i >= 0; i -= 1) {
+    const { id, toolTitle, sequence, result, resultBytes } = workLog[i]!;
+    if (sequence !== undefined && sequence < userSequence) break;
+    if (toolTitle === 'AskUserQuestion') return { user, finished, ask: `${id} ${result === undefined && resultBytes === undefined ? 'waits' : 'answered'}` };
+  }
+  return { user, finished, ask: null };
 }
 
 /** A read that started before a report still has the older marks, so what was seen here stays seen. */
@@ -113,18 +128,19 @@ function placeOf(row: QuestionRow, target: QuestionTarget): { messageId: string;
   return row.answer ?? row;
 }
 
-export function ConversationQuestionsProvider({ conversationName, agentId, messages, isWorking, onOpen, children }: {
+export function ConversationQuestionsProvider({ conversationName, agentId, messages, workLog, isWorking, onOpen, children }: {
   conversationName: string;
   /** Set for the panel of an agent session. */
   agentId?: string | undefined;
   messages: readonly ChatMessage[];
+  workLog: readonly WorkLogEntry[];
   isWorking: boolean;
   /** The list lies over the messages: the panel shows them. */
   onOpen: () => void;
   children: ReactNode;
 }) {
   const owner = agentId ?? conversationName;
-  const { user, finished } = newestIds(messages);
+  const { user, finished, ask } = newestOf(messages, workLog);
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['conversation-questions', agentId ? 'agent' : 'conversation', owner],
     queryFn: ({ signal }) => readQuestions(
@@ -138,19 +154,19 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     refetchOnReconnect: true,
   });
 
-  // A new message, or a finished turn. While the agent works, its texts before tool calls answer nothing.
-  const askedRef = useRef<{ owner: string; user: string | null; finished: string | null } | null>(null);
+  // A new message, a question in a dialog or its answer, or a finished turn. While the agent works, its texts before tool calls answer nothing.
+  const askedRef = useRef<(Newest & { owner: string }) | null>(null);
   useEffect(() => {
     if (user === null && finished === null) return;
     const asked = askedRef.current;
-    if (asked?.owner === owner && asked.user === user && (isWorking || asked.finished === finished)) return;
-    askedRef.current = { owner, user, finished };
+    if (asked?.owner === owner && asked.user === user && asked.ask === ask && (isWorking || asked.finished === finished)) return;
+    askedRef.current = { owner, user, finished, ask };
     // The first read of a conversation is the query's own.
     if (asked?.owner === owner) void refetch();
-  }, [owner, user, finished, isWorking, refetch]);
+  }, [owner, user, finished, ask, isWorking, refetch]);
 
-  const [seen, setSeen] = useState<ReadonlySet<string>>(NONE);
-  const rows = withSeen(data?.rows ?? NO_ROWS, seen);
+  const [seen, setSeen] = useState<{ owner: string; ids: ReadonlySet<string> }>({ owner, ids: NONE });
+  const rows = withSeen(data?.rows ?? NO_ROWS, seen.ids);
   const counts = countQuestions(rows);
   const [view, setView] = useState<{ owner: string; isOpen: boolean; filter: QuestionsFilter; keptNew: ReadonlySet<string> }>(
     { owner, isOpen: false, filter: 'all', keptNew: NONE });
@@ -159,7 +175,7 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
   if (view.owner !== owner) {
     setView({ owner, isOpen: false, filter: 'all', keptNew: NONE });
     setJump(null);
-    setSeen(NONE);
+    setSeen({ owner, ids: NONE });
   }
   const buttonRef = useRef<HTMLButtonElement>(null);
   const nonceRef = useRef(0);
@@ -179,7 +195,8 @@ export function ConversationQuestionsProvider({ conversationName, agentId, messa
     rows,
     tracksSeen: data?.tracksSeen ?? false,
     isReady: data !== undefined && !isFetching,
-    markSeen: (answerIds) => setSeen((previous) => new Set([...previous, ...answerIds])),
+    // A report can end after another conversation was chosen. A fork has the same message ids.
+    markSeen: (answerIds) => setSeen((previous) => (previous.owner === owner ? { owner, ids: new Set([...previous.ids, ...answerIds]) } : previous)),
     counts,
     isOpen: view.isOpen,
     filter: view.filter,

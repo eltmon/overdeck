@@ -4,7 +4,7 @@ import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import type { ConversationQuestions, QuestionAnswer, QuestionRow, TimelineKey } from '@overdeck/contracts';
-import type { ChatMessage } from '../../chat-types';
+import type { ChatMessage, WorkLogEntry } from '../../chat-types';
 import { ConversationQuestionsProvider } from '../ConversationQuestions';
 
 export const at = (minute: number): string => new Date(2026, 11, 27, 10, minute).toISOString();
@@ -38,6 +38,7 @@ export const MESSAGES = [message('q1', 1, 'user'), message('a2', 2, 'assistant')
 
 interface PanelProps {
   messages?: readonly ChatMessage[];
+  workLog?: readonly WorkLogEntry[];
   isWorking?: boolean;
   name?: string;
   agentId?: string;
@@ -62,9 +63,9 @@ export async function renderQuestions(children: ReactNode, options: PanelProps &
     return server.answer();
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const ui = ({ messages = MESSAGES, isWorking = false, name = 'conv-a', agentId }: PanelProps) => (
+  const ui = ({ messages = MESSAGES, workLog = [], isWorking = false, name = 'conv-a', agentId }: PanelProps) => (
     <QueryClientProvider client={client}>
-      <ConversationQuestionsProvider conversationName={name} agentId={agentId} messages={messages} isWorking={isWorking} onOpen={server.onOpen}>
+      <ConversationQuestionsProvider conversationName={name} agentId={agentId} messages={messages} workLog={workLog} isWorking={isWorking} onOpen={server.onOpen}>
         {children}
       </ConversationQuestionsProvider>
     </QueryClientProvider>

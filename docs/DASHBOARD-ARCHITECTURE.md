@@ -1315,11 +1315,12 @@ door that does not exist; a real record read door would be a separate change.
     false. For a Claude transcript the `conversationQuestions` worker job
     (`services/conversation/questions-job.ts`) advances the transcript index, reads
     `transcript_facts` and pairs them; for other harnesses `questions.ts` builds the same
-    facts from the parsed messages. The rules are pure, in
+    facts from the parsed messages, the turn ends of the file (`turn-ends.ts`), and the
+    messages before the window of a long Codex rollout. The rules are pure, in
     `src/lib/overdeck/conversation-questions/` (`text.ts`, `match.ts`), and call no model.
     `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
-    new user message, after a finished turn and when the window comes back, never on a
-    scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
+    new user message, for a question in a dialog and its answer, after a finished turn and
+    when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
     a context of its own.
   - Sender rule (PAN-7670): an agent can clear `OVERDECK_AGENT_ID`, so `pan tell` from
     inside a harness (`isInsideHarness`, `src/lib/harness-process.ts`) without that id is

@@ -15,7 +15,7 @@ function Row() {
   rowRenders();
   return null;
 }
-const ui = () => <><QuestionsButton /><Row /><QuestionsLayer scrollRef={{ current: null }} visibleRange={visibleRange} /></>;
+const ui = () => <><QuestionsButton /><Row /><QuestionsLayer scrollRef={{ current: null }} revealCancelRef={{ current: null }} visibleRange={visibleRange} /></>;
 const button = () => screen.getByRole('button', { name: /^My questions/ }).textContent;
 const show = (first: number, last: number) => act(() => visibleRange.set({ first: keyOf(`x${first}`, first), last: keyOf(`x${last}`, last) }));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -125,6 +125,22 @@ describe('the reports', () => {
     await wait(100);
     expect(reports).toHaveLength(2);
     expect(button()).toBe('My questions2 new, 1 waits for you');
+  });
+
+  it('mark nothing in another conversation that was chosen meanwhile', async () => {
+    const { reports, server, update } = await renderQuestions(ui());
+    let taken!: (response: Response) => void;
+    server.report = () => new Promise<Response>((resolve) => { taken = resolve; }) as unknown as Response;
+    enter();
+    show(8, 20);
+    await wait(1000);
+    expect(reports).toHaveLength(1);
+    // A fork has the same message ids.
+    await update({ name: 'conv-b' });
+    expect(button()).toBe('My questions3 new, 1 waits for you');
+    await act(async () => { taken(Response.json({ unread: false, markedUnread: false })); });
+    await wait(0);
+    expect(button()).toBe('My questions3 new, 1 waits for you');
   });
 
   it('stop where this browser may not report', async () => {

@@ -14,6 +14,7 @@ const visibleRange = createVisibleRange();
 const land = vi.fn();
 const loadOlderUntil = vi.fn();
 const root = document.createElement('div');
+const revealCancelRef: { current: (() => void) | null } = { current: null };
 const scrolls: string[] = [];
 let loaded: string[];
 let hasOlder: boolean;
@@ -29,7 +30,7 @@ function Timeline() {
     return { kind: 'message', id, createdAt: own.createdAt, message: own } as MessagesTimelineRow;
   });
   useTimelineJump({ request: jump?.request ?? null, settle: (nonce, state) => jump?.settle(nonce, state), rows, hasOlder, loadOlderUntil, land });
-  return <><QuestionsButton /><QuestionsLayer scrollRef={{ current: root }} visibleRange={visibleRange} /></>;
+  return <><QuestionsButton /><QuestionsLayer scrollRef={{ current: root }} revealCancelRef={revealCancelRef} visibleRange={visibleRange} /></>;
 }
 
 const list = () => screen.queryByRole('dialog', { name: 'My questions' });
@@ -51,6 +52,8 @@ beforeEach(() => {
   loaded = ['q1', 'a2', 'q10', 'a12', 'q30', 'a31', 'a44', 'q50'];
   hasOlder = false;
   visibleRange.set(null);
+  // A row that is not in the document is not scrolled to again.
+  document.body.append(root);
   root.innerHTML = `
     <div data-search-row-id="a12">Yes</div>
     <div data-search-row-id="a31"><h2 data-name="garage">1. Garage</h2><p><strong data-name="roof">2. Roof:</strong> prices</p></div>`;
@@ -62,6 +65,7 @@ beforeEach(() => {
   }
 });
 afterEach(() => {
+  root.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -98,13 +102,28 @@ describe('a click on a row', () => {
     expect(new Set(scrolls)).toEqual(new Set(['a31']));
   });
 
-  it.each(['wheel', 'touchmove'])('does not move the timeline again after a %s of the operator', async (type) => {
+  it('moves the timeline again when the rows above were measured', async () => {
+    await openList();
+    click(/Garage/);
+    await wait(50);
+    scrolls.length = 0;
+    await wait(300);
+    expect(scrolls).toEqual(['garage']);
+  });
+
+  it.each([
+    ['a wheel', () => root.dispatchEvent(new Event('wheel'))],
+    ['a finger', () => root.dispatchEvent(new Event('touchmove'))],
+    ['the scrollbar', () => root.dispatchEvent(new Event('pointerdown'))],
+    ['a key', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))],
+    ['a jump of the timeline', () => revealCancelRef.current?.()],
+  ])('does not move the timeline again after %s', async (_name, scroll) => {
     await openList();
     click(/Garage/);
     await wait(50);
     expect(scrolls).not.toEqual([]);
     scrolls.length = 0;
-    root.dispatchEvent(new Event(type));
+    scroll();
     await wait(300);
     expect(scrolls).toEqual([]);
   });

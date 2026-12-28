@@ -20,9 +20,11 @@ export function newAnswersOf(rows: readonly QuestionRow[]): QuestionAnswer[] {
   return [...answers.values()];
 }
 
-export function useSeenAnswers({ conversationName, rows, visibleRange, markSeen }: {
+export function useSeenAnswers({ conversationName, rows, isReady, visibleRange, markSeen }: {
   conversationName: string;
   rows: readonly QuestionRow[];
+  /** While the rows are read again nothing is reported: the line after an absence first says what was new. */
+  isReady: boolean;
   visibleRange: VisibleRangeStore;
   markSeen: (answerIds: readonly string[]) => void;
 }): void {
@@ -33,6 +35,7 @@ export function useSeenAnswers({ conversationName, rows, visibleRange, markSeen 
   const sendingRef = useRef(new Set<string>());
 
   useEffect(() => {
+    if (!isReady) return;
     const since = sinceRef.current;
     const sending = sendingRef.current;
     const answers = isViewed ? newAnswersOf(rows) : [];
@@ -80,5 +83,5 @@ export function useSeenAnswers({ conversationName, rows, visibleRange, markSeen 
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [conversationName, isViewed, markSeen, queryClient, rows, visibleRange]);
+  }, [conversationName, isReady, isViewed, markSeen, queryClient, rows, visibleRange]);
 }

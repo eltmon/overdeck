@@ -24,8 +24,8 @@ function rowIndexOf(rows: readonly MessagesTimelineRow[], { messageId, key, kind
   if (kind !== 'compaction') {
     const own = rows.findIndex((row) => row.kind === 'message' && row.message.id === messageId);
     if (own >= 0 || !isPlace || !key) return own;
-    for (let i = rows.length - 1; i >= 0; i -= 1) if (rows[i]!.createdAt && rows[i]!.createdAt! <= key[0]) return i;
-    return -1;
+    // The working indicator has the time of the newest entry, and is no place.
+    return rows.findLastIndex((row) => row.kind !== 'working' && row.createdAt && row.createdAt <= key[0]);
   }
   const divider = rows.findIndex((row) => row.kind === 'compact-boundary' && row.boundary.id === messageId);
   if (divider >= 0 || !key) return divider;

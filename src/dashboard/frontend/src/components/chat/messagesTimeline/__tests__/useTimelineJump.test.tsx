@@ -84,6 +84,11 @@ describe('useTimelineJump (PAN-7204)', () => {
       expect(setup({ request: request(1), rows: [row(1), row(4)] }).land.mock.calls).toEqual([[1, 'row-4']]);
     });
 
+    it('never lands on the working indicator', () => {
+      const working: MessagesTimelineRow = { kind: 'working', id: 'working-indicator', createdAt: at(5) };
+      expect(setup({ request: request(1), rows: [row(1), row(5), working] }).land.mock.calls).toEqual([[1, 'row-5']]);
+    });
+
     it('prefers the message itself, and loads older rows when its place is not loaded', () => {
       expect(setup({ request: { ...request(1), messageId: 'm1' }, rows: [row(1), row(4)] }).land.mock.calls).toEqual([[0, 'row-1']]);
       const { land, loadOlderUntil } = setup({ request: request(1), rows: [row(8)], hasOlder: true });

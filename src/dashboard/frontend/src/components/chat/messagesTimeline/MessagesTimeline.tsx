@@ -753,7 +753,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         jump={barJump}
       />
     )}
-    {messageBarsEnabled && <QuestionsLayer scrollRef={scrollContainerRef} visibleRange={visibleRange} />}
+    {messageBarsEnabled && <QuestionsLayer scrollRef={scrollContainerRef} revealCancelRef={passageRevealCancelRef} visibleRange={visibleRange} />}
 
     {citationsEnabled && conversationName && (
       <CiteSelectionLayer conversationName={conversationName} rootRef={scrollContainerRef} />

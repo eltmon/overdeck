@@ -10,6 +10,8 @@ const MAX_FRAMES = 10;
 const AGAIN_MS = 150;
 /** Room for the "Answer to" line. */
 const TOP_PX = 48;
+/** What the operator does to scroll: the wheel, a finger, the scrollbar, and the keys, which go to the focus. */
+const OWN_SCROLL = ['wheel', 'touchmove', 'pointerdown'] as const;
 
 /** As `headingOf` on the server gives it: one line, without its number and a colon at its end. */
 const nameOf = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(/^\d+[.)]\s*/, '').replace(/:$/, '');
@@ -44,10 +46,10 @@ export function revealHeading(root: HTMLElement, rowId: string, heading: string 
   const stop = () => {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
-    root.removeEventListener('wheel', stop);
-    root.removeEventListener('touchmove', stop);
+    for (const type of OWN_SCROLL) root.removeEventListener(type, stop);
+    root.ownerDocument.removeEventListener('keydown', stop);
   };
-  root.addEventListener('wheel', stop, { passive: true });
-  root.addEventListener('touchmove', stop, { passive: true });
+  for (const type of OWN_SCROLL) root.addEventListener(type, stop, { passive: true });
+  root.ownerDocument.addEventListener('keydown', stop);
   return stop;
 }

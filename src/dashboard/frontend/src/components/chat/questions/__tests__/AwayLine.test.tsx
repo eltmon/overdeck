@@ -15,7 +15,7 @@ function Jump() {
   const questions = useConversationQuestions();
   return <button type="button" onClick={() => questions?.jumpTo(questions.rows[0]!, 'answer')}>jump</button>;
 }
-const ui = () => <><QuestionsButton /><Jump /><QuestionsLayer scrollRef={{ current: null }} visibleRange={visibleRange} /></>;
+const ui = () => <><QuestionsButton /><Jump /><QuestionsLayer scrollRef={{ current: null }} revealCancelRef={{ current: null }} visibleRange={visibleRange} /></>;
 
 // What the operator acted on is remembered for each conversation, so each test has its own.
 let name = '';
@@ -81,6 +81,21 @@ describe('the line', () => {
     await act(async () => { answer(Response.json({ complete: true, tracksSeen: true, rows: ROWS })); });
     await wait(0);
     expect(line()).toMatch(/3 new answers/);
+  });
+
+  it('counts an answer that is on screen during a slow read, which is not reported before', async () => {
+    const { server, update, reports } = await open();
+    let answer!: (response: Response) => void;
+    server.answer = () => new Promise<Response>((resolve) => { answer = resolve; }) as unknown as Response;
+    await update({ name, messages: [...MESSAGES, message('q60', 60, 'user')] });
+    act(() => visibleRange.set({ first: keyOf('x', 8), last: keyOf('x', 20) }));
+    await enter();
+    await wait(3000);
+    expect(reports).toEqual([]);
+    await act(async () => { answer(Response.json({ complete: true, tracksSeen: true, rows: ROWS })); });
+    await wait(1000);
+    expect(line()).toMatch(/3 new answers/);
+    expect(reports).toEqual([{ action: 'seen', answers: ['a12'] }]);
   });
 
   it('keeps its counts while answers are seen, and does not come while the operator reads', async () => {
