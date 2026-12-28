@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7672",
   "created": "2026-12-28T01:26:35.555Z",
-  "updated": "2026-12-28T01:26:35.555Z",
+  "updated": "2026-12-28T01:29:55.154Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "chat-contract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7672",
-      "claimedAt": "2026-12-28T01:26:35.555Z"
+      "claimedAt": "2026-12-28T01:26:35.555Z",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
+    },
+    "chat-contract.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:29:55.154Z"
     }
   }
 }
