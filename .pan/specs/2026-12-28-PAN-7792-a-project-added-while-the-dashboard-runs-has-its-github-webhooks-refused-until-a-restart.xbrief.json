@@ -4,17 +4,17 @@
     "created": "2026-12-28T14:39:08Z",
     "author": "overdeck/0.102.0",
     "description": "Plan for PAN-7792: A project added while the dashboard runs has its GitHub webhooks refused until a restart",
-    "updated": "2026-12-28T14:44:43.181Z"
+    "updated": "2026-12-28T14:45:05.099Z"
   },
   "plan": {
     "id": "pan-7792",
     "title": "A project added while the dashboard runs has its GitHub webhooks refused until a restart",
-    "status": "proposed",
+    "status": "running",
     "uid": "77fb92eb-0455-48d8-a8f5-8ce223ac9ee2",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T14:39:08Z",
-    "updated": "2026-12-28T14:44:43.181Z",
+    "updated": "2026-12-28T14:45:05.099Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7792",
@@ -221,5 +221,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
