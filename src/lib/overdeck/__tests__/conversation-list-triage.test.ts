@@ -1,4 +1,4 @@
-/** PAN-4639 WI-3: the list enrichment carries settledAt/settleReason/snoozedUntil. PAN-7562: and workedIssues. */
+/** PAN-7712: what a merge says on the row. PAN-4639 WI-3: the list enrichment carries settledAt/settleReason/snoozedUntil. PAN-7562: and workedIssues. */
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,10 +17,15 @@ vi.mock('../conversation-liveness.js', async (importOriginal) => ({
   conversationHarnessAlive: vi.fn(async () => false),
 }));
 const workedIssues = vi.hoisted(() => vi.fn(async () => new Map<string, unknown>()));
-vi.mock('../worked-issues.js', () => ({ readWorkedIssues: workedIssues }));
+vi.mock('../worked-issues.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../worked-issues.js')>()),
+  readWorkedIssues: workedIssues,
+}));
 
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation } = await import('../conversations.js');
+const { linkConversationPullRequest, setPullRequestLinkSnapshot } = await import('../conversation-pull-requests.js');
+const { setIssueNeedSource } = await import('../conversation-issue-need.js');
 const { settleConversation, snoozeConversation } = await import('../conversation-triage-store.js');
 const { getEnrichedConversationList, invalidateConversationListEnrichmentCache } = await import('../conversation-list.js');
 
@@ -82,5 +87,40 @@ describe('conversation list worked issues (PAN-7562)', () => {
 
     workedIssues.mockRejectedValueOnce(new Error('no projects.yaml'));
     for (const row of await read()) expect(row).not.toHaveProperty('workedIssues');
+  });
+});
+
+describe('conversation list after a merge (PAN-7712)', () => {
+  const MERGED_AT = '2026-12-27T18:46:42.000Z';
+  const rows = async () => {
+    invalidateConversationListEnrichmentCache();
+    const all = (await getEnrichedConversationList(500, 0)) as Array<Record<string, unknown>>;
+    return (name: string) => all.find((row) => row.name === name)!;
+  };
+  const merged = (name: string, number: number, mergedAt = MERGED_AT) => {
+    const key = { host: 'github.com', repository: 'eltmon/overdeck', number };
+    linkConversationPullRequest(name, { ...key, url: `https://github.com/eltmon/overdeck/pull/${number}` }, 'created', Date.parse(MERGED_AT) - 60_000);
+    setPullRequestLinkSnapshot(key, {
+      state: 'merged', isDraft: false, title: 't', headBranch: `feature/pan-${number}`, baseBranch: 'main', reviewState: 'none', checks: 'green',
+      mergeable: null, additions: null, deletions: null, changedFiles: null, author: null, updatedAt: null, mergedAt, closedAt: null, syncedAt: mergedAt,
+    });
+  };
+  const create = (name: string, parentName?: string) =>
+    createConversation({ name, tmuxSession: `conv-${name}`, cwd: TEST_HOME, workspaceId: null, ...(parentName ? { parentName } : {}) });
+
+  it('puts the need of a merged issue on the open root of the thread, also when a successor made the pull request', async () => {
+    const need = { issueId: 'PAN-7801', text: 'PAN-7801 does not close by itself: x.', details: 'why' };
+    setIssueNeedSource((issueId) => (issueId === 'PAN-7801' ? need : null));
+    create('needy');
+    create('needy-successor', 'needy');
+    merged('needy-successor', 7801);
+    let row = await rows();
+    expect(row('needy').issueNeed).toEqual(need);
+    expect(row('needy-successor')).not.toHaveProperty('issueNeed');
+
+    settleConversation('needy', 'manual', Date.now());
+    row = await rows();
+    expect(row('needy')).not.toHaveProperty('issueNeed');
+    setIssueNeedSource(null);
   });
 });

@@ -161,7 +161,7 @@ function threadRowEstimate(row: ThreadRow<Conversation>): number {
   if (row.kind === 'lane') return 40;
   if (row.kind === 'branch') return 37;
   if (row.kind === 'archive-line' || row.kind === 'archive-state') return 22;
-  const hasNote = Boolean(row.conv.approvalWaitingSince || (row.conv.forkFallbackReason && !row.conv.forkStatus) || row.conv.transcriptMissing);
+  const hasNote = Boolean(row.conv.approvalWaitingSince || row.conv.issueNeed || (row.conv.forkFallbackReason && !row.conv.forkStatus) || row.conv.transcriptMissing);
   return 43 + (row.summary ? 16 : 0) + (hasNote ? 15 : 0);
 }
 

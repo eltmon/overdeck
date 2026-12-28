@@ -19,6 +19,7 @@ import {
   conversationSessionAliveFromState,
 } from './conversation-runtime.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
+import { threadFieldsByRoot } from './conversation-thread-fields.js';
 import { withApprovalWaits } from './conversation-approval-waits.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
@@ -277,6 +278,8 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
   const pullRequestLinks = listPullRequestLinksForConversations(conversations.map((conv) => conv.name));
   // PAN-4639: one query for the whole page's triage state, never one per row.
   const triage = listConversationTriage(conversations.map((conv) => conv.name));
+  // PAN-7712: what the finished pull requests of a thread say on its root.
+  const threadFields = threadFieldsByRoot(conversations, pullRequestLinks, triage);
   // PAN-7135: one query for the whole page's read times, never one per row.
   const readMarks = listReadMarks(conversations.map((conv) => conv.name));
   // PAN-4657: one query for the whole page's schedule summaries, never one per row.
@@ -409,6 +412,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         runningBackgroundTaskCount,
         newsAtMs, // PAN-7135: withCurrentRows turns it into `unread` and drops it.
         ...(triage.get(row.name) ?? EMPTY_CONVERSATION_TRIAGE),
+        ...threadFields.get(row.name),
         ...(schedules.get(row.name) ?? EMPTY_SCHEDULE_SUMMARY),
         ...(row.laneKey ? lanes.get(row.name) ?? {} : {}),
         ...(workedIssues.has(row.name) ? { workedIssues: workedIssues.get(row.name) } : {}),

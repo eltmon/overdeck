@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setConversationsAutoSettleOnMerge } from '../control-settings.js';
 import { finishedPullRequests } from '../conversation-finished-prs.js';
+import { setIssueNeedSource, type IssueNeed } from '../conversation-issue-need.js';
 import { linkConversationPullRequest, listConversationPullRequests, setPullRequestLinkSnapshot, unlinkConversationPullRequest } from '../conversation-pull-requests.js';
 import { runConversationSettlePass, type SettlePassDeps } from '../conversation-settle-pass.js';
 import {
@@ -284,6 +285,63 @@ describe('what holds the settle', () => {
     for (const name of Object.keys(changes)) merged(name);
     const listWaitingNames = async () => { for (const change of Object.values(changes)) change(); return waiting; };
     expect((await runConversationSettlePass({ ...deps, now: () => NOW, listWaitingNames })).settled).toEqual([]);
+  });
+});
+
+describe('an issue that needs somebody', () => {
+  const need: IssueNeed = { issueId: 'PAN-7693', text: 'PAN-7693 does not close by itself.', details: 'why' };
+  let held: Set<string>;
+  /** The pull request of `name` merged from the branch of PAN-7693. */
+  function mergedFor(name: string): void {
+    conversation(name);
+    link(name, 7693);
+    setPullRequestLinkSnapshot(key(7693), snapshot({ state: 'merged', mergedAt: iso(MERGED_AT), headBranch: 'feature/pan-7693' }));
+  }
+  beforeEach(() => {
+    held = new Set();
+    setIssueNeedSource((issueId) => (held.has(issueId) ? need : null));
+  });
+  afterEach(() => setIssueNeedSource(null));
+
+  it('wakes a thread that its merge settled, once: not again in the next pass, after a settle by hand, or after a restart', async () => {
+    mergedFor('lead');
+    expect(await pass()).toEqual(['lead']);
+    held.add('PAN-7693');
+    // It needs no terminal backend to answer.
+    const woken = await runConversationSettlePass({ ...deps, now: () => NOW + MINUTE, listLiveSessions: async () => null });
+    expect(woken).toEqual({ woken: ['lead'], settled: [] });
+
+    deps.looks = new Map();
+    expect(await runConversationSettlePass({ ...deps, now: () => NOW + 2 * MINUTE })).toEqual({ woken: [], settled: [] });
+    settleConversation('lead', 'manual', NOW + 3 * MINUTE);
+    expect(await runConversationSettlePass({ ...deps, now: () => NOW + 4 * MINUTE })).toEqual({ woken: [], settled: [] });
+    expect(getConversationTriage('lead')?.settleReason).toBe('manual');
+  });
+
+  it('keeps a finished thread open, until the problem is gone', async () => {
+    mergedFor('lead');
+    held.add('PAN-7693');
+    expect(await pass()).toEqual([]);
+    held.clear();
+    expect(await pass()).toEqual(['lead']);
+  });
+
+  it('wakes also when another pull request was linked after the settle', async () => {
+    mergedFor('lead');
+    await pass();
+    link('lead', 7700, NOW + SECOND);
+    open(7700);
+    held.add('PAN-7693');
+    expect((await runConversationSettlePass({ ...deps, now: () => NOW + MINUTE })).woken).toEqual(['lead']);
+  });
+
+  it('leaves idle settles and threads of other issues alone', async () => {
+    mergedFor('idle');
+    settleConversation('idle', 'idle', NOW);
+    conversation('other');
+    settleConversation('other', 'merge', NOW);
+    held.add('PAN-7693');
+    expect((await runConversationSettlePass({ ...deps, now: () => NOW + MINUTE })).woken).toEqual([]);
   });
 });
 

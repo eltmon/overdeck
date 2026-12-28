@@ -115,7 +115,7 @@ function OwnerChip({ conv }: { conv: Conversation }) {
   );
 }
 
-/** The optional note lines: an approval wait, a failed handoff, a lost transcript, an offline machine. */
+/** The optional note lines: an approval wait, a merged issue that needs somebody, a failed handoff, a lost transcript, an offline machine. */
 function Notes({ conv, status }: { conv: Conversation; status: ConversationStatus }) {
   const offline = isOfflineLinked(conv);
   const saved = conv.savedCopyName ? hhmm(conv.savedCopyAt) : null;
@@ -124,6 +124,11 @@ function Notes({ conv, status }: { conv: Conversation; status: ConversationStatu
       {status.approvalWait && (
         <span className={`${css.note} ${css.noteNeedsYou}`} data-note="approval" title={status.approvalWait}>
           <span>{status.approvalWait}</span>
+        </span>
+      )}
+      {conv.issueNeed && (
+        <span className={`${css.note} ${css.noteNeedsYou}`} data-note="issue-need" title={conv.issueNeed.details}>
+          <span>{conv.issueNeed.text}</span>
         </span>
       )}
       {conv.forkFallbackReason && !conv.forkStatus && (

@@ -96,6 +96,15 @@ describe('ConversationRowContent: where every signal goes', () => {
     expect(note.className).toMatch(/noteNeedsYou/);
   });
 
+  it('a merged issue that needs somebody: a note line in the needs-you foreground, the full reason on hover', () => {
+    const c = conv({ issueNeed: { issueId: 'PAN-7693', text: 'PAN-7693 is merged, but its deployment failed.', details: 'the build failed' } });
+    const { container } = render(<ConversationRowContent row={rowOf(c)} status={statusOf(c)} now={NOW} />);
+    const note = container.querySelector('[data-note="issue-need"]')!;
+    expect(note.textContent).toBe('PAN-7693 is merged, but its deployment failed.');
+    expect(note.getAttribute('title')).toBe('the build failed');
+    expect(note.className).toMatch(/noteNeedsYou/);
+  });
+
   it.each([['archive', 'Archiving…'], ['stop', 'Stopping…']] as const)('%s pending: replaces the meta line items', (leaving, text) => {
     const { meta } = draw(conv({ totalCost: 2 }), {}, { leaving });
     expect(meta.textContent).toBe(text);

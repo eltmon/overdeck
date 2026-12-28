@@ -53,6 +53,21 @@ export function groupByDisplayRoot<T extends GroupableRow>(rows: readonly T[]): 
   return groups;
 }
 
+/** The members of one group (root first) whose pull requests are the thread's own: the root and its successors, not lanes, critics or what follows them. */
+export function ownMembersOf<T extends GroupableRow & { laneKey: string | null }>(members: readonly T[]): T[] {
+  const ids = new Set(members.map((member) => member.id));
+  const own = new Set([members[0]!.id]);
+  // Members come in any order, so go on until a round adds nobody.
+  for (let before = 0; before < own.size;) {
+    before = own.size;
+    for (const member of members) {
+      const parentId = displayParentIdOf(member, ids);
+      if (!member.laneKey && member.criticOfConversationId === null && parentId !== null && own.has(parentId)) own.add(member.id);
+    }
+  }
+  return members.filter((member) => own.has(member.id));
+}
+
 /** PAN-5611 D1: the display root's name for `name` among `rows`, or `name` when it is not listed. */
 export function displayRootNameOf(name: string, rows: readonly LegacyConversation[]): string {
   const byId = new Map<number, LegacyConversation>();

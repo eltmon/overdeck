@@ -15,7 +15,9 @@ import type { RestartStatus } from '../../../../lib/restart-status.js';
 import {
   FAILED_VISIBLE_MS,
   createDeployProgressObserver,
+  currentDeployProjection,
   deriveDeployProjection,
+  initDeployProgress,
   readLogTail,
   withReleaseHolds,
   type DeployObservation,
@@ -282,5 +284,26 @@ describe('release holds on the deploy chip (PAN-6518)', () => {
     expect(withReleaseHolds(input, [hold]).web?.phase).toBe('failed');
     expect(input).toEqual({});
     expect(withReleaseHolds(input, [])).toBe(input);
+  });
+});
+
+describe('currentDeployProjection (PAN-7712)', () => {
+  it('holds what the last tick derived', async () => {
+    let lockHolder: RestartLockHolder | null = null;
+    let tick = () => {};
+    expect(currentDeployProjection()).toEqual({});
+    await initDeployProgress({
+      readLockHolder: async () => lockHolder,
+      readGate: async () => idleGate,
+      readLastStatus: async () => null,
+      resolveProjectKey: async () => 'overdeck',
+      resolveLogPath: async () => undefined,
+      emit: async () => true,
+      now: () => T0,
+      setIntervalFn: ((fn: () => void) => { tick = fn; return { unref() {} }; }) as unknown as typeof setInterval,
+    });
+    lockHolder = holder;
+    tick();
+    await vi.waitFor(() => expect(currentDeployProjection().overdeck?.phase).toBe('building'));
   });
 });

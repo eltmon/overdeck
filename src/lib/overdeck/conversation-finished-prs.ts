@@ -9,20 +9,24 @@ export interface FinishedPullRequest {
 
 const wholeSecond = (iso: string): number => Math.floor(Date.parse(iso) / 1000) * 1000;
 
+/** NaN while it is open, was never read, or has no date. */
+function finishTime({ snapshot }: PullRequestLink): number {
+  return !snapshot || snapshot.state === 'open' ? NaN : wholeSecond(snapshot.mergedAt ?? snapshot.closedAt ?? snapshot.updatedAt ?? '');
+}
+
 /**
- * The finished pull requests, newest first. Null while one that is linked is
- * open, was never read, or has no date. One that was linked after its finish is
- * a reference, not work of this conversation: it neither counts nor holds.
+ * The finished pull requests that count, newest first. One that was linked
+ * after its finish is a reference, not work of this conversation.
  */
+export function countedPullRequests(links: readonly PullRequestLink[]): FinishedPullRequest[] {
+  return links
+    .filter((link) => link.dismissedAt === null)
+    .map((link) => ({ link, finishedAtMs: finishTime(link) }))
+    .filter(({ link, finishedAtMs }) => wholeSecond(link.linkedAt) <= finishedAtMs)
+    .sort((a, b) => b.finishedAtMs - a.finishedAtMs);
+}
+
+/** `countedPullRequests`, or null while any linked one is not known to be finished. */
 export function finishedPullRequests(links: readonly PullRequestLink[]): FinishedPullRequest[] | null {
-  const finished: FinishedPullRequest[] = [];
-  for (const link of links) {
-    if (link.dismissedAt !== null) continue;
-    if (!link.snapshot || link.snapshot.state === 'open') return null;
-    const { mergedAt, closedAt, updatedAt } = link.snapshot;
-    const finishedAtMs = wholeSecond(mergedAt ?? closedAt ?? updatedAt ?? '');
-    if (Number.isNaN(finishedAtMs)) return null;
-    if (wholeSecond(link.linkedAt) <= finishedAtMs) finished.push({ link, finishedAtMs });
-  }
-  return finished.sort((a, b) => b.finishedAtMs - a.finishedAtMs);
+  return links.some((link) => link.dismissedAt === null && Number.isNaN(finishTime(link))) ? null : countedPullRequests(links);
 }

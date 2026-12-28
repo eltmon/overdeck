@@ -10,6 +10,10 @@
  * nobody wrote since the last finish, and no question waits. This is a rule over
  * stored facts, so a thread that was busy at the merge settles in a later pass.
  *
+ * While a merged issue of the thread needs a person (`issueNeedOf`), no merge
+ * settles it, and one that a merge settled wakes. The wake restarts the clock
+ * that the merge rule compares with, so one problem wakes a thread only once.
+ *
  * The database is asked first. A transcript is opened only for a thread that is
  * still in question, and only when it changed since the last look. A read that
  * fails, or liveness that is unknown, changes nothing: the next pass asks again.
@@ -26,7 +30,8 @@ import { isFlywheelConversationName } from '../flywheel/constants.js';
 import { isConversationsAutoSettleOnMerge } from './control-settings.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
 import { finishedPullRequests } from './conversation-finished-prs.js';
-import { displayParentIdOf, groupByDisplayRoot } from './conversation-groups.js';
+import { groupByDisplayRoot, ownMembersOf } from './conversation-groups.js';
+import { issueNeedOf } from './conversation-issue-need.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
 import type { getCachedMessages } from './conversation-reads.js';
 import { autoSettlesOnMerge, listConversationTriage, listIdleClocks, type IdleClock } from './conversation-triage-store.js';
@@ -97,30 +102,15 @@ async function transcriptOf(conv: LegacyConversation, deps: SettlePassDeps): Pro
   }
 }
 
-/** The conversations whose pull requests are the thread's own: the root and its successors, not lanes, critics or what follows them. */
-function ownMembers(members: readonly LegacyConversation[]): LegacyConversation[] {
-  const ids = new Set(members.map((member) => member.id));
-  const own = new Set([members[0]!.id]);
-  // Members come in any order, so go on until a round adds nobody.
-  for (let before = 0; before < own.size;) {
-    before = own.size;
-    for (const member of members) {
-      const parentId = displayParentIdOf(member, ids);
-      if (!member.laneKey && member.criticOfConversationId === null && parentId !== null && own.has(parentId)) own.add(member.id);
-    }
-  }
-  return members.filter((member) => own.has(member.id));
-}
-
 /** The finish time of the thread's last pull request, or null when the database already says that no merge settles it. */
 function finishToSettleBy(
   members: readonly LegacyConversation[],
-  links: ReadonlyMap<string, readonly PullRequestLink[]>,
+  links: readonly PullRequestLink[],
   clock: IdleClock,
 ): number | null {
-  const finished = finishedPullRequests(ownMembers(members).flatMap((member) => links.get(member.name) ?? []));
+  const finished = finishedPullRequests(links);
   const finishedAtMs = finished?.[0]?.finishedAtMs;
-  if (finishedAtMs === undefined || (clock.idleResetAtMs !== null && clock.idleResetAtMs >= finishedAtMs)) return null;
+  if (finishedAtMs === undefined || (clock.idleResetAtMs !== null && clock.idleResetAtMs >= finishedAtMs) || issueNeedOf(links)) return null;
   return hasTypedMessageSince(members.map((member) => member.tmuxSession), finishedAtMs) ? null : finishedAtMs;
 }
 
@@ -147,14 +137,22 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
 
   const clocks = listIdleClocks();
   const threads = [...groupByDisplayRoot(listConversations()).values()];
-  const settled = threads.flatMap((members) => {
-    const settledAtMs = clocks.get(members[0]!.name)?.settledAtMs ?? null;
-    return settledAtMs === null ? [] : [{ members, settledAtMs }];
-  });
   const open = threads.filter((members) => mayMergeSettle(members, clocks.get(members[0]!.name), now()));
-  const links = listPullRequestLinksForConversations(open.flatMap((members) => ownMembers(members).map((member) => member.name)));
+  const byMerge = threads.filter((members) => clocks.get(members[0]!.name)?.settleReason === 'merge');
+  const linksByName = listPullRequestLinksForConversations([...open, ...byMerge].flatMap((members) => ownMembersOf(members).map((member) => member.name)));
+  const linksOf = (members: readonly LegacyConversation[]) => ownMembersOf(members).flatMap((member) => linksByName.get(member.name) ?? []);
+
+  for (const members of byMerge) {
+    const { name } = members[0]!;
+    if (issueNeedOf(linksOf(members)) && wakeSettledRoot(name, now(), clocks.get(name)!.settledAtMs!)) result.woken.push(name);
+  }
+  const settled = threads.flatMap((members) => {
+    const { name } = members[0]!;
+    const settledAtMs = clocks.get(name)?.settledAtMs ?? null;
+    return settledAtMs === null || result.woken.includes(name) ? [] : [{ members, settledAtMs }];
+  });
   const dated = open.flatMap((members) => {
-    const finishedAtMs = finishToSettleBy(members, links, clocks.get(members[0]!.name)!);
+    const finishedAtMs = finishToSettleBy(members, linksOf(members), clocks.get(members[0]!.name)!);
     return finishedAtMs === null ? [] : [{ members, finishedAtMs }];
   });
   const triage = listConversationTriage(dated.map(({ members }) => members[0]!.name));
