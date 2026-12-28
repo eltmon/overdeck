@@ -4,17 +4,17 @@
     "created": "2026-12-28T08:02:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7682: First start reads the open project first, then those with work, then the others in turn",
-    "updated": "2026-12-28T08:08:57.336Z"
+    "updated": "2026-12-28T08:09:25.799Z"
   },
   "plan": {
     "id": "pan-7682",
     "title": "First start: the open project first, the others when needed",
-    "status": "proposed",
+    "status": "running",
     "uid": "29ed49b4-290e-4cbb-a37a-5e3ceebc4b82",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T08:02:23Z",
-    "updated": "2026-12-28T08:08:57.336Z",
+    "updated": "2026-12-28T08:09:25.799Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7682",
@@ -501,5 +501,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
