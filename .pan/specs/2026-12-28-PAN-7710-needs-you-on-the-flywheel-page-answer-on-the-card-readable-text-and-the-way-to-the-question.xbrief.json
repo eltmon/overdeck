@@ -4,17 +4,17 @@
     "created": "2026-12-28T00:57:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7710: Needs you on the Flywheel page: answer on the card, readable text, and the way to the question",
-    "updated": "2026-12-28T00:57:13.207Z"
+    "updated": "2026-12-28T00:57:36.247Z"
   },
   "plan": {
     "id": "pan-7710",
     "title": "Needs you on the Flywheel page: answer on the card, readable text, and the way to the question",
-    "status": "proposed",
+    "status": "running",
     "uid": "00c2a74f-d6cf-4e60-8fcc-3e4b91421576",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T00:57:12Z",
-    "updated": "2026-12-28T00:57:13.207Z",
+    "updated": "2026-12-28T00:57:36.247Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7710",
@@ -738,5 +738,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
