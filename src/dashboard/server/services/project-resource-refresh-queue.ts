@@ -263,11 +263,11 @@ export function startProjectResourceConvergence(
   /** Without a plan every project is always due. */
   const nextTurn = (projects: ProjectConfig[]): { project: ProjectConfig; group: typeof lastGroup } | null => {
     if (!plan) return { project: longestWaiting(projects), group: 'round' };
-    const due = Map.groupBy(projects.filter((project) => plan.isDue(project)), (project) => plan.groupOf(project));
+    const due = projects.filter((project) => plan.isDue(project));
     const other = lastGroup === 'round' ? 'pace' : 'round';
     for (const group of [other, lastGroup] as const) {
-      const waiting = due.get(group);
-      if (waiting) return { project: longestWaiting(waiting), group };
+      const waiting = due.filter((project) => plan.groupOf(project) === group);
+      if (waiting.length > 0) return { project: longestWaiting(waiting), group };
     }
     return null;
   };
