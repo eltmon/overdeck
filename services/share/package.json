@@ -13,7 +13,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261002.1",
     "esbuild": "0.28.1",
-    "miniflare": "5.20261001.0-alpha",
-    "wrangler": "4.146.0"
+    "miniflare": "5.20261207.1",
+    "wrangler": "4.172.1"
   }
 }
