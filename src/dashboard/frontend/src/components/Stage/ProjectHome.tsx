@@ -21,6 +21,7 @@ import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
 import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
+import { ProjectFreshnessLine } from './HomePane/ProjectFreshnessLine'
 import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
 import { HomeMessageBox } from './HomePane/HomeMessageBox'
 import { useHomeMessageBox, type CreateFromHome } from './HomePane/useHomeMessageBox'
@@ -225,12 +226,15 @@ export function ProjectHome({
             />
           ) : undefined}
           meta={projectKey ? (
-            <HomeMetaLine
-              projectKey={projectKey}
-              repo={repoLink(registered)}
-              path={registered?.path}
-              branch={changes.data?.branch ?? branch}
-            />
+            <>
+              <HomeMetaLine
+                projectKey={projectKey}
+                repo={repoLink(registered)}
+                path={registered?.path}
+                branch={changes.data?.branch ?? branch}
+              />
+              <ProjectFreshnessLine projectKey={projectKey} />
+            </>
           ) : undefined}
           facts={projectKey ? (
             <HomeFacts

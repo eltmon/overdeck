@@ -47,6 +47,8 @@ export interface PulseBranch {
   name: string;
   sha: string;
   rollup: Rollup | undefined;
+  /** `committedDate` of that commit. Undefined when GitHub did not say. */
+  committedAt?: string;
 }
 
 /** Every part is undefined when GitHub did not say, which is never "none". */
@@ -69,7 +71,7 @@ export type PulseResult = { ok: true; answer: PulseAnswer } | { ok: false; reaso
 const NEWEST = 'orderBy:{field:UPDATED_AT,direction:DESC}';
 const FRAGMENTS = `
 fragment C on Commit{oid statusCheckRollup{state}}
-fragment B on Ref{name target{...C}}
+fragment B on Ref{name target{...C ...on Commit{committedDate}}}
 fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
 fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}
 fragment R on Repository{issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
@@ -98,7 +100,7 @@ export function estimatedPulseCost(targets: readonly PulseTarget[]): number {
   return Math.max(1, Math.round(requests / 100));
 }
 
-interface RawCommit { oid?: string; statusCheckRollup?: { state?: string } | null }
+interface RawCommit { oid?: string; committedDate?: string; statusCheckRollup?: { state?: string } | null }
 interface RawRef { name?: string; target?: RawCommit | null }
 interface RawPullRequest {
   number: number;
@@ -164,7 +166,9 @@ function pullRequestOf(row: RawPullRequest, failed: boolean): PulsePullRequest {
 
 function branchOf(ref: RawRef | null, failed: boolean): PulseBranch | null | undefined {
   if (failed && !ref?.target?.oid) return undefined;
-  return ref?.name && ref.target?.oid ? { name: ref.name, sha: ref.target.oid, rollup: rollupOf(ref.target, failed) } : null;
+  if (!ref?.name || !ref.target?.oid) return null;
+  const { oid, committedDate } = ref.target;
+  return { name: ref.name, sha: oid, rollup: rollupOf(ref.target, failed), ...(committedDate ? { committedAt: committedDate } : {}) };
 }
 
 function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): PulseAnswer {

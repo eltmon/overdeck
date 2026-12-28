@@ -518,6 +518,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/questions/:id/dismiss",
   "/api/questions/:id/resolve",
   "/api/registered-projects",
+  "/api/registered-projects/freshness",
   "/api/registered-projects/personal",
   "/api/registered-projects/personal/open",
   "/api/registered-projects/personal/star",

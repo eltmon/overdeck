@@ -362,6 +362,11 @@
   color: var(--state-live-foreground);
 }
 
+/* A sentence, so it may wrap, unlike .metaItem. */
+.freshnessPart {
+  min-width: 0;
+}
+
 /* The deploy chip sets its phase colour inline; its dot follows it. */
 .metaDeploy::before {
   content: '';

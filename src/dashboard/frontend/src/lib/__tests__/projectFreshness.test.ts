@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import type { CheckedFact, KindReason, ProjectFreshness } from '@overdeck/contracts';
+import { agoWords, freshnessParts, freshnessTooltip } from '../projectFreshness';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const NOW = new Date(2026, 11, 28, 12, 0).getTime();
+const checked = (age: number | null, reason?: string): CheckedFact => ({ at: age === null ? null : NOW - age, failure: reason ? { reason, since: null } : null });
+const main = (age: number | null, changed: number | null, reason?: string) => ({ ...checked(age, reason), branch: 'main', changedAt: changed === null ? null : NOW - changed });
+const project = (facts: ProjectFreshness['facts'], over: Partial<ProjectFreshness> = {}): ProjectFreshness => ({ key: 'a', repositories: ['o/a'], gap: null, plan: null, facts, ...over });
+const texts = (facts: ProjectFreshness['facts']) => freshnessParts(project(facts), NOW).map(({ text }) => text);
+
+describe('the age of a fact in words (PAN-7680)', () => {
+  it.each([
+    [-5 * MINUTE, 'just now'], [59_999, 'just now'], [MINUTE, '1 minute ago'], [35 * MINUTE, '35 minutes ago'], [HOUR - 1, '59 minutes ago'],
+    [HOUR, '1 hour ago'], [5 * HOUR, '5 hours ago'], [DAY - 1, '23 hours ago'], [DAY, '1 day ago'], [2 * DAY, '2 days ago'],
+  ])('%i ms is %s', (ms, words) => {
+    expect(agoWords(ms)).toBe(words);
+  });
+
+  it('gives issues and pull requests one part while their words are the same', () => {
+    expect(texts({ issues: checked(2 * MINUTE), pullRequests: checked(2 * MINUTE + 5), main: main(MINUTE, 35 * MINUTE) }))
+      .toEqual(['Issues and pull requests checked 2 minutes ago', 'main changed 35 minutes ago']);
+    expect(texts({ issues: checked(2 * DAY), pullRequests: checked(MINUTE), main: main(MINUTE, 35 * MINUTE) }))
+      .toEqual(['Issues checked 2 days ago', 'Pull requests checked 1 minute ago', 'main changed 35 minutes ago']);
+  });
+
+  it('says when an old main branch was read, and what was never read', () => {
+    expect(texts({ main: main(5 * HOUR, 3 * DAY) })).toEqual(['main changed 3 days ago, as of 5 hours ago']);
+    expect(texts({ main: main(HOUR, 3 * DAY) })).toEqual(['main changed 3 days ago']);
+    expect(texts({ issues: checked(null), pullRequests: checked(MINUTE) })).toEqual(['Issues never checked', 'Pull requests checked 1 minute ago']);
+    expect(texts({})).toEqual([]);
+  });
+
+  it('says what could not be checked, with the last success', () => {
+    expect(freshnessParts(project({ issues: checked(MINUTE), pullRequests: checked(2 * DAY, 'offline'), main: main(2 * DAY, 3 * DAY, 'offline') }), NOW)).toEqual([
+      { text: 'Issues checked 1 minute ago', failed: false },
+      { text: 'Pull requests could not be checked, last checked 2 days ago', failed: true },
+      { text: 'main could not be checked, last checked 2 days ago', failed: true },
+    ]);
+    expect(texts({ issues: checked(null, 'offline') })).toEqual(['Issues could not be checked']);
+  });
+});
+
+describe('the tooltip', () => {
+  it('has each exact time, both repositories, the reason of a failure and the plan', () => {
+    const told = project({ issues: checked(DAY, 'Bad gateway'), pullRequests: checked(null), main: main(MINUTE, 35 * MINUTE) }, {
+      repositories: ['o/a', 'o/b'], plan: { kind: 'regular', reason: 'starred', everyMs: 30 * MINUTE },
+    });
+    expect(freshnessTooltip(told).split('\n')).toEqual([
+      'Issues: last checked 2026-12-27 12:00, could not be checked: Bad gateway',
+      'Pull requests: never checked',
+      'main: last checked 2026-12-28 11:59, newest commit 2026-12-28 11:25',
+      'Repositories: o/a, o/b',
+      'Planned pace: every 30 minutes, because you starred it. Overdeck does not use this pace yet.',
+    ]);
+  });
+
+  it.each<[KindReason, number, string]>([
+    ['agent', MINUTE, 'every minute, because an agent works in it'],
+    ['none', 6 * HOUR, 'every 6 hours, because nothing is under way in it'],
+    ['no-events', HOUR, 'every hour, because it sends no events'],
+    ['a newer one' as KindReason, 5 * MINUTE, 'every 5 minutes'],
+  ])('says the pace for the reason %s', (reason, everyMs, words) => {
+    expect(freshnessTooltip(project({}, { repositories: [], plan: { kind: 'work', reason, everyMs } }))).toBe(`Planned pace: ${words}. Overdeck does not use this pace yet.`);
+  });
+});

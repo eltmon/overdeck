@@ -1089,6 +1089,40 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(service.getDiagnostics().github.lastError).toBe('Bad gateway');
     });
 
+    it('the age and the failure of one repository are not those of another (PAN-7680)', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      expect(service.issuesChecked('github', 'o/a')).toEqual({ at: null, failure: null });
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      const readAt = service.issuesChecked('github', 'o/a').at!;
+      expect(readAt).toBeGreaterThanOrEqual(START);
+
+      github.broken.add('a');
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      // The local state confirms `o/b` all the time; `o/a` has a change that nobody could read.
+      const now = Date.now();
+      expect(service.issuesChecked('github', 'o/b')).toEqual({ at: now, failure: null });
+      const broken = service.issuesChecked('github', 'o/a');
+      expect(broken.failure).toEqual({ reason: 'Bad gateway', since: null });
+      expect(now - broken.at!).toBeGreaterThanOrEqual(19 * MINUTE);
+
+      github.broken.clear();
+      await vi.advanceTimersByTimeAsync(31 * MINUTE);
+      expect(service.issuesChecked('github', 'o/a')).toEqual({ at: Date.now(), failure: null });
+    });
+
+    it('an outage counts only for a repository that waits for a read (PAN-7680)', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.error = offline;
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(service.issuesChecked('github', 'o/a').failure).toEqual({ reason: 'fetch failed', since: null });
+      expect(service.issuesChecked('github', 'o/b')).toEqual({ at: Date.now(), failure: null });
+    });
+
     it('drops the rows of a repository that is no longer configured', async () => {
       const service = await start();
       await vi.advanceTimersByTimeAsync(MINUTE);
