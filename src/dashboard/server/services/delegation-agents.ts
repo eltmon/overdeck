@@ -177,7 +177,7 @@ export class DeliveryQueue {
 }
 
 /** PAN-6149 D-7: an option label when the reply names one (case ignored), else the reply as free text. */
-export function answerFor(set: PendingQuestion, index: number, text: string): string {
+export function answerFor(set: { readonly questions: readonly PendingQuestion['questions'][number][] }, index: number, text: string): string {
   const answer = text.trim().slice(0, ANSWER_MAX_CHARS);
   const options = set.questions[index]?.options ?? [];
   const exact = options.find((option) => option.label === answer);

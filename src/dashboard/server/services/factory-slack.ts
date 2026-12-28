@@ -14,6 +14,8 @@
  * - `steer` is a plain reply in the thread. It reaches the thread's agent, else its conversation.
  *   Without either it is dropped: people talk in old threads (D-16).
  * - `answer` is a click on a project button. Only the person who asked can choose.
+ * - A click on a button of a question or a permission request, and any message in the thread of its
+ *   direct message, go to `slack-asks.ts` (PAN-6602). Such a message never starts or steers work.
  *
  * Claim, answer, then work (D-2). The intake takes one event at a time, so `handle` writes
  * `starting` to the thread's record, returns `done`, and does the rest on one chain per thread. A
@@ -47,14 +49,19 @@ import {
 import { defaultCreateConversation, defaultMessageConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
+import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { conversationLastMessageId } from './linear-conversation-activity.js';
 import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
+import { createSlackAskSources } from './slack-ask-sources.js';
+import { SlackAskStore } from './slack-ask-store.js';
+import { SlackAsks } from './slack-asks.js';
 import {
   agentMessage,
   conversationPrompt,
   conversationReply,
+  parseAskValue,
   parseProjectChoice,
   plainSlackText,
   projectButtons,
@@ -74,6 +81,8 @@ export const WAITING_REQUESTS_MAX = 100;
 export interface SlackHandlerDeps {
   readonly store: Pick<SlackThreadStore, 'get' | 'update'>;
   readonly api: SlackWebApi;
+  /** The answers to questions and permission requests in direct messages (PAN-6602). */
+  readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
   config(): Promise<NormalizedIntegrationsConfig['slack']>;
   listProjects(): Promise<readonly ProjectEntry[]>;
   resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
@@ -157,11 +166,14 @@ class SlackDelegation {
 
   async idle(): Promise<void> {
     while (this.pending.size > 0) await Promise.all([...this.pending]);
+    await this.deps.asks.idle();
   }
 
   // ---- what the intake calls; nothing here waits for Slack or an agent ----
 
   async start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
+    const replied = await this.deps.asks.reply(ask);
+    if (replied !== null) return this.done(ask, replied);
     const [config, projects, record] = await Promise.all([this.deps.config(), this.deps.listProjects(), this.deps.store.get(ask.key)]);
     const request = readSlackRequest(command, {
       projects,
@@ -198,6 +210,8 @@ class SlackDelegation {
   }
 
   async steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const replied = await this.deps.asks.reply(ask);
+    if (replied !== null) return this.done(ask, replied);
     const record = await this.deps.store.get(ask.key);
     if (hasWork(record)) return this.queueReply(ask);
     if (record?.choice) {
@@ -209,6 +223,8 @@ class SlackDelegation {
 
   /** D-9: a clicked button. Its value comes from outside, so everything it says is checked. */
   async answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const answered = parseAskValue(ask.text);
+    if (answered !== null) return this.done(ask, await this.deps.asks.click(ask, answered));
     const clicked = parseProjectChoice(ask.text);
     if (clicked === null) return this.done(ask, 'other_button');
     const record = await this.deps.store.get(ask.key);
@@ -557,7 +573,7 @@ class SlackDelegation {
   }
 }
 
-function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api'> {
+function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
     config: async () => (await loadConfigNoMigration()).config.integrations.slack,
     listProjects: listProjectsAsync,
@@ -577,7 +593,7 @@ function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api'> {
   };
 }
 
-export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<SlackHandlerDeps, 'store' | 'api'>): SlackHandler {
+export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<SlackHandlerDeps, 'store' | 'api' | 'asks'>): SlackHandler {
   const deps: SlackHandlerDeps = { ...defaultDeps(), ...overrides };
   const slack = new SlackDelegation(deps);
   return {
@@ -613,13 +629,15 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
  * Registers the handler and starts the relay over one record store and one Slack client. Returns
  * the function that undoes both.
  */
-export function startSlackDelegation({ tokens, handlers }: {
+export function startSlackDelegation({ tokens, handlers, installs }: {
   readonly tokens: Pick<IntegrationTokens, 'withToken'>;
   readonly handlers: IntegrationHandlerRegistry;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
 }): () => void {
   const store = new SlackThreadStore();
   const api = createSlackWebApi({ tokens });
-  const handler = createSlackHandler({ store, api });
+  const asks = new SlackAsks({ store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line) => console.info(line) });
+  const handler = createSlackHandler({ store, api, asks });
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting });
   return () => {

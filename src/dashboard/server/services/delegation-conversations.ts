@@ -87,12 +87,18 @@ export async function defaultCreateConversation(body: {
   );
 }
 
-export async function defaultMessageConversation(name: string, message: string): Promise<DoorAnswer> {
+/**
+ * Messages a conversation. `answersToolUseId` names the pending question the message answers, so that the
+ * push history records it as answered (PAN-6602). The door does not refuse a question that is gone.
+ */
+export async function defaultMessageConversation(name: string, message: string, answersToolUseId?: string): Promise<DoorAnswer> {
   const [{ handleConversationMessage }, { decodeDoorResponse }] = await Promise.all([
     import('../../../lib/overdeck/conversation-message.js'),
     import('../../../lib/overdeck/scheduled-message-delivery.js'),
   ]);
-  return decodeDoorResponse(await handleConversationMessage(name, { message }));
+  if (answersToolUseId === undefined) return decodeDoorResponse(await handleConversationMessage(name, { message }));
+  const { resolveSessionFile } = await import('../../../lib/overdeck/conversation-reads.js');
+  return decodeDoorResponse(await handleConversationMessage(name, { message, answersToolUseId }, { resolveSessionFile, generateAiTitle: async () => {} }));
 }
 
 /** The newest messages of the conversation's transcript. */
