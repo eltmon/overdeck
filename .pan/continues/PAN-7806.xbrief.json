@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-7806",
   "created": "2026-12-28T17:34:31.926Z",
-  "updated": "2026-12-28T17:39:27.897Z",
+  "updated": "2026-12-28T17:43:46.345Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: False match: the gate caught 'Vitest 5', a package name in the issue's list of major updates to decide on. The issue asks for no tests and the branch changes no code (a document and 12 tickets), so no existing test covers it; document commit be180000632.",
+      "recordedAt": "2026-12-28T17:43:46.345Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
