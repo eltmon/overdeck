@@ -5,9 +5,17 @@ import { listProjectsSync } from '../../../lib/projects.js';
 
 type ListBeingRead = Omit<TicketsBeingRead, 'projectKeys'>;
 
+/** Without a readable `projects.yaml` the lists have no project, and the reading goes on. */
+function projectPrefixes(): Array<{ key: string; prefixes: string[] }> {
+  try {
+    return listProjectsSync().map(({ key, config }) => ({ key, prefixes: projectIssuePrefixes(key, config) }));
+  } catch (error) {
+    console.warn('[tickets-being-read] could not read the projects:', error instanceof Error ? error.message : String(error));
+    return [];
+  }
+}
+
 export class TicketReadProgress {
-  /** GitHub refused to list these, or does not know them. Their lists never come, so no page waits for them. */
-  readonly #unreadable = new Set<string>();
   readonly #current: () => ListBeingRead[];
   #told = '[]';
   #listener: ((reading: TicketsBeingRead[]) => void) | null = null;
@@ -20,15 +28,10 @@ export class TicketReadProgress {
     this.#listener = listener;
   }
 
-  noteReadable(repository: string, isReadable: boolean): void {
-    if (isReadable) this.#unreadable.delete(repository);
-    else this.#unreadable.add(repository);
-  }
-
   current(): TicketsBeingRead[] {
-    const reading = this.#current().filter(({ repository }) => !this.#unreadable.has(repository));
+    const reading = this.#current();
     if (reading.length === 0) return [];
-    const projects = listProjectsSync().map(({ key, config }) => ({ key, prefixes: projectIssuePrefixes(key, config) }));
+    const projects = projectPrefixes();
     return reading.map((list) => ({ ...list, projectKeys: projects.filter(({ prefixes }) => prefixes.includes(list.prefix.toUpperCase())).map(({ key }) => key) }));
   }
 

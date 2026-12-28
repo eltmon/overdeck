@@ -52,6 +52,8 @@ export interface IssuePiece<T extends IssueRow = IssueRow> extends KnownIssues<T
   updated: ReadonlyArray<string | undefined>;
   /** There may be more. */
   isFull: boolean;
+  /** GitHub says that nothing comes after it, although it is full. */
+  isLast?: boolean;
   etag: string | undefined;
 }
 
@@ -160,6 +162,16 @@ export class IssueCursors {
     return reading ? (reading.isSlow ? 'slow' : 'fast') : null;
   }
 
+  /**
+   * How many tickets a read of everything has met that somebody waits for, or null when none runs. Null also while a person
+   * has a list read again whose changes are known: its rows are all there.
+   */
+  metSoFar(repository: string): number | null {
+    const cursor = this.cursors.get(repository);
+    if (!cursor?.reading || cursor.reading.isSlow || cursor.coveredAt >= Date.parse(cursor.reading.windowStart)) return null;
+    return new Set(cursor.reading.named).size;
+  }
+
   /** The newest open issues of a read of everything are there, and the rest is not. */
   hasNewestOnly(repository: string): boolean {
     return this.cursors.get(repository)?.reading?.newestPiece === 'there';
@@ -236,7 +248,7 @@ export class IssueCursors {
     // What a border that moved hides stood right before the first one of this page, and can be later than all of the page before it.
     if (question.page > 1) (reading.paged ??= []).push([question.since ?? ALWAYS[0], answer.updated[0] ?? ALWAYS[1]]);
     if (answer.isFull) {
-      if (reading.list === 'open' && !reading.isSlow) reading.newestPiece ??= 'next';
+      if (reading.list === 'open' && !reading.isSlow && !answer.isLast) reading.newestPiece ??= 'next';
       Object.assign(reading, positionAfter(question, answer));
       return true;
     }

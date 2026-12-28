@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7690",
   "created": "2026-12-27T23:20:01Z",
-  "updated": "2026-12-27T23:20:01Z",
+  "updated": "2026-12-28T07:21:02Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -16,6 +16,21 @@
       "id": "D2",
       "summary": "The words are those of the lead: 1,684 of 3,000 tickets read.",
       "recordedAt": "2026-12-27T23:20:01Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Criterion newest.ac2 counts entries of GitHub's list, and pull requests are entries. A repository with up to 100 open tickets but more than 100 entries gets the two questions, once. Nothing in the first piece says how many of the later entries are tickets.",
+      "recordedAt": "2026-12-28T07:21:02Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Only 403, 404, 410 and 451 mean that a list never comes. A server error passes, so the page goes on saying how many tickets are read (review of 89b4b0c0).",
+      "recordedAt": "2026-12-28T07:21:02Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A complete list that a person has read again is not reported when that read stops. After longer than the shown time away it is, with what the new read has met.",
+      "recordedAt": "2026-12-28T07:21:02Z"
     }
   ],
   "hazards": [

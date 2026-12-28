@@ -178,7 +178,7 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
           );
         })}
         {rows.length === 0 && (
-          <p className="py-2 text-muted-foreground">{needle ? <NoTickets>No open issues match.</NoTickets> : nothingToAdd}</p>
+          <p className="py-2 text-muted-foreground">{backlog?.loading && !needle ? nothingToAdd : <NoTickets projectKey={project}>{needle ? 'No open issues match.' : nothingToAdd}</NoTickets>}</p>
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">Adding an issue only changes the list. Work starts when the book is active.</p>

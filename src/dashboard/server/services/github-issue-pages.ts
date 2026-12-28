@@ -21,6 +21,7 @@ export async function fetchGitHubIssuePiece(
 ): Promise<IssuePiece<ReturnType<typeof gitHubIssueRow>> | null> {
   try {
     let newEtag: string | undefined;
+    let isLast = false;
     const question = {
       owner, repo, state: list === 'newest' ? 'open' as const : list, ...(since === undefined ? {} : { since }), ...(page > 1 ? { page } : {}),
       // The oldest change first: what changes meanwhile moves to the end, and the next piece starts at a moment, not at a number.
@@ -36,6 +37,7 @@ export async function fetchGitHubIssuePiece(
         onRateLimit({ remaining, total, resetAt: new Date(header('x-ratelimit-reset') * 1000).toISOString() });
       }
       newEtag = response.headers.etag;
+      isLast = !/rel="next"/.test(String(response.headers.link ?? ''));
       return response.data;
     });
 
@@ -46,7 +48,7 @@ export async function fetchGitHubIssuePiece(
       .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
     return {
       open: rowsOf(false), closed: rowsOf(true), numbers: issues.map(({ number }) => number),
-      updated: listed.map((issue) => issue.updated_at), isFull: listed.length >= PIECE_SIZE, etag: newEtag,
+      updated: listed.map((issue) => issue.updated_at), isFull: listed.length >= PIECE_SIZE, isLast, etag: newEtag,
     };
   } catch (error) {
     if ((error as { status?: unknown } | null)?.status === 304) return null;
