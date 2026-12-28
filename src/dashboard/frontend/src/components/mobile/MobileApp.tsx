@@ -51,6 +51,7 @@ import { useMobileAppearance } from './useMobileAppearance';
 import { MobileIssueSheet } from './MobileIssueSheet';
 import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
+import { MobileSettingsLinkProvider } from './MobileSettingsLink';
 import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
@@ -200,6 +201,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const installPrompt = useInstallPrompt();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
 
   const openConversation = useCallback((id: string) => {
     navigateMobile({ tab: 'conversations', subjectId: null, conversationId: id, issueId: null });
@@ -238,6 +240,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
     // shell never makes the document overflow and the iOS keyboard never
     // pushes the header off-screen.
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
+    <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : openSettings}>
     <MobileBrowserLinkProvider>
     <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
       <EventRouter />
@@ -258,7 +261,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                   <button
                     type="button"
                     aria-label="Settings"
-                    onClick={() => setSettingsOpen(true)}
+                    onClick={openSettings}
                     className="-mr-2 flex min-h-11 min-w-11 items-center justify-center text-muted-foreground active:text-foreground"
                   >
                     <Settings className="h-5 w-5" aria-hidden />
@@ -360,6 +363,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
     </div>
     </MobileBrowserLinkProvider>
+    </MobileSettingsLinkProvider>
     </PhoneCapabilitiesContext.Provider>
   );
 }

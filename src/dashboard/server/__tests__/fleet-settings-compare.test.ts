@@ -1,8 +1,9 @@
 /** PAN-4651 WI-27 (D-4651-20): Compare settings lists only differing keys, with copy lines, secrets as set/not set. */
+import { tailnetDashboardUrl } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
-import { buildSettingsCompare, compareSettings, shellQuote, tailnetDashboardUrl } from '../routes/fleet-settings.js';
+import { buildSettingsCompare, compareSettings, shellQuote } from '../routes/fleet-settings.js';
 
 describe('compareSettings (D-4651-20)', () => {
   it('ac27: here 2, desk 4 gives one difference with the copy line; equal keys are absent', () => {
