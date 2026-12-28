@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7698",
   "created": "2026-12-28T00:57:19.727Z",
-  "updated": "2026-12-28T01:01:16.878Z",
+  "updated": "2026-12-28T01:01:17.598Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "true-deletion-statement.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "landing-and-deployment-handoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T01:01:17.598Z"
     }
   }
 }
