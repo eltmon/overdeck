@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7680",
   "created": "2026-12-28T01:23:16.824Z",
-  "updated": "2026-12-28T01:34:47.955Z",
+  "updated": "2026-12-28T01:34:48.469Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "fact-ages.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:34:47.955Z"
+    },
+    "honest-totals": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7680",
+      "claimedAt": "2026-12-28T01:34:48.469Z"
     }
   }
 }
