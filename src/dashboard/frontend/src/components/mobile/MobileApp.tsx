@@ -201,7 +201,6 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const installPrompt = useInstallPrompt();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
 
   const openConversation = useCallback((id: string) => {
     navigateMobile({ tab: 'conversations', subjectId: null, conversationId: id, issueId: null });
@@ -240,7 +239,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
     // shell never makes the document overflow and the iOS keyboard never
     // pushes the header off-screen.
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
-    <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : openSettings}>
+    <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : () => setSettingsOpen(true)}>
     <MobileBrowserLinkProvider>
     <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
       <EventRouter />
@@ -261,7 +260,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                   <button
                     type="button"
                     aria-label="Settings"
-                    onClick={openSettings}
+                    onClick={() => setSettingsOpen(true)}
                     className="-mr-2 flex min-h-11 min-w-11 items-center justify-center text-muted-foreground active:text-foreground"
                   >
                     <Settings className="h-5 w-5" aria-hidden />
