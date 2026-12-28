@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineKey } from '@overdeck/contracts';
 import type { ChatMessage } from '../../chat-types';
 import type { MessagesTimelineRow } from '../../MessagesTimeline.logic';
+import { ConversationQuestionsProvider } from '../../questions/ConversationQuestions';
 import { ConversationBookmarksProvider, useConversationBookmarks } from '../../bookmarks/ConversationBookmarks';
 import { useTimelineJump } from '../../messagesTimeline/useTimelineJump';
 import { MessageBars, type MessageBarsProps } from '../MessageBars';
@@ -182,6 +183,27 @@ describe('jumping', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next message' }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous message' }));
     expect(land.mock.calls.map(([, id]) => id)).toEqual(['m6', 'm2']);
+  });
+});
+
+describe('a report that waits (PAN-7734)', () => {
+  it('has a bar at its place, and a click goes to the report', async () => {
+    const waits = { question: 'Should I start them?', messageId: 'm3', position: 3, at: at(3) };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/questions')
+      ? Response.json({ complete: true, tracksSeen: true, rows: [
+        { id: 'm3', messageId: 'm3', position: 3, at: at(3), label: 'Two mistakes.', answer: null, isNew: false, asks: true, waits },
+      ] })
+      : new Response('{}', { status: 404 }))));
+    const messages = [user(1), user(2), { ...user(3, { role: 'assistant', text: 'Two mistakes. Should I start them?' }), kind: undefined }, user(4)] as ChatMessage[];
+    const { land } = setup({ messages, compactBoundaries: [] }, ({ children }) => (
+      <ConversationQuestionsProvider conversationName="conv-a" messages={messages} workLog={[]} isWorking={false} onOpen={() => {}}>{children}</ConversationQuestionsProvider>
+    ));
+    await vi.waitFor(() => expect(names()).toEqual([
+      'Jump to message: message 1', 'Jump to message: message 2', 'Jump to question: Should I start them?. It waits for you', 'Jump to message: message 4',
+    ]));
+    expect(bars().map((bar) => bar.dataset.answer)).toEqual([undefined, undefined, 'waits', undefined]);
+    fireEvent.click(bars()[2]!);
+    expect(land.mock.calls).toEqual([[2, 'm3']]);
   });
 });
 

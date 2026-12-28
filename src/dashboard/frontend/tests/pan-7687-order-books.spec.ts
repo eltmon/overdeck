@@ -11,7 +11,8 @@
  *   cd src/dashboard/frontend && PAN7687_SCREENSHOT_DIR=<repo>/docs/screenshots/pan-7687/after \
  *     npx playwright test tests/pan-7687-order-books.spec.ts
  *
- * The pictures in `before/` were taken on the build before the page changed.
+ * The pictures in `before/` were taken on the build before the page changed. The case of a finished
+ * draft (PAN-7734) saves its two with PAN7734_SCREENSHOT_DIR=<repo>/docs/screenshots/pan-7734.
  */
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -95,7 +96,7 @@ const snapshotCacheEntry = () => ({
   issuesStripped: false,
 });
 
-async function openOrders(page: Page, baseUrl: string, query: string, theme: 'light' | 'dark'): Promise<void> {
+async function openOrders(page: Page, baseUrl: string, query: string, theme: 'light' | 'dark', more: typeof OVERDECK = []): Promise<void> {
   await page.addInitScript(([cache, scheme]) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
     localStorage.setItem('overdeck.ui.theme', scheme as string);
@@ -111,7 +112,7 @@ async function openOrders(page: Page, baseUrl: string, query: string, theme: 'li
     const query = new URL(route.request().url()).searchParams;
     if (query.get('all') === '1') return route.fulfill({ json: { books: ALL_ROWS, reading: 0, failed: [] } });
     const project = PROJECTS.find(({ key }) => key === query.get('project')) ?? PROJECTS[0]!;
-    return route.fulfill({ json: { books: booksOf(project), project: project.key, projectName: project.name } });
+    return route.fulfill({ json: { books: booksOf({ ...project, books: [...project.books, ...more] }), project: project.key, projectName: project.name } });
   });
   await page.route('**/api/orders/backlog-candidates*', (route) => route.fulfill({
     json: { candidates: CANDIDATE_TITLES.map((why, index) => ({ issue: `PAN-${401 + index}`, position: index + 1, why })) },
@@ -155,6 +156,20 @@ const WIDTHS = [1700, 1440, 1100, 390] as const;
 const pageWidth = (page: Page) => page.getByRole('main', { name: 'Order books page' }).evaluate((element) => element.clientWidth);
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`a finished draft stands under Finished, ${theme} (PAN-7734)`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1700, height: 900 });
+    const landed = book('2026-12-15-reading', 'Reading list clean-up', 'draft', 351, 6, { landed: 6 });
+    await openOrders(page, dashboard.baseUrl, `project=overdeck&book=${OPEN_BOOK.id}`, theme, [landed]);
+    const list = page.getByRole('navigation', { name: 'Order books' });
+    await expect(list.locator(`[data-book="${landed.id}"]`)).toBeVisible();
+    const file = `order-books-${theme}.png`;
+    const folder = process.env.PAN7734_SCREENSHOT_DIR;
+    await page.screenshot({ path: folder ? path.join(folder, file) : testInfo.outputPath(file), animations: 'disabled' });
+    await expect(list.getByRole('heading', { level: 3 })).toHaveText(['Active', 'Drafts', 'Finished', '▸ Archived (1)']);
+    await expect(list.locator('h3:text-is("Finished") + [data-book]')).toContainText('Finished · all 6 landed');
+    expect(await page.evaluate(pageProblems)).toEqual([]);
+  });
+
   for (const width of WIDTHS) {
     const shoot = async (page: Page, name: string, outputPath: (file: string) => string) => {
       const file = `${name}-${theme}-${width}.png`;

@@ -24,7 +24,7 @@ import { insertTranscriptFacts, openAskIds, transcriptFactReader, type Transcrip
 import type { JsonlEntry } from './types.js';
 
 /** Raise it when the rows of a transcript change, so that every transcript is indexed again. */
-export const INDEX_VERSION = 4;
+export const INDEX_VERSION = 5;
 export const INDEX_STEP_BYTES = 64 * 1024 * 1024;
 
 type OriginFields = Pick<JsonlEntry, 'isMeta' | 'isSidechain' | 'scheduledTaskId' | 'origin' | 'promptSource'>;

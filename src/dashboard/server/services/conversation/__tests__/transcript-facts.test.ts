@@ -16,8 +16,10 @@ describe('an answer', () => {
   it('is a text that ends a turn', () => {
     expect(read(assistant(text('The disk is full. Shall I clean it?'), 'end_turn'))).toEqual({
       messageId: 'x1', position: 7, at: AT, kind: 'answer',
-      answer: expect.objectContaining({ ask: { question: 'Shall I clean it?' } }),
+      answer: expect.objectContaining({ ask: { question: 'Shall I clean it?', about: ['disk', 'full', 'clean'] } }),
     });
+    // A question that only points at something keeps the words above it.
+    expect(read(assistant(text('The disk is full.\n\nShall I clean the cellar and the garage?'), 'end_turn'))).toMatchObject({ answer: { ask: { question: 'Shall I clean the cellar and the garage?' } } });
     expect(read(assistant(text('It goes on and on.'), 'max_tokens'))?.kind).toBe('answer');
   });
 

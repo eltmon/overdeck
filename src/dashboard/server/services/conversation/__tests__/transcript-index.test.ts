@@ -188,6 +188,19 @@ describe('updateTranscriptIndex', () => {
     expect(outline().map((row) => row.messageId)).toEqual(['u0']);
   });
 
+  it('reads what a question points at in a transcript that was indexed with version 4 (PAN-7734)', async () => {
+    await writeFile(file, user(0, 'one') + answer(1));
+    await index();
+    const stored = facts();
+    db().prepare("UPDATE transcript_facts SET facts = '{\"answer\":{\"words\":[\"phone\"]}}' WHERE kind = 'answer'").run();
+    db().prepare('UPDATE transcript_index SET version = 4').run();
+    expect(facts()).not.toEqual(stored);
+
+    await index();
+
+    expect(facts()).toEqual(stored);
+  });
+
   it('goes on with an index that was stored before its rows had a name of their own', async () => {
     await writeFile(file, user(0, 'one') + answer(1));
     await index();

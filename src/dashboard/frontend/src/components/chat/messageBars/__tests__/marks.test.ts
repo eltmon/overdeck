@@ -14,7 +14,7 @@ const mark = (i: number, kind: MarkKind = 'typed', extra: Partial<Mark> = {}): M
 const keyAt = (i: number): TimelineKey => [at(i), i, 0, `m${i}`];
 const range = (first: number, last: number) => ({ first: keyAt(first), last: keyAt(last) });
 const build = (input: Partial<Parameters<typeof buildMarks>[0]>) =>
-  buildMarks({ outline: [], messages: [], compactBoundaries: [], bookmarks: [], answers: new Map(), ...input });
+  buildMarks({ outline: [], messages: [], compactBoundaries: [], bookmarks: [], answers: new Map(), asks: [], ...input });
 const ids = (marks: readonly Mark[]) => marks.map((m) => m.messageId);
 
 describe('buildMarks', () => {
@@ -88,6 +88,18 @@ describe('answers (PAN-7670)', () => {
   it('marks the message that asked, not its answer', () => {
     const marks = build({ messages: [user(1), answer(2), user(3), user(4)], answers: new Map([['m1', 'new'], ['m4', 'waits']]) });
     expect(marks.map((m) => [m.messageId, m.answer])).toEqual([['m1', 'new'], ['m3', undefined], ['m4', 'waits']]);
+  });
+
+  it('puts a report that waits at its own place, and it ends no turn', () => {
+    const asks = [{ messageId: 'm3', at: at(3), position: 3, question: 'Shall I?' }];
+    const marks = build({ messages: [user(1), answer(2), answer(3), user(4)], asks });
+    expect(marks.map((m) => [m.messageId, m.kind, m.answer, m.preview])).toEqual([
+      ['m1', 'typed', undefined, 'message 1'], ['m3', 'question', 'waits', 'Shall I?'], ['m4', 'typed', undefined, 'message 4'],
+    ]);
+    expect(marks[0]!.turnEnd).toEqual(keyAt(4));
+    const marked = build({ messages: [user(1), answer(3)], asks, bookmarks: [{ messageId: 'm3', label: 'Read this', messageCreatedAt: at(3) }] });
+    expect(marked.at(-1)).toMatchObject({ kind: 'question', answer: 'waits', bookmark: { label: 'Read this' } });
+    expect(marked).toHaveLength(2);
   });
 
   it('on a shared bar what waits wins over what is new, and both over a bookmark', () => {

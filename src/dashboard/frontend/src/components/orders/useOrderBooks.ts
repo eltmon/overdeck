@@ -12,7 +12,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { bookKey, defaultRow, rowKey } from './bookRows';
+import { useDashboardStore } from '../../lib/store';
+import { bookKey, defaultRow, finishedRule, rowKey } from './bookRows';
 import { errorMessage, orderBookRequest } from './orderBookApi';
 import type { BookListRow, OrderBookView } from './types';
 import { useBookLink, type OrdersAddress } from './useBookLink';
@@ -55,6 +56,7 @@ export function useOrderBooks() {
   /** The address is a link until something is chosen on the page. */
   const [linked, setLinked] = useState(true);
   const link = useBookLink(view, linked);
+  const isFinished = finishedRule(useDashboardStore((s) => s.derivedIssueStateByIssueId));
 
   const allQuery = useQuery<AllOrdersPayload>({
     queryKey: ALL_KEY,
@@ -72,7 +74,7 @@ export function useOrderBooks() {
 
   const chosenKey = link.project !== null && view.book !== null ? bookKey(link.project, view.book) : null;
   // Without a chosen book, All projects opens the first row of its list.
-  const firstRow = view.all && chosenKey === null ? defaultRow(allRows, true) : null;
+  const firstRow = view.all && chosenKey === null ? defaultRow(allRows, true, isFinished) : null;
   const readProject = view.all && chosenKey === null ? firstRow?.project ?? null : link.project;
   // The server's own project is read in any case: an older link is looked for there first.
   const opens = link.goneProject === null && (view.all ? !link.pending && readProject !== null : !link.pending || readProject === null);
@@ -84,7 +86,7 @@ export function useOrderBooks() {
   /** The project of the open book. Every write and side read names it. */
   const project = opens ? readProject ?? open?.project : undefined;
   const chosen = view.book === null ? null : books.find((book) => book.id === view.book) ?? null;
-  const selected = link.pending ? null : chosen ?? (firstRow ? books.find((book) => book.id === firstRow.id) ?? null : null) ?? defaultRow(books, false);
+  const selected = link.pending ? null : chosen ?? (firstRow ? books.find((book) => book.id === firstRow.id) ?? null : null) ?? defaultRow(books, false, isFinished);
 
   const rows: BookListRow[] = !view.all ? books : [
     ...allRows.filter((row) => !open || row.project !== project),
