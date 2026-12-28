@@ -33,6 +33,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'close-out', by: 'listVerifyingOnMainIssues', starts: [1, 1], part: null },
   { caller: 'close-out', by: 'listClosedByReferenceIssues', starts: [1, 1], part: null },
   { caller: 'close-out', by: 'readCloseOutFacts', starts: [0, 3], part: null, notShown: 'whether a merged ticket is finished; the answer is kept, so only a home without it asks' },
+  { caller: 'close-out', by: 'lookIfClosed', starts: [0, 5], part: null, notShown: 'only for a closed ticket that was cleaned up a day ago and whose folder nothing keeps' },
   { caller: 'pipeline-membership', by: 'askMembership', starts: [1, 2], part: 'pipelineLists' },
   { caller: 'pipeline-membership', by: 'listIssueStatesBatched', starts: [0, 5], part: 'pipelineLists', notShown: REPAIRED },
   { caller: 'pipeline-membership', by: 'listMergedPullRequestHeadsBatched', starts: [0, 1], part: 'pipelineLists', notShown: 'only for a branch that was made while Overdeck was down' },

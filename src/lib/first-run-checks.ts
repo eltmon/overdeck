@@ -13,6 +13,7 @@
 import { Effect } from 'effect';
 import { getClaudeAuthStatus } from './claude-auth.js';
 import { runGh } from './github-quota/run-gh.js';
+import { isGhTokenGood } from './github-quota/user-token.js';
 import { connectHerdrSocket } from './herdr-setup/server-probe.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
@@ -70,7 +71,9 @@ async function probeClaudeLogin(): Promise<ClaudeLoginCheck> {
   return { ok, detail };
 }
 
-async function probeGhLogin(): Promise<GhLoginCheck> {
+/** Only the yes comes without a request, and only while no person asks for a new check (PAN-7755). Every other answer is GitHub's. */
+async function probeGhLogin(force: boolean): Promise<GhLoginCheck> {
+  if (!force && await isGhTokenGood()) return { installed: true, ok: true };
   try {
     // Caller `cli` is never paused: a quota pause must not read as "not signed in" (PAN-6698).
     await runGh(['auth', 'status'], { caller: 'cli', timeout: 5000 });
@@ -102,7 +105,7 @@ export function checkClaudeLogin(options?: CheckOptions): Promise<ClaudeLoginChe
 }
 
 export function checkGhLogin(options?: CheckOptions): Promise<GhLoginCheck> {
-  return memoized('gh', options?.force, probeGhLogin);
+  return memoized('gh', options?.force, () => probeGhLogin(options?.force === true));
 }
 
 export function checkHostBackend(options?: CheckOptions & { tmuxFound?: boolean }): Promise<HostBackendCheck> {

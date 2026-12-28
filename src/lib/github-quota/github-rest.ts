@@ -17,7 +17,7 @@ import { familyForRestPath, opForRestPath } from './family.js';
 import { gitHubFetch } from './github-door.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError } from './pause-gate.js';
 import { recordRestResponse } from './rest-meter.js';
-import { forgetGhUserToken, getGhUserToken } from './user-token.js';
+import { noteGhTokenRefused, getGhUserToken } from './user-token.js';
 
 const GITHUB_API_ORIGIN = 'https://api.github.com';
 
@@ -111,7 +111,7 @@ export async function githubRest<T>(request: GitHubRestRequest, deps: GitHubRest
     if (notModified) return { status: 304 as const };
     if (response.status === 404) return { status: 404 as const };
     if (response.status !== 200) {
-      if (response.status === 401 && pool === 'user') forgetGhUserToken();
+      if (response.status === 401 && pool === 'user') noteGhTokenRefused(token);
       throw new Error(`GitHub REST ${response.status} ${op}`);
     }
     const body = await response.json() as T;

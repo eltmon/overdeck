@@ -13,6 +13,7 @@ import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { CLOSED_LOOK_MS, isFolderKept, lookIfClosed, mayRun } from './closed-issue-recheck.js';
 import { askTracker, forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
 import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
@@ -54,7 +55,8 @@ function issueIdFromAgentDir(entryName: string): string | null {
  * forever. Each scan asked the tracker again, and 400+ closed issues spent the
  * whole GitHub App REST quota. The passive scans skip an issue whose residue
  * this process reaped within this window; the running-agent loops still check
- * every tick, so a reopened issue's new agents are never touched.
+ * every tick, so a reopened issue's new agents are never touched. After it, the
+ * folder is looked at first and GitHub at most once a day (`isCleanUpDue`).
  */
 export const REAPED_RESIDUE_RECHECK_MS = 6 * 60 * 60 * 1000;
 const residueReapedAt = new Map<string, number>();
@@ -77,9 +79,13 @@ export function keepReapedIssues(store: typeof kept): void {
   kept = store;
 }
 
+/** When the clean-up of a ticket last asked its tracker. One that is not in here was never cleaned up, as far as is known. */
+const askedAt = new Map<string, number>();
+
 /** Forget every reaped-residue mark, as a restart does. Tests call this between cases. */
 export function clearReapedResidueMemo(): void {
   residueReapedAt.clear();
+  askedAt.clear();
   met.clear();
 }
 
@@ -90,6 +96,7 @@ function issuesMarkOf(issueId: string): string | null {
 
 function rememberReaped(issueId: string): void {
   residueReapedAt.set(issueId, Date.now());
+  askedAt.set(issueId, Date.now());
   met.add(issueId);
   kept?.set(issueId, REAPED, { issues: issuesMarkOf(issueId) });
 }
@@ -107,6 +114,7 @@ function meet(issueId: string): void {
   met.add(issueId);
   const entry = kept?.get(issueId, REAPED);
   if (!entry) return;
+  askedAt.set(issueId, entry.at);
   const { issues } = entry.value;
   if (Date.now() - entry.at < REAPED_RESIDUE_RECHECK_MS || (issues !== null && issues === issuesMarkOf(issueId))) residueReapedAt.set(issueId, Date.now());
 }
@@ -199,6 +207,26 @@ async function reapClosedIssueResidue(
   forgetClosedOut(issueId);
   actions.push(...await reapIssueResidue(projectPath, issueId, merged ? { ...options, readPullRequest: async () => merged } : options));
   rememberReaped(issueId);
+}
+
+/**
+ * PAN-7767: whether a later clean-up of a closed ticket has something to do, of which nothing runs. The folder is looked at
+ * first. Only when nothing keeps it GitHub is asked, once a day and with a look.
+ */
+async function isCleanUpDue(projectPath: string, issueId: string, askedLast: number, checks: PassChecks): Promise<boolean> {
+  if (checks.liveReads >= LIVE_READS_PER_PASS || Date.now() < (unclearUntil.get(issueId) ?? 0)) return false;
+  if (!await looksClosed(issueId, checks.states)) return false;
+  if (await isFolderKept(projectPath, issueId) || Date.now() - askedLast < CLOSED_LOOK_MS) {
+    // Until the next check of the folder. When GitHub was asked last stays as it is.
+    residueReapedAt.set(issueId, Date.now());
+    return false;
+  }
+  checks.liveReads += 1;
+  // A refused look, no answer and "open" say nothing that is kept: it is asked again later.
+  unclearUntil.set(issueId, Date.now() + UNCLEAR_RETRY_MS);
+  if (await lookIfClosed(issueId) !== 'closed') return false;
+  unclearUntil.delete(issueId);
+  return true;
 }
 
 async function reapResolvedIssueResidue(
@@ -335,11 +363,14 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const agents = (await Effect.runPromise(listRunningAgents())).filter((agent) => agent.status !== 'stopped' && agent.status !== 'error');
   // PAN-3917: the by-name backstop reads the SELECTED backend's inventory; a
   // tmux census sees nothing under Herdr. An unreadable inventory skips it.
-  const sessionNames = [...(await listLiveAgentIds()) ?? []];
+  const liveIds = await listLiveAgentIds();
+  const sessionNames = [...liveIds ?? []];
   // PAN-6066: one Docker snapshot, one session list and one `git for-each-ref`
   // per project answer "does this issue have residue?" for the whole pass,
   // instead of a tracker read and merge check for every `agent-<issue>` dir.
   const residue = await collectClosedIssueResidueSnapshot(sessionNames);
+  // With the sessions of tmux, whatever the selected backend is.
+  const liveNames = liveIds && new Set([...liveIds, ...agents.map((agent) => agent.id), ...residue.sessionNames]);
   const hasBranch = createBranchRefIndex();
   const reapOptions = (issueId: string): ReapIssueResidueOptions => ({
     dockerResidue: issueDockerResidue(residue, issueId),
@@ -412,8 +443,12 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
 
   for (const { project, issueId } of [...workspaces, ...agentDirs]) {
     if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
+    const askedLast = askedAt.get(issueId);
+    const isLater = askedLast !== undefined && !mayRun(issueId, issueDockerResidue(residue, issueId), liveNames);
+    // Its look stands outside of the event, or it would count as work.
+    if (isLater && !await isCleanUpDue(project.path, issueId, askedLast, checks)) continue;
     await asCleanUp(issueId, async () => {
-      if (!await isClosedIssue(issueId, checks)) return;
+      if (!isLater && !await isClosedIssue(issueId, checks)) return;
       await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
     });
   }

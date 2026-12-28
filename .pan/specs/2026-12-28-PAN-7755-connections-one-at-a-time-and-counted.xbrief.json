@@ -1,0 +1,225 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T08:55:41Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7755: A start of Overdeck opens 8 to 18 connections to GitHub: say which, and keep one"
+  },
+  "plan": {
+    "id": "pan-7755",
+    "title": "A start of Overdeck opens 8 to 18 connections to GitHub: say which, and keep one",
+    "status": "running",
+    "uid": "43ebf47a-81fa-40e2-90c0-3485fccee43a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T08:55:41Z",
+    "updated": "2026-12-28T08:55:41Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7755",
+        "label": "PAN-7755",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The last counted start opened 8 connections in 5 minutes. Five were the one connection of the server, opened anew after it was quiet for more than 25 seconds. One was the second line, for a live read beside another request. Two were the program gh auth status, which a page starts to show whether gh is signed in. GitHub closes every connection 30 seconds after its last request. Measured on 2026-12-28: also with HTTP/2, and also with a ping every 20 seconds. So one connection cannot be kept open for the whole start.",
+      "Proposal": "Keep what is there: one connection at a time, opened anew only when it is needed. Take away the two that need not be: the page learns whether gh is signed in from the token of gh, and from whether GitHub refused it. Hold the number with a bound in the start test. And one repair of the count from the review of PAN-7682: only a project that a person opened or refreshed is gathered as asked for.",
+      "NonGoals": "- No request that only keeps the connection open: one every 25 seconds is 12 in a start, to save about 4 connections of 0.12 seconds each.\n- No HTTP/2: it does not live longer, and undici 6 calls its support experimental.\n- The second line stays: a live read must not wait behind a long one.\n- Nothing changes for the gh of agents. It goes over the server already, in every conversation that was started since 2026-12-26 23:14.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "signed-in",
+        "title": "Whether gh is signed in needs no request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:55:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7755",
+          "files_scope": [
+            "src/lib/github-quota/user-token.ts",
+            "src/lib/first-run-checks.ts",
+            "src/lib/github-quota/gh-api-fetch.ts",
+            "src/lib/github-quota/graphql-partial.ts",
+            "src/lib/github-quota/graphql-write.ts",
+            "src/lib/github-quota/github-rest.ts",
+            "tests/unit/lib/first-run-checks.test.ts",
+            "src/lib/github-quota/__tests__/user-token-refused.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/first-run-checks.test.ts src/lib/github-quota/__tests__/user-token-refused.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/user-token.ts: noteGhTokenRefused() remembers the token that GitHub answered with 401, and forgets the cached one as forgetGhUserToken does today; the four readers that see a 401 call it. isGhTokenGood() is true when gh has a token and it is not the refused one. src/lib/first-run-checks.ts: probeGhLogin takes isGhTokenGood() as the answer yes. In every other case gh auth status decides, as before, and also when a person asks for a new check (refresh=1)."
+        },
+        "items": [
+          {
+            "id": "signed-in.ac1",
+            "title": "Given a token of gh, when a page asks for the prerequisites, then no program and no request goes to GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-in.ac2",
+            "title": "Given a token that GitHub answered with 401, when gh gives the same one again, then gh auth status decides; a new token counts again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-in.ac3",
+            "title": "Given a person who asks for a new check, when it runs, then gh auth status decides",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-in.ac4",
+            "title": "Given a computer without gh, when a page asks, then it says that gh is not installed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "asked-for",
+        "title": "Only what a person opened or refreshed is gathered as asked for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:55:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7755",
+          "files_scope": [
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/project-resource-refresh-queue.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/project-resource-refresh-queue.ts: enqueueProject marks a project as asked for only for the reasons project-opened and operator-refresh. For merge.completed, review-door and all others the gather is a look, whoever sent the request around it."
+        },
+        "items": [
+          {
+            "id": "asked-for.ac1",
+            "title": "Given a merge or a review request that a person sent, when its project is gathered, then the gather is a look and takes a place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asked-for.ac2",
+            "title": "Given a project that a person opened or refreshed, when it is gathered, then it counts as asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bound",
+        "title": "The number has a bound",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T08:55:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7755",
+          "files_scope": [
+            "tests/integration/github-start-world.ts",
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-budget.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7755.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts tests/integration/github-start-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-world.ts: the simulated connection is used again for 25 seconds, as the real one since PAN-7439, and not for 4. tests/integration/github-start-open-tabs.test.ts and github-start-budget.test.ts: a bound for the connections of each start, from 5 runs. docs/GITHUB-STATE.md: why a start opens more than one, with what was measured. changelog.d/pan-7755.md."
+        },
+        "items": [
+          {
+            "id": "bound.ac1",
+            "title": "Given a quiet start with open tabs, when its connections are counted, then they stay within the bound",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound.ac2",
+            "title": "Given two requests 20 seconds apart, when they are sent in the simulated world, then they use one connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound.ac3",
+            "title": "Given docs/GITHUB-STATE.md, when somebody reads it, then it says why the connection is not kept open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "signed-in",
+        "to": "asked-for",
+        "type": "blocks"
+      },
+      {
+        "from": "asked-for",
+        "to": "bound",
+        "type": "blocks"
+      }
+    ]
+  }
+}

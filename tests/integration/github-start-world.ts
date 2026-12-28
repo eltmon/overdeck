@@ -556,10 +556,10 @@ export class StartWorld {
     this.#undo.push(() => { unsubscribe('http.server.request.start', onRequest); });
   }
 
-  /** As undici does: one message for each request, and one for each connection that is opened. A free one is used again for 4 seconds. */
+  /** As undici does: one message for each request, and one for each connection that is opened. A free one is used again for 25 seconds, as in `connection.ts`. */
   #publish(url: URL, method: string): void {
     channel('undici:request:create').publish({ request: { origin: url.origin, path: url.pathname, method } });
-    if (this.#fetches === 1 && Date.now() - this.#idleSince < 4_000) return; // wall-clock-ok: the faked clock
+    if (this.#fetches === 1 && Date.now() - this.#idleSince < 25_000) return; // wall-clock-ok: the faked clock
     channel('undici:client:beforeConnect').publish({ connectParams: { host: url.host, hostname: url.hostname, protocol: url.protocol, port: url.port } });
   }
 

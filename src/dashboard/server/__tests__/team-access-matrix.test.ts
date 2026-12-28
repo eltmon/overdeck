@@ -14,6 +14,7 @@ import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { writesHaveEnded } from '../../../../tests/helpers/writes-have-ended.js';
 import type { StoredEvent } from '../event-store.js';
 
 const stubStore = vi.hoisted(() => ({
@@ -178,6 +179,8 @@ afterEach(async () => {
   _resetDashboardSessionTokenForTests();
   if (originalHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = originalHome;
+  // `stop` ends connections, and the team log notes it.
+  await writesHaveEnded();
   await rm(home, { recursive: true, force: true });
 });
 
