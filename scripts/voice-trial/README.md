@@ -4,11 +4,12 @@ These scripts find out whether the speech model Haru can say an agent's answers,
 The rules and the order of the runs are in `.pan/drafts/PAN-7835.md` (WI-2 and WI-3).
 
 **No run on the graphics card without the operator's yes, and none without `guard.py`.** The watcher starts a run only when
-the card is cool and free, and ends it at 75 °C, at 90 °C on the processor, or after 115 seconds.
+the card and the processor are cool and the card is free, and ends it at 75 °C, at 90 °C on the processor, or after 115 seconds.
 
 | File | What it does |
 |---|---|
 | `guard.py` | The watcher. Exit codes: the command's own, 75 conditions not met, 76 stopped by a limit, 77 no further run allowed |
+| `all_slots.mjs` | Takes every slot of the admission queue for one run, so that no build or test runs beside it; at most 5 minutes |
 | `pacer.py` | Decides Haru's token of each frame |
 | `run_haru.py` | Lets Haru say the texts, or holds one live call |
 | `run_speech_cpp.py` | Holds one live call with Haru in speech.cpp and times each frame |
@@ -64,16 +65,18 @@ uv pip compile in.txt --python-version 3.12 --python-platform x86_64-manylinux_2
 
 ## The runs
 
-One after the other, with nothing else of this issue running. Exit code 75 means: wait and try again later.
+One after the other. `all_slots.mjs` lets running builds and tests finish, keeps new ones waiting, and gives the slots
+back after the run, so the others work during the pause of 2 minutes. Exit code 75 means: wait and try again later.
 
 ```bash
-run()  { node scripts/gate-admitted.mjs voice-trial -- python3 scripts/voice-trial/guard.py --name "$@"; }
-hear() { nice -n 19 python3 scripts/voice-trial/guard.py --name "hear-$1" --no-gpu -- \
+run()  { node scripts/voice-trial/all_slots.mjs python3 scripts/voice-trial/guard.py --name "$@"; }
+COOL="taskset -c $(cat /sys/devices/cpu_atom/cpus)"   # the efficiency cores of an Intel processor stay cooler
+hear() { node scripts/voice-trial/all_slots.mjs nice -n 19 python3 scripts/voice-trial/guard.py --name "hear-$1" --no-gpu -- $COOL \
            env -u HF_HOME $T/venv/bin/python scripts/voice-trial/score.py transcribe "$2"; }
-haru() { name=$1; shift; run "$name" -- $T/venv/bin/python scripts/voice-trial/run_haru.py \
+haru() { name=$1; shift; run "$name" -- $COOL $T/venv/bin/python scripts/voice-trial/run_haru.py \
            --model $T/haru-4b --questions $T/clips --out "$T/$name" "$@"; }
 DAEMON=<main checkout>/packages/qwen-tts-linux-x64/.venv/bin/python   # the Python of the speech daemon
-clips() { run "$1" -- env -u HF_HOME HF_HUB_OFFLINE=1 $DAEMON scripts/voice-trial/make_clips.py "$2" "$3"; }
+clips() { run "$1" -- $COOL env -u HF_HOME HF_HUB_OFFLINE=1 $DAEMON scripts/voice-trial/make_clips.py "$2" "$3"; }
 
 run watcher-test --stop-card 40 -- sleep 60          # must end with 76, by the card's temperature
 clips C1 voices $T/clips
@@ -91,7 +94,7 @@ haru H7 --live --voice $T/clips/voice1.wav --seed 1 --way $WAY;                h
 $T/venv/bin/python -c 'import sys, numpy as np, soundfile as sf; t = sys.argv[1]; sf.write(f"{t}/question40.wav",
 np.concatenate([np.append(sf.read(f"{t}/clips/question{n}.wav")[0], np.zeros(6 * 24000)) for n in (1, 2, 3, 4)])[:40 * 24000],
 24000, "PCM_16")' $T
-run S1 -- python3 scripts/voice-trial/run_speech_cpp.py $SPEECH $T/clips/voice1.wav $T/question40.wav $T/reply.wav
+run S1 -- $COOL python3 scripts/voice-trial/run_speech_cpp.py $SPEECH $T/clips/voice1.wav $T/question40.wav $T/reply.wav
 
 # H1, H2 or H3 is the first half of the best way
 python3 scripts/voice-trial/score.py verdict $T/C2 $T/<best of H1 to H3>,$T/H4 $T/H5,$T/H6

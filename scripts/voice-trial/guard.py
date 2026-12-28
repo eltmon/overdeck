@@ -37,6 +37,7 @@ KILL_AFTER = 2.0  # seconds between TERM and KILL
 WATCHER_TEST_SECONDS = 3.0
 
 START_CARD_BELOW = 60
+START_CPU_BELOW = 80  # well under its limit: starting a program alone heats it by some degrees
 START_FREE_MIB = 13 * 1024
 START_WATTS_BELOW = 100
 START_MEMORY_BYTES = 16 * 1024**3
@@ -158,7 +159,7 @@ def not_ready(sensors, lines: list[dict], no_gpu: bool, now: float) -> str | Non
     if sensors.free_memory() < START_MEMORY_BYTES:
         return "less than 16 GB of main memory is available"
     cpu = sensors.cpu()
-    if cpu is None or cpu >= CPU_LIMIT:
+    if cpu is None or cpu >= START_CPU_BELOW:
         return f"the processor is at {cpu} degrees"
     if no_gpu:
         return None

@@ -228,7 +228,7 @@ class GuardStartTests(GuardCase):
             "encoder opened": FakeSensors(start=card(encoder_sessions=1)),
             "encoder not readable": FakeSensors(start=card(encoder_percent=None)),
             "too little main memory": FakeSensors(memory=16 * GIB - 1),
-            "processor at its limit": FakeSensors(cpu=[90]),
+            "processor at 80": FakeSensors(cpu=[80]),
         }
         for name, sensors in cases.items():
             with self.subTest(name):
