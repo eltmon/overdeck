@@ -1,10 +1,10 @@
-/** PAN-7672 WI-4: a Google Chat connection's object and the route objects it writes. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+/** PAN-7672 WI-4: a Google Chat connection's object and the route objects it writes. PAN-7717 WI-5: the 24-hour notice. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeDelegation } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
 import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import {
-  ACCOUNT_A, ACCOUNT_B, ADA, BO, clickEvent, CY, ENV_1, googleChatWorld, type GoogleChatWorld, jsonAnswer, messageEvent, NOW, SPACE,
+  ACCOUNT_A, ACCOUNT_B, ADA, BO, chatServiceAccount, clickEvent, CY, ENV_1, googleChatApi, googleChatWorld, type GoogleChatWorld, jsonAnswer, messageEvent, NOW, SPACE,
 } from './google-chat-harness.ts';
 
 const CONNECTION = `google-chat:${ADA}`;
@@ -39,7 +39,6 @@ describe('a Google Chat connection (PAN-7672 WI-4)', () => {
     });
     for (const path of [INSTALL_PATHS.status, INSTALL_PATHS.uninstall]) expect((await t.post(CONNECTION, path, { environmentId: null }, ACCOUNT_B)).status).toBe(404);
     expect((await t.post(CONNECTION, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).status).toBe(404);
-    expect(await t.post(CONNECTION, INSTALL_PATHS.expired, { sessionId: 'x', label: 'Studio' })).toEqual({ status: 200, body: { outcome: 'not_posted' } });
   });
 
   it('sends one version 2 envelope with the stripped body to the machine', async () => {
@@ -197,5 +196,98 @@ describe('Google Chat routes (PAN-7672 D-7, D-8)', () => {
     expect((await t.post(route, '/route-set', { install: 'x y' })).status).toBe(400);
     await t.post(route, '/route-clear', { install: null });
     expect(await t.route(`space-${SPACE}`)).toBeNull();
+  });
+});
+
+describe('the 24-hour notice (PAN-7717 WI-5)', () => {
+  const NOTICE = 'Studio did not reconnect within 24 hours, so nothing ran. Ask again once it is online.';
+  let serviceAccount = '';
+  beforeAll(async () => { serviceAccount = await chatServiceAccount(); });
+  let google: ReturnType<typeof googleChatApi>;
+  beforeEach(() => { google = googleChatApi(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    expect(google.unexpected).toEqual([]);
+  });
+
+  const withGoogle = () => connected({ fetch: google.fetch, env: { GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: serviceAccount } });
+  const expire = (t: GoogleChatWorld, { sessionId = `8-${SPACE}-t_1`, label = 'Studio' as unknown, caller = ACCOUNT_A } = {}) =>
+    t.post(CONNECTION, INSTALL_PATHS.expired, { sessionId, label }, caller);
+  const outcome = (value: string) => ({ status: 200, body: { outcome: value } });
+
+  /** Answers 429 to the first `times` posts and keeps the id of every post. */
+  function busy(times: number) {
+    const ids: Array<string | null> = [];
+    const first = new Promise<void>((resolve) => {
+      google.intercept.answer = (_method, _path, url) => {
+        ids.push(url.searchParams.get('requestId'));
+        resolve();
+        return ids.length <= times ? jsonAnswer({ error: { code: 429 } }, 429) : null;
+      };
+    });
+    return { ids, first };
+  }
+  /** Lets everything that waits for no timer finish; setImmediate is not faked. */
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+
+  it('names the machine in the thread that asked', async () => {
+    const t = await withGoogle();
+    await send(t, messageEvent(ADA));
+    await send(t, messageEvent(BO, { dm: true }));
+    expect(await expire(t, { sessionId: String(t.accountCalls[0]?.body['sessionId']) })).toEqual(outcome('posted'));
+    expect(await expire(t, { sessionId: `7-DM-${BO}-t_1` })).toEqual(outcome('posted'));
+    expect(google.messages().map((m) => [m.space, m.body['text'], m.body['thread'], m.body['privateMessageViewer']])).toEqual([
+      [SPACE, NOTICE, { name: `spaces/${SPACE}/threads/t_1` }, undefined],
+      [`DM-${BO}`, NOTICE, { name: `spaces/DM-${BO}/threads/t_1` }, undefined],
+    ]);
+  });
+
+  it('writes the label without markup', async () => {
+    const t = await withGoogle();
+    await send(t, messageEvent(ADA));
+    await expire(t, { label: '[*Stu_dio*](https://x.test) <users/all>\\`~' });
+    await expire(t, { label: null });
+    expect(google.messages().map((m) => String(m.body['text']).split(' did not')[0])).toEqual(['Studio(https://x.test) users/all', 'The target machine']);
+  });
+
+  it.each([[1, 'posted'], [2, 'not_posted']])('tries once more after 1 second, with the same id: %i times 429 is %s', async (times, expected) => {
+    const t = await withGoogle();
+    await send(t, messageEvent(ADA));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { ids, first } = busy(times);
+    const answer = expire(t);
+    await first;
+    await settle();
+    await vi.advanceTimersByTimeAsync(999);
+    await settle();
+    expect(ids).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await answer).toEqual(outcome(expected));
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it('asks Google nothing for a space that is gone, a person who is no longer allowed, or another account', async () => {
+    const t = await withGoogle();
+    await send(t, messageEvent(ADA));
+    await send(t, messageEvent(BO, { dm: true }));
+    await t.post(CONNECTION, '/route-gone', { name: `space-${SPACE}` });
+    await t.post(CONNECTION, INSTALL_PATHS.allowlist, { add: [], remove: [BO] }, ACCOUNT_A);
+    expect(await expire(t)).toEqual(outcome('not_posted'));
+    expect(await expire(t, { sessionId: `7-DM-${BO}-t_1` })).toEqual(outcome('not_posted'));
+    expect(await expire(t, { caller: ACCOUNT_B })).toEqual(outcome('not_installed'));
+    expect((await expire(t, { sessionId: 'x' })).status).toBe(400);
+    expect(google.requests).toEqual([]);
+  });
+
+  it('says not_posted when Google refuses, and forgets a space it was removed from', async () => {
+    const t = await withGoogle();
+    await send(t, messageEvent(ADA));
+    google.intercept.answer = () => jsonAnswer({ error: { code: 500 } }, 500);
+    expect(await expire(t)).toEqual(outcome('not_posted'));
+    google.intercept.answer = () => jsonAnswer({ error: { code: 403 } }, 403);
+    expect(await expire(t)).toEqual(outcome('not_posted'));
+    expect(t.rows(CONNECTION, 'chat_spaces')).toEqual([]);
   });
 });

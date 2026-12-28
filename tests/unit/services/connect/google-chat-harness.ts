@@ -74,7 +74,7 @@ export function googleChatApi() {
   const requests: string[] = [];
   const unexpected: string[] = [];
   /** Answers instead of Google when it returns a response. */
-  const intercept: { answer: ((method: string, path: string) => Response | null | Promise<Response | null>) | null } = { answer: null };
+  const intercept: { answer: ((method: string, path: string, url: URL) => Response | null | Promise<Response | null>) | null } = { answer: null };
   const fetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     const method = init.method ?? 'GET';
@@ -86,7 +86,7 @@ export function googleChatApi() {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
     }
-    const intercepted = await intercept.answer?.(method, path);
+    const intercepted = await intercept.answer?.(method, path, url);
     if (intercepted) return intercepted;
     const [, space = '', kind, id] = chat;
     const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);

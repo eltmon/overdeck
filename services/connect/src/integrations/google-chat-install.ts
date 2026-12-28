@@ -18,7 +18,8 @@
  * `/chat` makes one Google Chat call for the connection's target machine (PAN-7717). Google's app token
  * reaches the spaces of every customer, so every check runs here before any request to Google: the
  * machine, then the space, then the person who would read a private message. A space is on the list when
- * it sent this connection an event, or when it is the direct messages of a person who did.
+ * it sent this connection an event, or when it is the direct messages of a person who did. `/expired`
+ * posts the 24-hour notice under the same rules for the space.
  *
  * Logs carry outcome codes only.
  */
@@ -26,12 +27,13 @@ import type { IntegrationChatCall, IntegrationChatError, IntegrationChatResult, 
 import type { DelegationEnvelopeV2 } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { decodeDelegation } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type { GoogleChatInbound } from '../../../../packages/contracts/src/google-chat.ts';
-import { googleChatThreadKey, readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
+import { googleChatThreadKey, parseGoogleChatThreadKey, readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Deps, Env } from '../env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseConfig, parseGoogleChatConfig } from '../env.ts';
 import { json } from '../http.ts';
 import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
+import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
 import type { ChatFailure, ChatRest } from './google-chat-rest.ts';
 import { findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
@@ -55,6 +57,10 @@ const CLEAR_BATCH = 50;
 const SPACES_MAX = 500;
 /** What a machine over the limit is told to wait: INTEGRATION_LIMIT counts per minute. */
 const LIMIT_RETRY_SECONDS = 60;
+/** Google allows one write per second in a space, so a notice that meets a 429 waits this long and tries once more. */
+const NOTICE_RETRY_MS = 1_000;
+export const googleChatExpiredText = (label: unknown): string =>
+  `${plain(label, 'The target machine')} did not reconnect within 24 hours, so nothing ran. Ask again once it is online.`;
 
 interface SpaceRow extends Record<string, SqlStorageValue> {
   space: string;
@@ -111,8 +117,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
         case INSTALL_PATHS.status: return this.status(caller);
         case INSTALL_PATHS.allowlist: return this.allowlist(caller, await readBody(req));
         case INSTALL_PATHS.chat: return await this.chat(caller, await readBody(req));
-        // PAN-7717 posts the 24-hour notice.
-        case INSTALL_PATHS.expired: return json({ outcome: 'not_posted' });
+        case INSTALL_PATHS.expired: return await this.expired(caller, await readBody(req));
         case GOOGLE_CHAT_OBJECT_PATHS.routeGone: return this.routeGone(await readBody(req));
         // `/token` too: no machine ever gets a token for Google Chat (D-5).
         default: return json({ error: 'not_found' }, 404);
@@ -336,12 +341,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
     const rest = this.rest(row.workspace_id);
     if (rest === null) return null;
     switch (call.op) {
-      case 'post': {
-        const res = await postMessage(rest, call);
-        if (res.ok) return { ok: true, answer: { op: 'post', thread: res.thread } };
-        // With a reader, Google's refusal can be about that person and not about the space.
-        return this.refused(res, call.viewer === null ? { gone: space, missing: space } : {});
-      }
+      case 'post': return this.post(rest, call, space);
       case 'update': {
         const res = await updateMessage(rest, call);
         return res.ok ? { ok: true, answer: { op: 'update' } } : this.refused(res, { gone: space, missing: 'unknown_message' });
@@ -358,6 +358,38 @@ export class GoogleChatInstallHost extends InstallHostBase {
         return { ok: true, answer: { op: 'direct', space: res.space } };
       }
     }
+  }
+
+  private async post(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'post' }>, space: SpaceRow | null): Promise<IntegrationChatResult | null> {
+    const res = await postMessage(rest, call);
+    if (res.ok) return { ok: true, answer: { op: 'post', thread: res.thread } };
+    // With a reader, Google's refusal can be about that person and not about the space.
+    return this.refused(res, call.viewer === null ? { gone: space, missing: space } : {});
+  }
+
+  /**
+   * Nobody's machine took a first message within 24 hours: say so in its thread. The account object waits
+   * for the answer, so the notices of one alarm go out one after the other.
+   */
+  private async expired(caller: string | null, body: Record<string, unknown>): Promise<Response> {
+    const row = this.owned(caller);
+    if (row === null) return json({ outcome: 'not_installed' });
+    const where = typeof body['sessionId'] === 'string' ? parseGoogleChatThreadKey(body['sessionId']) : null;
+    if (where === null) throw new BadRequest();
+    const space = this.openSpace(row, where.space);
+    const rest = this.rest(row.workspace_id);
+    let result: IntegrationChatResult | null = null;
+    if (typeof space !== 'string' && rest !== null) {
+      const call = { op: 'post', postId: crypto.randomUUID(), ...where, viewer: null, message: { kind: 'text', text: googleChatExpiredText(body['label']) } } as const;
+      result = await this.post(rest, call, space);
+      if (result?.ok === false && result.error === 'try_later') {
+        await new Promise((resolve) => setTimeout(resolve, NOTICE_RETRY_MS));
+        result = await this.post(rest, call, space);
+      }
+    }
+    const outcome = result?.ok === true ? 'posted' : 'not_posted';
+    logFrame('google-chat-expired', row.environment_id, outcome);
+    return json({ outcome });
   }
 
   /**

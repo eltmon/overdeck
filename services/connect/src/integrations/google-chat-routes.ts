@@ -28,7 +28,7 @@ import { json } from '../http.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
-import { GOOGLE_CHAT_PATHS, readGooglePerson } from './google-chat-api.ts';
+import { GOOGLE_CHAT_PATHS, plain, readGooglePerson } from './google-chat-api.ts';
 import type { GoogleChatRouteName } from './google-chat-install.ts';
 import { callConnection, callRoute, GOOGLE_CHAT_OBJECT_PATHS } from './google-chat-install.ts';
 import { verifyGoogleBearer } from './google-id-token.ts';
@@ -141,12 +141,6 @@ export const GOOGLE_CHAT_TEXT = {
 const say = (text: string): Response => json({ hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } } });
 /** "No answer": Google shows nothing. */
 const silent = (): Response => json({});
-
-/** A name or label without the characters Google Chat reads as formatting, a link or a mention. */
-function plain(value: unknown, fallback: string): string {
-  const cleaned = typeof value === 'string' ? value.replace(/[<>*_~`]/g, '').trim() : '';
-  return cleaned === '' ? fallback : cleaned;
-}
 
 /** An object that threw or did not answer 200. Google repeats the event after a 500. */
 class Unreachable extends Error {}
