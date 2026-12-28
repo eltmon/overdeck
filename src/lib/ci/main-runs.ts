@@ -36,13 +36,16 @@ export const MAIN_RUNS_SHARED_MS = 30_000;
 export const MAIN_RUNS_STANDING_MS = 15 * 60_000;
 /** The same while a run is unfinished. */
 export const UNFINISHED_RUNS_STANDING_MS = 5 * 60_000;
+/** GitHub can list a run only after the first event of its commit. A commit that has none after this time starts none, such as a plan. */
+export const RUN_LISTED_MS = 2 * 60_000;
 const ROWS = 30;
 const MAX_SUITES = 100;
 
 interface Listed { runs: MainPushRun[]; holdsNewest: boolean }
-interface Branch { event: number; sha: string | null; suites: Map<string, string> }
+/** `shaAt`: when the first event named the commit. */
+interface Branch { event: number; sha: string | null; shaAt: number; suites: Map<string, string> }
 /** What was known when a read began: a change after that is not in its answer. */
-interface Began { at: number; event: number; mark: string | null }
+interface Began { at: number; event: number; mark: string | null; doubts: number }
 
 const reads = new ReadsAfterEvents<Listed>(({ holdsNewest }) => holdsNewest);
 const began = new Map<string, number>();
@@ -50,11 +53,13 @@ const branches = new Map<string, Branch>();
 const lists = new Map<string, Began & { runs: MainPushRun[] }>();
 /** What a reader that asks for changes only got last. An answer "unchanged" is about that list and no other. */
 const conditional = new Map<string, MainPushRun[]>();
+/** How often events may have been lost. A read that began before the last time is not kept (PAN-7614). */
+let doubts = 0;
 const keyOf = (repo: string, branch: string): string => `${repo.toLowerCase()}@${branch}`;
 
 function branchOf(key: string): Branch {
   let branch = branches.get(key);
-  if (!branch) branches.set(key, branch = { event: 0, sha: null, suites: new Map() });
+  if (!branch) branches.set(key, branch = { event: 0, sha: null, shaAt: 0, suites: new Map() });
   return branch;
 }
 
@@ -77,6 +82,7 @@ export function mainRunsMoved(repo: string, branch: string, sha: string, suite?:
     if (known.suites.get(suite.id) === says) return;
     noteSuite(known.suites, suite.id, says);
   } else if (known.sha === sha) return;
+  if (known.sha !== sha) known.shaAt = Date.now();
   known.sha = sha;
   known.event = reads.event();
 }
@@ -89,6 +95,7 @@ export function mainRunsChanged(repo: string, branch: string): void {
 
 /** There was no network, so events may be missing. */
 export function doubtMainRuns(): void {
+  doubts += 1;
   lists.clear();
 }
 
@@ -98,15 +105,15 @@ function pulseMark(repo: string): string | null {
   return known ? JSON.stringify([known.sha, known.checks]) : null;
 }
 
-/** Whether the list holds a run of the commit that the last event named. GitHub can be a moment behind its events. */
-const holdsNewest = (key: string, runs: readonly MainPushRun[]): boolean => {
-  const { sha } = branchOf(key);
-  return sha === null || runs.some((run) => run.head_sha === sha);
+/** Whether the list holds a run of the commit that the last event named, or that commit has none. GitHub can be a moment behind its events. */
+const holdsNewest = (key: string, runs: readonly MainPushRun[], beganAt: number): boolean => {
+  const { sha, shaAt } = branchOf(key);
+  return sha === null || beganAt - shaAt >= RUN_LISTED_MS || runs.some((run) => run.head_sha === sha);
 };
 
 /** Keeps the list for looks, unless it lacks the newest commit or a read that began later has answered already. */
 function keepList(key: string, begun: Began, runs: MainPushRun[]): void {
-  if (holdsNewest(key, runs) && (lists.get(key)?.at ?? 0) <= begun.at) lists.set(key, { ...begun, runs });
+  if (begun.doubts === doubts && holdsNewest(key, runs, begun.at) && (lists.get(key)?.at ?? 0) <= begun.at) lists.set(key, { ...begun, runs });
 }
 
 /** The last list when it still stands for a look, or null. */
@@ -144,7 +151,7 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   const read = async (): Promise<Listed> => {
     isMine = true;
     began.set(key, Date.now());
-    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo) };
+    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo), doubts };
     const runs = await rememberCallers(list).catch((error: unknown) => {
       const before = conditional.get(key);
       if (before && options.isUnchanged?.(error)) keepList(key, begun, before);
@@ -155,7 +162,7 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
     const { suites } = branchOf(key);
     // What was listed is no news when its event comes in (PAN-7530). An event that came in meanwhile is counted all the same.
     for (const run of runs) if (run.check_suite_id != null) noteSuite(suites, String(run.check_suite_id), saysOf(run));
-    return { runs, holdsNewest: holdsNewest(key, runs) };
+    return { runs, holdsNewest: holdsNewest(key, runs, begun.at) };
   };
   const event = options.live ? reads.event() : branchOf(key).event;
   try {
@@ -163,7 +170,7 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   } catch (error) {
     // Somebody else's read failed: it may have been refused in its lane, or it asked only for what changed.
     if (isMine) throw error;
-    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo) };
+    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo), doubts };
     const runs = await list();
     if (options.isUnchanged) {
       // Its next answer "unchanged" is about this list (PAN-7615).
