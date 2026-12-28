@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7682",
   "created": "2026-12-28T08:09:40.552Z",
-  "updated": "2026-12-28T08:18:14.212Z",
+  "updated": "2026-12-28T08:18:14.904Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "ticket-turns.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T08:18:14.212Z"
+    },
+    "open-reads-all": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:18:14.904Z"
     }
   }
 }
