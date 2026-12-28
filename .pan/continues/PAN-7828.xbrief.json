@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "issueId": "PAN-7828",
+  "created": "2026-12-28T18:25:36Z",
+  "updated": "2026-12-28T18:25:36Z",
+  "gitState": {
+    "branch": "feature/pan-7828",
+    "sha": "278d9be",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Repair and making-up are two pull requests: the repair is urgent and small (Flywheel, 2026-12-28).",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The cause is repaired in build:cli and not by leaving pretest out in release.yml: npm test in any checkout has the same effect on its dist.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The check on CI packs after pretest. A check after the build alone would have been green all the time.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D4",
+      "summary": "postinstall copies the bundles only from an installed package: the dist of a checkout can be older than what pan sync wrote.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "PAN-7824 writes dist/THIRD-PARTY-LICENSES.txt, which would vanish the same way.",
+      "mitigation": "PAN-7824 is merged after this and adds the file to KEPT and REQUIRED."
+    },
+    {
+      "id": "H2",
+      "summary": "PAN-7824 changes the same job of ci.yml and the same guard.",
+      "mitigation": "The one that is merged second (PAN-7824) brings both together: the tarball of the new step is used with Node 22.16.0 too."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}
