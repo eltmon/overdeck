@@ -17,6 +17,13 @@ export interface PackageScopeOptions {
   issue?: string;
 }
 
+/** The options of `pack add` and `pack update` that only some packs use. */
+interface PackSourceOptions extends PackageScopeOptions {
+  ref?: string;
+  adapter?: string;
+  group?: string;
+}
+
 /** The project and checkout the options name; without options, those of the current directory. Exits 1 when there is none. */
 async function packageProject(options: PackageScopeOptions): Promise<PackageProject> {
   const [{ findProject, projectForIssue }, { resolveProjectKeyForCwdAsync }, { findWorkspacePath }, { packageRootFor }] = await Promise.all([
@@ -88,17 +95,28 @@ async function refuseAgent(): Promise<void> {
   return exitCli(1);
 }
 
+/** Name the options a pack does not use. A group passes its options to every member, so it says nothing. */
+function noteUnusedOptions(id: string, options: PackSourceOptions, npm: boolean): void {
+  if (options.group) return;
+  for (const name of npm ? (['ref', 'adapter'] as const) : (['project', 'issue'] as const)) {
+    if (options[name] === undefined) continue;
+    const why = npm ? 'comes from installed npm packages' : 'comes from git and is the same for every project';
+    console.log(chalk.yellow(`--${name} is not used: ${id} ${why}.`));
+  }
+}
+
 /**
  * Confirm the installed text of an npm package pack for a project. 'unchanged' when it is confirmed already.
  * Returns null when `spec` names no npm package pack, so the caller goes on with git.
  */
 export async function confirmPackages(
   spec: string,
-  options: PackageScopeOptions,
+  options: PackSourceOptions,
   confirmFor: (id: string, project: PackageProject) => Promise<ConfirmPack>,
 ): Promise<{ outcome: 'written' | 'declined' | 'unchanged'; id: string; project: string } | null> {
   const { resolvePackagePack, confirmPackagePack } = await import('../../lib/skill-packs/npm-pack.js');
   const ref = await resolvePackagePack(spec);
+  noteUnusedOptions(ref?.id ?? spec, options, ref !== null);
   if (!ref) return null;
   await refuseAgent();
   const project = await packageProject(options);

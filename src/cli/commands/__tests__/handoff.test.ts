@@ -580,6 +580,18 @@ describe('handoffCommand', () => {
       }
     });
 
+    it('skips an npm package pack the project has not confirmed (PAN-7837)', async () => {
+      const pack = (id: string, confirmed?: string[]) => ({ id, cached: true, ...(confirmed ? { confirmed } : {}) });
+      catalogMocks.listPackCatalog.mockResolvedValue([pack('remotion'), pack('hyperframes', []), pack('openmontage', ['a1'])]);
+      const { handoffCommand } = await import('../handoff.js');
+
+      await handoffCommand('123', [], { group: ['video'] });
+
+      expect(forkMocks.forkConversationViaServer).toHaveBeenCalledWith('source-conv', expect.objectContaining({ packs: ['remotion', 'openmontage'] }));
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      expect(output).toContain('skipped hyperframes: not confirmed for this project (pan skills pack add hyperframes --project <key>)');
+    });
+
     it('sends one pack when only remotion is cached', async () => {
       catalogMocks.listPackCatalog.mockResolvedValue([{ id: 'remotion', cached: true }]);
       const { handoffCommand } = await import('../handoff.js');

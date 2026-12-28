@@ -28,7 +28,8 @@ Only the user can give the API key. They type it into the `stitch` row under Ski
 hidden prompt of `pan skills pack key stitch`. The key comes from stitch.withgoogle.com, Settings → API Keys. Never ask for
 the key in chat, never read it from a config file, and never put it on a command line or in a project file.
 
-In a running conversation, `pan skills add self --pack stitch` loads the skills. The server connects at the next launch.
+A running conversation loads the pack only after a restart, because the pack brings a server. `pan skills add self --pack stitch`
+saves the choice for this conversation; then ask the user to restart it. You cannot restart your own conversation.
 
 ## 3. Any other harness: read the skill file
 

@@ -120,7 +120,7 @@ pan handoff self --pack mattpocock "<focus>"         # turn on every non-opt-in 
 pan handoff self --skill mattpocock/grilling "<focus>"  # turn on one pack skill
 ```
 
-`pan handoff self --group video "<focus>"` does the same for every member pack of a [pack group](#pack-groups) that is added and cached, and prints `skipped <id>: not added (pan skills pack add --group video)` for each member that is not.
+`pan handoff self --group video "<focus>"` does the same for every member pack of a [pack group](#pack-groups) that is added and cached, and prints `skipped <id>: not added (pan skills pack add --group video)` for each member that is not. A pack of npm packages that the project has not confirmed, such as `tanstack`, is skipped in the same way.
 
 `--pack` is a snapshot taken at creation: it writes one explicit `on` value per non-opt-in skill the pack has at that moment. A skill a later `pan skills pack update` adds to the pack is not in that snapshot, and falls back to the normal chain (pack toggles, then off).
 

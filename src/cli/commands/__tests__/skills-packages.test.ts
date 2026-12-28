@@ -93,6 +93,14 @@ describe('pan skills pack add and update for npm packages', () => {
     expect(await getPack('npm-tanstack-thing')).toMatchObject({ url: 'npm:@tanstack/thing', adapter: 'npm-packages' });
   });
 
+  it('says which options a pack does not use', async () => {
+    await run('pack', 'add', 'tanstack', '--project', 'demo', '--ref', 'main', '--yes');
+    expect(out).toContain('--ref is not used: tanstack comes from installed npm packages.');
+    out = [];
+    await expect(run('pack', 'update', 'vite', '--project', 'demo')).rejects.toThrow();
+    expect(out).toContain('--project is not used: vite comes from git and is the same for every project.');
+  });
+
   it('writes nothing without a confirmation', async () => {
     await expect(run('pack', 'add', 'tanstack', '--project', 'demo')).rejects.toThrow('1');
     expect(await getPack('tanstack')).toBeNull();

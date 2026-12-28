@@ -54,6 +54,9 @@ vi.mock('../../skill-overrides/catalog.js', () => ({
   listPackCatalog: vi.fn(async () => catalog.packs),
 }));
 
+const resolveLaunchScope = vi.hoisted(() => vi.fn(async (_ctx: { cwd: string }) => ({ projectKey: 'demo' })));
+vi.mock('../../skill-overrides/launch-scope.js', () => ({ resolveLaunchScope }));
+
 const setSkillOverride = vi.fn();
 vi.mock('../../skill-overrides/store.js', () => ({ setSkillOverride }));
 
@@ -119,6 +122,13 @@ describe('fork successors carry requested skill flags (PAN-4499 WI-2)', () => {
     expect(status).toBe(200);
     const name = (body['conversation'] as { name: string }).name;
     expect(getConversationByName(name)?.skillOverrides).toEqual({ grilling: true, 'mattpocock/a': true, 'mattpocock/b': true });
+  });
+
+  it('takes the packs of the project the successor runs in (PAN-7837)', async () => {
+    const { listPackCatalog } = await import('../../skill-overrides/catalog.js');
+    expect((await fork('parent-conv', { packs: ['mattpocock'] })).status).toBe(200);
+    expect(resolveLaunchScope).toHaveBeenLastCalledWith({ cwd: parentCwd });
+    expect(listPackCatalog).toHaveBeenLastCalledWith({ projectKey: 'demo' });
   });
 
   it('requested entries win over the inherited source map', async () => {

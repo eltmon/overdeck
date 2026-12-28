@@ -15,6 +15,9 @@ const { home } = await vi.hoisted(async () => {
 });
 vi.mock('../../deft/issue-pipeline.js', () => ({ readIssuePipeline: async () => 'overdeck' }));
 
+import { applyConversationSkills } from '../../overdeck/conversation-skill-apply.js';
+import type { LegacyConversation } from '../../overdeck/conversations.js';
+import { resolveConversationSkillFlags } from '../../skill-overrides/conversation-flags.js';
 import { applyClaudePacks, resolveLaunchPackSelection } from '../../skill-overrides/launch.js';
 import { listPackCatalog } from '../../skill-overrides/catalog.js';
 import { setSkillOverride } from '../../skill-overrides/store.js';
@@ -207,6 +210,56 @@ describe('listPackCatalog and packageRootFor', () => {
     mkdirSync(join(workspace, 'docs/deep'), { recursive: true });
     expect(await packageRootFor(join(workspace, 'docs/deep'), join(roots, 'poly'))).toBe(workspace);
     expect(await packageRootFor(join(one.root), null)).toBe(one.root);
+  });
+});
+
+describe('skills asked for one conversation', () => {
+  /** `root` names and installs one package with one skill called basics. */
+  function onePackage(root: string, name: string): void {
+    write(join(root, 'package.json'), JSON.stringify({ dependencies: { [name]: '*' } }));
+    write(join(root, 'node_modules', name, 'package.json'), JSON.stringify({ name, version: '1.0.0', license: 'MIT' }));
+    write(join(root, 'node_modules', name, 'skills/basics/SKILL.md'), `---\nname: basics\ndescription: Basics\n---\n${name}\n`);
+  }
+  /** What `pan skills add` stores for a stopped conversation in `cwd`, or the error it answers. */
+  async function add(cwd: string, request: { skills?: string[]; packs?: string[] }): Promise<unknown> {
+    const stored = vi.fn();
+    const row = { name: 'conv-a', tmuxSession: 'conv-a', cwd, harness: 'claude-code', skillOverrides: null } as unknown as LegacyConversation;
+    const { status, body } = await applyConversationSkills('conv-a', { skills: [], packs: [], off: [], restart: false, refresh: false, ...request }, { self: false }, {
+      getConversationByName: () => row,
+      setConversationSkillOverrides: stored,
+      isShutdownDraining: () => false,
+      isAlive: async () => ({ alive: false, reason: 'no-session' }),
+    });
+    return status === 200 ? stored.mock.calls[0]?.[1] : body;
+  }
+
+  it('takes the skills the project of the conversation confirmed, not the newest of any project', async () => {
+    onePackage(one.root, '@tanstack/react-router');
+    onePackage(two.root, '@tanstack/react-table');
+    await confirmPackagePack(TANSTACK, one, yes);
+    await confirmPackagePack(TANSTACK, two, yes);
+    const router = { 'tanstack/react-router-basics': true };
+    const table = { 'tanstack/react-table-basics': true };
+
+    expect(await resolveConversationSkillFlags({ skills: [], packs: ['tanstack'] }, { cwd: one.root })).toEqual(router);
+    expect(await resolveConversationSkillFlags({ skills: ['tanstack/react-router-basics'], packs: [] }, { cwd: one.root })).toEqual(router);
+    expect(await resolveConversationSkillFlags({ skills: [], packs: ['tanstack'] }, { cwd: two.root })).toEqual(table);
+    expect(await add(one.root, { packs: ['tanstack'] })).toEqual(router);
+    expect(await add(one.root, { skills: ['tanstack/react-router-basics'] })).toEqual(router);
+    expect(await add(two.root, { packs: ['tanstack'] })).toEqual(table);
+
+    const { selection, warnings } = await resolveLaunchPackSelection({ cwd: one.root, conversationLayer: router });
+    expect(selection.packs.map(pack => [pack.id, pack.skills.map(skill => skill.name)])).toEqual([['tanstack', ['react-router-basics']]]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('refuses a pack the project has not confirmed instead of taking the skills of another project', async () => {
+    onePackage(two.root, '@tanstack/react-table');
+    await confirmPackagePack(TANSTACK, two, yes);
+    const refusal = 'pack tanstack has no confirmed skills for this project; a person confirms them with pan skills pack add tanstack --project <key>';
+    await expect(resolveConversationSkillFlags({ skills: [], packs: ['tanstack'] }, { cwd: one.root })).rejects.toThrow(refusal);
+    expect(await add(one.root, { packs: ['tanstack'] })).toEqual({ error: refusal });
+    expect(await add(roots, { skills: ['tanstack/react-table-basics'] })).toEqual({ error: refusal });
   });
 });
 
