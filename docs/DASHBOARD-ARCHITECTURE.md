@@ -4258,7 +4258,31 @@ when it comes, and stays until the operator has acted. What comes and goes by it
 goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
-opens Home (`/`). After the brand, left to right, the bar holds:
+opens Home (`/`).
+
+**Version** (`App/topbar/VersionLink.tsx`, PAN-7787). `v<version>` stands directly
+after the brand button, as a sibling and never inside it, and links to that
+version's entry on the changelog page (a canary has none and opens the top). Its
+tooltip says `source checkout` when the server runs from one, and the build
+commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
+the answer `BackendHealthPoller` already holds and never fetches; until the first
+answer it shows the root `package.json` version compiled into the bundle. The
+version hides below 1360 px, so that it goes before the crumb gives way (the
+crumb stays until 768 px). While the network notice shows, the version hides
+below 1760 px: the notice takes up to 360 px, and the bar then has no room for
+both. The Help menu has the version at every width, and the entry **Changelog**.
+
+When a newer version is known, a button takes the link's place and opens the
+updater: `v<newer> available` from 1440 px, `Update` below and beside the network
+notice. Nothing looks for a
+version on its account. In the desktop app the answer comes from the app's own
+updater (`getUpdateStatus`, `onUpdateStatus`). Elsewhere it is `newerVersion` on
+`GET /api/version`, which only reads what an existing `UpdateManager` has found
+(the open updater, an update started from Machines), so it is null before the
+first check and after a restart. Closing the updater reads the route again at
+once.
+
+After the version, left to right, the bar holds:
 
 1. **Crumb** (`App/topbar/Breadcrumb.tsx`). On the Command Deck it reads
    `<project name> / <active Stage pane label>`. The name is the registered

@@ -11,6 +11,7 @@ import { compressAssets } from './compressAssets';
 import { reactCompilerOptions } from './reactCompiler';
 import { resolveDevUiHost } from '../../lib/dev-ui-host';
 import pdfjsPkg from 'pdfjs-dist/package.json' with { type: 'json' };
+import overdeckPkg from '../../../package.json' with { type: 'json' };
 
 // "In container" and "behind Traefik" are two different things and must NOT be
 // conflated (PAN-1153). Traefik routinely fronts the dev server while Vite runs
@@ -193,6 +194,9 @@ export default defineConfig(async ({ command, mode }) => ({
   plugins: [react({ compiler: reactCompilerOptions }), panDevFullReloadOnSignal(), ...(mode === 'profile' ? [] : [compressAssets()])],
   define: {
     __OVERDECK_FRONTEND_BUILD_COMMIT__: JSON.stringify(await resolveFrontendBuildCommit(command)),
+    // PAN-7787: Overdeck's version, for build and serve. It is the root package.json's;
+    // the frontend's own says 0.1.0.
+    __OVERDECK_FRONTEND_VERSION__: JSON.stringify(overdeckPkg.version),
   },
   resolve: {
     alias: [pdfjsAssetsAlias],

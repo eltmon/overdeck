@@ -4,7 +4,7 @@ import type { FleetInstallMode } from '@overdeck/contracts';
 
 import { updatedPackageRoot, updateRuntimeHome } from '../../../../lib/deploy/dashboard-copy.js';
 import { getOverdeckHome, packageRoot } from '../../../../lib/paths.js';
-import { UpdateManager } from '../../../../lib/update-manager.js';
+import { knownNewerVersion, UpdateManager } from '../../../../lib/update-manager.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { overdeckDevMode, readPackageVersion } from './shared.js';
@@ -40,6 +40,15 @@ export async function getUpdateManager(): Promise<UpdateManager> {
     updatedRoot: updatedPackageRoot(),
   }));
   return managerPromise;
+}
+
+/**
+ * The newer version the update manager already knows of, or null (PAN-7787).
+ * It never creates the manager and never checks: `GET /api/version`, the page's
+ * sign of life, reads it.
+ */
+export async function peekNewerVersion(): Promise<string | null> {
+  return managerPromise ? knownNewerVersion((await managerPromise).getSnapshot()) : null;
 }
 
 const getUpdateStatusRoute = HttpRouter.add(

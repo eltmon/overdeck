@@ -11,7 +11,9 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 
+import { fetchBackendHealth } from '../../App/api';
 import { useAppearance, writeAppearance } from '../../lib/appearance';
+import { bundleVersion, changelogUrl } from '../../lib/overdeckVersion';
 import { loadPushStatus, PUSH_STATUS_QUERY_KEY } from '../push/pushApi';
 import { pushSupport, TurnOnNotificationsButton } from '../push/TurnOnNotificationsButton';
 import { AppearanceChoice } from './AppearanceChoice';
@@ -172,8 +174,33 @@ export function MobileSettingsSheet({ open, onClose, prompt }: { open: boolean; 
           <h3 className="text-sm font-medium text-foreground">Notifications</h3>
           <TurnOnNotificationsButton />
         </div>
+        <VersionLine />
       </div>
     </>
+  );
+}
+
+/**
+ * PAN-7787: the machine's version and its changelog entry. `/m` has no health
+ * poll, so this line asks for the version itself when the sheet opens.
+ */
+function VersionLine() {
+  const { data } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, staleTime: 60_000 });
+  const version = data?.version ?? bundleVersion();
+  if (version === null) return null;
+  return (
+    <div data-component="mobile-version" className="flex shrink-0 items-center justify-between gap-3 border-t border-border text-sm">
+      <span className="text-muted-foreground">{`Overdeck v${version}`}</span>
+      <a
+        href={changelogUrl(version)}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Version ${version}, open the changelog`}
+        className="flex min-h-11 min-w-11 items-center justify-end text-foreground underline"
+      >
+        Changelog
+      </a>
+    </div>
   );
 }
 

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement, ReactNode } from 'react';
 import MobileApp, { readMobileRoute } from '../MobileApp';
 import { mobileTimelapsePath } from '../mobileNavigation';
 import { MobilePairScreen, parsePairingInput } from '../MobilePairScreen';
@@ -70,6 +72,14 @@ vi.mock('../../NewBuildBanner', () => ({
 
 const decodeQr = vi.fn<(data: Uint8ClampedArray, width: number, height: number) => { data: string } | null>(() => null);
 vi.mock('jsqr', () => ({ default: (data: Uint8ClampedArray, width: number, height: number) => decodeQr(data, width, height) }));
+
+/** The app always mounts under a query client; the settings sheet's version line reads it (PAN-7787). */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Answered here, so opening the sheet sends no request.
+  client.setQueryData(['backend-health'], { version: '0.102.0' });
+  return renderBare(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 
 describe('readMobileRoute', () => {
   it('reads each D-3 deep link', () => {
