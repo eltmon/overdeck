@@ -97,16 +97,56 @@ describe('periodic project resource refresh (PAN-7678)', () => {
     expect(turns()).toHaveLength(20);
   });
 
-  it('tells of each turn, and of no event refresh (PAN-7680)', async () => {
+  /** A plan where every `round` project is due, and of the others those in `due` until their turn. */
+  function planOf(round: ReadonlySet<string>, due: Set<string>) {
+    const heard: string[] = [];
+    const noteNothingDue = vi.fn();
+    const plan = {
+      groupOf: ({ path }: ProjectConfig) => (round.has(path) ? 'round' as const : 'pace' as const),
+      isDue: ({ path }: ProjectConfig) => round.has(path) || due.has(path),
+      noteTurn: ({ path }: ProjectConfig) => { heard.push(path); due.delete(path); },
+      noteNothingDue,
+    };
+    return { plan, heard, noteNothingDue };
+  }
+
+  it('tells the plan of each turn, and of no event refresh (PAN-7681)', async () => {
     const { queue, turns } = recordingQueue();
     const list = projects(10);
-    const heard: string[] = [];
-    stops.push(startProjectResourceConvergence(queue, () => list, neverScanned, (entry) => heard.push(entry.path)), () => queue.stop());
+    const { plan, heard } = planOf(new Set(paths(list)), new Set());
+    stops.push(startProjectResourceConvergence(queue, () => list, neverScanned, plan), () => queue.stop());
     queue.enqueueProject(list[3]!, 'agent.started');
 
     await advanceUntil(() => turns().length >= 20);
 
     expect(heard.slice(0, 20)).toEqual(turns());
+  });
+
+  it('both groups take turns while both have a due project, the longest waiting of each first (PAN-7681)', async () => {
+    const { queue, batches, turns } = recordingQueue();
+    const { plan } = planOf(new Set(['/p4', '/p5']), new Set(['/p0', '/p1', '/p2']));
+    const lastScanAt = (path: string) => `2026-12-0${path === '/p0' ? 3 : 1}T00:00:00.000Z`;
+    stops.push(startProjectResourceConvergence(queue, () => projects(6), lastScanAt, plan), () => queue.stop());
+
+    await advanceUntil(() => turns().length >= 8);
+
+    expect(turns().slice(0, 8)).toEqual(['/p4', '/p1', '/p5', '/p2', '/p4', '/p0', '/p5', '/p4']);
+    expect(batches.slice(0, 2).map(({ reasons }) => reasons[0])).toEqual([['periodic-convergence'], ['periodic-convergence', 'details-due']]);
+  });
+
+  it('a step with nothing due gathers nothing and says so; the next one looks again (PAN-7681)', async () => {
+    const { queue, batches, turns } = recordingQueue();
+    const due = new Set<string>();
+    const { plan, noteNothingDue } = planOf(new Set(), due);
+    stops.push(startProjectResourceConvergence(queue, () => projects(5), neverScanned, plan), () => queue.stop());
+
+    await vi.advanceTimersByTimeAsync(2 * INTERVAL_MS - 1);
+    expect(batches).toEqual([]);
+    expect(noteNothingDue).toHaveBeenCalledTimes(5);
+
+    due.add('/p2');
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS / 5);
+    expect(turns()).toEqual(['/p2']);
   });
 
   it('a project added in the middle of a round gets the next turn, then waits for a whole round', async () => {

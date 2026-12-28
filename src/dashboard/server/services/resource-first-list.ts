@@ -41,13 +41,30 @@ interface ProjectLike { key: string; config: { path: string } }
 
 /** By project path: whether a full scan ever ended since the start. Absent: none was tried. */
 const scans = new Map<string, 'failed' | 'ready'>();
+/** By project path, in this process: when a scan last ended at all, and when a full one did (PAN-7681). */
+const triedAt = new Map<string, number>();
+const endedAt = new Map<string, number>();
 
-/** A failure after a full scan changes nothing: the last good list stays. */
+/** A failure after a full scan leaves the state as it is: the last good list stays. */
 export function noteProjectScanFailed(projectPath: string): void {
+  triedAt.set(projectPath, Date.now());
   if (scans.get(projectPath) !== 'ready') scans.set(projectPath, 'failed');
 }
-export function noteProjectScanEnded(projectPath: string): void { scans.set(projectPath, 'ready'); }
-export function resetProjectScansForTests(): void { scans.clear(); }
+export function noteProjectScanEnded(projectPath: string): void {
+  const now = Date.now();
+  triedAt.set(projectPath, now);
+  endedAt.set(projectPath, now);
+  scans.set(projectPath, 'ready');
+}
+/** When the last full scan since the start ended, or null. */
+export function projectScanEndedAtMs(projectPath: string): number | null { return endedAt.get(projectPath) ?? null; }
+/** When the last scan since the start ended, well or not, or null. */
+export function projectScanTriedAtMs(projectPath: string): number | null { return triedAt.get(projectPath) ?? null; }
+export function resetProjectScansForTests(): void {
+  scans.clear();
+  triedAt.clear();
+  endedAt.clear();
+}
 /** True once a full scan ended since the start. */
 export function isScanned(projectPath: string): boolean { return scans.get(projectPath) === 'ready'; }
 /** True until the project's first scan since the start has ended, well or not. */

@@ -55,6 +55,7 @@ describe('project resource refresh queue', () => {
     const event = project('event');
 
     queue.enqueueProject(periodic, 'periodic-convergence');
+    queue.enqueueProject(periodic, 'details-due');
     queue.enqueueProject(both, 'periodic-convergence');
     queue.enqueueProject(event, 'agent.created');
     queue.enqueueProject(both, 'agent.started');
@@ -66,6 +67,12 @@ describe('project resource refresh queue', () => {
     expect(refreshProjects.mock.calls[0]?.[0]).toEqual([both, event, periodic]);
     expect(queue.hasPending('periodic-convergence')).toBe(false);
     queue.stop();
+  });
+
+  it('a turn by pace reads the membership however young it is (PAN-7681)', () => {
+    const deps = { ageMs: () => 29 * 60_000, fallbackMs: () => 30 * 60_000, trackerType: () => 'github' as const };
+    expect(membershipRefreshForProject(project('alpha'), new Set(['periodic-convergence']), deps)).toBe(false);
+    expect(membershipRefreshForProject(project('alpha'), new Set(['periodic-convergence', 'details-due']), deps)).toBe(true);
   });
 
   it('re-gathers membership for close-out status changes but not agent-only refreshes', () => {

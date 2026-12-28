@@ -837,18 +837,7 @@ export async function startServer(world: StartWorld, places?: number): Promise<L
   stops.push(() => { sync.stopPullRequestSyncService(); });
   void (await import('../../src/dashboard/server/services/delivery-timeline-builder.js')).startDeliveryTimelines(false);
 
-  const queue = await import('../../src/dashboard/server/services/project-resource-refresh-queue.js');
-  const { startResourceRefreshTriggers } = await import('../../src/dashboard/server/services/resource-refresh-triggers.js');
-  stops.push(startResourceRefreshTriggers(), queue.startProjectResourceConvergence(), () => { queue.stopProjectResourceRefreshQueue(); });
-  const { listProjectsSync } = await import('../../src/lib/projects.js');
-  const { loadFirstResourceList } = await import('../../src/dashboard/server/services/resource-discovery.js');
-  const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
-  const { startResourceWarmUp } = await import('../../src/dashboard/server/services/resource-warm-up.js');
-  const warmUp = startResourceWarmUp({
-    loadFirstList: loadFirstResourceList, listProjects: () => listProjectsSync().map(({ config }) => config), localState: gitHubLocalState,
-    enqueue: queue.enqueueProjectsResourceRefresh, whenIdle: queue.whenProjectResourceRefreshIdle, lastError: () => queue.getProjectResourceRefreshQueueState().lastError,
-  });
-  stops.push(() => { warmUp.stop(); });
+  stops.push((await import('../../src/dashboard/server/services/project-details.js')).startProjectDetails({ isPeerDashboard: false }).stop);
 
   const refill = await import('../../src/dashboard/server/services/project-ci-refill-startup.js');
   refill.markEventStoreProjectionReady();
