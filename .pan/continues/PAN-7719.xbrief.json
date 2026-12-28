@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7719",
   "created": "2026-12-28T05:32:06.664Z",
-  "updated": "2026-12-28T05:37:07.136Z",
+  "updated": "2026-12-28T05:37:07.559Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "card-calls.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T05:37:07.135Z"
+    },
+    "asks-sent": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7719",
+      "claimedAt": "2026-12-28T05:37:07.559Z"
     }
   }
 }
