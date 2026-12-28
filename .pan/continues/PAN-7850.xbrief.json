@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7850",
   "created": "2026-12-28T21:11:50.596Z",
-  "updated": "2026-12-28T21:41:57.945Z",
+  "updated": "2026-12-28T21:43:26.881Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,9 +124,10 @@
       }
     },
     "home-report": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7850",
-      "claimedAt": "2026-12-28T21:41:32.073Z"
+      "claimedAt": "2026-12-28T21:41:32.073Z",
+      "doneAt": "2026-12-28T21:43:26.881Z"
     },
     "log-answer.ac1": {
       "status": "completed",
@@ -143,6 +144,22 @@
         "kind": "result",
         "text": "Posted the section 'What the logs of this machine show' on issue 7850: https://github.com/eltmon/overdeck/issues/7850#issuecomment-8165190614. It names the finding of 2026-12-14 with commits b0699f99aee and ccc9e0c2e0c, the close-out candidates of 2026-12-28, and what is not established; it has no home path, user name or token."
       }
+    },
+    "home-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
     }
   }
 }
