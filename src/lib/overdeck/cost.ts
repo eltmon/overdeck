@@ -15,6 +15,7 @@ import {
   createBudget as createBudgetImpl,
   deleteBudget as deleteBudgetImpl,
 } from '../cost.js';
+import { councilIdOfWorker } from '../agents/worker/ids.js';
 import type { CostBudget } from '../cost.js';
 import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.js';
 import { getOverdeckHome } from '../paths.js';
@@ -256,7 +257,7 @@ function toRollup(key: string, r: TokenRow & { cost: number | null }, role?: str
 
 function issueIdFromAgentName(agentName: string): IssueIdType | null {
   const match = agentName.match(/(?:^|-)((?:pan|min|aud|krux|cli)-\d+)(?:-|$)/i);
-  return match ? match[1]!.toUpperCase() as IssueIdType : null;
+  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(agentName)) as IssueIdType | null;
 }
 
 function inferIssueFromPath(path: string | undefined): IssueIdType | null {
