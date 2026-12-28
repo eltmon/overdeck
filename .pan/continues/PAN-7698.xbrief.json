@@ -1,0 +1,121 @@
+{
+  "version": "1",
+  "issueId": "PAN-7698",
+  "created": "2026-12-28T00:57:19.727Z",
+  "updated": "2026-12-28T01:01:50.316Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "forget-account-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T00:57:19.727Z",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "forget-account-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "forget-account-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "forget-account-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "forget-account-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "forget-account-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "overdue-deletion-alert": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T00:59:34.481Z",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "true-deletion-statement": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T01:00:37.997Z",
+      "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "true-deletion-statement.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "true-deletion-statement.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "true-deletion-statement.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "true-deletion-statement.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:16.877Z"
+    },
+    "landing-and-deployment-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T01:01:17.598Z",
+      "doneAt": "2026-12-28T01:01:50.316Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Landing PR 7 updated (b82fd59, not merged). Deployment comment: https://github.com/eltmon/overdeck/issues/7698#issuecomment-8135007531, linked on #7699. #7699 is open, so no pan ask."
+      }
+    },
+    "landing-and-deployment-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:50.316Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Landing PR 7 updated (b82fd59, not merged). Deployment comment: https://github.com/eltmon/overdeck/issues/7698#issuecomment-8135007531, linked on #7699. #7699 is open, so no pan ask."
+      }
+    },
+    "landing-and-deployment-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:50.316Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Landing PR 7 updated (b82fd59, not merged). Deployment comment: https://github.com/eltmon/overdeck/issues/7698#issuecomment-8135007531, linked on #7699. #7699 is open, so no pan ask."
+      }
+    },
+    "landing-and-deployment-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:01:50.316Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Landing PR 7 updated (b82fd59, not merged). Deployment comment: https://github.com/eltmon/overdeck/issues/7698#issuecomment-8135007531, linked on #7699. #7699 is open, so no pan ask."
+      }
+    }
+  }
+}

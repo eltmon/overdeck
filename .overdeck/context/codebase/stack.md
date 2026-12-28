@@ -79,7 +79,7 @@
   only, no `node:` imports; `cloudflare:workers` imported only in its `index.ts`).
   wrangler and Miniflare are dev-only devDependencies of that workspace (local
   `wrangler dev --local`, `--dry-run` bundles, real-workerd tests); deploying is
-  operator-only. See `docs/ACCOUNT-SERVICE.md`. `services/connect/` (PAN-2356, the
+  an agent's job, only after the operator's yes for that rollout. See `docs/ACCOUNT-SERVICE.md`. `services/connect/` (PAN-2356, the
   overdeck.ai directory, relay credentials and webhook inbox) follows the same rules
   with one SQLite Durable Object per account and pure-JS `@noble/*` sealing; see
   `docs/CONNECT-SERVICE.md`. `services/share/` (PAN-658 Shared Sessions) follows them

@@ -58,6 +58,7 @@ function defaultResponse(method: string, url: string): Response | undefined {
   if (method === 'GET' && url === '/api/conversations/test-conv/changes?scope=conversation') return Response.json({ conversation: 'test-conv', repoRoot: '/home/user', rootId: null, branch: 'main', scope: 'conversation', uncommitted: [], commits: [], totals: { files: 0, additions: 0, deletions: 0, commitsPushed: 0, commitsLocal: 0, uncommittedFiles: 0 } });
   if (method === 'GET' && url.endsWith('/api/conversations/pending-input')) return Response.json([]);
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/kickoff$/.test(url)) return Response.json({ held: false });
+  if (method === 'GET' && /^\/api\/conversations\/[^/]+\/questions$/.test(url)) return Response.json({ complete: true, tracksSeen: true, rows: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) return Response.json({ bookmarks: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/scheduled-messages$/.test(url)) {
     return Response.json({ supported: true, limit: null, messages: [] });

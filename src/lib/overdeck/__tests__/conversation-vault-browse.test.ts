@@ -337,11 +337,9 @@ describe('origin column top-ups (PAN-4436 WI-3)', () => {
     mkdirSync(dir, { recursive: true });
     dbPath = join(dir, 'overdeck.db');
 
-    // A database from before this change: the init migration without the two lines.
+    // A database from before this change: the init migration without the two lines of `conversations`.
     const migration = readFileSync(OVERDECK_MIGRATION_PATH, 'utf8')
-      .split('\n')
-      .filter((line) => !/^\t`(origin|vault_owner_label)` /.test(line))
-      .join('\n');
+      .replace(/CREATE TABLE `conversations` \([^;]*;/, (table) => table.replace(/^\t`(origin|vault_owner_label)` .*\n/gm, ''));
     const raw = openDatabase(dbPath);
     for (const statement of migration.split('--> statement-breakpoint')) {
       const trimmed = statement.trim();

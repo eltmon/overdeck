@@ -1309,6 +1309,24 @@ door that does not exist; a real record read door would be a separate change.
     once for each transcript and once more after a gap. The timeline writes the range on
     screen to a small store (`visibleRange.ts`) at most once a frame, and only the bars
     subscribe to it, so scrolling renders no timeline row.
+  - My questions (PAN-7670): `GET /api/conversations/:name/questions` and
+    `GET /api/agents/:id/conversation/questions` answer `{ complete, tracksSeen, rows }`
+    (`packages/contracts/src/conversation-questions.ts`). Ask again while `complete` is
+    false. For a Claude transcript the `conversationQuestions` worker job
+    (`services/conversation/questions-job.ts`) advances the transcript index, reads
+    `transcript_facts` and pairs them; for other harnesses `questions.ts` builds the same
+    facts from the parsed messages, the turn ends of the file (`turn-ends.ts`), and the
+    messages before the window of a long Codex rollout. The rules are pure, in
+    `src/lib/overdeck/conversation-questions/` (`text.ts`, `match.ts`), and call no model.
+    `ConversationQuestionsProvider` (`components/chat/questions/`) asks on opening, after a
+    new user message, for a question in a dialog and its answer, after a finished turn and
+    when the window comes back, never on a scroll. `QuestionsLayer` lies over the timeline; the timeline reads only the jump, from
+    a context of its own.
+  - Sender rule (PAN-7670): an agent can clear `OVERDECK_AGENT_ID`, so `pan tell` from
+    inside a harness (`isInsideHarness`, `src/lib/harness-process.ts`) without that id is
+    recorded as `agent` with the name "Another agent", never as typed. Use the check only in
+    the CLI: a dashboard that an agent restarted has the same variables. Older records were
+    corrected once (`conversation-questions-schema.ts`).
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
     DirectoryTranscript and SessionTranscript read it whole). `?window=initial` and
     `?before=<cursor>&limit=<n>` window and page it like the conversations route, and
@@ -3109,6 +3127,15 @@ clears `marked_unread`. The one-write rule: `read_at` moves only when news lies 
 the arrival of the report, and the `UPDATE` repeats that condition, so any number of viewers cause one
 write per finished turn. `useConversationReadReports` (`lib/conversationReadReports.ts`) sends the
 reports from `ConversationPanel`; the list hides the mark of a conversation in view.
+
+**New answers (PAN-7670).** `conversation_seen_answers` holds the message ids of the answers that were
+on screen for a second in a viewed conversation (`useSeenAnswers.ts`). They arrive as `answers` in a
+`seen` report; **Mark as read** sends `"all"`, which leaves one row with an empty id. An answer is new when it
+came after the latest of `app_settings` `conversations.answers_baseline_at`, the conversation's start and
+that row, and its id is not stored (`src/lib/overdeck/conversation-seen-answers.ts`). The list row's
+`newAnswerCount` lives in memory (`services/new-answer-counts.ts`): the list answers with what is known and
+starts a background round for conversations active in the last 7 days and since their last count, at most 50
+in a round and 2 at a time. A `seen` report counts its conversation again.
 
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.
@@ -5687,7 +5714,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
   then drop the rows and ask without `after`. The index holds only what the transcript
-  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). The same pass
+  fills `transcript_facts` (PAN-7670): the user side's texts, the finished answers with
+  their first sentence, headings and question back, and the AskUserQuestion calls. Other
   harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says

@@ -15,6 +15,9 @@ import type { ChatMessage, CompactBoundary } from '../chat-types';
 /** `bookmark` is a bookmark on a row that has no mark of its own, such as an answer. */
 export type MarkKind = 'typed' | 'agent' | 'handoff' | 'compaction' | 'bookmark';
 
+/** What the answer to a message has for the operator (PAN-7670). */
+export type AnswerState = 'new' | 'waits';
+
 export interface Mark {
   messageId: string;
   key: TimelineKey;
@@ -22,6 +25,7 @@ export interface Mark {
   preview: string;
   senderName?: string;
   bookmark?: { label: string };
+  answer?: AnswerState;
   /** The next row of the user side, of any kind; null for the last turn and for a compaction. */
   turnEnd: TimelineKey | null;
 }
@@ -68,11 +72,13 @@ const isLocalRow = (message: ChatMessage): boolean =>
 
 const compactionKey = (id: string, at: string): TimelineKey => [at, 0, 0, id];
 
-export function buildMarks({ outline, messages, compactBoundaries, bookmarks }: {
+export function buildMarks({ outline, messages, compactBoundaries, bookmarks, answers }: {
   outline: readonly OutlineRow[];
   messages: readonly ChatMessage[];
   compactBoundaries: readonly CompactBoundary[];
   bookmarks: readonly BookmarkInput[];
+  /** By the id of the message that asked. */
+  answers: ReadonlyMap<string, AnswerState>;
 }): Mark[] {
   const rows = new Map<string, Row>();
   for (const { messageId, at, position, kind, preview, senderName } of outline) {
@@ -122,7 +128,8 @@ export function buildMarks({ outline, messages, compactBoundaries, bookmarks }: 
   let turnEnd: TimelineKey | null = null;
   for (let i = ordered.length - 1; i >= 0; i--) {
     const { kind, ...row } = ordered[i]!;
-    if (kind !== 'system') marks.push({ ...row, kind, turnEnd: kind === 'compaction' ? null : turnEnd });
+    const answer = answers.get(row.messageId);
+    if (kind !== 'system') marks.push({ ...row, kind, ...(answer ? { answer } : {}), turnEnd: kind === 'compaction' ? null : turnEnd });
     if (kind !== 'compaction' && kind !== 'bookmark') turnEnd = row.key;
   }
   return marks.reverse();
@@ -132,8 +139,8 @@ function groupOf(marks: readonly Mark[]): BarGroup {
   const bookmarked = marks.find((mark) => mark.bookmark);
   return {
     marks,
-    // A typed message is never hidden behind a neighbour.
-    target: marks.find((mark) => mark.kind === 'typed') ?? bookmarked ?? marks.find((mark) => mark.kind === 'agent') ?? marks[0]!,
+    // What waits for the operator comes first, then what is new. A typed message is never hidden behind a neighbour.
+    target: marks.find((mark) => mark.answer === 'waits') ?? marks.find((mark) => mark.answer) ?? marks.find((mark) => mark.kind === 'typed') ?? bookmarked ?? marks.find((mark) => mark.kind === 'agent') ?? marks[0]!,
     hasBookmark: bookmarked !== undefined,
   };
 }

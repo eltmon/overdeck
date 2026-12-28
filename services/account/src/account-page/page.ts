@@ -32,7 +32,7 @@ export const REMOVE_NOTE = 'Remove signs that machine out of overdeck.ai and fre
 export const REVOKE_NOTE = 'Revoke signs that device out of overdeck.ai. A revoked machine stays listed under Machines until you remove it there.';
 export const NO_DEVICES_MESSAGE = 'No device is signed in.';
 export const DELETE_STATEMENT =
-  'Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.';
+  'Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.';
 
 export interface PageNotice {
   error?: string;

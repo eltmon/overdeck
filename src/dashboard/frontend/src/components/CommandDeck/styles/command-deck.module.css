@@ -2663,6 +2663,26 @@
   }
 }
 
+/* PAN-7670: My questions says in words what is new and what waits. Where that leaves too little room, the other
+   buttons keep only their icon (each has a name and a tooltip), and only then the buttons wrap. */
+@container (max-width: 1240px) {
+  .conversationHeaderActions:has(.conversationQuestionsButton) .conversationAboutToggle:not(.conversationQuestionsButton) > svg + span {
+    display: none;
+  }
+}
+
+@container (min-width: 521px) and (max-width: 920px) {
+  .conversationHeaderPrimary:has(.conversationQuestionsButton) .conversationTerminalTitle {
+    min-width: 140px;
+  }
+  .conversationHeaderActions:has(.conversationQuestionsButton) {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}
+
 /* PAN-5585: at phone width the title takes its own line and the actions wrap
    below it, so the Conversation | Terminal switch never clips. */
 @container (max-width: 520px) {
@@ -2938,6 +2958,11 @@
   line-height: 1;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.conversationQuestionsButton {
+  flex: none;
+  white-space: nowrap;
 }
 
 .conversationAboutToggle:hover {
