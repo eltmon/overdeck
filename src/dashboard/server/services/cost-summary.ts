@@ -7,8 +7,10 @@
  * window. A row without a ts (hour -1) counts in every window.
  *
  * `madeUpSince` (PAN-7830) is the day from which costs were added afterwards, or null.
+ * `doubleCounted` (PAN-7841) is the sum that was taken out because replies had been counted twice, with its days, or null.
  */
 import { costsMadeUpSince } from '../../../lib/costs/claude-cost-makeup.js';
+import { doubleCountCorrected } from '../../../lib/costs/double-count-correction.js';
 import { ensureLiteLlmPrices } from '../../../lib/costs/litellm-prices.js';
 import { currentReadPricing } from '../../../lib/costs/read-pricing.js';
 import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
@@ -32,6 +34,7 @@ export interface CostSummaryDeps {
   /** Session names of the conversations in the projects that use `prefix`, or in `key` when it is one of them. */
   sessions: (prefix: string, key?: string | null) => Promise<ReadonlySet<string>>;
   madeUpSince: () => string | null;
+  doubleCounted: () => { usd: number; from: string; to: string } | null;
 }
 
 /** PAN-5288 A-D17: a project's spend includes its conversations' events. */
@@ -44,7 +47,7 @@ async function projectSessions(prefix: string, key?: string | null): Promise<Rea
   );
 }
 
-const defaultCostSummaryDeps = (): CostSummaryDeps => ({ ledger: getUsageLedger, now: Date.now, sessions: projectSessions, madeUpSince: costsMadeUpSince });
+const defaultCostSummaryDeps = (): CostSummaryDeps => ({ ledger: getUsageLedger, now: Date.now, sessions: projectSessions, madeUpSince: costsMadeUpSince, doubleCounted: doubleCountCorrected });
 
 function windowOf(rows: readonly PricedRow[]): CostSummaryWindow {
   const window: CostSummaryWindow = { totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} };
@@ -76,5 +79,5 @@ export async function buildCostSummary(projectPrefix: string | null, deps: CostS
   if (month.some((row) => row.source === 'unpriced')) void ensureLiteLlmPrices(now);
   const week = month.filter(since(starts.week));
   const today = week.filter(since(starts.today));
-  return { project: projectPrefix, today: windowOf(today), week: windowOf(week), month: windowOf(month), madeUpSince: deps.madeUpSince() };
+  return { project: projectPrefix, today: windowOf(today), week: windowOf(week), month: windowOf(month), madeUpSince: deps.madeUpSince(), doubleCounted: deps.doubleCounted() };
 }
