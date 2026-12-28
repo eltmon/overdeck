@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7755",
+  "created": "2026-12-28T08:55:41Z",
+  "updated": "2026-12-28T08:55:41Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead: only project-opened and operator-refresh count as asked for, because a look that hides among what a person asked for is one that nobody counts.",
+      "recordedAt": "2026-12-28T08:55:41Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Measured on 2026-12-28: api.github.com closes a connection 30.1 to 30.3 seconds after its last request, over HTTP/1.1 and HTTP/2, with and without pings. A new one costs about 0.12 seconds.",
+      "recordedAt": "2026-12-28T08:55:41Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Built after PAN-7682 is merged, because both change the queue of the gathers.",
+      "recordedAt": "2026-12-28T08:55:41Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "gh is signed in, but its token was revoked, and no request was sent since.",
+      "mitigation": "The page says signed in until the next request of the server, which comes within a minute in every start. GitHub answers 401, that token is remembered as refused, and the next check asks gh."
+    }
+  ],
+  "items": {
+    "signed-in": {
+      "status": "pending"
+    },
+    "signed-in.ac1": {
+      "status": "pending"
+    },
+    "signed-in.ac2": {
+      "status": "pending"
+    },
+    "signed-in.ac3": {
+      "status": "pending"
+    },
+    "signed-in.ac4": {
+      "status": "pending"
+    },
+    "asked-for": {
+      "status": "pending"
+    },
+    "asked-for.ac1": {
+      "status": "pending"
+    },
+    "asked-for.ac2": {
+      "status": "pending"
+    },
+    "bound": {
+      "status": "pending"
+    },
+    "bound.ac1": {
+      "status": "pending"
+    },
+    "bound.ac2": {
+      "status": "pending"
+    },
+    "bound.ac3": {
+      "status": "pending"
+    }
+  }
+}
