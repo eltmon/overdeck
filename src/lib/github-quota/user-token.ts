@@ -55,6 +55,7 @@ let cachedProtocol: { protocol: Promise<GitProtocol>; at: number } | null = null
 
 async function readGitProtocol(): Promise<GitProtocol> {
   try {
+    // git-config-write-ok: reads a setting of gh, not a repository's git config.
     const { stdout } = await execFileAsync('gh', ['config', 'get', 'git_protocol', '--host', 'github.com'], {
       encoding: 'utf-8', timeout: 10_000, env: { ...process.env, OVERDECK_GH_METERED: '1' },
     });

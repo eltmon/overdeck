@@ -389,6 +389,18 @@ Its first requests count as asked for, so the budget never refuses what they ask
   - Both are kept over a restart (`pages`). Without an answer the last ones stay, and the statistics say when their tickets were checked once that is more than an hour ago.
 - The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 
+## Browsing an organization
+
+`/projects/browse` (PAN-7686) lists the repositories of an organization, most of which are no project here. The reader knows only tracked repositories, so this page asks GitHub itself (`src/lib/github-organizations.ts`):
+
+- **When.** Only when a person opens the page, asks for more, changes a filter, searches or refreshes. No timer, no pulse, no refetch when the window comes back. Both reads run in the foreground lane (`withDeliberateLane`), caller `ui`.
+- **As whom.** The `gh` login of this computer (`getGhUserToken`), not the GitHub App: an installation says what the App may do, not what this person may see. The first page reads the login again, so a changed account shows after a refresh. A list never mixes two accounts.
+- **What it costs.** One GraphQL question for 100 repositories, cost 1. GitHub filters archived repositories and forks. The first page asks for the starred ones in the same question. A search reads the missing pages one after the other, at most 10 for one search.
+- **What is kept.** Nothing: no file, no table, no read model, no log line with a repository's name, `Cache-Control: no-store`, and the browser drops the list with the page. So a list never outlives a lost access. When GitHub refuses the organization, the page removes the list at once.
+- **The one exception is a star.** `github_repository_stars` in `overdeck.db` holds GitHub's node ID and the owner, never a name. `src/lib/overdeck/repository-stars.ts` is the only door. An ID that GitHub no longer answers is not shown and keeps its row, because a lapsed single sign-on comes back. A repository that is a project here uses the project's star.
+
+A read without an answer is a 200 with `problem`, because a 401 or 502 of our own server means something else to the page.
+
 ## Switching it off
 
 ```yaml

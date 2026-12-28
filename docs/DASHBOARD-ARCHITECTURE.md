@@ -4904,6 +4904,21 @@ The notes are plain HTTP and not a `pan.*` stream. A new page status stream coun
 (`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
 that calls a method it does not know.
 
+## Browsing an organization (PAN-7686)
+
+`/projects/browse` asks three routes, in `src/dashboard/server/routes/github-organizations.ts`:
+
+| Route | Scope | Input |
+| --- | --- | --- |
+| `GET /api/github/organizations` | `read:state` | none |
+| `GET /api/github/organizations/repositories` | `read:state` | `?org=&after=&archived=1&forks=1` |
+| `POST /api/github/organizations/star` | `approve` | `{ id, owner, starred }` |
+
+Agents, linked machines and team members hold these scopes too, and the lists show what the operator's own
+GitHub account sees. So all three also ask for a person's credential (`isPersonCredential`), and every other
+one gets 403. The star route asks GitHub nothing. When the page asks GitHub, as whom, and why nothing is kept:
+"Browsing an organization" in [GITHUB-STATE.md](GITHUB-STATE.md).
+
 ## Left column (PAN-5293, PAN-7480)
 
 One left column, `components/frame/LeftColumn.tsx`, stands beside every desktop
