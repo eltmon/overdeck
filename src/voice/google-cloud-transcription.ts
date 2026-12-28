@@ -1,16 +1,10 @@
 import { PassThrough } from 'node:stream';
+import type { SpeechResponse } from './google-speech-stream.js';
 import type { ITurnEmitter } from './transcription.js';
 
 /** Every /ws/voice client captures 16 kHz PCM16 mono; see ws-voice.ts. */
 const SAMPLE_RATE = 16000;
 const MAX_BACKEND_AUDIO_BUFFER_BYTES = 1_000_000;
-
-type GoogleStreamingRecognizeResponse = {
-  results?: Array<{
-    isFinal?: boolean;
-    alternatives?: Array<{ transcript?: string }>;
-  }>;
-};
 
 class GoogleCloudTranscription implements ITurnEmitter {
   private readonly partialCallbacks = new Set<(text: string) => void>();
@@ -30,7 +24,7 @@ class GoogleCloudTranscription implements ITurnEmitter {
     if (!apiKey.trim()) {
       throw new Error('Google Cloud STT API key is required');
     }
-    this.start(apiKey, model);
+    void this.start(apiKey, model);
   }
 
   onPartial(cb: (text: string) => void): void {
@@ -95,26 +89,14 @@ class GoogleCloudTranscription implements ITurnEmitter {
 
   private async start(apiKey: string, model: string): Promise<void> {
     try {
-      const { SpeechClient } = await import('@google-cloud/speech').then((module) => module.v1p1beta1 ?? module.v1);
+      const { openSpeechStream } = await import('./google-speech-stream.js');
       if (this.closed) return;
-      const client = new SpeechClient({ apiKey });
-      const stream = client
-        .streamingRecognize({
-          config: {
-            encoding: 'LINEAR16',
-            sampleRateHertz: SAMPLE_RATE,
-            languageCode: 'en-US',
-            model,
-            enableAutomaticPunctuation: true,
-          },
-          interimResults: true,
-          singleUtterance: false,
-        })
+      const stream = openSpeechStream({ apiKey, model, sampleRateHertz: SAMPLE_RATE, languageCode: 'en-US' })
         .on('error', (error: Error) => {
           this.emitError(error);
           this.resolveStop();
         })
-        .on('data', (response: GoogleStreamingRecognizeResponse) => this.handleResponse(response))
+        .on('data', (response: SpeechResponse) => this.handleResponse(response))
         .on('end', () => this.resolveStop())
         .on('close', () => this.resolveStop());
       this.stream = stream;
@@ -138,9 +120,9 @@ class GoogleCloudTranscription implements ITurnEmitter {
     this.stopResolver = null;
   }
 
-  private handleResponse(response: GoogleStreamingRecognizeResponse): void {
-    for (const result of response.results ?? []) {
-      const text = result.alternatives?.[0]?.transcript?.trim();
+  private handleResponse(response: SpeechResponse): void {
+    for (const result of response.results) {
+      const text = result.transcript.trim();
       if (!text) continue;
       const callbacks = result.isFinal ? this.committedCallbacks : this.partialCallbacks;
       for (const cb of callbacks) cb(text);

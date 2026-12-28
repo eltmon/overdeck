@@ -101,6 +101,16 @@ describe('jobs that a pull request can skip', () => {
     for (const name of [...needs(jobs.test!), ...needs(jobs.lint!)]) if (name !== 'mobile-android') expect(jobs[name]!.if, name).toBeUndefined();
   });
 
+  it('the clean install of the packed package runs on Linux and on a Mac when the packages changed (PAN-7803)', () => {
+    expect(filters.packages).toEqual(expect.arrayContaining(['package.json', 'bun.lock', 'scripts/clean-install-exceptions.json']));
+    expect(jobs.integrations!.outputs!.packages).toBe('${{ steps.f.outputs.packages }}');
+    for (const [name, filter] of [['clean-install', 'install'], ['bare-host-macos', 'macos']] as const) {
+      const guard = jobs[name]!.steps.find((one) => one.run?.includes('scripts/clean-install-check.mjs'));
+      expect(guard?.if, name).toBe("${{ needs.integrations.outputs.packages == 'true' }}");
+      for (const file of ['package.json', 'bun.lock']) expect(filters[filter]!.some((glob) => matchesGlob(file, glob)), name).toBe(true);
+    }
+  });
+
   it('a change of the workflow or its actions runs all of them', () => {
     for (const name of ['macos', 'mobile', 'install']) expect(filters[name]).toContain('.github/**');
   });

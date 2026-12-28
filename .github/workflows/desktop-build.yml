@@ -18,6 +18,8 @@ on:
   pull_request:
     paths:
       - apps/desktop/**
+      # apps/desktop/scripts/check-secret-session.mjs runs it under Electron.
+      - src/lib/browser/cookie-import/secret-session.ts
       - bun.lock
       - scripts/ci/install-deps.mjs
       - .bun-version
