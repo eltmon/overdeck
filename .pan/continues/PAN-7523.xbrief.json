@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7523",
   "created": "2026-12-28T08:28:09Z",
-  "updated": "2026-12-28T08:28:09Z",
+  "updated": "2026-12-28T08:33:23Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -16,6 +16,21 @@
       "id": "D2",
       "summary": "The comparison of one question with the three was made live on pull requests 7754, 7753, 7689, 7748, 7744 and 7709.",
       "recordedAt": "2026-12-28T08:28:09Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead: an incomplete answer never approves. It is told as unknown, not as \"the reviews were read and none approves\". For the merge both stop it: its row is blocked until the scheduler plans the merge again, with a new window of 5 minutes, as before.",
+      "recordedAt": "2026-12-28T08:33:23Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The total that GitHub names was compared with the reviews that it lists on 650 pull requests of three repositories (1,191 reviews): always the same.",
+      "recordedAt": "2026-12-28T08:33:23Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Decided by the lead: the ceiling is 25. A ceiling names what is out of the ordinary, and one refusal by GitHub (405) is ordinary.",
+      "recordedAt": "2026-12-28T08:33:23Z"
     }
   ],
   "hazards": [

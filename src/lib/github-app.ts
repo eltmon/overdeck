@@ -484,6 +484,12 @@ export async function getPullRequestState(
   };
 }
 
+/** The head of a pull request alone, where nobody looks at its checks (PAN-7523). Empty when GitHub did not say it. */
+export async function getPullRequestHead(owner: string, repo: string, number: number): Promise<string> {
+  const pull = await withDefaultGitHubCaller('merge', () => githubApi<{ head?: { sha?: string } }>(`/repos/${owner}/${repo}/pulls/${number}`));
+  return pull.head?.sha ?? '';
+}
+
 /** List pull requests for a head branch through the GitHub App REST API (no GraphQL). */
 export async function listPullRequestsForHead(
   owner: string,

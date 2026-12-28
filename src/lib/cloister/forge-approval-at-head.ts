@@ -4,22 +4,18 @@
  * verbatim). Nothing here writes anything anywhere.
  */
 
-import { printLines, take } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import {
   NO_TRUSTED_AUTHORS,
   OverdeckLoginsIncompleteError,
   defaultOverdeckLogins,
-  defaultReadAuthorKinds,
   isOverdeckIdentity,
   normalizeLogin,
   trustedAuthorsFrom,
-  withAuthorKinds,
   type ForgeAuthor,
-  type ReadAuthorKinds,
   type TrustedAuthors,
 } from './forge-identity.js';
-import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
+import { verdictOutranks } from './review-order.js';
 
 function normalize(value: string | null | undefined): string {
   return (value ?? '').toUpperCase();
@@ -36,8 +32,7 @@ export interface ApprovalReadTarget {
 }
 
 /**
- * One GitHub review as `gh pr view --json reviews` reports it, with the
- * author's account type (`__typename`) added where the trust rule needs it.
+ * One GitHub review, with the account type of its author (`__typename`), which the trust rule needs.
  */
 export interface GitHubReviewRecord {
   /** The review's GraphQL node id, by which its author's type is read. */
@@ -68,34 +63,50 @@ function reviewNeedsIdentity(review: GitHubReviewRecord): boolean {
     && !TRUSTED_ASSOCIATIONS.has(normalize(review.authorAssociation));
 }
 
-/** Without the texts of the reviews. */
-function headAndReviews(json: unknown): string {
-  const { headRefOid, reviews } = json as { headRefOid: string; reviews: Array<{ author: { login: string }; commit: { oid: string } }> };
-  return printLines([{
-    headRefOid,
-    reviews: reviews.map((review) => {
-      const { id, state, submittedAt, authorAssociation } = take(review, 'id', 'state', 'submittedAt', 'authorAssociation');
-      return { author: { login: review.author.login }, authorAssociation, commit: { oid: review.commit.oid }, id, state, submittedAt };
-    }),
-  }]);
+const REVIEWS_QUERY = 'query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid '
+  + 'reviews(first:100,after:$after){totalCount pageInfo{hasNextPage endCursor} '
+  + 'nodes{id fullDatabaseId state submittedAt authorAssociation author{__typename login} commit{oid}}}}}}';
+
+interface ReviewsPage {
+  headRefOid?: string | null;
+  reviews?: {
+    totalCount?: number;
+    pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+    nodes?: Array<(Omit<GitHubReviewRecord, 'databaseId'> & { fullDatabaseId?: string | number | null }) | null>;
+  } | null;
 }
 
-export async function defaultReadGitHubReviews(
-  repo: string,
-  number: number,
-  readAuthorKinds: ReadAuthorKinds = defaultReadAuthorKinds,
-): Promise<GitHubReviewsAtHead> {
-  const { stdout } = await runGh(
-    ['pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid,reviews'],
-    { fallbackCaller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024, pick: headAndReviews },
-  );
-  const read = JSON.parse(stdout) as GitHubReviewsAtHead;
-  const ids = await readReviewDatabaseIds(repo, number);
-  const reviews = (read.reviews ?? []).map((review) => ({ ...review, databaseId: review.id ? ids.get(review.id) ?? null : null }));
-  // #4066 review (R3-2): the review agent's verdicts are the App bot's
-  // reviews (`CONTRIBUTOR`), trusted only as a typed `Bot`. A failed
-  // author-type read throws (PAN-6694), as the review-id read already does.
-  return { ...read, reviews: await withAuthorKinds(reviews, reviewNeedsIdentity, readAuthorKinds, { strict: true }) };
+/**
+ * The head and all its reviews, without their texts, in one question (PAN-7523): the order of the reviews and the kind of
+ * their authors come with them. Only a complete answer counts. Anything missing throws, and the approval is then unknown,
+ * never given and never refused. The head is the one of the last page, so a push between two pages proves nothing.
+ */
+export async function defaultReadGitHubReviews(repo: string, number: number): Promise<GitHubReviewsAtHead> {
+  const [owner, name] = repo.split('/');
+  const reviews: GitHubReviewRecord[] = [];
+  for (let after: string | null = null; ;) {
+    const { stdout } = await runGh(
+      ['api', 'graphql', '-f', `query=${REVIEWS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${number}`, ...(after === null ? [] : ['-f', `after=${after}`])],
+      { fallbackCaller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    );
+    const answer = JSON.parse(stdout) as { errors?: Array<{ message?: string }>; data?: { repository?: { pullRequest?: ReviewsPage | null } | null } | null };
+    const page = answer.data?.repository?.pullRequest;
+    const list = page?.reviews;
+    if (answer.errors?.length || !page?.headRefOid || !Array.isArray(list?.nodes) || typeof list.totalCount !== 'number' || typeof list.pageInfo?.hasNextPage !== 'boolean') {
+      throw new Error(answer.errors?.[0]?.message ?? 'the answer is not complete');
+    }
+    for (const node of list.nodes) {
+      if (!node?.state || !node.authorAssociation || (node.author && !node.author.__typename)) throw new Error('a review is missing in the answer');
+      const { fullDatabaseId, ...review } = node;
+      reviews.push({ ...review, databaseId: fullDatabaseId == null ? null : Number(fullDatabaseId) });
+    }
+    if (!list.pageInfo.hasNextPage) {
+      if (reviews.length < list.totalCount) throw new Error(`only ${reviews.length} of ${list.totalCount} reviews came`);
+      return { headRefOid: page.headRefOid, reviews };
+    }
+    if (!list.pageInfo.endCursor || list.pageInfo.endCursor === after) throw new Error('the next page of the reviews has no address');
+    after = list.pageInfo.endCursor;
+  }
 }
 
 /**

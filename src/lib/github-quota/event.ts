@@ -31,7 +31,7 @@ export const GITHUB_EVENT_CEILINGS = {
   'test-result': 4,
   verification: 5,
   planning: 5,
-  merge: 31,
+  merge: 25,
   'after-merge': 20,
   promote: 40,
   conflict: 40,

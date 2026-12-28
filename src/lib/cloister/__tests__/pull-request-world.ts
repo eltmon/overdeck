@@ -78,6 +78,25 @@ export class World {
     return { data, errors };
   };
 
+  /** Called after each page of reviews, for what happens on GitHub meanwhile. */
+  onReviewsPage: () => void = () => undefined;
+
+  /** One page of 100, as the question of `forge-approval-at-head.ts` gets it. */
+  private reviewsPage(args: string[]): unknown {
+    const value = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+    const pr = this.github.get(Number(value('number')))!;
+    const from = Number(value('after') ?? 0);
+    const page = {
+      headRefOid: pr.head,
+      reviews: {
+        totalCount: pr.reviews.length, pageInfo: { hasNextPage: pr.reviews.length > from + 100, endCursor: String(from + 100) },
+        nodes: pr.reviews.slice(from, from + 100).map(({ databaseId, ...review }) => ({ ...review, fullDatabaseId: String(databaseId) })),
+      },
+    };
+    this.onReviewsPage();
+    return page;
+  }
+
   /** `gh`, as the decisions use it. */
   readonly runGh = async (args: string[]) => {
     this.sent.push(args.slice(0, 2).join(' '));
@@ -88,15 +107,13 @@ export class World {
       const found = args.includes(`feature/pan-${number}`) ? this.github.get(number) : undefined;
       return out(found ? [{ number, state: found.state.toUpperCase(), mergedAt: found.state === 'merged' ? found.updatedAt : null, updatedAt: found.updatedAt, isCrossRepository: false }] : []);
     }
-    if (args[0] === 'pr' && pr && args.includes('headRefOid,reviews')) return out({ headRefOid: pr.head, reviews: pr.reviews.map(({ databaseId: _, author, ...review }) => ({ ...review, author: { login: author.login } })) });
     if (args[0] === 'pr' && pr) return out({
       ...base(pr), mergedAt: pr.state === 'merged' ? pr.updatedAt : null, comments: pr.comments.map(({ author, ...comment }) => ({ ...comment, author: { login: author.login } })), commits: [commit(pr)],
       statusCheckRollup: pr.checks.map((row) => ({ __typename: 'CheckRun', name: row.name, status: upper(row.status), conclusion: upper(row.conclusion) ?? '', detailsUrl: row.detailsUrl ?? '', workflowName: 'CI', startedAt: '2026-12-26T09:40:00Z' })),
     });
     if (args[1] === 'user') return out({ login: 'operator', id: 7 });
-    if (args[1] === 'graphql') return out({ data: { nodes: [...this.github.values()].flatMap((each) => [...each.comments, ...each.reviews]).filter(({ id }) => args.includes(`ids[]=${id}`)).map(({ id, author }) => ({ id, author })) } });
-    const [, number, what] = /pulls\/(\d+)\/(reviews)/.exec(args[1]!) ?? [];
-    if (what) return out(this.github.get(Number(number))!.reviews.map(({ id, databaseId }) => `${id}\t${databaseId}`).join('\n'));
+    if (args[1] === 'graphql' && args.some((arg) => arg.includes('reviews('))) return out({ data: { repository: { pullRequest: this.reviewsPage(args) } } });
+    if (args[1] === 'graphql') return out({ data: { nodes: [...this.github.values()].flatMap((each) => each.comments).filter(({ id }) => args.includes(`ids[]=${id}`)).map(({ id, author }) => ({ id, author })) } });
     if (/check-runs/.test(args[1]!)) return out({ check_runs: this.github.get(this.lastPage)!.checks.map((row, id) => ({ id, ...row, details_url: row.detailsUrl })) });
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
