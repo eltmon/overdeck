@@ -1011,11 +1011,19 @@ jobs:
       - name: Build
         run: npm run build
 
+      # PAN-7828: as in a release, where `npm test` (with its pretest) stands between the build and the package.
+      - name: The package has every file it must have
+        run: |
+          npm run pretest
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
+          node scripts/package-files.mjs "$RUNNER_TEMP"/package/*.tgz
+
       # PAN-7803: only when the packages changed, so that an advisory of today does not turn other pull requests or
       # main red. Without an answer of `integrations` it does not run, and then `test` is red.
       - name: The packed package installs without a warning or a serious finding
         if: ${{ needs.integrations.outputs.packages == 'true' }}
-        run: node scripts/clean-install-check.mjs --pack
+        run: node scripts/clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz
 
       - name: Smoke test dashboard server
         run: |
@@ -1046,6 +1054,6 @@ jobs:
         run: |
           export PATH="$RUNNER_TOOL_CACHE/node/${LOWEST#v}/x64/bin:$PATH"
           [ "$(node -v)" = "$LOWEST" ]
-          node scripts/clean-install-check.mjs --pack --start
+          node scripts/clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz --start
         env:
           LOWEST: ${{ steps.lowest.outputs.node-version }}

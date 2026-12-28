@@ -101,6 +101,15 @@ describe('jobs that a pull request can skip', () => {
     for (const name of [...needs(jobs.test!), ...needs(jobs.lint!)]) if (name !== 'mobile-android') expect(jobs[name]!.if, name).toBeUndefined();
   });
 
+  it('packs and checks the package after the pretest that a release runs, on each run of the job (PAN-7828)', () => {
+    const steps = jobs['clean-install']!.steps;
+    const build = steps.findIndex((one) => one.run === 'npm run build');
+    const check = steps.findIndex((one) => one.run?.includes('scripts/package-files.mjs'));
+    expect(check).toBeGreaterThan(build);
+    expect(steps[check]).not.toHaveProperty('if');
+    expect(steps[check]!.run).toMatch(/npm run pretest[^]*npm pack[^]*scripts\/package-files\.mjs/);
+  });
+
   it('the clean install of the packed package runs on Linux and on a Mac when the packages changed (PAN-7803)', () => {
     expect(filters.packages).toEqual(expect.arrayContaining(['package.json', 'bun.lock', 'scripts/clean-install-*']));
     expect(jobs.integrations!.outputs!.packages).toBe('${{ steps.f.outputs.packages }}');
@@ -113,7 +122,7 @@ describe('jobs that a pull request can skip', () => {
 
   it('the packed package is also installed and started on the lowest Node that package.json promises (PAN-7824)', () => {
     const { steps } = jobs['clean-install']!;
-    const start = steps.find((one) => one.run?.includes('clean-install-check.mjs --pack --start'));
+    const start = steps.find((one) => one.run?.includes('clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz --start'));
     const [lowest, used] = steps.filter((one) => one.uses?.startsWith('actions/setup-node'));
     const { engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { engines: { node: string } };
     expect(`>=${String(lowest?.with?.['node-version'])}`).toBe(engines.node);

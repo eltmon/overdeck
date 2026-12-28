@@ -3,7 +3,8 @@
  * PAN-7803: what a person sees who installs Overdeck. Installs the packed package for real into an empty project and
  * refuses each "deprecated" line, each package that refuses this Node (EBADENGINE, PAN-7824) and each critical or high
  * finding of `npm audit` that `clean-install-exceptions.json` does not name with a reason and a date. The same for the
- * packages that are built into the package (bundle-audit.mjs). An entry that matches nothing any more is refused too.
+ * packages that are built into the package (bundle-audit.mjs). It also refuses a package without one of the files of
+ * `package-files.mjs`. An entry that matches nothing any more is refused too.
  *
  *   node scripts/clean-install-check.mjs --pack              the build in dist/ of this checkout
  *   node scripts/clean-install-check.mjs --tarball <file>    a packed package
@@ -16,7 +17,7 @@
  * Exit code 0: clean. 1: something is refused. 2: it could not be measured.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { askRegistry, judgeBundle } from './bundle-audit.mjs';
 import { bundledPackages, wrongCopies } from './bundled-packages.mjs';
 import { startInstalled } from './clean-install-start.mjs';
+import { REQUIRED } from './package-files.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const INSTALL_LIMIT_MS = 10 * 60_000;
@@ -116,6 +118,8 @@ async function main(args) {
     }
     const { refused, accepted, stale } = judge({ log: install.stderr + install.stdout, audit: report, exceptions });
     const core = join(folder, 'node_modules/@overdeck/core');
+    const missing = REQUIRED.filter((name) => !existsSync(join(core, name)));
+    refused.push(...missing.map((name) => `the package lacks ${name} ("A file is missing in the package")`));
     const packages = bundledPackages(join(core, 'dist'));
     const bundle = judgeBundle({ packages, answer: await askRegistry(packages), exceptions });
     refused.push(...bundle.refused, ...wrongCopies(join(core, 'dist')));
@@ -132,7 +136,7 @@ async function main(args) {
     for (const text of refused) console.error(`REFUSED  ${text}`);
     for (const text of stale) console.error(`STALE    ${text}: the list names it, and it is not there any more. Take it out of the list.`);
     console.log(`Clean install on Node ${process.versions.node}, with ${packages.length} built-in packages: ${refused.length} refused, ${accepted.length} listed, ${stale.length} stale.`);
-    if (refused.length > 0) console.error('Replace or raise the package that brings it (npm ls <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md.');
+    if (refused.length > missing.length) console.error('Replace or raise the package that brings it (npm ls <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md.');
     return refused.length + stale.length > 0 ? 1 : 0;
   } finally {
     rmSync(folder, { recursive: true, force: true });

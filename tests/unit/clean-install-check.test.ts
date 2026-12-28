@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,8 @@ import { judge, readExceptions } from '../../scripts/clean-install-check.mjs';
 import { CLI_ENTRIES, SERVER_ENTRIES } from '../../scripts/bundled-packages.mjs';
 // @ts-expect-error a plain script without types
 import { startInstalled } from '../../scripts/clean-install-start.mjs';
+// @ts-expect-error a plain script without types
+import { REQUIRED } from '../../scripts/package-files.mjs';
 
 const ROOT = resolve(__dirname, '../..');
 const SCRIPT = join(ROOT, 'scripts/clean-install-check.mjs');
@@ -118,15 +120,17 @@ describe('the script', () => {
     rmSync(folder, { recursive: true });
   });
   /** Runs it with an npm that prints this and installs a package with these files in dist. */
-  const run = (npm: { log?: string; audit?: string; installCode?: number; dist?: Record<string, string> }, args = ['--version', '1.0.0']) => {
+  const run = (npm: { log?: string; audit?: string; installCode?: number; dist?: Record<string, string>; without?: string }, args = ['--version', '1.0.0']) => {
     writeFileSync(join(folder, 'npm.json'), JSON.stringify({ dist: DIST, ...npm }));
     writeFileSync(join(folder, 'npm'), `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path');
-const { log = '', audit = '{"vulnerabilities":{}}', installCode = 0, dist } = JSON.parse(fs.readFileSync(${JSON.stringify(join(folder, 'npm.json'))}, 'utf8'));
+const { log = '', audit = '{"vulnerabilities":{}}', installCode = 0, dist, without } = JSON.parse(fs.readFileSync(${JSON.stringify(join(folder, 'npm.json'))}, 'utf8'));
 if (process.argv[2] === 'audit') process.stdout.write(audit);
 else {
-  for (const [name, text] of Object.entries(dist)) {
-    const file = path.join('node_modules/@overdeck/core/dist', name);
+  const files = { ...Object.fromEntries(${JSON.stringify(REQUIRED)}.map((name) => [name, ''])), ...Object.fromEntries(Object.entries(dist).map(([name, text]) => ['dist/' + name, text])) };
+  for (const [name, text] of Object.entries(files)) {
+    if (name === without) continue;
+    const file = path.join('node_modules/@overdeck/core', name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   }
@@ -162,6 +166,21 @@ else {
   it('refuses a second copy of effect in one of the two bundles', async () => {
     const red = await run({ dist: { ...DIST, 'acp-host.js': EFFECT } });
     expect(red).toMatchObject({ status: 1, output: expect.stringContaining('REFUSED  the rest of dist has 2 copies of effect') });
+  });
+
+  it('is red when the package lacks a file that it must have (PAN-7828)', async () => {
+    const red = await run({ without: 'dist/hooks/record-cost-event.js' });
+    expect(red.status).toBe(1);
+    expect(red.output).toContain('REFUSED  the package lacks dist/hooks/record-cost-event.js');
+    expect(red.output).toContain('1 refused');
+  });
+
+  it('needs nothing but Node: CI on a Mac runs it without our node_modules', () => {
+    mkdirSync(join(folder, 'scripts'));
+    for (const name of readdirSync(join(ROOT, 'scripts')).filter((file) => file.endsWith('.mjs') || file === 'clean-install-exceptions.json')) copyFileSync(join(ROOT, 'scripts', name), join(folder, 'scripts', name));
+    const { status, stderr } = spawnSync(process.execPath, [join(folder, 'scripts/clean-install-check.mjs')], { encoding: 'utf8' });
+    expect(stderr).toContain('Say --pack');
+    expect(status).toBe(2);
   });
 
   it('says that it could not measure when the install fails, a registry gives no answer, or nothing is named', async () => {

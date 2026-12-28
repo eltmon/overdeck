@@ -4,11 +4,11 @@
  * The bundler writes a line for each file it takes in, with the package and the version of the lock file:
  *   //#region node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/Effect.js
  * So the packed files themselves say what they hold. The page (dist/dashboard/public) is minified and has no such lines.
+ *
+ * Only Node's own modules here: CI on a Mac runs the clean install guard without our node_modules.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
-
-import { scanImportClosure } from '../apps/desktop/scripts/import-closure.mjs';
+import { dirname, join, sep } from 'node:path';
 
 /**
  * Built in on purpose, so they are no `dependencies`: with them npm installs `ini` and `undici` 8, which refuse
@@ -46,13 +46,23 @@ const BUNDLES = {
 };
 
 const REGION = /^\/\/#region (.*node_modules\/.*)$/gm;
+/** A comment that looks like this can only name a file of dist too many, and then only one that is there. */
+const OWN_FILE = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"'\n]+\.js)["']/g;
 const PACKAGE = /node_modules\/\.bun\/(?:@[^+/]+\+)?[^@/]+@([^+/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//;
 
 /** The files that a bundle loads. A build does not empty dist/dashboard, so files of older builds can lie beside them. */
 function filesOf(dist, bundle) {
   const missing = BUNDLES[bundle].filter((entry) => !existsSync(join(dist, entry)));
   if (missing.length > 0) throw new Error(`${dist} is not complete: ${missing.join(', ')} is not there`);
-  return [...scanImportClosure(dist, BUNDLES[bundle]).seen].sort();
+  const files = new Set(BUNDLES[bundle]);
+  // A Set also goes over what is added to it on the way.
+  for (const file of files) {
+    for (const [, path] of readFileSync(join(dist, file), 'utf8').matchAll(OWN_FILE)) {
+      const target = join(dirname(file), path);
+      if (existsSync(join(dist, target))) files.add(target);
+    }
+  }
+  return [...files].sort();
 }
 
 const regionsOf = (dist, file) => [...readFileSync(join(dist, file), 'utf8').matchAll(REGION)].map(([, path]) => path);
@@ -99,10 +109,14 @@ export function writeLicenses(root, dist) {
     const from = join(root, folder);
     const { license, author } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8'));
     const files = readdirSync(from).filter((file) => /^(licen[cs]e|copying|notice)([.-]|$)/i.test(file)).sort();
-    if (files.length === 0 && typeof license !== 'string') throw new Error(`${name}@${version} is built in and names no licence. Find it out before it ships.`);
     const by = typeof author === 'string' ? author : author?.name;
-    const text = files.map((file) => readFileSync(join(from, file), 'utf8').trim()).join('\n\n');
-    return `${name} ${version}\nLicence: ${typeof license === 'string' ? license : 'see below'}\n\n${text || `The package has no licence text of its own.${by ? ` Author: ${by}` : ''}`}`;
+    let text = files.map((file) => readFileSync(join(from, file), 'utf8').trim()).join('\n\n');
+    if (files.length === 0) {
+      const standard = join(root, 'licenses', `${license}.txt`);
+      if (typeof license !== 'string' || !existsSync(standard)) throw new Error(`${name}@${version} is built in without a licence text (licence: ${license ?? 'none named'}). Find it out, and put the text into licenses/<licence>.txt, before it ships.`);
+      text = `The package brings no licence file, so this is the text of the licence that it names.\nCopyright (c) ${by ?? `the authors of ${name}`}\n\n${readFileSync(standard, 'utf8').trim()}`;
+    }
+    return `${name} ${version}\nLicence: ${typeof license === 'string' ? license : 'see below'}\n\n${text}`;
   });
   writeFileSync(join(dist, LICENSES), `Overdeck contains parts of these packages.\n\n${parts.join(`\n\n${'='.repeat(80)}\n\n`)}\n`);
   return parts.length;

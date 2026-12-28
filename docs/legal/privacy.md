@@ -20,7 +20,7 @@ Your code, conversations, agent transcripts, prompts and settings are kept on yo
 
 Some of it leaves your computer when you use a feature that sends it: a phone, a linked machine, a shared session, a connected service, or an assistant that you connect. The sections below say what happens then. <!-- P8 -->
 
-Your agents send prompts and the code they work on to the AI model provider that you chose, under your account with that provider. This also holds for a request that arrives from Slack or Linear. The terms of that provider apply there. <!-- P9 -->
+Your agents send prompts and the code they work on to the AI model provider that you chose, under your account with that provider. This also holds for a request that arrives from Slack, Linear or Google Chat. The terms of that provider apply there. <!-- P9 -->
 
 ## Your account
 
@@ -136,6 +136,48 @@ On your machine, Overdeck can read up to 15 earlier messages of the thread and p
 
 You can also remove Overdeck in Slack. Slack then tells us, and we delete the record. <!-- P61 -->
 
+## Google Chat
+
+**What we keep.** When you connect Google Chat: your Google id and name, the Google ids and names of the people you allow to use it (at most 200), and the machine that receives the messages. <!-- P143 -->
+
+The ids and names of the spaces where Overdeck works through your connection. For direct messages with you or a person you allow, their id and the Google id of that person. For both, when they were last used. And the Google ids of everybody who has used Overdeck through your connection. <!-- P144 -->
+
+Which connection a space belongs to, and which connection receives the direct messages of a person who has none of their own. <!-- P145 -->
+
+We keep no token for your Google account. When you connect, Google tells us once who you are. Overdeck posts with the access of its own Google app. <!-- P146 -->
+
+Messages to Overdeck and clicks on its cards, until your machine confirms them: the text, a quoted text, what was typed into the card, the name and the Google id of the person, and the name of the space. They are encrypted to the key of your machine; the ids of the event, the connection, the space and the thread are not. The id of the connection is your Google id. <!-- P147 -->
+
+The ids of messages and clicks that were already handled, so that none runs twice. The id of a click contains the Google id of the person who clicked. <!-- P148 -->
+
+To limit abuse, a counter for each Google id that writes to Overdeck or clicks on its cards, also of people who are not allowed, and for the calls of your machine. It counts for one minute. <!-- P160 -->
+
+**What we receive.** Google sends us the messages that mention Overdeck, direct messages to it, clicks on its cards, and a note when Overdeck is added to a space or removed from it. If a message quotes another one, we also receive the quoted text. Google can add the email address and the picture of the writer. We drop both on arrival. <!-- P149 -->
+
+When you open the list of people in Overdeck, we ask Google who is in your connection's spaces and pass the ids and names to your machine. The list can include spaces that you are not in yourself. We do not store it. <!-- P150 -->
+
+**What for.** To pass requests to your machine, to post its answers, to let you choose people and spaces, to refuse people who are not allowed, and to limit abuse. <!-- P151 -->
+
+The use of information received from Google Workspace scopes will adhere to the [Google User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the [Limited Use requirements](https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes). <!-- P152 -->
+
+**How it is protected.** The service reads a message once while it receives it. After that only your machine can open the stored copy. <!-- P153 -->
+
+The answers of your machine, the questions of its agents and the commands that need a permission pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log. <!-- P154 -->
+
+**How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P155 -->
+
+The spaces and the ids of people stay as long as the connection, also when you take a person off the list. A space can go earlier, when Overdeck is removed from it. The ids of handled messages and clicks are deleted when you or a person you allow next uses Overdeck through your connection after 24 hours. A sign-in to Google Chat that you did not finish is valid for 15 minutes and holds no name. It is deleted the first time you connect a service after those 15 minutes. <!-- P156 -->
+
+**Who sees it.** The machine that you chose receives the messages. Every machine in your overdeck.ai account can show the connection with the people you allow. The people who run overdeck.ai, and Cloudflare, which hosts the service, can see the record. <!-- P157 -->
+
+Google receives short status lines, the answers, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to the person who started the work, also when that is somebody you allow. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
+
+Your machine passes the request with the Google id of the person who wrote it, a quoted text, and the answers to its questions to the model provider that you chose. <!-- P162 -->
+
+**How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Disconnect. We delete the connection with its names, ids, spaces and waiting messages. We do not tell Google: the app stays in your spaces until somebody removes it there. You can also remove Overdeck from the connected apps in your Google account, but that alone does not delete our record. <!-- P158 -->
+
+In rare cases our note of which connection a space or a person belongs to stays after your connection ended, because the part of our service that keeps the note did not answer. The note contains your Google id. We delete it when somebody without a connection of their own next writes to Overdeck in that space or in those direct messages, or when Overdeck is removed from that space. <!-- P159 -->
+
 ## Jira
 
 **What we keep.** When you connect Jira: the address and the Atlassian id of the Jira site, the machine you signed in on, and the access token and refresh token that Atlassian gives us. We store no name and no Atlassian account id. The key of the record is a hash that was made from that id and other values. <!-- P62 -->
@@ -243,7 +285,7 @@ The overdeck.ai services themselves send nothing to PostHog. <!-- P101 -->
 - Apple and Google deliver notifications to phones. <!-- P106 -->
 - Creem handles payments. <!-- P107 -->
 - PostHog receives the telemetry of the app. <!-- P108 -->
-- Linear, Slack or Atlassian, if you connect them, receive what is needed for the connection and what your machine sends them, as described above. <!-- P109 -->
+- Linear, Slack, Google or Atlassian, if you connect them, receive what is needed for the connection and what your machine sends them, as described above. <!-- P109 -->
 - GitLab or Rally, if you use them, receive what your machine writes there, such as comments and merge requests. This does not pass through overdeck.ai. <!-- P142 -->
 - An assistant app, if you connect one, receives the data its requests ask for. <!-- P110 -->
 - smee.io, if you use the guided GitHub setup, receives the events of your repositories. <!-- P138 -->
@@ -258,7 +300,7 @@ The people who run overdeck.ai can see everything that the sections above list a
 
 We do not sell your data. <!-- P113 -->
 
-We do not use your data, or data from Linear, Slack, Jira or GitHub, to train AI models. <!-- P114 -->
+We do not use your data, or data from Linear, Slack, Google Chat, Jira or GitHub, to train AI models. <!-- P114 -->
 
 ## How long we keep it
 
@@ -278,15 +320,15 @@ We do not use your data, or data from Linear, Slack, Jira or GitHub, to train AI
 
 **The whole account.** Open [account.overdeck.ai/account](https://account.overdeck.ai/account) and choose Delete account. This signs out every device at once. Then our services cancel your plan at Creem and delete your connections, machines, phones, payment records, devices and account. <!-- P126 -->
 
-This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. The removal of a connection to Linear, Slack or Jira is the exception: it is tried once, as described below. <!-- P127 -->
+This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. The removal of a connection to Linear, Slack, Google Chat or Jira is the exception: it is tried once, as described below. <!-- P127 -->
 
 After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; a connection whose removal failed; and the restore history. <!-- P128 -->
 
 **One connection.** Remove it as its section says. Removing the machine that receives its requests removes the connection too. <!-- P129 -->
 
-If the removal of a connection fails while you remove a machine or delete the account, its record with the encrypted token can stay. If a removal fails or you are not sure, contact us and we delete it. <!-- P130 -->
+If the removal of a connection fails while you remove a machine or delete the account, its record, with the encrypted token if it has one, can stay. If a removal fails or you are not sure, contact us and we delete it. <!-- P130 -->
 
-**You have no account, but your name is in a connection.** Ask the person who installed Overdeck in your workspace to remove you from the list, or contact us. <!-- P131 -->
+**You have no account, but your name is in a connection.** Ask the person who allowed you, or who installed Overdeck in your workspace, to remove you from the list, or contact us. For Google Chat, your Google id stays until that connection is removed, if you have used Overdeck through it. <!-- P131 -->
 
 ## Your requests
 

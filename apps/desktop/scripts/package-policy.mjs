@@ -11,8 +11,7 @@ import { join, relative } from "node:path";
 export const SERVER_SKIP_PACKAGES = new Set([
   "playwright", // lazy import, degrades gracefully (PAN-1645)
   // playwright-core ships: see SERVER_REQUIRED_PACKAGES below.
-  // Bundled into dist/dashboard/transformers.node-*.js; the scanner matches a
-  // JSDoc `from "@huggingface/transformers"` in that chunk. Installing it drags
+  // Bundled into dist/dashboard/transformers.node-*.js. Installing it would drag
   // in ~720 MB of onnxruntime (PAN-5424). The server only reads fact vectors;
   // embedding runs from the CLI runtime, which keeps transformers (PAN-5358).
   "@huggingface/transformers",

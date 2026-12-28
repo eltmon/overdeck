@@ -43,14 +43,14 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 The bundler writes a `//#region node_modules/.bun/<name>@<version>/…` line for each file that it takes in. `scripts/bundled-packages.mjs` reads these lines, so the packed files say what they hold. Three checks use it:
 
 - **One effect in each bundle.** Two copies in one process do not know each other's services. The server and its helpers load only from `dist/dashboard`, everything else only from the rest of `dist`. The build and the clean-install check fail when one of the two has another number of copies, or loads a file of the other.
-- **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in, and fails when one names no licence. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
+- **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in. For a package without a licence file it takes the text from `licenses/<licence>.txt`, and it fails when that is not there either. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
 - **Known flaws.** `scripts/bundle-audit.mjs`, part of the clean-install check: see [docs/RELEASING.md](RELEASING.md), "The clean install is refused".
 
 `scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect` or an `@effect/*` package in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
 
 ### Hook bundles are build output
 
-`record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
+`record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. `build:cli` empties `dist/`, and it also runs alone (`npm test` starts with it), so `scripts/kept-dist.mjs` moves what other steps put there aside and back: `dist/dashboard`, `dist/okf-viewer` and `dist/hooks`. A step that writes a folder of its own into `dist/` belongs on that list; without it a release packed a `dist/` without the bundles from 0.97.0 to 0.102.0 ([PAN-7828](https://github.com/eltmon/overdeck/issues/7828)). Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
 
 The bundles live in `dist/hooks/` because `dist/` is already gitignored, already in the npm package's `files`, and already copied into the primary checkout on every `pan reload` activation. Every writer takes them from `BUILT_HOOKS_DIR`, never from `SYNC_SOURCES.hooks`: in a `pan reload` generation, sync sources point at the primary checkout, which is not built, while the generation's own `dist/hooks/` is the build of the code that is running.
 
@@ -59,7 +59,7 @@ The bundles live in `dist/hooks/` because `dist/` is already gitignored, already
 | `pan sync` | `<checkout>/dist/hooks/` (written by `npm run build`, or copied in by reload activation) | `<generation>/dist/hooks/` | `<pkg>/dist/hooks/` (built by `prepublishOnly`) | `resources/dist/hooks/` (staged by `prepare-server-resources.mjs`) | missing: skipped, warned, deployed copy kept |
 | Launch-time provisioning | same | same | same | same | same rule |
 | `pan install` | same | same | same | n/a (desktop never runs it) | missing: warned, deployed copy kept |
-| `scripts/postinstall.mjs` | never copies bundles | same | same | n/a | same |
+| `scripts/postinstall.mjs` | never copies bundles | same | `<pkg>/dist/hooks/` | n/a | never copies bundles |
 
 A bundle missing from `dist/hooks/` never fails a writer and never removes a deployed copy. `pan sync`, provisioning and `pan install` skip it, leave `~/.overdeck/bin/<name>` as it is, and report it; `pan doctor` warns about it under Deployed Hooks. This keeps an unbuilt checkout from deleting the live cost hook.
 
