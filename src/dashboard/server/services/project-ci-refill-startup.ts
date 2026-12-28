@@ -7,6 +7,7 @@ import { lastProjectCi, readProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';
 import { keptCi } from './kept-answers-start.js';
 import { onProjectOpened } from './open-projects.js';
+import { bestFirst } from './room-for-rest.js';
 import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
@@ -58,6 +59,7 @@ export async function showLastProjectCi(append: typeof appendDomainEventAsync = 
  *
  * PAN-7681: the CI of a project that is gathered only when it is due is asked
  * for once after each gather (`details-plan.ts`), and at once when it opens.
+ * Projects that a page shows go first, then those with work (PAN-7682).
  */
 export async function startProjectCiRefillAfterProjectionReady(
   intervalMs: number,
@@ -76,6 +78,7 @@ export async function startProjectCiRefillAfterProjectionReady(
   const refill = (deps.start ?? startProjectCiRefill)(intervalMs, {
     initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi(),
     // The plan is read at each call: this may start before it.
+    projects: () => bestFirst(listProjectsSync(), ({ config }) => detailsPlan()?.rankOfProject(config) ?? 'rest'),
     mayAsk: (projectKey) => detailsPlan()?.mayAskCi(projectKey) ?? true,
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });

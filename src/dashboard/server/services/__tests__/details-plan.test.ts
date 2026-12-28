@@ -7,6 +7,7 @@ vi.mock('../repository-facts.js', () => ({
 
 import type { LocalPullRequest } from '../../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { detailsPlan, setDetailsPlan } from '../current-details-plan.js';
 import { createDetailsPlan, type DetailsPlan, type DetailsPlanDeps } from '../details-plan.js';
 import type { RepositoryDecisions } from '../repository-facts.js';
@@ -34,6 +35,7 @@ let tried: Map<string, number>;
 let membership: Map<string, number>;
 let kept: Map<string, number>;
 let queued: Set<string>;
+let free: number | null;
 let plan: DetailsPlan;
 
 const answer = <T>(value: T | undefined) => (value === undefined ? null : { value, confirmedAt: NOW, restored: false });
@@ -46,6 +48,7 @@ const deps: DetailsPlanDeps = {
   membershipReadAtMs: (path) => membership.get(path) ?? null,
   keptAt: (path) => (kept.has(path) ? new Date(kept.get(path)!).toISOString() : null),
   isQueued: (path) => queued.has(path),
+  freePlaces: () => free,
 };
 const decide = (kinds: Record<string, Kind>) => ({
   projects: new Map(projects.map(({ name, github_repo }) => [name, github_repo ? [github_repo] : []])),
@@ -60,13 +63,14 @@ const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   projects = [a, project('b')];
-  [open, hasState, queued] = [[], true, new Set()];
+  [open, hasState, queued, free] = [[], true, new Set(), null];
   openPrs = new Map([['o/a', []], ['o/b', []]]);
   [finishedPrs, ended, tried, membership, kept] = [new Map(), new Map(), new Map(), new Map(), new Map()];
   plan = createDetailsPlan(deps);
 });
 afterEach(() => {
   setDetailsPlan(null);
+  setResting(NOTHING_RESTS, 0);
   vi.useRealTimers();
 });
 
@@ -272,6 +276,103 @@ describe('asking along (D-9)', () => {
     projects = [a, project('b')];
     plan.take(decide({ a: 'quiet', b: 'work' }));
     expect(['O/A', 'o/b'].map(plan.asksAlong)).toEqual([false, true]);
+  });
+});
+
+describe('the order (PAN-7682)', () => {
+  it('is open, then work, then the rest, read live, and a repository has the best rank of its projects', () => {
+    const [work, shared, gitlab] = [project('work'), project('shared', { github_repo: 'O/a' }), project('gitlab', { gitlab_repo: 'g/x' })];
+    projects = [a, work, shared, gitlab];
+    expect([plan.rankOf('o/work'), plan.rankOfProject(work)]).toEqual(['rest', 'rest']);
+    plan.take(decide({ a: 'quiet', work: 'work', gitlab: 'work' }));
+    expect(['o/a', 'O/Work', 'o/gitlab', 'o/other'].map(plan.rankOf)).toEqual(['rest', 'work', 'work', 'rest']);
+    open = ['shared', 'work'];
+    expect(['o/a', 'O/Work'].map(plan.rankOf)).toEqual(['open', 'open']);
+    expect(projects.map(plan.rankOfProject)).toEqual(['rest', 'open', 'open', 'work']);
+    open = [];
+    expect(plan.rankOf('o/a')).toBe('rest');
+  });
+});
+
+describe('who waits for a turn (PAN-7682)', () => {
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  const waiting = () => projects.filter(plan.waitsForTurn).map(({ name }) => name);
+  /** So many cold projects with nothing under way. */
+  const cold = (count: number) => {
+    projects = names.slice(0, count).map((name) => project(name));
+    openPrs = new Map(projects.map(({ github_repo }) => [github_repo!, []]));
+    plan.take(decide(Object.fromEntries(projects.map(({ name }) => [name, 'quiet']))));
+  };
+
+  it('5 cold projects wait with 7 free places, and none with 8 or without a limit', () => {
+    cold(5);
+    free = 7;
+    expect(waiting()).toEqual(names);
+    expect(projects.map((each) => [plan.isDue(each), plan.wantedAtStart(each)])).toEqual(names.map(() => [false, false]));
+    for (free of [8, null]) {
+      expect(waiting()).toEqual([]);
+      expect(projects.every((each) => plan.isDue(each) && plan.wantedAtStart(each))).toBe(true);
+    }
+  });
+
+  it('3 cold projects do not wait, however few places are free; one that is asleep does not count', () => {
+    cold(3);
+    free = 0;
+    expect(waiting()).toEqual([]);
+    cold(4);
+    expect(waiting()).toEqual(['a', 'b', 'c', 'd']);
+    setResting({ projects: ['d'], repositories: [], linear: false }, MINUTE);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('a project with a last good read, with work, on a page, or that is not known yet does not wait', () => {
+    cold(5);
+    free = 0;
+    kept.set('/a', NOW - 48 * HOUR);
+    expect(waiting()).toEqual(['b', 'c', 'd', 'e']);
+    expect(plan.isDue(a)).toBe(true);
+    kept.clear();
+    open = ['b'];
+    expect(waiting()).toEqual(['a', 'c', 'd', 'e']);
+    open = [];
+    openPrs.delete('o/c');
+    expect(waiting()).toEqual(['a', 'b', 'd', 'e']);
+    openPrs.set('o/c', []);
+    plan.take(decide({ a: 'quiet', b: 'quiet', c: 'quiet', d: 'regular', e: 'work' }));
+    expect(waiting()).toEqual(['a', 'b', 'c', 'd']);
+    plan.take(null);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('one goes after 5 minutes without a turn, and its turn starts the 5 minutes anew; the turn of a known one does not', () => {
+    cold(5);
+    free = 0;
+    pass(5 * MINUTE - SECOND);
+    expect(waiting()).toEqual(names);
+    pass(SECOND);
+    expect(waiting()).toEqual([]);
+    plan.noteTurn(a);
+    expect(waiting()).toEqual(names);
+    pass(3 * MINUTE);
+    kept.set('/b', NOW);
+    plan.noteTurn(projects[1]!);
+    pass(2 * MINUTE);
+    expect(waiting()).toEqual([]);
+    pass(-HOUR);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('calls each of them deferred whatever the room, unless it is queued or without a limit', () => {
+    cold(5);
+    for (free of [0, 8, 20]) expect(projects.map(plan.isDeferred)).toEqual(names.map(() => true));
+    queued.add('/a');
+    expect(plan.isDeferred(a)).toBe(false);
+    queued.clear();
+    free = null;
+    expect(plan.isDeferred(a)).toBe(false);
+    cold(3);
+    free = 0;
+    expect(plan.isDeferred(a)).toBe(false);
   });
 });
 

@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../lib/projects.js', async (original) => ({ ...await original<object>(), listProjectsSync: () => registered }));
+const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, config: { name: key, path: `/${key}`, github_repo: `o/${key}` } }));
+
 import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { setDetailsPlan } from '../current-details-plan.js';
 import type { DetailsPlan } from '../details-plan.js';
@@ -37,7 +41,7 @@ describe('project CI refill startup', () => {
     await expect(result).resolves.not.toBeNull();
     expect(start).toHaveBeenCalledOnce();
     // PAN-4264: the first fill waits 2 minutes, off the boot burst.
-    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function), mayAsk: expect.any(Function), onStored: expect.any(Function) });
+    expect(start).toHaveBeenCalledWith(15 * 60 * 1000, { initialDelayMs: 120_000, knownCi: expect.any(Function), ciHead: expect.any(Function), suitesFromEvents: expect.any(Function), mayAsk: expect.any(Function), onStored: expect.any(Function), projects: expect.any(Function) });
   });
 
   it('shows the last known CI before the refill starts, for projects that are still the same (PAN-7660)', async () => {
@@ -72,7 +76,7 @@ describe('project CI refill startup', () => {
 
   describe('with the plan of the details (PAN-7681)', () => {
     const refill = { fillSoon: vi.fn(), stop: vi.fn() };
-    const start = vi.fn((_ms: number, _deps?: { mayAsk?: (key: string) => boolean; onStored?: (key: string) => void }) => refill);
+    const start = vi.fn((_ms: number, _deps?: { projects?: () => Array<{ key: string }>; mayAsk?: (key: string) => boolean; onStored?: (key: string) => void }) => refill);
     const begin = () => startProjectCiRefillAfterProjectionReady(1, { whenReady: async () => undefined, showLast: async () => undefined, isPeer: () => false, start });
     beforeEach(() => {
       _resetOpenProjectsForTests();
@@ -90,6 +94,15 @@ describe('project CI refill startup', () => {
       expect(mayAsk!('a')).toBe(false);
       onStored!('a');
       expect(plan.noteCiStored.mock.calls).toEqual([['a']]);
+    });
+
+    it('fills the projects on a page first, then those with work (PAN-7682)', async () => {
+      await begin();
+      const order = () => start.mock.calls[0]![1]!.projects!().map(({ key }) => key).join('');
+      expect(order()).toBe('abcd');
+      const ranks: Record<string, string> = { '/b': 'work', '/d': 'open' };
+      setDetailsPlan({ rankOfProject: ({ path }: { path: string }) => ranks[path] ?? 'rest' } as unknown as DetailsPlan);
+      expect(order()).toBe('dbac');
     });
 
     it('fills a project that opens, in the lane of the one who opened it, until the stop', async () => {

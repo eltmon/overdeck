@@ -7,6 +7,7 @@
  * A peer dashboard has no plan, so it gathers every project in turn.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { serverGitHubBudget } from '../../../lib/github-quota/budget-link.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
@@ -52,6 +53,7 @@ function planOfThisServer(): DetailsPlan {
     },
     keptAt: (path) => keptProjectList(path)?.at ?? null,
     isQueued,
+    freePlaces: () => serverGitHubBudget()?.freePlaces() ?? null,
   });
 }
 
@@ -68,24 +70,25 @@ function gatherOpened(plan: DetailsPlan): (key: string, used: boolean) => void {
   };
 }
 
-/** For the warm-up. True for every project while the decisions cannot be read. */
-function wantedBy(plan: DetailsPlan): (project: ProjectConfig) => Promise<boolean> {
+/** Gives the plan the decisions of now. False while they cannot be read. */
+function lookFor(plan: DetailsPlan): () => Promise<boolean> {
   let taken: RepositoryDecisions | null = null;
-  return async (project) => {
+  return async () => {
     try {
       const { decisions } = await sharedProjectLook(Date.now());
       // One look answers for many projects.
       if (decisions !== taken) plan.take(decisions);
       taken = decisions;
-      return plan.wantedAtStart(project);
-    } catch {
       return true;
+    } catch {
+      return false;
     }
   };
 }
 
 export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: boolean }): { warmUp: Promise<void>; stop: () => void } {
   const plan = isPeerDashboard ? null : planOfThisServer();
+  const look = plan && lookFor(plan);
   setDetailsPlan(plan);
   const stopTriggers = startResourceRefreshTriggers();
   // Its lists are there now, so this gather asks for nothing: the reason is none of those that read them again.
@@ -101,7 +104,12 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
     loadFirstList: loadFirstResourceList,
     listProjects: listProjectsSync,
     localState: gitHubLocalState,
-    isWanted: plan ? wantedBy(plan) : async () => true,
+    rankOf: async () => {
+      await look?.();
+      return (project) => plan?.rankOfProject(project) ?? 'rest';
+    },
+    // While the decisions cannot be read, every project is wanted.
+    isWanted: async (project) => (look && await look() ? plan!.wantedAtStart(project) : true),
     enqueue: enqueueProjectsResourceRefresh,
     whenIdle: whenProjectResourceRefreshIdle,
     lastError: () => getProjectResourceRefreshQueueState().lastError,

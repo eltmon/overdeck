@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDetailsPlan } from '../../../src/dashboard/server/services/current-details-plan.js';
+import type { DetailsPlan } from '../../../src/dashboard/server/services/details-plan.js';
 import {
   createProjectResourceRefreshQueue,
   membershipRefreshForProject,
@@ -18,6 +20,21 @@ function deferred() {
 describe('a refresh that a person asked for (PAN-7680), and one of a project that opens (PAN-7681)', () => {
   it.each(['operator-refresh', 'project-opened'])('%s reads the membership at once, however young the snapshot is', (reason) => {
     expect(membershipRefreshForProject(project('alpha'), new Set([reason]), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
+  });
+});
+
+describe('a project that waits for its turn (PAN-7682)', () => {
+  afterEach(() => setDetailsPlan(null));
+  const reads = (...reasons: string[]) =>
+    membershipRefreshForProject(project('alpha'), new Set(reasons), { ageMs: () => null, fallbackMs: () => 0, trackerType: () => 'github' });
+
+  it('is not asked for its pipeline lists when its tickets arrive, but at its turn and when somebody opens it', () => {
+    let waits = true;
+    setDetailsPlan({ waitsForTurn: ({ path }: { path: string }) => waits && path === '/alpha' } as unknown as DetailsPlan);
+    expect(reads('tracker:issues-changed')).toBe(false);
+    for (const reason of ['project-opened', 'operator-refresh', 'boot-warm', 'details-due']) expect(reads('tracker:issues-changed', reason)).toBe(true);
+    waits = false;
+    expect(reads('tracker:issues-changed')).toBe(true);
   });
 });
 

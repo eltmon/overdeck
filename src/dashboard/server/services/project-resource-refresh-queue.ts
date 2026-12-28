@@ -3,6 +3,7 @@ import { listProjectsSync } from '../../../lib/projects.js';
 import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
+import { detailsPlan } from './current-details-plan.js';
 import type { DetailsPlan } from './details-plan.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import { refreshResourceAllocatedProjects } from './resource-discovery.js';
@@ -166,6 +167,9 @@ const MEMBERSHIP_REFRESH_REASONS = new Set([
   'project-opened',
 ]);
 
+/** What reads the pipeline lists also of a project that waits for its turn (PAN-7682): its turn, or a person. */
+const TURN_REASONS = ['boot-warm', 'details-due', 'project-opened', 'operator-refresh'];
+
 export function shouldRefreshMembershipForResourceRefresh(
   context: ProjectResourceRefreshContext,
 ): boolean {
@@ -180,6 +184,10 @@ export function shouldRefreshMembershipForResourceRefresh(
  * while webhooks are healthy and the project's tracker is GitHub) — the
  * fallback this project would otherwise miss entirely, since nothing else
  * invalidates its membership snapshot on a 5-minute convergence tick.
+ *
+ * PAN-7682: a project that waits for its turn is not asked about because its
+ * tickets arrived: that would take the places that are kept free for the next
+ * project that opens.
  */
 export function membershipRefreshForProject(
   project: ProjectConfig,
@@ -187,6 +195,7 @@ export function membershipRefreshForProject(
   deps = { ageMs: membershipSnapshotAgeMs, fallbackMs: membershipFallbackMs, trackerType: tryResolveProjectTrackerType },
 ): boolean {
   const immediate = [...reasons].some((reason) => reason !== 'periodic-convergence' && MEMBERSHIP_REFRESH_REASONS.has(reason));
+  if (immediate && !TURN_REASONS.some((reason) => reasons.has(reason)) && detailsPlan()?.waitsForTurn(project)) return false;
   if (immediate) return true;
   if (!reasons.has('periodic-convergence')) return false;
   const age = deps.ageMs(project.path);
