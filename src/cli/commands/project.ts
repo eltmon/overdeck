@@ -14,6 +14,7 @@ import {
   IssueRoutingRule,
   getIssuePrefix,
 } from '../../lib/projects.js';
+import { namedIssueTracker } from '../../lib/project-tracker-type.js';
 import { registerProjectFromPath, DuplicateProjectError } from '../../lib/project-registration.js';
 import { installGitHooksForRepo } from '../../lib/git-hooks.js';
 import { addProjectTarget, removeProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
@@ -29,7 +30,7 @@ import {
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
-import { projectStatusOwnerCommand, TRACKER_LABEL as STATUS_OWNER_TRACKER_LABEL } from './project-status-owner.js';
+import { projectStatusOwnerCommand, TRACKER_LABEL } from './project-status-owner.js';
 import { projectStatusOwner, projectStatusOwnerTracker } from '../../lib/tracker/status-owner.js';
 import type { ProjectCreateFailure } from '../../lib/projects/create-errors.js';
 
@@ -557,7 +558,8 @@ export async function projectListCommand(options: ListOptions = {}): Promise<voi
     if (config.tracker === 'jira') {
       console.log(`  ${chalk.cyan(jiraSummary(config))}`);
     } else if (getIssuePrefix(config)) {
-      console.log(`  ${chalk.cyan(`Linear: ${getIssuePrefix(config)}`)}`);
+      const tracker = namedIssueTracker(config);
+      console.log(`  ${chalk.cyan(`${tracker ? TRACKER_LABEL[tracker] : 'Prefix'}: ${getIssuePrefix(config)}`)}`);
     }
     if (config.rally_project) {
       console.log(`  ${chalk.cyan(`Rally: ${config.rally_project}`)}`);
@@ -691,7 +693,7 @@ export async function projectShowCommand(keyOrName: string): Promise<void> {
 
   const statusOwnerTracker = projectStatusOwnerTracker(foundKey, found);
   if (statusOwnerTracker) {
-    console.log(`  Ticket status: ${projectStatusOwner(foundKey, found) === 'tracker' ? `owned by ${STATUS_OWNER_TRACKER_LABEL[statusOwnerTracker]}` : 'written by Overdeck'}`);
+    console.log(`  Ticket status: ${projectStatusOwner(foundKey, found) === 'tracker' ? `owned by ${TRACKER_LABEL[statusOwnerTracker]}` : 'written by Overdeck'}`);
   }
 
   if (found.issue_routing && found.issue_routing.length > 0) {

@@ -1030,10 +1030,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   open for up to 5 s when the parent signalled it between a fork and `sleep_pid=$!`.
 - **`resolveGitHubIssue` means "this issue lives on GitHub"; PR lookups use `resolveGitHubPullRequestRepo`**
   (`src/lib/tracker-utils.ts`). `parseGitHubRepos` adds every project with `github_repo` except
-  `tracker: jira` ones, and `resolveTrackerType` checks GitHub before `project.tracker` for every other
+  the exceptions below, and `resolveTrackerType` checks GitHub before `project.tracker` for every other
   tracker, so `tracker: linear` + `github_repo` with GitHub issues (PAN-2449) still resolves to GitHub.
-  `tracker: jira` (PAN-5152) is the one exception: its issues live in Jira, its PRs in `github_repo`, so
-  a PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. Jira writes go
+  The exceptions (`ticketTrackerOutsideGitHub`) are `tracker: jira` (PAN-5152) and Linear or Rally with
+  `status_owner: tracker` (PAN-7293): their issues live in that tracker, their PRs in `github_repo`, so a
+  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. Jira writes go
   through the non-failing seam `src/lib/tracker/jira-lifecycle.ts`; other unknown trackers on write paths
   (`issue-lifecycle.ts`, `close-issue.ts` `closeViaDirect`, `workflows.ts` reset steps,
   `planning-sessions.ts`) still fall through to Linear.
@@ -1297,5 +1298,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   forwards the entry to the dashboard with one HTTP request of at most 1 s and no retry (`src/lib/pipeline-notifier.ts`).
   On 2026-12-27, 14 of 333 recent entries were missing, 13 of them from two issues within one hour; the cause is not
   confirmed. The Activity feed folds the store, the issue state reads the journal, so the two can differ. Never treat a missing `pipeline.journal` event as proof that something did not happen.
+
+- **An undici 8 `Agent` breaks Node 22's own `fetch`** (probed planning PAN-7806) — `src/lib/github-quota/connection.ts` and
+  `local-door-client.ts` pass an npm undici `Agent` as `dispatcher` to the built-in `fetch`. With undici 8 every such call fails
+  with "invalid onRequestStart method"; 6 and 7 work. The npm major must match what the lowest supported Node accepts.
+- **js-yaml 5 reads settings files differently** (probed planning PAN-7806) — an empty file throws, `<<` is not merged, a date
+  stays text, and there is no default export. The YAML files of this repository load the same, so our tests would not show it.
 
 <!-- last-verified: 2026-11-04 -->
