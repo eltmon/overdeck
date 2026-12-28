@@ -150,17 +150,24 @@ function syncHooksIfInitialized() {
   mkdirSync(BIN_DIR, { recursive: true });
 
   // Copy hook scripts (extensionless executables + .sh helpers) to
-  // ~/.overdeck/bin/. Built artifacts (record-cost-event.js), build config
-  // (tsdown.config.ts, *.ts), and the git-hooks/ subdir are skipped — those
-  // are not Claude Code hooks. `pan sync` handles record-cost-event.js.
+  // ~/.overdeck/bin/. Build config (tsdown.config.ts, *.ts) and the git-hooks/
+  // subdir are skipped — those are not Claude Code hooks.
   if (!existsSync(HOOKS_SOURCE_DIR)) return;
   const scripts = readdirSync(HOOKS_SOURCE_DIR, { withFileTypes: true })
     .filter(d => d.isFile() && !d.name.startsWith('.'))
     .filter(d => !d.name.includes('.') || d.name.endsWith('.sh'))
-    .map(d => d.name);
+    .map(d => join(HOOKS_SOURCE_DIR, d.name));
+
+  // PAN-7828: an update of the package alone brings the hook bundles, also after a version that lacked them. A checkout
+  // never does this: its dist can be older than what `pan sync` or `pan reload` wrote.
+  const bundlesDir = join(PACKAGE_ROOT, 'dist', 'hooks');
+  if (!existsSync(join(PACKAGE_ROOT, '.git')) && existsSync(bundlesDir)) {
+    scripts.push(...readdirSync(bundlesDir).filter(name => name.endsWith('.js')).map(name => join(bundlesDir, name)));
+  }
 
   let synced = 0;
-  for (const script of scripts) {
+  for (const source of scripts) {
+    const script = basename(source);
     const target = join(BIN_DIR, script);
     // PAN-6029: write beside the target, then rename over it, so a hook that
     // runs during an install never reads a half-written script. Same steps as
@@ -168,7 +175,7 @@ function syncHooksIfInitialized() {
     // import (it runs before any build).
     const tmp = join(BIN_DIR, `.${script}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`);
     try {
-      copyFileSync(join(HOOKS_SOURCE_DIR, script), tmp);
+      copyFileSync(source, tmp);
       chmodSync(tmp, 0o755);
       renameSync(tmp, target);
       synced++;
