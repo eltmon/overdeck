@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7826",
   "created": "2026-12-28T18:20:26.852Z",
-  "updated": "2026-12-28T18:38:55.292Z",
+  "updated": "2026-12-28T18:38:55.678Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "machine-and-phone.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "terminal-and-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:38:55.678Z"
     }
   }
 }
