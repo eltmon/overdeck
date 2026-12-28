@@ -16,6 +16,7 @@ import { eventually } from '../../helpers/eventually.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
 import { currentGitHubCaller, withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../src/lib/github-state/local-state.js';
+import { collectGitHubIdentities } from '../../../src/lib/github-repo-identity.js';
 import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
@@ -300,9 +301,41 @@ describe('repo installation lookup (PAN-5153)', () => {
           setGitHubBudgetDoor(null);
         }
         vi.mocked(process.uptime).mockReturnValue(3_600);
+      });
+
+      it('without a readable list the hint asks about the repository, and in a start it reads lists that were never read', async () => {
+        vi.spyOn(process, 'uptime').mockReturnValue(60);
+        setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+        try {
+          expect(await appSeemsToCover('picky', 'mine', deps())).toBe(true);
+          expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+        } finally {
+          setGitHubBudgetDoor(null);
+        }
+        vi.mocked(process.uptime).mockReturnValue(3_600);
+        resetRepoInstallationCache();
         listStatus = 500;
-        expect(await appSeemsToCover('picky', 'new', deps())).toBe(false);
+        alone['/repos/picky/new/installation'] = 9;
+        expect(await appSeemsToCover('picky', 'new', deps())).toBe(true);
+        expect(single()).toEqual(['/repos/picky/new/installation']);
+      });
+
+      it('the page that shows who acts on 500 projects takes the lists alone, also after they changed; a fresh one asks about each', async () => {
+        const projects = Array.from({ length: 500 }, (_, index) => ({ key: `m${index}`, config: { github_repo: `picky/m${index}` } }));
+        const page = async (fresh = false) => (await collectGitHubIdentities({ fresh }, {
+          listProjects: () => projects, isAppConfigured: () => true, botName: () => 'bot', ghLogin: async () => 'me',
+          appCoversRepo: (owner, repo) => appCoversRepo(owner, repo, deps()), appSeemsToCover: (owner, repo) => appSeemsToCover(owner, repo, deps()),
+        })).owners.flatMap(({ projects: rows }) => rows.filter(({ mode }) => mode === 'app').map(({ key }) => key));
+        expect(await page()).toEqual([]);
+        expect(await page()).toEqual([]);
+        installations.push({ id: 5, account: { login: 'other' }, repository_selection: 'all' });
+        selected.push('picky/m7');
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        expect(await page()).toEqual(['m7']);
         expect(single()).toEqual([]);
+        expect(paths()).toHaveLength(4);
+        expect(await page(true)).toEqual(['m7']);
+        expect(single()).toHaveLength(499);
       });
 
       it('a renamed repository is found under its new name, and one whose name is not known is asked about', async () => {

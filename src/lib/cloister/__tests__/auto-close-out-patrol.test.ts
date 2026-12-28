@@ -15,6 +15,18 @@ import type { DodRowResult } from '../../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../../lifecycle/types.js';
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
+const world = vi.hoisted(() => ({ resting: [] as string[], listed: [] as object[] }));
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, resolveProjectFromIssueSync: (issueId: string) => (world.resting.includes(issueId) ? { projectKey: 'resting', projectName: 'Resting', projectPath: '/resting' } : actual.resolveProjectFromIssueSync(issueId)) };
+});
+vi.mock('../verifying-on-main-listing.js', () => ({ listVerifyingOnMainIssues: async () => world.listed, knowsWaitingIssues: () => true }));
+vi.mock('../closed-by-reference.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listClosedByReferenceIssues: async () => [] }));
+vi.mock('../../lifecycle/close-out-gate.js', async (importOriginal) => ({ ...(await importOriginal<object>()), oneQuestionAnswers: () => true }));
+vi.mock('../../tracker-utils.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../tracker-utils.js')>();
+  return { ...actual, resolveGitHubIssue: (issueId: string) => (world.resting.includes(issueId) ? { isGitHub: true, owner: 'o', repo: 'r', number: 9001 } : actual.resolveGitHubIssue(issueId)) };
+});
 
 /** What `readCloseOutSettings` returns for `close_out.auto_delay_minutes` (PAN-6809). */
 let rawDelay: unknown = 60;
@@ -28,6 +40,8 @@ vi.mock('../close-out-settings.js', async (importOriginal) => ({
   })),
 }));
 
+const { NOTHING_RESTS, setResting } = await import('../../projects/resting.js');
+const { KeptAnswers } = await import('../../kept-answers.js');
 const { readPipelineJournal } = await import('../pipeline-journal.js');
 const { productionAutoCloseOutDeps } = await import('../auto-close-out-deps.js');
 const {
@@ -667,5 +681,48 @@ describe('the outlook of a waiting issue (PAN-7452)', () => {
     }
     expect(deps.readHolds).toHaveBeenCalledTimes(3);
     expect(noted).toEqual([PART, PART, PART]);
+  });
+});
+
+describe('a project that rests (PAN-7684)', () => {
+  afterEach(() => {
+    setResting(NOTHING_RESTS, 0);
+    Object.assign(world, { resting: [], listed: [] });
+  });
+
+  it("a sleeping project's entry stays, and goes on after waking", async () => {
+    world.resting = [ISSUE];
+    world.listed = [{ issueId: ISSUE, labels: ['verifying-on-main'], updatedAt: 'u1', closed: { at: new Date(MERGED_AT).toISOString(), by: 7 } }];
+    const { listCandidates, knowsWaiting } = productionAutoCloseOutDeps();
+    let missed = true;
+    const setClosedTicketEntry = vi.fn(async (_issueId: string, _entry: object | null) => true);
+    const deps = makeDeps({
+      listCandidates: listCandidates as never, knowsWaiting, setClosedTicketEntry,
+      kept: new KeptAnswers('close-out', { path: join(workspace, 'kept.json') }) as never,
+      readClosedLabels: async () => ['verifying-on-main'],
+      runCloseOut: vi.fn(async () => (missed ? missedCloseOut(ISSUE, row('tests', 2, 'miss', 'red')) : passedCloseOut(ISSUE))) as never,
+    });
+    at(10);
+    await pass(deps);
+    at(75);
+    await pass(deps);
+    expect(setClosedTicketEntry.mock.calls).toEqual([[ISSUE, expect.objectContaining({ needsYou: true })]]);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+
+    missed = false;
+    setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    const reads = vi.mocked(deps.readMerge).mock.calls.length;
+    for (let minute = 80; minute < 600; minute += 20) {
+      at(minute);
+      expect(await pass(deps)).toEqual([]);
+    }
+    expect(setClosedTicketEntry).toHaveBeenCalledTimes(1);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+    expect(deps.readMerge).toHaveBeenCalledTimes(reads);
+
+    setResting(NOTHING_RESTS, 0);
+    at(620);
+    expect(await pass(deps)).toContain(`auto-close-out: closed out ${ISSUE}`);
+    expect(setClosedTicketEntry).toHaveBeenLastCalledWith(ISSUE, null);
   });
 });

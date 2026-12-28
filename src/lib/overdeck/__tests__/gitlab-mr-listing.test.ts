@@ -17,6 +17,9 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   findProjectByPath: mockFindProjectByPath,
 }));
 
+const mockFindProjectKeyByPath = vi.hoisted(() => vi.fn((_path: string): string | null => null));
+vi.mock('../../projects/project-key.js', () => ({ findProjectKeyByPath: mockFindProjectKeyByPath }));
+
 const mockResolveProjectReposForIssue = vi.hoisted(() => vi.fn());
 vi.mock('../../project-repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../project-repos.js')>()),
@@ -51,6 +54,8 @@ import {
 import { _resetGitLabMrFactsCacheForTests, type GitLabMrFactsReader } from '../gitlab-mr-facts-cache.js';
 import type { PrFacts } from '../../cloister/pr-facts.js';
 import { _resetGitLabGateForTests } from '../../gitlab-quota/gate.js';
+import { withDeliberateLane } from '../../network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 
 // PAN-5824: one test's fake 429 pauses the host, as it does in production.
 beforeEach(() => _resetGitLabGateForTests());
@@ -551,5 +556,54 @@ describe('derived MR checks from each MR\'s own facts (#5792)', () => {
 
     expect(pr?.reviewState).toBe('none');
     expect(pr?.checks).toBe('green');
+  });
+});
+
+describe('a repo whose project rests (PAN-7684)', () => {
+  const rows: GlabMrRow[] = [{ iid: 1, state: 'opened', source_branch: 'feature/min-1', sha: 'o1', web_url: 'https://gitlab.com/me/fe/-/merge_requests/1' }];
+  const open = async (_path: string, query: string) => (query.includes('state=opened') ? rows : []);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    _resetGitLabMrListingCacheForTests();
+    mockFindProjectByPath.mockReset().mockReturnValue({ name: 'myn', path: '/rest', gitlab_repo: 'me/fe' });
+    mockFindProjectKeyByPath.mockImplementation((path: string) => (path.startsWith('/rest') ? 'myn' : 'other'));
+  });
+  afterEach(() => {
+    mockFindProjectKeyByPath.mockReset();
+    setResting(NOTHING_RESTS, 0);
+    vi.useRealTimers();
+  });
+
+  it('is read once after a start, and then its last listing stands, however old; a person still gets a new one', async () => {
+    setResting({ projects: ['myn'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    const [resting, awake] = [vi.fn(open), vi.fn(open)];
+    for (let round = 0; round < 3; round += 1) {
+      expect(await readRepoMergeRequestsStaleOk('/rest', undefined, resting)).toEqual(rows);
+      expect(await readRepoMergeRequestsStaleOk('/awake', undefined, awake)).toEqual(rows);
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    }
+    const first = resting.mock.calls.length;
+    expect(awake.mock.calls.length).toBe(3 * first);
+    await withDeliberateLane(() => readRepoMergeRequestsStaleOk('/rest', undefined, resting));
+    expect(resting.mock.calls.length).toBeGreaterThan(first);
+  });
+
+  it('shows its merge request as it was, with no listing and no read of its facts', async () => {
+    mockGlab.mockReset().mockImplementation((_cwd, args) => (args[1]!.includes('state=opened') ? rows : []));
+    const readFacts = vi.fn<GitLabMrFactsReader>(async (_issueId, row) => mrFacts({ headSha: row.sha ?? null, checks: 'green', mergeable: true }));
+    const load = async () => (await loadGitLabPrsForIssues('/rest', ['MIN-1'], { readFacts })).get('MIN-1');
+    expect(await load()).toMatchObject({ number: 1, checks: 'green', mergeable: true });
+    const [listings, facts] = [mockGlab.mock.calls.length, readFacts.mock.calls.length];
+
+    setResting({ projects: ['myn'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    for (let hour = 0; hour < 5; hour += 1) {
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(await load()).toMatchObject({ number: 1, checks: 'green', mergeable: true });
+    }
+    expect([mockGlab.mock.calls.length, readFacts.mock.calls.length]).toEqual([listings, facts]);
+    // Merges decide by this one, so it always reads.
+    await readRepoMergeRequests('/rest');
+    expect(mockGlab.mock.calls.length).toBeGreaterThan(listings);
   });
 });

@@ -7,6 +7,8 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { AGENTS_DIR } from '../paths.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync } from '../projects.js';
+import { withoutResting } from '../projects/resting.js';
+import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
@@ -204,9 +206,10 @@ async function reapResolvedIssueResidue(
   await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, options);
 }
 
+/** What a closed ticket of a resting project left waits until the project wakes up (PAN-7684). */
 function listConfiguredProjects(): Array<{ path: string }> {
   try {
-    return listProjectsSync().map(({ config }) => ({ path: config.path }));
+    return withoutResting(listProjectsSync()).map(({ config }) => ({ path: config.path }));
   } catch {
     return [];
   }
@@ -338,7 +341,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const agentDirs: Array<{ project: { path: string }; issueId: string }> = [];
   for (const entryName of listDirectoryNames(AGENTS_DIR)) {
     const issueId = issueIdFromAgentDir(entryName);
-    if (!issueId || residueRecentlyReaped(issueId)) continue;
+    if (!issueId || residueRecentlyReaped(issueId) || isIssueResting(issueId)) continue;
     const project = resolveProjectForIssue(issueId);
     if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
     if (await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) agentDirs.push({ project, issueId });
@@ -346,7 +349,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
   // merged-PR half of the devnet sweep is host hygiene on a Docker resource and
   // runs on its own interval in hygiene-scheduler.ts (merged-docker-reconcile.ts).
-  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId));
+  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId) && !isIssueResting(issueId));
 
   const checks: PassChecks = {
     states: await readIssueStates([

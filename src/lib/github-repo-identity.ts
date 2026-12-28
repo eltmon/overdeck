@@ -10,6 +10,7 @@
 import { configureWorkspaceForBot, getBotIdentity, isGitHubAppConfigured } from './github-app.js';
 import {
   appCoversRepo as defaultAppCoversRepo,
+  appSeemsToCover as defaultAppSeemsToCover,
   getRepoInstallationToken,
   resetRepoInstallationCache,
 } from './github-app-installations.js';
@@ -45,6 +46,8 @@ export interface GitHubIdentitiesSnapshot {
 
 export interface RepoIdentityDeps {
   appCoversRepo?: (owner: string, repo: string) => Promise<boolean>;
+  /** For the page, which asks about every project at once. */
+  appSeemsToCover?: (owner: string, repo: string) => Promise<boolean>;
   isAppConfigured?: () => boolean;
   botName?: () => string;
   ghLogin?: () => Promise<string | null>;
@@ -82,7 +85,11 @@ export async function resolveRepoIdentity(
   return { mode: 'none', actor: null, detail: 'gh is not signed in. Run: gh auth login' };
 }
 
-/** The identity of every registered project with a GitHub repository, grouped by owner. */
+/**
+ * The identity of every registered project with a GitHub repository, grouped by owner. Many pages show it, so it takes no
+ * question for a single repository (PAN-7743): it can name the gh user for a while where the App is there by now. `fresh`
+ * asks GitHub about each. Nothing acts by it; a spawn asks `resolveRepoIdentity`.
+ */
 export async function collectGitHubIdentities(
   opts: { fresh?: boolean } = {},
   deps: RepoIdentityDeps = {},
@@ -96,8 +103,12 @@ export async function collectGitHubIdentities(
     resetRepoInstallationCache();
   }
 
+  const isConfigured = deps.isAppConfigured ?? isGitHubAppConfigured;
+  const seems = deps.appSeemsToCover ?? defaultAppSeemsToCover;
+  // Without an answer it counts as covered, as in `appCoversRepo`.
+  const covers = opts.fresh ? deps.appCoversRepo : (owner: string, repo: string) => seems(owner, repo).catch(() => isConfigured());
   const [identities, ghLogin] = await Promise.all([
-    Promise.all(projects.map(({ target }) => resolveRepoIdentity(target.owner, target.repo, deps))),
+    Promise.all(projects.map(({ target }) => resolveRepoIdentity(target.owner, target.repo, { ...deps, ...(covers ? { appCoversRepo: covers } : {}) }))),
     (deps.ghLogin ?? (() => getGitHubLogin()))(),
   ]);
 

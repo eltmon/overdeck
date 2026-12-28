@@ -11,9 +11,12 @@
  * A project whose repository the pulse did not confirm yet is gathered too, and
  * shows "could not be checked". It is gathered once more when its repository is
  * confirmed, instead of at the next convergence, minutes later.
+ *
+ * A project that rests is not gathered (PAN-7684).
  */
 import type { GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import { liveProjectsFirst } from './resource-first-list.js';
 
 /** How long the gathers wait for the first pulse. */
@@ -22,7 +25,7 @@ export const FIRST_PULSE_WAIT_MS = 10_000;
 export interface ResourceWarmUpDeps {
   /** Lists the issues with live agents; resolves with the paths of their projects. */
   loadFirstList: () => Promise<ReadonlySet<string>>;
-  listProjects: () => ProjectConfig[];
+  listProjects: () => Array<{ key: string; config: ProjectConfig }>;
   /** Null in a process without the GitHub state: a peer, or with `github_reader.mode: off`. */
   localState: () => Pick<GitHubLocalState, 'refresh' | 'openPullRequests' | 'onChange'> | null;
   /** Whether a project without a live agent is gathered now. Asked right before its turn, because the answer changes in the first seconds. */
@@ -89,7 +92,7 @@ export function startResourceWarmUp(deps: ResourceWarmUpDeps): { done: Promise<v
     if (stopped) return;
 
     stopListening = deps.localState()?.onChange(onChange) ?? stopListening;
-    const projects = liveProjectsFirst(deps.listProjects(), live);
+    const projects = liveProjectsFirst(withoutResting(deps.listProjects()).map(({ config }) => config), live);
     const first = projects.filter((project) => live.has(project.path));
     if (first.length > 0) await gather(first);
     let left = 0;

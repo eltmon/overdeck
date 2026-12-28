@@ -91,6 +91,7 @@ import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-s
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
 const CHAIN_PAYLOAD_LIMIT = 10;
@@ -500,14 +501,16 @@ export async function runUatTrainReconcile(
  * result per attempted project so the caller can report which projects moved
  * and which errored. PAN-5966: a train-off project is included too — it only
  * gets invalidation and cleanup of its existing generations (`disabled`).
+ * PAN-7684: one that rests is left out, unless a person asked (`force`).
  */
 export async function runUatTrainReconcileAllProjects(
   options: { force?: boolean } = {},
 ): Promise<Array<{ projectKey: string; result?: ReconcileResult; error?: string }>> {
   const { listProjectsSync } = await import('../../../lib/projects.js');
+  const projects = listProjectsSync();
 
   return Promise.all(
-    listProjectsSync().map(async ({ key, config }) => {
+    (options.force ? projects : withoutResting(projects)).map(async ({ key, config }) => {
       const projectPath = resolve(config.path);
       try {
         const result = await runUatTrainReconcileForProject(projectPath, options);

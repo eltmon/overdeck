@@ -12,6 +12,13 @@ import {
 } from '../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 import { setKeptListStore } from '../../../src/dashboard/server/services/resource-kept-list.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
+import { NOTHING_RESTS, setResting } from '../../../src/lib/projects/resting.js';
+
+const registered = vi.hoisted(() => ({ list: [] as Array<{ key: string; config: unknown }> }));
+vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/projects.js')>()),
+  listProjectsSync: () => registered.list,
+}));
 
 const project = (name: string): ProjectConfig => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase() });
 const projects = (count: number) => Array.from({ length: count }, (_, i) => project(`p${i}`));
@@ -270,5 +277,33 @@ describe('periodic project resource refresh (PAN-7678)', () => {
     await vi.advanceTimersByTimeAsync(STEP_MS);
     expect(turns()).toEqual(['/p0']);
     expect(warn).toHaveBeenCalledOnce();
+  });
+});
+
+describe('projects that rest (PAN-7684)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    setResting(NOTHING_RESTS, 0);
+    vi.useRealTimers();
+  });
+
+  it('have no turn, and 200 that wake up at once get theirs one after another at the usual step', async () => {
+    const all = projects(201);
+    registered.list = all.map((config) => ({ key: config.name, config }));
+    setResting({ projects: all.slice(1).map((config) => config.name), repositories: [], linear: false }, 24 * 60 * 60_000);
+    const { queue, batches, turns } = recordingQueue();
+    const stop = startProjectResourceConvergence(queue, undefined, neverScanned);
+    await vi.advanceTimersByTimeAsync(4 * INTERVAL_MS);
+    expect(new Set(turns())).toEqual(new Set(['/p0']));
+
+    const before = batches.length;
+    setResting(NOTHING_RESTS, 0);
+    await advanceUntil(() => new Set(turns()).size === 201);
+    stop();
+    queue.stop();
+    const woken = batches.slice(before);
+    expect(woken.every((batch) => batch.paths.length === 1)).toBe(true);
+    const gaps = woken.slice(1).map((batch, index) => batch.at - woken[index]!.at);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(STEP_MS);
   });
 });

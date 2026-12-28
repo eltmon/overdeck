@@ -81,6 +81,14 @@ describe('ProjectOverview before the first scan', () => {
     });
   });
 
+  it('says that a sleeping project was not read, or how old its list is (PAN-7684)', () => {
+    const { summary, empty } = show('asleep');
+    expect(summary).toBe('asleep');
+    expect(empty).toMatch(/^This project is asleep/);
+    cleanup();
+    expect(show('asleep', [], KEPT_AT).summary).toBe('nothing in flight · as of 06:12, asleep');
+  });
+
   it('says that nothing is in flight only after a scan', () => {
     const { summary, empty } = show(undefined);
     expect(summary).toBe('nothing in flight');

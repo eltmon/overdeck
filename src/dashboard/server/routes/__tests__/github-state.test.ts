@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { currentNetworkLane, isDeliberate } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import type { CiStateView, GitHubStateSource, PrStateView } from '../../services/github-wait/sources.js';
 import { GitHubStateUnavailable } from '../../services/github-wait/sources.js';
 import { handleCiState, handleCiWait, handleDiscussion, handleLocalState, handlePrByIssue, handlePrState, handlePrWait, makeGitHubStateRouteLayer, type GitHubStateRouteDeps } from '../github-state.js';
@@ -192,8 +193,8 @@ describe('GET /api/github/local-state (PAN-7396)', () => {
 
   it('answers the state, and `unchanged` for the version the caller has', async () => {
     const localState = vi.fn(async () => snapshot);
-    expect(await handleLocalState(request({}), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', ...snapshot } });
-    expect(await handleLocalState(request({}, 'since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true } });
+    expect(await handleLocalState(request({}), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', resting: NOTHING_RESTS, ...snapshot } });
+    expect(await handleLocalState(request({}, 'since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true, resting: NOTHING_RESTS } });
     await handleLocalState(request({}, 'refresh=o/r&hold=o/r,o/s'), { ...deps, localState });
     await handleLocalState(request({}, 'refresh=1'), { ...deps, localState });
     expect(localState.mock.calls.slice(2)).toEqual([[{ hold: ['o/r', 'o/s'], refresh: 'o/r', changed: false }], [{ hold: [], refresh: true, changed: false }]]);
@@ -203,13 +204,22 @@ describe('GET /api/github/local-state (PAN-7396)', () => {
 
   it('PAN-7441: asks to wait for the first answer, and says `waiting` also when nothing changed', async () => {
     const localState = vi.fn(async () => ({ ...snapshot, waiting: true as const }));
-    expect(await handleLocalState(request({}, 'first=1'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', ...snapshot, waiting: true } });
-    expect(await handleLocalState(request({}, 'first=1&since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true, waiting: true } });
+    expect(await handleLocalState(request({}, 'first=1'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', resting: NOTHING_RESTS, ...snapshot, waiting: true } });
+    expect(await handleLocalState(request({}, 'first=1&since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true, resting: NOTHING_RESTS, waiting: true } });
     expect(localState.mock.calls).toEqual([[{ hold: [], first: true }], [{ hold: [], first: true }]]);
   });
 
+  it('every answer names what rests, for the Deacon (PAN-7684)', async () => {
+    const resting = { projects: ['a'], repositories: ['o/a'], linear: true };
+    setResting(resting, 60_000);
+    for (const [query, state] of [['', snapshot], ['since=3', snapshot], ['', 'off']] as const) {
+      expect((await handleLocalState(request({}, query), { ...deps, localState: async () => state })).body).toMatchObject({ resting });
+    }
+    setResting(NOTHING_RESTS, 0);
+  });
+
   it('tells an off reader from one that has not started, and refuses agents and bad names', async () => {
-    expect(await handleLocalState(request({}), { ...deps, localState: async () => 'off' })).toEqual({ status: 200, body: { mode: 'off' } });
+    expect(await handleLocalState(request({}), { ...deps, localState: async () => 'off' })).toEqual({ status: 200, body: { mode: 'off', resting: NOTHING_RESTS } });
     expect((await handleLocalState(request({}), { ...deps, localState: async () => null })).status).toBe(503);
     const localState = vi.fn(async () => snapshot);
     expect((await handleLocalState(request({}), { ...deps, localState, isPeer: () => true })).status).toBe(503);
