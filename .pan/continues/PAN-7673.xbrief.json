@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7673",
   "created": "2026-12-28T01:53:04.142Z",
-  "updated": "2026-12-28T02:42:51.021Z",
+  "updated": "2026-12-28T11:34:39.854Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-28T02:42:38.509Z"
     },
     "ask": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7673",
-      "claimedAt": "2026-12-28T02:42:51.020Z"
+      "claimedAt": "2026-12-28T02:42:51.020Z",
+      "doneAt": "2026-12-28T11:34:39.854Z",
+      "evidence": {
+        "kind": "result",
+        "text": "No answer from the operator by 2026-12-28T11:34Z. The four-part question was shown as text at about 02:45Z and opened in Needs-you at 03:14:21Z (od-0cfbf5e9). GitHub App: no answer, not tried. Jira Cloud: no answer, not tried. Second person: no answer, not tried. Rally: no answer, not tried. By the plan, a part without an answer is a no for now. Deviation: the AskUserQuestion call was refused by a harness hook, so the question was opened with pan ask."
+      }
+    },
+    "ask.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:34:39.854Z",
+      "evidence": {
+        "kind": "result",
+        "text": "No answer from the operator by 2026-12-28T11:34Z. The four-part question was shown as text at about 02:45Z and opened in Needs-you at 03:14:21Z (od-0cfbf5e9). GitHub App: no answer, not tried. Jira Cloud: no answer, not tried. Second person: no answer, not tried. Rally: no answer, not tried. By the plan, a part without an answer is a no for now. Deviation: the AskUserQuestion call was refused by a harness hook, so the question was opened with pan ask."
+      }
+    },
+    "ask.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:34:39.854Z",
+      "evidence": {
+        "kind": "result",
+        "text": "No answer from the operator by 2026-12-28T11:34Z. The four-part question was shown as text at about 02:45Z and opened in Needs-you at 03:14:21Z (od-0cfbf5e9). GitHub App: no answer, not tried. Jira Cloud: no answer, not tried. Second person: no answer, not tried. Rally: no answer, not tried. By the plan, a part without an answer is a no for now. Deviation: the AskUserQuestion call was refused by a harness hook, so the question was opened with pan ask."
+      }
     }
   }
 }
