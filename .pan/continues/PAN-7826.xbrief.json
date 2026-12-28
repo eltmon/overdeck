@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7826",
   "created": "2026-12-28T18:20:26.852Z",
-  "updated": "2026-12-28T18:37:06.926Z",
+  "updated": "2026-12-28T18:38:55.292Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,30 @@
       "doneAt": "2026-12-28T18:37:06.511Z"
     },
     "machine-and-phone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7826",
-      "claimedAt": "2026-12-28T18:37:06.925Z"
+      "claimedAt": "2026-12-28T18:37:06.925Z",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
+    },
+    "machine-and-phone.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:38:55.291Z"
     }
   }
 }
