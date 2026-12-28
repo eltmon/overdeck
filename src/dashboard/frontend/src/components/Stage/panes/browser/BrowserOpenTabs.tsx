@@ -98,9 +98,8 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
       onClosed?.()
     } catch {
       setFailure(`“${titleOf(tab)}” could not be closed.`)
-    } finally {
-      setClosing((current) => new Set([...current].filter((id) => id !== tab.tabId)))
     }
+    setClosing((current) => new Set([...current].filter((id) => id !== tab.tabId)))
   }
 
   const closeFinished = async (tabIds: readonly string[]) => {
@@ -114,9 +113,8 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
       if (closed.length > 0) onClosed?.()
     } catch {
       setFailure('The tabs of finished work could not be closed.')
-    } finally {
-      setClosingFinished(false)
     }
+    setClosingFinished(false)
   }
 
   if (!openTabs.data) {
