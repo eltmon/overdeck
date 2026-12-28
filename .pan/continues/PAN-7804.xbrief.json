@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7804",
   "created": "2026-12-28T17:35:57.750Z",
-  "updated": "2026-12-28T18:17:39.064Z",
+  "updated": "2026-12-28T18:17:40.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "in-range-repairs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T18:17:39.063Z"
+    },
+    "tool-majors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7804",
+      "claimedAt": "2026-12-28T18:17:40.046Z"
     }
   }
 }
