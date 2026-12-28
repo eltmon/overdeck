@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-28T02:42:00.088Z",
+  "updated": "2026-12-28T12:57:19.052Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,7 +146,7 @@
       }
     },
     "publish-and-link": {
-      "status": "blocked",
+      "status": "pending",
       "claimedBy": "agent-pan-7694",
       "claimedAt": "2026-12-28T00:16:37.712Z"
     }
