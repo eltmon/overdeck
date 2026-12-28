@@ -848,6 +848,48 @@ override it. A corrupt record, an unsafe key, an alias, a changed origin or a
 plan that names members without a record fails closed with
 `IncompleteMembershipError`; an operator repairs the record.
 
+**The home of a ticket whose prefix several projects share (PAN-7807).** The same
+record stores it. An issue without member projects has a home-only record:
+
+```json
+{ "version": 1, "issue": "ACME-3", "home": "monolith", "members": [] }
+```
+
+`projects.ts` reads only the `home` field, through the leaf
+`src/lib/issue-home-record.ts`. `issue-home.ts` is the only writer of a home
+without members. `resolveProjectFromIssueSync` answers in this order when two or
+more projects name the prefix in `issue_prefix` or `issue_prefixes`:
+
+1. the stored `home`, when that project still shares the prefix;
+2. when nothing is stored, the one sharer that has `workspaces/feature-<issue>`;
+3. null. It never falls back to the first project of the registry.
+
+A stored home that no longer shares the prefix, and a record that cannot be read,
+also answer null. A prefix of one project resolves to that project, as before.
+
+- **Reads** ask `issueProjectPath(id)` or `issueProjectConfig(id)`
+  (`src/lib/issue-project-path.ts`) and skip the ticket on null.
+- **Doors** (start, plan, create, close, wipe, merge, review) call
+  `requireIssueHome(id)` or `requireIssueProjectPath(id)` (`src/lib/issue-home.ts`)
+  before their first write. Both throw `IssueHomeMissingError`, which `httpHandler`
+  answers as 409. `requireIssueProjectPath` also throws it when no project claims
+  the prefix.
+- **Facts of the whole prefix** (its tracker, its Jira site, its status owner) come
+  from `prefixFacts` (`src/lib/project-tracker-type.ts`), because a ticket without a
+  home has them too.
+- `npm run lint:ticket-home` fails on a lookup with a made-up ticket (`<prefix>-1`)
+  and on an own scan of `issue_prefixes`.
+
+*Choosing and moving.* `setIssueHome` serves `POST /api/issue-homes`,
+`pan project home` and the start dialog. Creating a workspace stores its project
+as the home, so the home outlives the workspace. A home moves only while no work
+exists. `setIssueHome` refuses when another sharer, or the old home, has the
+ticket's workspace or its branch, when the ticket has attached members, and when
+the old home has an open pull request on that branch. A read that fails refuses too.
+It asks the forge only when a different home is stored.
+`pan project share-prefix` first stores the present project as the home of every
+ticket that already has work, so nothing moves when a second project joins.
+
 **Each member's worktree.** A member branches `feature/<issue>` from its own
 `workspace.default_branch`, else the remote HEAD, after a strict fetch (no
 offline fallback). Its PR target is `workspace.pr_target`, else that default.

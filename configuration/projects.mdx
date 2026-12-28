@@ -287,7 +287,7 @@ projects:
 |-------|----------|-------------|
 | `name` | Yes | Human-readable project name |
 | `path` | Yes | Absolute path to project root |
-| `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. |
+| `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. Several Jira, Linear or Rally projects can share one prefix; each ticket then has a [home project](/configuration/issue-trackers#several-projects-one-jira-project). |
 | `tracker` | No | Issue tracker type: `linear`, `github`, `gitlab`, `rally`, `jira`. Set it explicitly when the code host and issue tracker differ. |
 | `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests. Registration detects it from the remote. |
 | `gitlab_repo` | No | GitLab project slug (`group/repo`) where Overdeck reads merge requests. Registration detects it from the remote. |
@@ -961,7 +961,7 @@ Issues are routed to different subdirectories based on their labels:
 
 **Example:** An issue with label "splash" in the MIN team would create its workspace at `/home/user/projects/myn/splash/workspaces/feature-min-xxx/`.
 
-Linear issues route to a project through `issue_prefix` (the team key) in `projects.yaml`.
+Issues route to a project through `issue_prefix` (for Linear, the team key) in `projects.yaml`. When several projects share a prefix, labels don't choose between them. Each ticket has a home project that you choose with `pan project home` or in the dashboard; a label that names one of the projects only makes it the suggestion. See [Several projects, one Jira project](/configuration/issue-trackers#several-projects-one-jira-project).
 
 ## Custom Workspace Commands (Legacy)
 

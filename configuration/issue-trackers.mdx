@@ -572,6 +572,32 @@ projects:
 
 You can also register a Jira project with `pan project add <path> --tracker jira --jira-site https://acme.atlassian.net`, or choose **Issue tracker → Jira** under Options in the dashboard's Add-project dialog.
 
+### Several projects, one Jira project
+
+Several registered projects can use one Jira project. `ACME-1` can then run in `analytics` and `ACME-3` in `monolith`. Each ticket runs in exactly one of them, its **home project**. Set it up in this order:
+
+1. **Share the prefix.** Name the project that joins, and the prefix that another project already uses:
+
+   ```bash
+   pan project share-prefix monolith ACME
+   ```
+
+   The command copies the tracker settings that `monolith` needs from the project that has the prefix. Tickets that already have a workspace keep the project they are in. When `monolith` reads its issues in another tracker today, the command refuses; add `--switch-tracker` to change that. Linear and Rally prefixes can be shared in the same way. GitHub and GitLab prefixes can't, because their tickets belong to one repository.
+2. **Choose the homes.** One command takes as many tickets as you like:
+
+   ```bash
+   pan project home ACME-1=analytics ACME-3=monolith
+   pan project home ACME-4                        # shows the home, or a suggestion
+   pan project home --suggested ACME-4 ACME-5     # saves the suggested homes
+   ```
+
+   In the dashboard, **Start an issue** asks for the project of such a ticket, and an [order book](/configuration/order-books#problems) offers **Choose homes**. Overdeck suggests a project when it is the only one with a workspace or branch of the ticket, with a draft or spec for it, or named by one of the ticket's labels. It never saves a suggestion by itself.
+3. **Keep one Jira trigger.** When you use [delegation from Jira](#delegate-work-from-jira-with-status-and-comment-replies), create the trigger in one of the projects. It serves every ticket of the prefix, and each ticket runs in its own home. `pan triggers add` refuses a second trigger for the same prefix in another project.
+
+Until a ticket has a home, Overdeck starts nothing for it and changes nothing in the tracker. `pan start`, `pan plan`, `pan close`, `pan wipe` and the dashboard then name the projects and the command that chooses one. The ticket still shows on the board, once.
+
+A home can change until work exists. After that, `pan project home` refuses and names what it found: a workspace or branch of the ticket in another of the projects, attached member projects, or an open pull request in the old home.
+
 ### Status mapping
 
 Overdeck maps a Jira status to its own state by status name first, then by status category. `jira.status_map` entries replace the defaults below.
