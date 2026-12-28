@@ -1,5 +1,7 @@
 import { useDisplayCurrencyStore } from '../../../lib/displayCurrency';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 /** PRD WI-9: the always-offered codes; the configured one is added if it is not already here. */
 const CURRENCY_CODES = [
@@ -28,8 +30,8 @@ export function CurrencySection({ formData, onSettingsChange }: CurrencySectionP
         : `1 USD = ${response.usdRate.toFixed(4)} ${response.currency} · ECB rate of ${response.rateDate}`;
 
   return (
-    <section id="currency" className="py-6 scroll-mt-4">
-      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Currency</h2>
+    <section {...settingsPlaceProps('currency')} className="py-6 scroll-mt-4">
+      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">{settingsPlaceLabel('currency')}</h2>
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">

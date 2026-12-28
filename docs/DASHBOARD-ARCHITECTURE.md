@@ -8313,3 +8313,58 @@ top — document order among equal z-index siblings is what puts a confirm
 dialog opened from the drawer above it. Giving such a dialog a higher z-index
 than 100 would hide any confirm it later opens, since the confirm renders at
 the same `z-[100]` tier.
+
+## Settings places and paths (PAN-7826)
+
+Every name on the settings page that a text may mention is a row of `SETTINGS_PLACES`
+(`packages/contracts/src/settings-places.ts`): the sections in nav order, and the panels and controls inside
+them. The page renders its nav labels, headings and named buttons from these rows with
+`settingsPlaceLabel(id)`, so a changed label changes the page. The row id is the DOM id and the URL hash
+(`settingsPlaceHref(id)` gives `/settings#<id>`); the element spreads `settingsPlaceProps(id)`.
+
+**Add a place:** add a row, with `parent` when it is inside another place, then spread `settingsPlaceProps(id)`
+on its element and render its text with `settingsPlaceLabel(id)`. A new section also needs an icon in
+`settingsPageConstants.ts`; the type check asks for it. Set `nav: false` for a section without a nav entry and
+`phone: true` when the phone has its own setting of that name.
+
+**Rename a place:** change `label` and put the old name into `formerly`. Old answers then keep their links, and
+`npm run lint:settings-paths` lists every text that still has the old name. Never change the `id`: it is in
+addresses people have saved.
+
+**The parser:** `findSettingsPaths(text)` finds `Settings`, an arrow (`→`, `->`, `>`, `›`) and the names of nested
+places. It returns the range and id of each known step, and the first unknown name. It leaves a path of another
+product alone by the word before it (`System Settings`, `GitHub > Settings`). `formerly` names count only with
+`{ formerly: true }`, which only answers use.
+
+**Where a path becomes a link** (always when the text is shown; nothing is stored):
+
+| Text | Part |
+| --- | --- |
+| An answer | `remarkSettingsPaths` in `ChatMarkdown`, across bold and italic names; not in a file preview |
+| A text of the dashboard | `<SettingsPath to="<id>" />`; `settingsPathText(id)` in a button, a `title` or a text about another machine |
+| A message from the server | `<SettingsPathText text={message} />` |
+| A toast | `installSettingsPathToasts()` in `main.tsx`, for string titles and descriptions |
+| A terminal | `withSettingsAddress(text, stream)` in `src/cli/settings-links.ts` adds the address, only on a TTY |
+
+All links are `SettingsPathLink`. `settingsLinkMode()` reads the page address: the app opens the place in the same
+window, a pop-out in a new tab, a shared session and `/team` show text, and `/m` and the phone app ask
+`PhoneSettingsLinkContext`. In a conversation of a linked machine the link is that machine's
+`tailnetDashboardUrl`, or a message that names the machine; it never falls back to the local settings.
+
+A toast is drawn outside the conversation, so it cannot tell which machine its text is about. The two functions in
+`src/lib/anywhere/link-client.ts` that every request to another machine uses therefore name the machine in an error it
+answers with: `Settings → Permissions` becomes `Settings on desk → Permissions`. The parser finds no path in that, so
+no toast can link it to the settings of this machine. An error that reaches the dashboard by another way than these two
+functions must be named in the same way.
+
+**Landing:** `useSettingsLanding` scrolls to the place, waits up to 5 s for a control that loads late, opens the
+`<details>` around it, focuses it and sets `data-settings-landed` for 2 s. It never calls `click()`.
+
+**Back:** `/settings` replaces the Command Deck, so Back mounts the timeline again. The click stores the message
+and its height in the history entry (`src/lib/transcriptReturn.ts` in the frontend), and `useTranscriptReturn`
+scrolls there. A new visit to the conversation starts at the newest message as before.
+
+**The check:** `npm run lint:settings-paths` is part of `npm run lint`. It reads the string literals and JSX text of
+`src`, `packages`, `apps` and `services`, and the text of `roles/*.md` and `sync-sources/**/*.md`. It fails on a name
+that is no place, on a former name, on a path that continues in a template value, on any literal path in the
+frontend, and on a row that no element of the page carries.

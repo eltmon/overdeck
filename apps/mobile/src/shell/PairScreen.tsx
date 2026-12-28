@@ -59,7 +59,7 @@ export function PairScreen({ initialLink, labelFor, pair, onPaired, onCancel }: 
     >
       <h2 className="text-base font-medium text-foreground">Pair a machine</h2>
       <p className="text-sm text-muted-foreground">
-        Scan the QR code in Settings → Anywhere → Set up a phone → Overdeck app on your computer.
+        Scan the QR code in Settings → Anywhere → Set up a phone (Overdeck app tab) on your computer.
       </p>
       <video ref={scanner.videoRef} playsInline muted className={scanner.scanning ? 'w-full rounded-sm bg-black' : 'hidden'} />
       <canvas ref={scanner.canvasRef} className="hidden" />

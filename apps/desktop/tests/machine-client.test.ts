@@ -133,7 +133,7 @@ describe("pairWithMachine", () => {
     });
     expect(await pairWithMachine(LINK, deps)).toEqual({
       ok: false,
-      error: `Pairing failed: Invalid origin Add ${BASE} under Settings → Anywhere → trusted addresses on that machine.`,
+      error: `Pairing failed: Invalid origin Add ${BASE} to the trusted addresses in Settings → Anywhere on that machine.`,
     });
   });
 

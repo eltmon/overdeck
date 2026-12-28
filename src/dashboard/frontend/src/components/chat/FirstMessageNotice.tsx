@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { isNativeShell } from '../../lib/nativeShell';
+import { SettingsPathText } from '../settings-path/SettingsPathText';
 
 const LINK_BUTTON_CLASS = 'ml-[6px] underline text-muted-foreground hover:text-foreground disabled:opacity-60';
 
@@ -27,7 +28,7 @@ export function FirstMessageNotice({ spawnError, starting, historyError, fetchFa
   if (spawnError) {
     content = (
       <>
-        <span>Failed to start: {spawnError}</span>
+        <span>Failed to start: <SettingsPathText text={spawnError} /></span>
         <button type="button" className={LINK_BUTTON_CLASS} hidden={isNativeShell()} onClick={() => onArchive?.()} disabled={archivePending}>
           {archivePending ? 'Archiving…' : 'Archive'}
         </button>
@@ -41,7 +42,7 @@ export function FirstMessageNotice({ spawnError, starting, historyError, fetchFa
       </>
     );
   } else if (historyError) {
-    content = <span>Session could not be resolved: {historyError}</span>;
+    content = <span>Session could not be resolved: <SettingsPathText text={historyError} /></span>;
   } else if (fetchFailed) {
     content = (
       <>

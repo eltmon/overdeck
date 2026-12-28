@@ -11,6 +11,8 @@ import type { ConversationSearchConfig } from '../types';
 import { EMBEDDING_MODELS_BY_PROVIDER } from '../embeddingModels';
 import { requestSettingsSection } from '../../../lib/settingsSection';
 import { Money } from '../../shared/Money';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface ConversationSearchSectionProps {
   conversationSearch: ConversationSearchConfig;
@@ -75,10 +77,10 @@ export function ConversationSearchSection({
     <>
       <div className="border-t border-border my-2" />
 
-      <div id="conversation-search" className="scroll-mt-4 px-4 py-3 rounded-lg bg-muted/15 border border-border/50">
+      <div {...settingsPlaceProps('conversation-search')} className="scroll-mt-4 px-4 py-3 rounded-lg bg-muted/15 border border-border/50">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Conversation Search</span>
+            <span className="text-sm font-medium text-foreground">{settingsPlaceLabel('conversation-search')}</span>
             <p className="text-xs text-muted-foreground mt-0.5">
               Index Claude JSONL transcripts for Ctrl+K semantic search. Enabled by default; indexing sends transcript chunks to the configured embedding provider (small per-token cost). Turn off to disable indexing and palette conversation hits.
             </p>

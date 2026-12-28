@@ -24,6 +24,7 @@ export const REQUIRED = [
   'dist/dashboard/deacon.js',
   'dist/dashboard/public/index.html',
   'dist/okf-viewer/index.html',
+  'dist/THIRD-PARTY-LICENSES.txt',
   'sync-sources/hooks/heartbeat-hook',
 ];
 

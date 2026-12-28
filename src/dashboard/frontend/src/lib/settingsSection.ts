@@ -8,6 +8,8 @@
  * Using both a sessionStorage intent AND a window event covers both reliably.
  */
 
+import { SETTINGS_PLACES } from '@overdeck/contracts';
+
 export const SETTINGS_SECTION_INTENT_KEY = 'overdeck.settingsSection';
 export const SETTINGS_SECTION_EVENT = 'overdeck:settings-section';
 
@@ -21,7 +23,7 @@ export function requestSettingsSection(sectionId: string): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_EVENT, { detail: sectionId }));
 }
 
-/** Read and clear any pending section intent (called by Settings on mount). */
+/** Read and clear any pending section intent (Settings clears it when it is mounted). */
 export function consumePendingSettingsSection(): string | null {
   try {
     const id = sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY);
@@ -38,9 +40,15 @@ export function settingsSectionFromHash(hash: string): string | null {
   return match ? match[1]! : null;
 }
 
-/** The section Settings scrolls to on mount: a pending in-app request first, else the URL hash (PAN-6733). */
+/** The section Settings scrolls to on mount: a pending in-app request first, else the URL hash (PAN-6733). Only reads. */
 export function initialSettingsSection(hash: string): string | null {
-  return consumePendingSettingsSection() ?? settingsSectionFromHash(hash);
+  let pending: string | null = null;
+  try {
+    pending = sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY);
+  } catch {
+    // sessionStorage unavailable (private mode).
+  }
+  return pending || settingsSectionFromHash(hash);
 }
 
 /**
@@ -61,11 +69,13 @@ export function subscribeSettingsSection(onSection: (sectionId: string) => void)
 /**
  * Show Settings scrolled to `sectionId` from any page (PAN-4869): a dialog opened
  * by the Anywhere dialog host may sit over another tab. Uses the URL door, as
- * openSessionVaultSettings does.
+ * openSessionVaultSettings does. `null` opens the top of the page (PAN-7826).
  */
-export function openSettingsSection(sectionId: string): void {
-  requestSettingsSection(sectionId);
-  if (window.location.pathname === '/settings') return;
+export function openSettingsSection(sectionId: string | null): void {
+  const alreadyOpen = window.location.pathname === '/settings';
+  if (sectionId !== null) requestSettingsSection(sectionId);
+  else if (alreadyOpen) requestSettingsSection(SETTINGS_PLACES[0].id);
+  if (alreadyOpen) return;
   window.history.pushState({ tab: 'settings' }, '', '/settings');
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
