@@ -191,6 +191,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/worker.js'),
     register: (mod, program) => mod.registerWorkerCommands(program),
   }),
+  council: group({
+    names: ['council'],
+    load: () => import('./commands/council.js'),
+    register: (mod, program) => mod.registerCouncilCommands(program),
+  }),
   pr: group({
     names: ['pr'],
     load: () => import('./commands/pr.js'),

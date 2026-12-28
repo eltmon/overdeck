@@ -1,0 +1,135 @@
+{
+  "version": "1",
+  "issueId": "PAN-7687",
+  "created": "2026-12-27T23:09:52.279Z",
+  "updated": "2026-12-27T23:31:39.405Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "all-books-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:09:52.279Z",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "all-books-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "all-books-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "all-books-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "all-books-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "all-books-read.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:07.285Z"
+    },
+    "list-stays-visible": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:14:08.574Z",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "list-stays-visible.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "list-stays-visible.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "list-stays-visible.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "list-stays-visible.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "list-stays-visible.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "all-projects-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:18:00.659Z",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "all-projects-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "all-projects-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "all-projects-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "all-projects-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "all-projects-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:24:43.226Z"
+    },
+    "book-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:24:43.848Z",
+      "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "book-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "book-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "book-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "book-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "pictures-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:28:42.497Z",
+      "doneAt": "2026-12-27T23:31:39.404Z"
+    },
+    "pictures-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:31:39.404Z"
+    },
+    "pictures-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:31:39.404Z"
+    },
+    "pictures-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:31:39.404Z"
+    },
+    "pictures-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:31:39.404Z"
+    }
+  }
+}
