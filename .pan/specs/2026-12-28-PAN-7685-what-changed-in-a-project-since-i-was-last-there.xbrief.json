@@ -1,0 +1,564 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:57:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7685: What changed in a project since I was last there",
+    "updated": "2026-12-28T02:02:43.613Z"
+  },
+  "plan": {
+    "id": "pan-7685",
+    "title": "What changed in a project since I was last there",
+    "status": "proposed",
+    "uid": "b806cfa0-df61-4a3a-ad37-26e427e13933",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T01:57:31Z",
+    "updated": "2026-12-28T02:02:43.613Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7685",
+        "label": "PAN-7685",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7677",
+        "label": "PAN-7677 (parent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects",
+      "github-state"
+    ],
+    "narratives": {
+      "Problem": "Overdeck does not know when a person last looked at a project, so no list can say what changed there since.",
+      "Proposal": "Store each person's last look at the project page, and count from the local GitHub state what merged since, what waits for a review and whether main fails, with a link to each and every gap named.",
+      "NonGoals": "- No new request to GitHub or to any other host, no larger pulse, and no change to how often a repository is read.\n- No AI summary of what changed, and no reading of commits or files.\n- No names of the people from whom a review is wanted.\n- No count of commits pushed without a pull request, of issues or of comments.\n- No news for teammates on /team, which has no project page; the table is ready for them.\n- No news in the phone app, in Home's project chip or in the Order books picker.\n- No filter \"new since the last visit\", no Manage projects page and no change to the project order (PAN-7684).\n- No push notification and no entry in Needs you or Activity.\n- No decision, merge or review reads the last look or these counts.\n- No setting and no feature flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only the project page with its news line counts as being there: not a list, and not a conversation of the project.",
+        "rationale": "PRD D-4: what was not shown is not marked as seen. Someone who only works in conversation tabs keeps the count until they open Project home."
+      },
+      {
+        "summary": "A visit lasts until 30 minutes without a look, and the project page keeps its news for that time.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The person is stored in the table now, although only the operator can reach these pages today.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "Merges are counted since the last look; a failing main and waiting reviews always show while they are true.",
+        "rationale": "PRD D-6: hiding a failing main because it was seen once would be wrong."
+      },
+      {
+        "summary": "\"Pull requests to review\" counts what GitHub marks as waiting for a review, without saying from whom.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "Links go to GitHub, one pull request directly and several as a search.",
+        "rationale": "PRD D-12: Overdeck has no page that lists a project's merged pull requests."
+      },
+      {
+        "summary": "A project without a stored look shows a first-visit text instead of a guess from its last use.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Simple Home gets a short section, because it has no project list.",
+        "rationale": "PRD D-13: Simple is the default of a new browser, and the issue names Home."
+      },
+      {
+        "summary": "A red default branch that Overdeck leaves alone, because nobody works there, is not named in the news.",
+        "rationale": "PRD D-10: the project page mutes it today, and the lists must not contradict that."
+      }
+    ],
+    "items": [
+      {
+        "id": "remember-the-look",
+        "title": "Remember for each person when they last looked at a project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:57:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7685",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/project-seen.ts",
+            "tests/unit/lib/overdeck/project-seen.test.ts",
+            "src/lib/overdeck/project-key-rename.ts",
+            "tests/unit/lib/overdeck/project-key-rename.test.ts",
+            "src/dashboard/server/routes/project-news.ts",
+            "src/dashboard/server/routes/__tests__/project-news.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-seen.test.ts tests/unit/lib/overdeck/project-key-rename.test.ts src/dashboard/server/routes/__tests__/project-news.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-seen.test.ts and the route test pass",
+            "the route contract tests pass with the POST route listed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "count-the-news",
+            "project-page-news"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7685.md: add the project_seen table with its visit rule and the POST route that only a person can use."
+        },
+        "items": [
+          {
+            "id": "remember-the-look.ac1",
+            "title": "Given a last look 31 minutes ago, when the person looks again, then the row stores the new look, and visitSince returns the earlier look for the rest of the visit, also from a new database handle on the same file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-the-look.ac2",
+            "title": "Given a stored seen_to, when a look sends an earlier time or one in the future, then seen_to never moves back and never passes the server time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-the-look.ac3",
+            "title": "Given the seen route, when an agent, conversation, connector, linked-machine or internal token calls it, then it returns 403 and stores nothing; a root session, a paired device and a paired phone get 200.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-the-look.ac4",
+            "title": "Given two person keys that look at the same project at different times, when their rows are read, then listProjectSeen returns for each person only their own times.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-the-look.ac5",
+            "title": "Given a project with a stored look, when pan project rename-key changes its key, then the row moves to the new key and preserves its times; a changed display name changes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count-the-news",
+        "title": "Count merges and waiting reviews from what is already known, and say what is not",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:57:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7685",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/project-news.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/services/project-news.ts",
+            "src/dashboard/server/services/__tests__/project-news.test.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/cloister/delivery-timelines.ts",
+            "src/lib/cloister/__tests__/delivery-timelines.test.ts",
+            "src/dashboard/server/routes/project-news.ts",
+            "src/dashboard/server/routes/__tests__/project-news.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-news.test.ts src/dashboard/server/routes/__tests__/project-news.test.ts src/lib/cloister/__tests__/delivery-timelines.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-news.test.ts passes in the service and the route folder",
+            "github-state-service.test.ts passes with the moved repository mapping",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "project-page-news",
+            "switcher-news",
+            "home-news"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7685.md: answer for all projects at once what merged since the look and what waits for a review, from the local GitHub state."
+        },
+        "items": [
+          {
+            "id": "count-the-news.ac1",
+            "title": "Given a look before the point up to which the merges are complete, an unread repository, an answer older than an hour or a full store, when the news is read, then merges.atLeast is true; it is false only when GitHub's own list covers the whole time since the look.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-the-news.ac2",
+            "title": "Given a merge at 10:00 that GitHub confirms at 10:05 and a look at 10:02, when the news is read at 10:06, then the merge is still counted; after a look at that answer the list count returns to 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-the-news.ac3",
+            "title": "Given open pull requests, when the news is read, then reviews.count contains only those where GitHub wants a review: no draft, none that is approved, and none on a branch that Overdeck's own pipeline reviews.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-the-news.ac4",
+            "title": "Given 500 projects, when the list is read once, then the local state is read once for each repository, the seen rows and the merge history at most once each, refresh, hold and readChecks are never called, and no page counts as opened.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-the-news.ac5",
+            "title": "Given any caller, when it sends only GET requests, then project_seen stores no row and changes none; an unregistered ?project= returns 404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-page-news",
+        "title": "The project page says what changed, and a look there counts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:57:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7685",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/projectNews.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectNews.test.tsx",
+            "src/dashboard/frontend/src/lib/openProjects.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "features/mission-control.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/projectNews.test.tsx src/lib/__tests__/openProjects.test.ts src/components/Stage/HomePane/ProjectNewsLine.test.tsx src/components/Stage/ProjectHome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "projectNews.test.tsx and ProjectNewsLine.test.tsx pass",
+            "the existing ProjectHome tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "switcher-news",
+            "home-news"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7685.md: add the news line to the project page, the shared texts, and the report of a look."
+        },
+        "items": [
+          {
+            "id": "project-page-news.ac1",
+            "title": "Given three merges since the last visit, when a person opens the project page and clicks around, then the line shows \"3 merges since you were here\" with the age of that visit and keeps it over a reload; its button opens a list with a link to each pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-news.ac2",
+            "title": "Given the project page in a hidden deck tab, in a hidden browser tab, opened by pan open, or shown with nobody at the keyboard, when time passes, then no look is sent; one click, key or wheel turn while the line is on screen sends exactly one for that answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-news.ac3",
+            "title": "Given a default branch that fails, when any page shows the project, then \"main is failing\" with the branch's own name links to the failing run, also when it began before the last visit; a result from before the restart says so, and a red branch that Overdeck leaves alone shows no such part.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-news.ac4",
+            "title": "Given merges that are not completely known, when the line renders, then it shows \"at least n merges\", or from which day on none is known, or that they are not known; it shows \"Nothing merged\" only when the count is complete and 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-news.ac5",
+            "title": "Given a project that the person never looked at, when its page opens, then the line shows the first-visit text and no count of merges.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switcher-news",
+        "title": "The switcher says what is new under each project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:57:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ProjectNewsLinks.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "configuration/projects.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ProjectPickerList.test.tsx passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7685.md: show the news parts as links under each switcher row, and explain them in Find a project."
+        },
+        "items": [
+          {
+            "id": "switcher-news.ac1",
+            "title": "Given projects with waiting reviews, a failing main and new merges, when the switcher opens, then each row shows its parts in the order reviews, main, merges, gap below its name, and the status word stays at the right.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-news.ac2",
+            "title": "Given a news link in a row, when it is clicked, then it opens its GitHub page in a new tab, and the selected project and the open menu stay as they are.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-news.ac3",
+            "title": "Given a project that the person has just looked at, when the switcher opens, then the row shows no merges; a project that nobody ever looked at shows no merges and no gap either.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-news.ac4",
+            "title": "Given the switcher, when the arrow keys are used, then they move between the search, the rows and the stars as before, and Tab reaches the links.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-news.ac5",
+            "title": "Given the Home project chip and the Order books picker, when they open, then they show no news and send no request for it; the switcher sends one request for 500 projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-news",
+        "title": "Both Homes say what is new",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:57:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/ProjectsGrid.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/ProjectsGrid.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeProjectNews.tsx",
+            "src/dashboard/frontend/src/components/home/HomeProjectNews.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/tests/pan-7685-project-news.spec.ts",
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7685.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/advanced/__tests__/ProjectsGrid.test.tsx src/components/home/HomeProjectNews.test.tsx src/components/simple/simple-pages.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7685-project-news.spec.ts tests/pan-7440-first-paint.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ProjectsGrid.test.tsx and HomeProjectNews.test.tsx pass",
+            "pan-7685-project-news.spec.ts and pan-7440-first-paint.spec.ts pass against an isolated dashboard in a fresh browser context",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7685.md: show the news on Advanced Home tiles and in a short Simple Home section, and prove the whole flow in a browser."
+        },
+        "items": [
+          {
+            "id": "home-news.ac1",
+            "title": "Given a project with news, when Advanced Home shows its tile, then the tile shows the parts as links below its name, a link does not open the project, and no tile moves.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-news.ac2",
+            "title": "Given Simple Home, when projects have waiting reviews, a failing main or new merges, then the section \"Since you were there\" shows them with the most urgent first; without any it renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-news.ac3",
+            "title": "Given an isolated dashboard and a fresh browser context, when a project page is only open, then the server stores no look; after one click it stores one, and a reload shows the same visit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-news.ac4",
+            "title": "Given a window of 1280 or 390 px, when the switcher, both Homes and the project page show long news, then nothing overlaps and the page does not scroll sideways.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-news.ac5",
+            "title": "Given a dashboard without any project, when it starts, then no page sends a request to /api/registered-projects/news.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "remember-the-look",
+        "to": "count-the-news",
+        "type": "blocks"
+      },
+      {
+        "from": "count-the-news",
+        "to": "project-page-news",
+        "type": "blocks"
+      },
+      {
+        "from": "project-page-news",
+        "to": "switcher-news",
+        "type": "blocks"
+      },
+      {
+        "from": "switcher-news",
+        "to": "home-news",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for one line on three surfaces from one stored look: without the look there is no count, and without a surface nobody can test either. About 15 of the files gain one line (a route row, a mount, an export) or are tests and docs. The five items are separate commits that can each be reviewed alone.",
+      "canonicalFilename": "2026-12-28-PAN-7685-what-changed-in-a-project-since-i-was-last-there.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
