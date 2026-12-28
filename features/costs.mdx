@@ -81,7 +81,18 @@ spend limits count it.
 What stays marked with `≥`: requests whose transcript is gone, and requests whose transcript does not
 say how long the cache write lives. The same holds for a Claude model used outside Claude Code, for
 example in Pi or for memory extraction, because no duration is recorded there. A transcript that changed in the last hour waits for its turn.
-Sessions Overdeck never recorded are not added.
+Sessions Overdeck never recorded are not added, with one exception:
+
+#### Sessions without a recorder
+
+The npm packages 0.97.0 to 0.102.1 recorded no Claude Code sessions on a new installation. The dashboard adds
+the costs of these sessions by itself, once on each machine, in the background after the update. It takes only sessions
+that Overdeck started or registered from 19 December 2026 until then, only if they have no recorded cost at all, and
+reads their transcripts and those of their subagents. Each cost counts on the day it was made, so past days and issues
+rise, and spend limits count it. The Usage page then says **Costs since \<date> were added afterwards** until you close it.
+
+It cannot add a session whose transcript is gone (Claude Code deletes transcripts after 30 days by default), and it cannot
+say which account paid. For Claude Code sessions that Overdeck does not know, run `pan cost backfill --write`.
 
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,
 so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds
