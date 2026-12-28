@@ -61,14 +61,16 @@ describe('useTranscriptReturn (PAN-7826)', () => {
   it('returns to the message and offset after Back', async () => {
     const messages = page(0, 8);
     layOut(messages);
-    back({ transcriptReturn: PLACE });
+    back({ tab: 'conv', transcriptReturn: PLACE });
     render(timeline(messages));
     await settle();
     // m3 starts at 600 and stood 120 px below the top.
     expect(scrollTop()).toBe(480);
 
-    // A new message does not pull the timeline down.
+    // The place is used up, also in the history entry: a later Back to it starts at the newest message.
+    expect(window.history.state).toEqual({ tab: 'conv' });
     cleanup();
+    back(window.history.state);
     render(timeline(messages));
     await settle();
     expect(scrollTop()).toBe(1600);

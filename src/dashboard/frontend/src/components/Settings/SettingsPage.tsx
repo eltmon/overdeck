@@ -667,7 +667,7 @@ export function SettingsPage() {
         setClearingCache={setClearingCache}
       />
 
-      {/* Desktop App settings — shown only inside Electron */}
+      {/* Desktop App settings: in a browser only a note */}
       <div {...settingsPlaceProps('desktop')} className="py-6 scroll-mt-4">
         <DesktopSettingsSection />
       </div>

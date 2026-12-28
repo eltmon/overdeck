@@ -51,7 +51,9 @@ export function transcriptReturnFor(conversationName: string | undefined): Pendi
 
 /** The timeline has read its place: a later mount starts at the newest message. */
 export function forgetTranscriptReturn(conversationName: string | undefined): void {
-  if (transcriptReturnFor(conversationName)) pending = null;
+  if (!transcriptReturnFor(conversationName)) return;
+  // Off the entry too: a later Back to it must not return to this old place.
+  window.history.replaceState(withoutTranscriptReturn(window.history.state), '');
 }
 
 /** The history state for a new visit: the place belongs to the visit it was saved in. */

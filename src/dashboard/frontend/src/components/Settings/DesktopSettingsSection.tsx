@@ -7,7 +7,7 @@
  *   - Auto-start: enable/disable + reset nag counter
  *
  * Settings are persisted via overdeckBridge IPC to the main process.
- * Hidden entirely when window.overdeckBridge is undefined (browser mode).
+ * In a browser (no window.overdeckBridge) it only says where these settings are.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -116,8 +116,15 @@ export function DesktopSettingsSection() {
     toast.success('Auto-start reminder will show on next launch');
   }, [updateSetting]);
 
-  // Not inside Electron — hide section entirely
-  if (!isDesktopApp()) return null;
+  // Not inside Electron: a link to these settings must not end at an empty place (PAN-7826).
+  if (!isDesktopApp()) {
+    return (
+      <>
+        <h2 className="text-foreground text-base font-semibold tracking-tight">{settingsPlaceLabel('desktop')}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">These settings are in the Overdeck desktop app. Open its settings page to change them.</p>
+      </>
+    );
+  }
 
   if (loading) {
     return (
