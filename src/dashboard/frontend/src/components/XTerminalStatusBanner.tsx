@@ -43,7 +43,7 @@ export function XTerminalStatusBanner({ status, onReconnect, wayOut }: {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card/90 px-4 py-2 text-sm text-muted-foreground shadow-lg backdrop-blur-sm"
+        className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border bg-[var(--surface-overlay)] px-4 py-2 text-sm text-muted-foreground shadow-lg"
       >
         <span>{TEXT[status]}</span>
         {retryLabel && <button type="button" onClick={onReconnect} className={BUTTON_CLASS}>{retryLabel}</button>}

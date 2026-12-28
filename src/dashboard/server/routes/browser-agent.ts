@@ -240,10 +240,7 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     claim: (tabId, claim) => runHost(service.claimForAgent(tabId, claim)),
     protect: (tabId, reason) => runHost(service.protect(tabId, reason)),
     closeTab: host.closeTab,
-    atTabLimit: async () => {
-      const status = await runHost(service.status);
-      return status.tabs.total >= status.tabs.maxTabs;
-    },
+    atTabLimit: () => runHost(service.atTabLimit),
     // PAN-6043 D-17: what the claim set up ends with it; a closed tab needs nothing.
     claimEnded: (tabId) => void runHost(service.withLiveTab(tabId, endAgentObservations)).catch(() => undefined),
   });

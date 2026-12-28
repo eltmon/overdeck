@@ -15,6 +15,7 @@ import {
   LOCAL_BROWSER_EXECUTION_HOST,
   type BrowserExecutionHost,
   type BrowserTabOwner,
+  type BrowserTabSnapshot,
   type BrowserViewportSize,
 } from '@overdeck/contracts';
 import { Option, Schema } from 'effect';
@@ -109,6 +110,34 @@ export function storedExecutionHost(
 /** The `execution_environment_id` value of an execution host. */
 export function executionEnvironmentIdOf(host: BrowserExecutionHost): string | null {
   return host.kind === 'linked' ? host.environmentId : null;
+}
+
+/** The address a tab shows or last showed; null for a blank tab. */
+export function snapshotUrl(snapshot: BrowserTabSnapshot): string | null {
+  if (snapshot.lifecycle._tag === 'Crashed') return snapshot.lifecycle.url;
+  return snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.url;
+}
+
+/** The restore-list entry of a tab that was just opened at `url`. */
+export function newStoredTab(snapshot: BrowserTabSnapshot, url: string | null, now: number): StoredTab {
+  const createdAt = Date.parse(snapshot.createdAt);
+  return {
+    tabId: snapshot.tabId,
+    owner: snapshot.owner,
+    profileId: snapshot.profileId,
+    url,
+    title: '',
+    history: null,
+    scroll: null,
+    viewport: snapshot.viewport,
+    hidden: snapshot.hidden,
+    openerTabId: snapshot.openerTabId ?? null,
+    // Open order; restored tabs list in it.
+    position: createdAt,
+    createdAt,
+    updatedAt: now,
+    executionEnvironmentId: executionEnvironmentIdOf(snapshot.executionHost),
+  };
 }
 
 export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll' | 'viewport' | 'chrome'>>;

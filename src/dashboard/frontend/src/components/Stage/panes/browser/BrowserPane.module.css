@@ -425,6 +425,12 @@
   overflow: auto;
 }
 
+/* PAN-7711: the tab-limit message; the list between the text and the button scrolls. */
+.messageWithList {
+  align-items: stretch;
+  padding: 20px 16px;
+}
+
 .messageTitle {
   margin: 0;
   font-size: 14px;
