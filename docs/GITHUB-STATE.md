@@ -126,7 +126,7 @@ A look takes one place when it goes out, more when it sent several requests, and
 
 **A long read goes on where it stopped (PAN-7499).** The pipeline lists of a repository with many open tickets come 100 at a time, and each page is a look. A read that the limit cut off goes on at its page the next time (`cutOff` in `pipeline-membership-question.ts`), and asks at its end for what changed meanwhile. From page one again it would never end: that was so from about 500 open tickets.
 
-**A home that knows nothing** has no exception. Only what a new user does not see yet waits there until the first pipeline lists are kept, for 5 minutes at most: the patrol that closes issues out, and whether GitHub's events arrive for a repository (`first-start.ts`). A home with `kept-membership.json` is never held, however old that file is, and neither is what a person opens or a promised merge needs. `github-start-new-user.test.ts` measures each part of a project by name. **A new part of a project belongs into its `PARTS`.**
+**A home that knows nothing** has no exception. Only what a new user does not see yet waits there until the first pipeline lists are kept, for 5 minutes at most: the patrol that closes issues out, and whether GitHub's events arrive for a repository (`first-start.ts`). A home with `kept-membership.json` is never held, however old that file is, and neither is what a person opens or a promised merge needs. `github-start-new-user.test.ts` measures each part of a project by name. **Every look of a new user must be in `START_CAUSES` and name the part of a project that it brings, so a new part turns the test red until it has its place in the first start.**
 
 | Home | What is there when |
 |---|---|

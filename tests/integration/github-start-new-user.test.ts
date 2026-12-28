@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PROJECT_PARTS, START_CAUSES, type ProjectPart } from './github-start-causes.js';
 import { closeWorld, MINUTE, openWorld, REPOSITORIES, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const DAY = 24 * 60 * MINUTE;
@@ -17,14 +18,10 @@ afterEach(async () => {
   world = null;
 });
 
-/** Every part of a project that a page shows. A new part belongs in here, so that none is forgotten again. */
-const PARTS = ['tickets', 'pullRequests', 'main', 'pipelineLists', 'ciOfMain', 'linkedPullRequests'] as const;
-type Part = (typeof PARTS)[number];
-
 interface FirstStart {
   life: MeasuredLife;
   /** After how many seconds each project had each part: its tickets, its pull requests with their checks, ... */
-  there: Record<Part, number[]>;
+  there: Record<ProjectPart, number[]>;
   /** What each project said while its pipeline lists were missing, and since which second. */
   said: string[];
   /** How many tickets were shown, second by second. */
@@ -39,7 +36,7 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
     number: 10_000 + i, state: 'open' as const, labels: [], updatedAt: new Date(from - 80 * DAY + i * MINUTE).toISOString(),
   })));
   const names = REPOSITORIES.slice(0, projects);
-  const there = Object.fromEntries(PARTS.map((part) => [part, names.map(() => Infinity)])) as FirstStart['there'];
+  const there = Object.fromEntries(PROJECT_PARTS.map((part) => [part, names.map(() => Infinity)])) as FirstStart['there'];
   const said = new Set<string>();
   const shown: number[] = [];
   const life = await runLife(world, async () => {
@@ -57,7 +54,7 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
       shown.push(rows.length);
       for (const [index, name] of names.entries()) {
         const scan = scans[`r${index + 1}`];
-        const note = (what: Part, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
+        const note = (what: ProjectPart, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
         note('tickets', rows.some(({ identifier }) => identifier.startsWith(`ST${String.fromCharCode(65 + index)}-`)));
         note('pullRequests', gitHubLocalState()?.openPullRequests(name)?.value.every((pr) => pr.checksRead));
         note('pipelineLists', scan?.state === 'ready');
@@ -70,12 +67,23 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
     }, 1_000);
     return () => { clearInterval(timer); stopEvents(); };
   }, { minutes });
+  // Whoever asks something new says which part of a project it brings, and so when a new user has it.
+  const looks = life.received.flatMap(({ call, by }) => (call?.class === 'background' || call?.class === 'pulse' ? [{ caller: call.caller, by }] : []));
+  const parts = looks.map(({ caller, by }) => ({ look: `${caller} ${by}`, cause: START_CAUSES.find((cause) => cause.caller === caller && by.split('<').includes(cause.by)) }));
+  const unknown = parts.filter(({ cause }) => cause?.part === undefined).map(({ look }) => look);
+  expect(unknown.length, `not in START_CAUSES, or without a part:\n${unknown.join('\n')}`).toBe(0);
   return { life, there, said: [...said], shown };
 }
 
 describe('the first start of a new user', { timeout: 60_000 }, () => {
+  it('every cause of a look names the part of a project that it brings, and each part has one', () => {
+    expect(START_CAUSES.filter(({ part }) => part !== null && !PROJECT_PARTS.includes(part))).toEqual([]);
+    // `main` comes with the pull requests, in the pulse.
+    expect(PROJECT_PARTS.filter((part) => part !== 'main' && !START_CAUSES.some((cause) => cause.part === part))).toEqual([]);
+  });
+
   /** The last second in which a part came, for all projects. */
-  const last = (there: FirstStart['there']) => Object.fromEntries(PARTS.map((part) => [part, Math.max(...there[part])])) as Record<Part, number>;
+  const last = (there: FirstStart['there']) => Object.fromEntries(PROJECT_PARTS.map((part) => [part, Math.max(...there[part])])) as Record<ProjectPart, number>;
 
   it.each([1, 2, 3])('with %i projects: everything but the CI runs of main and old linked pull requests is there within 5 seconds, and nothing counts as failed', async (projects) => {
     const { life, there, said } = await firstStart(projects, 7);
