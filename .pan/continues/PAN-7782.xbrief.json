@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7782",
+  "created": "2026-12-28T12:30:54.198Z",
+  "updated": "2026-12-28T12:40:50.134Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "park-chat-apps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:30:54.198Z",
+      "doneAt": "2026-12-28T12:31:16.347Z"
+    },
+    "park-chat-apps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:31:16.347Z"
+    },
+    "park-chat-apps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:31:16.347Z"
+    },
+    "park-chat-apps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:31:16.347Z"
+    },
+    "one-entry-per-thing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:31:18.941Z",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "one-entry-per-thing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "one-entry-per-thing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "one-entry-per-thing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "one-entry-per-thing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "one-entry-per-thing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "true-and-plain": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:33:05.483Z",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    },
+    "true-and-plain.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    },
+    "true-and-plain.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    },
+    "true-and-plain.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    },
+    "true-and-plain.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    },
+    "true-and-plain.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T12:40:50.134Z"
+    }
+  }
+}
