@@ -7,7 +7,8 @@
  */
 import { vi } from 'vitest'
 
-const fileOperationsOpen = (): boolean => process.getActiveResourcesInfo().some((name) => name.startsWith('FSReq'))
+// Closing a file handle, as `appendFile` does at its end, is a `CloseReq` and not an `FSReq`.
+const fileOperationsOpen = (): boolean => process.getActiveResourcesInfo().some((name) => name.startsWith('FSReq') || name === 'CloseReq')
 
 /** Everything that is ready runs, also what follows a file operation. */
 export async function untilDiskIsQuiet(): Promise<void> {

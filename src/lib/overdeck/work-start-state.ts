@@ -10,6 +10,10 @@
  * refused auto-spawn that later gave up, or one that was accepted but whose
  * `pan start` never actually produced a live pane, left the issue looking
  * like ordinary `working` with no signal that anything needed the operator.
+ *
+ * `handoff.abandoned` reads as `not-started` with `outcome: 'gave-up'` (the
+ * retries ran out) and with `outcome: 'failed'` (PAN-7729: a refusal no wait
+ * fixes). `outcome: 'stood-down'` is no stall and reads as nothing.
  */
 import { getAgentState } from '../agents/agent-state-read.js';
 import { lastPipelineEntry } from '../cloister/pipeline-journal.js';
@@ -87,7 +91,7 @@ export function deriveWorkStart(facts: WorkStartFacts, now: number): DerivedWork
   if (lastHandoff.type === 'handoff.deferred' || lastHandoff.type === 'handoff.retried') {
     return { status: 'retrying', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held };
   }
-  if (lastHandoff.type === 'handoff.abandoned' && data['outcome'] === 'gave-up') {
+  if (lastHandoff.type === 'handoff.abandoned' && (data['outcome'] === 'gave-up' || data['outcome'] === 'failed')) {
     return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}) };
   }
   if (lastHandoff.type === 'handoff.started' && now - at > WORK_START_GRACE_MS) {

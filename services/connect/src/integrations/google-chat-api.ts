@@ -5,7 +5,7 @@
  * The person's id is read from the People API, because Google documents that Chat's `users/123` and
  * the People API's `people/123` are the same person; it does not document that for an ID token's
  * `sub` (D-3). The access token serves that one call and is then dropped (D-4). No error here carries
- * a code, a token or a body.
+ * a code, a token or a body. `plain` cleans every name and label that a message to Google Chat holds.
  */
 import type { Deps, GoogleChatConfig } from '../env.ts';
 import { googleJson } from './google-id-token.ts';
@@ -66,4 +66,10 @@ function personName(person: unknown): string {
   const first: unknown = Array.isArray(names) ? names[0] : undefined;
   const displayName = isObject(first) ? first['displayName'] : undefined;
   return typeof displayName === 'string' ? displayName : '';
+}
+
+/** A name or label without the characters that Google Chat or Markdown reads as formatting, a link or a mention. */
+export function plain(value: unknown, fallback: string): string {
+  const cleaned = typeof value === 'string' ? value.replace(/[<>*_~`[\]\\]/g, '').trim() : '';
+  return cleaned === '' ? fallback : cleaned;
 }

@@ -105,16 +105,21 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect(await partial.json()).toMatchObject({ linear: false });
   });
 
-  it('GET /healthz reports Google Chat only when its three values parse and PUBLIC_BASE_URL is https (PAN-7672)', async () => {
-    const values = { GOOGLE_CHAT_PROJECT_NUMBER: '123456789012', GOOGLE_CHAT_CLIENT_ID: 'google-client-id-value', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret-value' };
+  it('GET /healthz reports Google Chat only when its four values parse and PUBLIC_BASE_URL is https (PAN-7672, PAN-7717)', async () => {
+    const values = {
+      GOOGLE_CHAT_PROJECT_NUMBER: '123456789012', GOOGLE_CHAT_CLIENT_ID: 'google-client-id-value', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret-value',
+      GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'chat-email-value@test', private_key: 'chat-private-key-value' }),
+    };
     const text = await (await handle(new Request(`${BASE}/healthz`), envWith(values), deps)).text();
     const others = { ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: false };
     expect(JSON.parse(text)).toEqual({ ...others, googleChat: true });
-    for (const value of Object.values(values)) expect(text).not.toContain(value);
+    for (const value of [...Object.values(values), 'chat-email-value', 'chat-private-key-value']) expect(text).not.toContain(value);
 
-    const missing = Object.keys(values).map((name) => ({ ...values, [name]: ' ' }));
-    for (const env of [...missing, { ...values, GOOGLE_CHAT_PROJECT_NUMBER: 'my-project' }, { ...values, PUBLIC_BASE_URL: 'http://connect.test' }]) {
+    const missing = Object.keys(values).flatMap((name) => [{ ...values, [name]: ' ' }, { ...values, [name]: undefined }]);
+    const malformed = ['not json', '"text"', '{"client_email":"a@b"}', '{"client_email":" ","private_key":"k"}'].map((json) => ({ ...values, GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: json }));
+    for (const env of [...missing, ...malformed, { ...values, GOOGLE_CHAT_PROJECT_NUMBER: 'my-project' }, { ...values, PUBLIC_BASE_URL: 'http://connect.test' }]) {
       expect(await (await handle(new Request(`${BASE}/healthz`), envWith(env), deps)).json()).toEqual({ ...others, googleChat: false });
+      expect(parseGoogleChatConfig(envWith(env))).toBeNull();
     }
     expect(parseGoogleChatConfig(envWith(values))?.senderEmail).toBe('service-123456789012@gcp-sa-gsuiteaddons.iam.gserviceaccount.com');
   });
