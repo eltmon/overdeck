@@ -56,7 +56,7 @@ For each phone with the Overdeck app, and for each bot that connects to your mac
 
 If you use the relay: the number of bytes sent through it in each month, and which device asked for it, with the time. <!-- P23 -->
 
-Notification settings that you change on the phone, until the machine confirms them. They are encrypted to the key of that machine; the ids of the phone and the machine and the time are not. If the machine does not come back, they stay until you sign out in the phone app while it is online, remove the machine, or delete the account. <!-- P24 -->
+Notification settings that you change on the phone, until the machine confirms them. They are encrypted to the key of that machine; the ids of the phone and the machine and the time are not. If the machine does not come back, they stay until you sign out in the phone app while it is online, revoke the phone on your account page, remove the machine, or delete the account. <!-- P24 -->
 
 Events for a machine, such as a webhook, until the machine confirms them. Normally this takes a moment; if the machine is offline, they wait. They are encrypted to the key of that machine; the ids, times and size are not. <!-- P25 -->
 
@@ -70,7 +70,7 @@ The text of a notification is encrypted to your phone. Apple delivers it with a 
 
 The inbox receives a webhook event in readable form, encrypts it to the key of your machine at once, and stores only the encrypted copy. <!-- P30 -->
 
-**How long.** A machine stays until you remove it. A phone stays until you sign out in the app while it is online. If you only revoke a phone on the account page, its name and push token stay until you delete the account. A bot stays until you run pan mcp connector logout on its computer while it is online. If you only press Disconnect in Overdeck, or revoke the bot on the account page, its name and key stay until you delete the account. The byte counts stay until then too. The record of who asked for the relay is deleted at the next such request after 10 minutes. <!-- P31 -->
+**How long.** A machine stays until you remove it. A phone or a bot stays until it signs out while it is online, or until you revoke it on your account page. If the record cannot be deleted at once, our services try again every hour. If you press Disconnect in Overdeck, a running bot with Overdeck 0.102.0 or newer deletes its record after the machine has refused it for about 5 minutes. Revoke any other bot on your account page. The byte counts stay until you delete the account. The record of who asked for the relay is deleted at the next such request after 10 minutes. <!-- P31 -->
 
 Webhook events for a machine that is offline are deleted after 24 hours at the latest. <!-- P32 -->
 
@@ -78,7 +78,7 @@ Requests to link two machines are valid for 10 minutes and are deleted when the 
 
 **Who sees it.** Your own devices, the people who run overdeck.ai, and Cloudflare, which hosts these services. Apple or Google receives the push token. <!-- P34 -->
 
-**How to delete it.** Remove a machine on your account page, [account.overdeck.ai/account](https://account.overdeck.ai/account). For a phone, sign out in the app while it is online. For a bot, run pan mcp connector logout on its computer. <!-- P35 -->
+**How to delete it.** Remove a machine, or revoke a phone or a bot, on your account page, [account.overdeck.ai/account](https://account.overdeck.ai/account). A phone also goes when you sign out in the app while it is online, and a bot when you run pan mcp connector logout on its computer while it is online. <!-- P35 -->
 
 ## Linear
 
@@ -180,7 +180,7 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 **How it is protected.** The traffic is encrypted between the assistant and overdeck.ai, and again between overdeck.ai and your machine. The one-time code is stored only as a SHA-256 hash. <!-- P79 -->
 
-**How long.** The email leaves the memory of the shared address after the sign-in, or about 15 minutes after an unfinished sign-in began. The record of the hostname stays, also after the machine is removed. We set no time limit of our own for the log lines. <!-- P80 -->
+**How long.** The email leaves the memory of the shared address after the sign-in, or about 15 minutes after an unfinished sign-in began. The record of the hostname stays after the machine is removed, so that nobody else gets that name. The ids of your account and device are removed from it when you delete the account. We set no time limit of our own for the log lines. <!-- P80 -->
 
 **What for.** To sign you in, to pass each request to the machine you chose, and to enforce limits. <!-- P81 -->
 
@@ -270,7 +270,7 @@ We do not use your data, or data from Linear, Slack, Jira or GitHub, to train AI
 - Other sign-in codes and sessions: valid for 5 minutes to 12 hours, and deleted at use or by the hourly cleanup after they expire. <!-- P120 -->
 - The hash of an IP address or a device id: deleted by an hourly cleanup, for most limits within about 2 hours, and at the latest about 25 hours after the counting began. <!-- P121 -->
 - Payment records: until you delete the account. A checkout that was not paid: 7 days after it expired. The ids of messages from Creem: 30 days. <!-- P122 -->
-- Teams: until the operator deletes them. A team without members is closed, but its record stays. <!-- P123 -->
+- Teams: until the last member deletes their account. <!-- P123 -->
 - Connections, machines, phones, shared sessions: see their sections. <!-- P124 -->
 - Restore history: Cloudflare keeps a restore history of our databases (account, directory, connections and shared sessions), from which a deleted row can be recovered for up to 30 days. <!-- P125 -->
 
@@ -278,9 +278,9 @@ We do not use your data, or data from Linear, Slack, Jira or GitHub, to train AI
 
 **The whole account.** Open [account.overdeck.ai/account](https://account.overdeck.ai/account) and choose Delete account. This signs out every device at once. Then our services cancel your plan at Creem and delete your connections, machines, phones, payment records, devices and account. <!-- P126 -->
 
-This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. The removal of a connection to Linear, Slack or Jira is the exception: it is tried once, as described below. <!-- P127 -->
+This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. The removal of a connection to Linear, Slack or Jira is the exception: it is tried once, as described below. <!-- P127 -->
 
-After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, with the ids of the account and the device; in teams, the id of your account in the history and in what you created, and your GitHub id in invitations; a block, if there was one; log lines with the id of your account; a sign-in that was not finished, for up to about 2 hours; a connection whose removal failed; and the restore history. <!-- P128 -->
+After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; a connection whose removal failed; and the restore history. <!-- P128 -->
 
 **One connection.** Remove it as its section says. Removing the machine that receives its requests removes the connection too. <!-- P129 -->
 
