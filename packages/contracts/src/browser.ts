@@ -315,6 +315,37 @@ export const BrowserTabListResult = Schema.Struct({
 })
 export type BrowserTabListResult = typeof BrowserTabListResult.Type
 
+/** PAN-7711: why a tab must not be closed without a person; `unknown`: its page did not answer. */
+export const BrowserTabUse = Schema.Literals(["screen", "agent", "loading", "typing", "audio", "unknown"])
+export type BrowserTabUse = typeof BrowserTabUse.Type
+
+/** PAN-7711: one row of the list of all open tabs. */
+export const BrowserOpenTab = Schema.Struct({
+  tabId: BrowserTabId,
+  url: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  owner: BrowserTabOwner,
+  /** The title of the conversation or issue, when Overdeck knows it. */
+  ownerTitle: Schema.NullOr(Schema.String),
+  /** `finished`: an archived conversation or a closed issue. */
+  work: Schema.Literals(["finished", "open", "unknown"]),
+  finishedAt: Schema.NullOr(Schema.String),
+  openedAt: Schema.String,
+  loaded: Schema.Boolean,
+  hidden: Schema.Boolean,
+  use: Schema.NullOr(BrowserTabUse),
+  /** Overdeck may close it to make room: finished work, not in use. Decided by the server only. */
+  closable: Schema.Boolean,
+})
+export type BrowserOpenTab = typeof BrowserOpenTab.Type
+
+/** PAN-7711: `GET /api/browser/open-tabs`; closable tabs first, the oldest first in each group. */
+export const BrowserOpenTabs = Schema.Struct({
+  maxTabs: PositiveInt,
+  tabs: Schema.Array(BrowserOpenTab),
+})
+export type BrowserOpenTabs = typeof BrowserOpenTabs.Type
+
 const BrowserTabEventBaseSchema = Schema.Struct({
   tabId: BrowserTabId,
   createdAt: Schema.String,

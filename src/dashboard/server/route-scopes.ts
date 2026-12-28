@@ -576,6 +576,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
   { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-7711: the tabs of all owners. Not for phones, agents or linked machines.
+  { method: 'GET', path: '/api/browser/open-tabs', scope: 'admin' },
   // PAN-6039: browser downloads (P3). admin until P6.
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },

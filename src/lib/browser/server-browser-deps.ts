@@ -39,6 +39,7 @@ import type { SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
 import { createOwnerProject } from './owner-project.js';
+import { createOwnerWork, type OwnerWorkResolver } from './owner-work.js';
 import { documentAwareRecorder, documentAwareTabStore } from './documents/document-address.js';
 import { extensionAwareRecorder, extensionAwareTabStore } from './extensions/extension-pages.js';
 import { createSqliteFaviconStore, type FaviconStore } from './favicon-store.js';
@@ -120,6 +121,8 @@ export interface ServerBrowserDeps {
   };
   /** PAN-6046 (§5.4): saved passwords; absent (tests) installs nothing. Lazy: building it touches no key store. */
   readonly passwords?: BrowserPasswordHostPort;
+  /** PAN-7711 D-1: whether the work of each owner is finished. Absent: unknown, so no tab is closed for a person. */
+  readonly ownerWork?: OwnerWorkResolver;
 }
 
 /** PAN-6046 (§5.4): the saved-password port, over this home's vaults, the server re-auth and config. */
@@ -212,6 +215,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),
     validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, executionHostDeps),
     linkedProxy: linkedProxyOf(sharedLinkedSocksServers()),
+    ownerWork: createOwnerWork(),
     ...overrides,
   };
 }

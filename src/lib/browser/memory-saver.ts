@@ -80,6 +80,13 @@ export interface MemorySaverOptions {
 export async function probeDiscardProtection(tab: ServerTab): Promise<BrowserGuestDiscardProtection['reason'] | 'clean' | 'unknown'> {
   if (tab.protections.size > 0) return 'agent';
   if (tab.mainFramePost) return 'post';
+  return probePageState(tab);
+}
+
+export type PageState = 'edits' | 'audio' | 'pdf' | 'clean' | 'unknown';
+
+/** What the page itself says (PAN-7711: also for a page that a POST made). `unknown` on a failure or after 2 s. */
+export async function probePageState(tab: ServerTab): Promise<PageState> {
   const probe = (async () => {
     type FrameNode = { frame: { id: string }; childFrames?: FrameNode[] };
     const tree = (await tab.cdp.send('Page.getFrameTree')) as { frameTree: FrameNode };
