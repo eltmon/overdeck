@@ -11,6 +11,7 @@
  */
 import { googleChatWords, parseTrackerIssueUrl } from '@overdeck/contracts';
 
+import { CHAT_ASK_TEXT } from './chat-ask-message.js';
 import { CHAT_TEXT, readChatRequest, type ChatName, type ChatRequest, type ChatRequestLookups } from './chat-request.js';
 import type { ChatStopTexts } from './chat-delegation.js';
 import { hasWork } from './chat-threads.js';
@@ -22,12 +23,18 @@ export const GOOGLE_CHAT_NAME: ChatName = { source: 'google-chat', label: 'Googl
 
 export const GOOGLE_CHAT_TEXT = {
   ...CHAT_TEXT,
+  ...CHAT_ASK_TEXT,
   off: 'Nothing started: Google Chat requests are off on this machine. Overdeck recorded it.',
   noAgent: (id: string) => `No agent runs for ${id}. Mention Overdeck with ${id} to resume it.`,
   toAgent: (id: string) => `Your message goes to ${id}'s agent. For something else, start with a project, for example "web: why is CI red?".`,
   /** Below the question on the project card. */
   chooseInSpace: 'Click one, or mention Overdeck with its name.',
   chooseInDirect: 'Click one, or answer with its name.',
+  asked: 'Overdeck asked the person who started this. Only they can see it.',
+  askNotAllowed: 'You are not on the Overdeck allowlist of this connection any more.',
+  askEmpty: 'The text field is empty. Write your answer in it, then click Send my answer.',
+  askAgain: 'The card shows another question now. Look at it and answer again.',
+  askNotReady: 'Overdeck is still sending this card. Try again in a few seconds.',
 } as const;
 
 export const GOOGLE_CHAT_STOP_TEXT: ChatStopTexts = {

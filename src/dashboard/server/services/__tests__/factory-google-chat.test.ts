@@ -568,14 +568,15 @@ describe('startGoogleChatDelegation', () => {
     vi.useFakeTimers();
     const handlers = new IntegrationHandlerRegistry();
     const directory = { isOnline: () => false, send: () => false, on: () => () => undefined };
-    const stop = startGoogleChatDelegation({ directory, handlers });
+    const installs = { get: async () => null };
+    const stop = startGoogleChatDelegation({ directory, handlers, installs });
     expect(handlers.get('google-chat')?.provider).toBe('google-chat');
     expect(vi.getTimerCount()).toBe(1);
     stop();
     expect(handlers.get('google-chat')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     // Free again for the next boot.
-    startGoogleChatDelegation({ directory, handlers })();
+    startGoogleChatDelegation({ directory, handlers, installs })();
   });
 });
 

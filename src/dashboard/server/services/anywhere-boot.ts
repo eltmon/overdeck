@@ -201,7 +201,7 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-6601: the Slack handler and its thread relay, registered before the intake starts.
   stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers, installs: integrationInstalls });
   // PAN-7718: the same for Google Chat; its posts go through the directory.
-  stopGoogleChatDelegation = startGoogleChatDelegation({ directory, handlers: integrationHandlers });
+  stopGoogleChatDelegation = startGoogleChatDelegation({ directory, handlers: integrationHandlers, installs: integrationInstalls });
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);

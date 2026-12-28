@@ -32,19 +32,21 @@ import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatAsks } from './google-chat-asks.js';
 import { startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
+import { labelOf } from './google-chat-text.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
+import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
 
 export { POST_PATIENCE_MS } from './google-chat-api.js';
 
 /** The caller name a message to an agent carries. */
 export const GOOGLE_CHAT_CALLER = 'google-chat-reply';
-/** The most buttons and label characters the Worker takes for one card. */
+/** The most buttons the Worker takes for one card. */
 export const GOOGLE_CHAT_BUTTONS_MAX = 50;
-const LABEL_MAX_CHARS = 100;
 /** The mark in `postedKeys` that `toAgent` was said for this run. */
 const TO_AGENT_KEY = 'toAgent';
 
@@ -62,11 +64,6 @@ export type GoogleChatHandler = IntegrationHandler & {
   /** Resolves once everything started so far has settled (tests). */
   idle(): Promise<void>;
 };
-
-/** Cut to what the Worker takes, without half of a character at the end. */
-function labelOf(label: string): string {
-  return label.slice(0, LABEL_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '');
-}
 
 /** One message or click from Google Chat and the record it belongs to. */
 interface Ask extends ChatAsk {
@@ -248,12 +245,17 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
  * Registers the handler and starts the relay over one record store and one client. Returns the function
  * that undoes both.
  */
-export function startGoogleChatDelegation({ directory, handlers }: { readonly directory: IntegrationDirectoryPort; readonly handlers: IntegrationHandlerRegistry }): () => void {
+export function startGoogleChatDelegation({ directory, handlers, installs }: {
+  readonly directory: IntegrationDirectoryPort;
+  readonly handlers: IntegrationHandlerRegistry;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
+}): () => void {
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const handler = createGoogleChatHandler({ store, api });
   const unregister = handlers.register(handler);
-  const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting });
+  const { watch } = createGoogleChatAsks({ api, installs });
+  const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   return () => {
     unregister();
     relay.stop();
