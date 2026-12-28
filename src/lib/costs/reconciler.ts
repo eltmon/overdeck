@@ -57,6 +57,7 @@ import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/s
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
 import { CODEX_APPSERVER_EVENTS_FILE } from '../runtimes/storage/codex.js';
 import { extractCostEvents, type ClaudeLineContext } from './claude-cost-lines.js';
+import { repliesStoredWithoutId, replyKey } from './reply-key.js';
 import { reconcileClaudeTranscriptFile, type ClaudeTranscriptFileOutcome } from './claude-transcript-file.js';
 
 // ============== Types ==============
@@ -625,12 +626,18 @@ export function claudeSessionContext(
   return { agentId, issueId, sessionType: mapping?.sessionType || 'implementation', sessionId, launchEffort: mapping?.effort };
 }
 
-/** Counts each batch into `result` as soon as its record() returns (FR-12). */
-function recordInto(result: ReconcileResult, transcriptPath: string, dryRun: boolean | undefined, pacer: CostWritePacer) {
+/**
+ * Counts each batch into `result` as soon as its record() returns (FR-12). Leaves out a reply that the session already
+ * has in a row without an id, which no id in the transcript can match (PAN-7848).
+ */
+function recordInto(result: ReconcileResult, transcriptPath: string, sessionId: string, dryRun: boolean | undefined, pacer: CostWritePacer) {
+  let storedWithoutId: ReadonlySet<string> | undefined;
   return async (events: CostEvent[]): Promise<CostBatchResult> => {
-    const recorded = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun, pacer });
+    const stored = storedWithoutId ??= repliesStoredWithoutId(sessionId);
+    const others = events.filter((event) => !stored.has(replyKey(event.model, [event.input, event.output, event.cacheRead, event.cacheWrite])));
+    const recorded = await recordCostEventsThroughOverdeck(others, `reconciler:${transcriptPath}`, { dryRun, pacer });
     result.eventsImported += recorded.inserted;
-    result.duplicatesSkipped += recorded.duplicates;
+    result.duplicatesSkipped += recorded.duplicates + events.length - others.length;
     mergeCoverage(result, recorded);
     return recorded;
   };
@@ -708,8 +715,8 @@ export async function reconcile(
       try {
         const outcome = await reconcileClaudeTranscriptFile(
           transcriptPath,
-          () => claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed'),
-          { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, opts.dryRun, pacer) },
+          () => ({ ...claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed'), messageIdFallback: 'main' }),
+          { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, sessionId, opts.dryRun, pacer) },
         );
         applyFileOutcome(result, transcriptPath, outcome);
       } catch (err) {
@@ -729,7 +736,7 @@ export async function reconcile(
         const outcome = await reconcileClaudeTranscriptFile(
           sub.path,
           () => ({ ...claudeSessionContext(sessionIndex, sub.parentSessionId, pathIssueId, 'unattributed-subagent'), messageIdFallback: true }),
-          { dryRun: opts.dryRun, record: recordInto(result, sub.path, opts.dryRun, pacer) },
+          { dryRun: opts.dryRun, record: recordInto(result, sub.path, sub.parentSessionId, opts.dryRun, pacer) },
         );
         applyFileOutcome(result, sub.path, outcome);
       } catch (err) {
