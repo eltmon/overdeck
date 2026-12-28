@@ -70,20 +70,20 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P42 | code | `services/connect/src/integrations/account-store.ts` `intake`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
 | P43 | code | `packages/contracts/src/connect.ts` `INTEGRATION_HOLD_MS`, `services/connect/src/integrations/account-store.ts` `expire`, `integrationAlarm` | An alarm deletes waiting requests. |
 | P44 | code | `services/connect/src/integrations/install-base.ts` `seenBefore`, `services/connect/src/integrations/account-store.ts` `INTEGRATION_STATE_TTL_MS`, `integration_states`, `purgeStates`; [#7696](https://github.com/eltmon/overdeck/issues/7696) | Deleted at the next event of the same kind. |
-| P45 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/install.ts` `post` | Nothing to remove. |
+| P45 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/install.ts` `post`, `src/dashboard/server/services/linear-mirror-service.ts`, `src/dashboard/server/services/factory-linearUpdates.ts` `mirrorLinear`, `src/dashboard/server/services/linear-conversation-relay.ts` | Nothing to remove. |
 | P46 | code | `services/connect/src/integrations/install.ts` `uninstall`, `services/connect/src/integrations/linear-api.ts` `revokeToken` | Deletes record, tokens, allowlist and waiting requests. |
 | P47 | code | `services/connect/src/integrations/install.ts` `revoked`, `probeRevoked`; [#7697](https://github.com/eltmon/overdeck/issues/7697) | An install in status `reconnect` stays. |
 | P48 | code | `services/connect/src/integrations/install-base.ts` `install`, `allowlist`, `services/connect/src/integrations/slack-install.ts` `install` | `services/connect/src/integrations/slack-install.ts` `uninstall` deletes all of it. |
 | P49 | code | `services/connect/src/integrations/slack-install.ts` `install` | Deleted with the record. |
 | P50 | code | `services/connect/src/integrations/account-store.ts` `integration_events`, `intake`, `packages/contracts/src/factory-bridge.ts` `slackThreadKey` | Deleted when the machine confirms them, or after the hold time. |
-| P51 | code | `services/connect/src/integrations/slack-install.ts` `slack_threads`, `SLACK_THREADS_MAX`, `services/connect/src/integrations/install-base.ts` `seen_deliveries` | Deleted at the next event after their time, or with the connection ([#7696](https://github.com/eltmon/overdeck/issues/7696)). |
+| P51 | code | `services/connect/src/integrations/slack-install.ts` `slack_threads`, `SLACK_THREADS_MAX`, `services/connect/src/integrations/install-base.ts` `seen_deliveries` | Thread ids: deleted when `bind` runs, at the next accepted request from a channel. Message ids: deleted at the next event after 24 hours. Both also go with the connection ([#7696](https://github.com/eltmon/overdeck/issues/7696)). |
 | P52 | code | `services/connect/src/integrations/slack-routes.ts` `slackEvents`, `packages/contracts/src/factory-bridge.ts` `readSlackEvent`, `services/connect/src/integrations/slack-install.ts` `event`, `services/connect/src/log.ts` `logFrame` | Never stored. |
 | P53 | code | `services/connect/src/integrations/slack-install.ts` `event`, `SLACK_STATUS_TEXT` | Nothing to remove. |
 | P54 | code | `services/connect/src/integrations/token-crypto.ts` `encryptToken`, `services/connect/src/integrations/slack-install.ts` `currentToken` | Nothing to remove. |
 | P55 | code | `services/connect/src/integrations/account-store.ts` `intake`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
 | P56 | code | `packages/contracts/src/connect.ts` `INTEGRATION_HOLD_MS`, `services/connect/src/integrations/account-store.ts` `expire`, `integrationAlarm` | An alarm deletes waiting messages. |
-| P57 | code | `services/connect/src/integrations/slack-install.ts` `SLACK_THREAD_TTL_MS`, `isBound`, `bind`, `services/connect/src/integrations/install-base.ts` `seenBefore`; [#7696](https://github.com/eltmon/overdeck/issues/7696) | Deleted at the next event of the same kind. |
-| P58 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/slack-install.ts` `send`, `src/dashboard/server/services/slack-asks.ts`, `src/dashboard/server/services/slack-web-api.ts` `postDirect` | Nothing to remove. |
+| P57 | code | `services/connect/src/integrations/slack-install.ts` `SLACK_THREAD_TTL_MS`, `isBound`, `bind`, `services/connect/src/integrations/install-base.ts` `seenBefore`; [#7696](https://github.com/eltmon/overdeck/issues/7696) | Thread ids: deleted when `bind` runs, at the next accepted request from a channel. Message ids: deleted at the next event after 24 hours. |
+| P58 | code | `services/connect/src/integrations/account-store.ts` `integrationEvent`, `services/connect/src/integrations/slack-install.ts` `send`, `src/dashboard/server/services/slack-asks.ts`, `src/dashboard/server/services/slack-web-api.ts` `postDirect`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/slack-thread-relay.ts` | Nothing to remove. |
 | P59 | code | `src/dashboard/server/services/slack-web-api.ts` `readThread`, `SLACK_THREAD_LIMIT` | Kept in the conversation on your computer; delete it there. |
 | P60 | code | `services/connect/src/integrations/slack-install.ts` `uninstall`, `wipe`, `services/connect/src/integrations/slack-api.ts` `uninstallSlackApp` | Deletes record, token, allowlist, thread ids and waiting messages. |
 | P61 | code | `services/connect/src/integrations/slack-routes.ts` `removalOf`, `services/connect/src/integrations/slack-install.ts` `revoked` | The same as above. |
@@ -91,10 +91,10 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P63 | code | `services/connect/src/integrations/jira-install.ts` `refresh`, `docs/CONNECT-SERVICE.md` `Personal data (PAN-6978)` | Nothing to remove. |
 | P64 | code | `services/connect/src/integrations/token-crypto.ts` `encryptToken`, `services/connect/src/integrations/jira-install.ts` `refusal` | Nothing to remove. |
 | P65 | code | `services/connect/src/integrations/jira-install.ts` `uninstall`, `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAllIntegrations` | Deletes tokens and site. |
-| P66 | code | `services/connect/src/integrations/account-store.ts` `answer` | Nothing to remove. |
+| P66 | code | `services/connect/src/integrations/account-store.ts` `answer`, `src/dashboard/server/services/jira-comments.ts` `renderStatus`, `renderQuestion`, `renderResult`, `configuration/issue-trackers.mdx` `remote link` | Nothing to remove. |
 | P67 | code | `configuration/issue-trackers.mdx` `Disconnect`, `services/connect/src/integrations/jira-install.ts` `uninstall` | Deletes our copy only. |
 | P68 | code | `configuration/github-app.mdx` `private-key.pem`, `services/account/migrations/0001_init.sql` `users` | Delete the App on GitHub and its folder on your computer. |
-| P69 | code | `docs/EXTERNAL-EVENT-STREAM.md`, `configuration/github-app.mdx` | Nothing to remove. |
+| P69 | code | `docs/EXTERNAL-EVENT-STREAM.md`, `configuration/github-app.mdx`, `src/dashboard/server/services/github-mirror-service.ts` `renderStatus`, `renderQuestion`, `src/lib/forge.ts` `createReviewArtifact` | Nothing to remove. |
 | P70 | code | `configuration/github-app.mdx` `What smee.io can see` | Not on overdeck.ai. |
 | P71 | code | `services/connect/src/inbox.ts` `KEPT_HEADERS`, `intake`, `expire`, `configuration/triggers.mdx` `What the inbox can see` | An alarm deletes them. |
 | P72 | code | `configuration/github-app.mdx`, `configuration/triggers.mdx` `Removing the trigger`, `services/connect/src/inbox.ts` `inboxes` | Deletes the inbox and its events. |
@@ -134,7 +134,8 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P106 | code | `services/connect/src/push/apns.ts`, `services/connect/src/push/fcm.ts` | Nothing to remove. |
 | P107 | code | `services/account/src/billing/creem.ts` | Nothing to remove. |
 | P108 | code | `docs/TELEMETRY.md` | Nothing to remove. |
-| P109 | code | `services/connect/src/integrations/linear-api.ts`, `services/connect/src/integrations/slack-api.ts`, `services/connect/src/integrations/jira-api.ts` | Nothing to remove. |
+| P109 | code | `services/connect/src/integrations/linear-api.ts`, `services/connect/src/integrations/slack-api.ts`, `services/connect/src/integrations/jira-api.ts`, `src/dashboard/server/services/linear-mirror-service.ts`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/jira-mirror-service.ts` | Nothing to remove. |
+| P142 | code | `src/dashboard/server/services/rally-client.ts` `addComment`, `src/lib/forge.ts` `createReviewArtifact` | Delete it there. |
 | P110 | code | `services/mcp-relay/src/gateway/mcp-forward.ts` | Nothing to remove. |
 | P111 | code | `docs/MCP-RELAY.md` `client IP`, `services/account/src/rate-limit.ts` `CF-Connecting-IP` | Nothing to remove. |
 | P112 | code | `services/account/src/admin/screen.ts`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
@@ -262,7 +263,7 @@ Every table of the hosted services and the blocks that describe it. A new table 
 The code does less here than a reader would expect. The text says what the code does today. When one of these is done, its blocks change.
 
 - [#7695](https://github.com/eltmon/overdeck/issues/7695): a removal that fails can leave the record of a connection, with the encrypted token.
-- [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event.
+- [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event. For Slack threads that is only an accepted request from a channel: a direct message or a reply in an expired thread deletes nothing.
 - [#7697](https://github.com/eltmon/overdeck/issues/7697): a Linear connection that must be renewed keeps its names when Overdeck is removed inside Linear.
 - [#7698](https://github.com/eltmon/overdeck/issues/7698): a deletion has no upper time limit, and some rows stay after it. The code is merged and not deployed; P80, P123, P127 and P128 change when it is live.
 - [#7699](https://github.com/eltmon/overdeck/issues/7699): a phone or a bot that is revoked or lost keeps its record, with the push token of a phone, until the account is deleted. The code is merged and not deployed; P24, P31 and P35 change when it is live.

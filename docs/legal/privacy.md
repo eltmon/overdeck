@@ -100,7 +100,7 @@ The service reads a request once while it receives it. After that only your mach
 
 The ids of handled requests are deleted when the first request after 24 hours arrives. An installation that you started and did not finish is valid for 15 minutes. It can hold your Linear name, and it is deleted at the next installation step in your account. <!-- P44 -->
 
-**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Linear receives the status replies. Your machine passes the request to the model provider that you chose. <!-- P45 -->
+**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Linear receives the status replies. When you use Overdeck from Linear, your machine also sends Linear the state of the work, the steps of the plan, short descriptions of what the agent is doing, the questions of the agents, the link of the pull request and the answers. Your machine passes the request to the model provider that you chose. <!-- P45 -->
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Linear to end both tokens and delete the record, also when Linear does not answer. <!-- P46 -->
 
@@ -126,9 +126,9 @@ The service reads a message once while it receives it. After that only your mach
 
 **How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
 
-A thread counts for 30 days after its last message to Overdeck. Its ids are deleted the next time Overdeck handles a message in a thread. The ids of handled messages are deleted when the first message after 24 hours arrives. <!-- P57 -->
+A thread counts for 30 days after its last message to Overdeck. Its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The ids of handled messages are deleted when the first message after 24 hours arrives. <!-- P57 -->
 
-**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives the answers. When work that you started from Slack needs a decision from you, your machine also sends the question or the permission request, with its command, to you as a direct message in Slack. <!-- P58 -->
+**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives short status lines, the link of the pull request and the answers. When work that you started from Slack needs a decision from you, your machine also sends the question or the permission request, with its command, to you as a direct message in Slack. <!-- P58 -->
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. <!-- P59 -->
 
@@ -146,7 +146,7 @@ You can also remove Overdeck in Slack. Slack then tells us, and we delete the re
 
 **How long.** Until you disconnect the site, remove that machine, or delete your account. <!-- P65 -->
 
-**Who sees it.** The machine you signed in on, the people who run overdeck.ai, and Cloudflare, which hosts the service. <!-- P66 -->
+**Who sees it.** The machine you signed in on, the people who run overdeck.ai, and Cloudflare, which hosts the service. When your machine works on an issue from Jira, it writes to the issue itself: Atlassian receives status changes, comments with the state of the work and the questions of the agents, and the link of the pull request. <!-- P66 -->
 
 **How to delete it.** In Overdeck, open Settings → Tracker Keys and press Disconnect for the site. Atlassian offers no way for us to end the token, so also remove Overdeck under Connected apps in your Atlassian account. <!-- P67 -->
 
@@ -154,7 +154,7 @@ You can also remove Overdeck in Slack. Slack then tells us, and we delete the re
 
 **What we keep.** For your sign-in what "Your account" says, and your email address if you sign in through mcp.overdeck.ai. The GitHub App that works on your repositories belongs to you. Its private key and the access to your repositories stay on your computer. <!-- P68 -->
 
-**What for.** GitHub events tell your machine about pull requests, checks and comments. <!-- P69 -->
+**What for.** GitHub events tell your machine about pull requests, checks and comments. Your machine also writes to GitHub itself: code, pull requests, and comments, which can contain the state of the work and the questions of the agents. <!-- P69 -->
 
 **How it is protected, and who sees it.** With the guided setup, GitHub events reach your machine through smee.io, a public relay that we do not run. smee.io can read what the events contain, also for private repositories. <!-- P70 -->
 
@@ -243,7 +243,8 @@ The overdeck.ai services themselves send nothing to PostHog. <!-- P101 -->
 - Apple and Google deliver notifications to phones. <!-- P106 -->
 - Creem handles payments. <!-- P107 -->
 - PostHog receives the telemetry of the app. <!-- P108 -->
-- Linear, Slack or Atlassian, if you connect them, receive what is needed for the connection. <!-- P109 -->
+- Linear, Slack or Atlassian, if you connect them, receive what is needed for the connection and what your machine sends them, as described above. <!-- P109 -->
+- GitLab or Rally, if you use them, receive what your machine writes there, such as comments and merge requests. This does not pass through overdeck.ai. <!-- P142 -->
 - An assistant app, if you connect one, receives the data its requests ask for. <!-- P110 -->
 - smee.io, if you use the guided GitHub setup, receives the events of your repositories. <!-- P138 -->
 - YouTube shows the videos in our blog. <!-- P139 -->

@@ -440,8 +440,8 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   workspace's bot token, encrypted, plus the workspace's id and name, the installing and
   allowlisted Slack users' ids and names, which machine receives its events, and which threads
   Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its
-  ids are deleted the next time Overdeck handles a message in a thread. Slack sends overdeck.ai every
-  message in the channels the bot is a member of. Everything except mentions of Overdeck, direct
+  ids are deleted the next time Overdeck accepts a request from a channel of the same Slack
+  workspace. Slack sends overdeck.ai every message in the channels the bot is a member of. Everything except mentions of Overdeck, direct
   messages to it, clicks on its buttons and replies in Overdeck's own threads is dropped at once
   and not stored. overdeck.ai uses the token to post short status lines such as "Queued: your
   machine is offline" and to tell people who are not on the allowlist. Events for your machine are
