@@ -218,7 +218,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await page.evaluate(pageProblems)).toEqual([]);
       const box = (await menu.boundingBox())!;
       expect(box.x >= 0 && box.x + box.width <= width, JSON.stringify(box)).toBe(true);
-      await menu.getByLabel('Filter projects').fill('mind');
+      await menu.getByLabel('Search projects').fill('mind');
       await menu.getByRole('menuitem', { name: /Mind Your Now/ }).click();
       await expect(page.getByRole('heading', { name: 'Calendar sync, second round' })).toBeVisible();
       await expect(page).toHaveURL(/\?project=mind-your-now$/);

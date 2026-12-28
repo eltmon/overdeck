@@ -39,6 +39,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import type { Agent } from '../../types';
 import type { RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { DeckNavigationContext } from '../frame/deck/deckNavigation';
+import { useOpenClaim, workspaceClaim } from '../../lib/openProjects';
 import { usePanesStore } from '../../lib/panesStore';
 import { openTimelapsePane } from '../timelapse/openTimelapsePane';
 
@@ -115,6 +116,8 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     queryKey: ['workspace-registry', workspaceId],
     queryFn: () => fetchWorkspaceDetail(workspaceId),
   });
+
+  useOpenClaim(workspace ? workspaceClaim(workspace) : null);
 
   const { data: memory } = useQuery({
     queryKey: ['workspace-registry', workspaceId, 'memory'],

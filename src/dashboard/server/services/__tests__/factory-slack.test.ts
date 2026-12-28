@@ -21,9 +21,12 @@ import { createSlackHandler, startSlackDelegation, type SlackHandler, type Slack
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
+import type { PendingAsk } from '../slack-ask-sources.js';
+import { SlackAskStore } from '../slack-ask-store.js';
+import { SlackAsks } from '../slack-asks.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
-import { SlackApiError, type SlackButton, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
+import { SlackApiError, type SlackButton, type SlackDirectMessage, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const TEAM = 'T1';
@@ -34,6 +37,7 @@ const LATER = '1700000050.000200';
 const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
 const SECRET_WORDS = 'the confidential question';
 
+const ASKED: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which one?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }] };
 const project = (key: string, name: string): ProjectEntry => ({ key, config: { name, path: `/work/${key}` } as ProjectEntry['config'] });
 
 interface Said {
@@ -64,14 +68,14 @@ function messageBody(said: Said): string {
   });
 }
 
-function clickBody(value: string, user = ALICE, channel = 'C1', actionTs = '1700000060.000300'): string {
+function clickBody(value: string, user = ALICE, channel = 'C1', actionTs = '1700000060.000300', thread = ROOT): string {
   return JSON.stringify({
     type: 'block_actions',
     team: { id: TEAM },
     user: { id: user },
     channel: { id: channel },
     container: { message_ts: '1700000055.000100' },
-    message: { thread_ts: ROOT },
+    message: { thread_ts: thread },
     actions: [{ action_ts: actionTs, value }],
   });
 }
@@ -99,6 +103,17 @@ class FakeSlack implements SlackWebApi {
     if (this.thread instanceof Error) throw this.thread;
     return this.thread;
   }
+  readonly directs: SlackDirectMessage[] = [];
+  async openDirect(): Promise<string> {
+    return 'D1';
+  }
+  async postDirect(_team: string, _channel: string, message: SlackDirectMessage): Promise<string> {
+    this.directs.push(message);
+    return `${this.directs.length}.1`;
+  }
+  async updateDirect(_team: string, _at: { channel: string; ts: string }, message: SlackDirectMessage): Promise<void> {
+    this.directs.push(message);
+  }
   texts(): string[] {
     return this.posts.map((post) => ('text' in post ? post.text : post.markdown));
   }
@@ -124,11 +139,15 @@ let delegation: boolean;
 let channelProjects: Record<string, string>;
 let projects: ProjectEntry[];
 let clock: number;
+let asks: SlackAsks;
+let askStore: SlackAskStore;
+let askAnswers: unknown[];
 
 function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
   return createSlackHandler({
     store,
     api: slack,
+    asks,
     config: async () => ({ delegation, channelProjects }),
     listProjects: async () => projects,
     resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
@@ -194,6 +213,22 @@ beforeEach(async () => {
   projects = [project('myn', 'Mind Your Now'), project('krux', 'Krux')];
   clock = NOW;
   next = 0;
+  askStore = new SlackAskStore(() => join(dir, 'slack-asks.json'));
+  askAnswers = [];
+  asks = new SlackAsks({
+    store: askStore,
+    api: slack,
+    installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice' }, allowlist: [] }) as never },
+    sources: {
+      read: async () => [ASKED],
+      answer: async (_subject, _ask, answer) => {
+        askAnswers.push(answer);
+        return { kind: 'delivered' };
+      },
+    },
+    now: () => clock,
+    log: () => undefined,
+  });
   handler = open();
 });
 afterEach(async () => {
@@ -235,6 +270,7 @@ describe('a mention that names an issue', () => {
     expect(launches).toEqual([]);
     expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]);
     expect(messages).toHaveLength(2);
+    expect((await record()).issue!.startedBy).toBeNull();
   });
 
   it('resumes the same run after its agent stopped, and keeps what was posted for it', async () => {
@@ -242,9 +278,10 @@ describe('a mention that names an issue', () => {
     const first = await record();
     await store.update(KEY, (current) => ({ ...current!, issue: { ...current!.issue!, postedKeys: ['pr:7'], lastState: 'in-review' } }), NOW);
     action = 'resume';
-    await say(inThread({ text: 'PAN-123 needs another change' }));
+    expect(first.issue!.startedBy).toEqual({ user: ALICE, at: NOW });
+    await say(inThread({ text: 'PAN-123 needs another change', user: BOB }));
     expect(launches.map((launch) => launch.args)).toEqual([['start', 'PAN-123', '--plan', 'auto'], ['resume', 'PAN-123']]);
-    expect((await record()).issue).toEqual({ issueId: 'PAN-123', runId: first.issue!.runId, postedKeys: ['pr:7'], lastState: 'in-review' });
+    expect((await record()).issue).toEqual({ issueId: 'PAN-123', runId: first.issue!.runId, startedBy: { user: BOB, at: NOW }, postedKeys: ['pr:7'], lastState: 'in-review' });
   });
 
   it('launches an issue once when two threads ask for it together', async () => {
@@ -332,11 +369,11 @@ describe('a question', () => {
   it('sends the next mention to the same conversation, and "thanks" nowhere', async () => {
     await say({ text: 'why is CI red?' });
     clock += 5_000;
-    await say(inThread({ text: 'and since when?' }));
+    await say(inThread({ text: 'and since when?', user: BOB }));
     await say(inThread({ text: 'thanks' }));
     expect(created).toHaveLength(1);
     expect(sentToConversation.map((sent) => sent.name)).toEqual(['otter-1']);
-    expect((await record()).conversation).toEqual({ name: 'otter-1', turn: { sentAt: clock, baselineMessageId: 'm1', attempts: 0 } });
+    expect((await record()).conversation).toEqual({ name: 'otter-1', startedBy: ALICE, turn: { sentAt: clock, baselineMessageId: 'm1', attempts: 0 } });
     expect(slack.posts).toEqual([]);
   });
 
@@ -479,6 +516,39 @@ describe('a reply in the thread', () => {
   });
 });
 
+describe('the direct message of an ask (PAN-6602)', () => {
+  const ASK_TS = '1700000500.000100';
+  beforeEach(async () => {
+    await askStore.update('ask-1', () => ({
+      id: 'ask-1', installationId: TEAM, person: ALICE, thread: { key: KEY, channel: 'C1', threadTs: ROOT },
+      subject: { kind: 'agent', name: 'agent-pan-123', issueId: 'PAN-123' }, kind: 'question', ref: 'toolu_1', state: 'open',
+      dm: { channel: 'D1', ts: ASK_TS }, confirmSince: null, line: null, edit: null, createdAt: NOW, closedAt: null,
+    }), NOW);
+  });
+
+  it.each(['dm', 'mention'] as const)("a reply in an ask's thread never starts or steers work (%s)", async (as) => {
+    // Work in the same thread would get the reply without the check.
+    await store.update(slackRecordKey(TEAM, 'D1', ASK_TS)!, () => ({
+      key: slackRecordKey(TEAM, 'D1', ASK_TS)!, installationId: TEAM, channel: 'D1', threadTs: ASK_TS, requestedBy: ALICE, projectKey: null, starting: null, choice: null,
+      issue: null, conversation: { name: 'otter-1', startedBy: null, turn: null }, createdAt: NOW, updatedAt: NOW,
+    }), NOW);
+    await say({ text: 'fix PAN-123 with green', channel: 'D1', ts: '1700000510.000100', thread: ASK_TS, as });
+    expect(askAnswers).toEqual([{ answers: ['fix PAN-123 with green'] }]);
+    expect([launches, created, messages, sentToConversation]).toEqual([[], [], [], []]);
+  });
+
+  it('a click on its button answers it', async () => {
+    await send(clickBody('ask:ask-1:0:0', ALICE, 'D1', '1700000520.000100', ASK_TS));
+    expect(askAnswers).toEqual([{ answers: ['Blue'] }]);
+  });
+
+  it('a new direct message still starts work', async () => {
+    await say({ text: 'fix PAN-123', channel: 'D1', ts: '1700000530.000100', thread: null, as: 'dm' });
+    expect(launches).toHaveLength(1);
+    expect(askAnswers).toEqual([]);
+  });
+});
+
 describe('the thread as background', () => {
   it('is not read for the message that opened it, and once for a later one', async () => {
     await say({ text: 'why is CI red?', channel: 'C1' });
@@ -559,14 +629,14 @@ describe('startSlackDelegation', () => {
   it('registers the handler and starts the relay, and its undo ends both', () => {
     vi.useFakeTimers();
     const handlers = new IntegrationHandlerRegistry();
-    const stop = startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers });
+    const stop = startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers, installs: { get: async () => null } });
     expect(handlers.get('slack')?.provider).toBe('slack');
     expect(vi.getTimerCount()).toBe(1);
     stop();
     expect(handlers.get('slack')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     // Free again for the next boot.
-    startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers })();
+    startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers, installs: { get: async () => null } })();
   });
 });
 

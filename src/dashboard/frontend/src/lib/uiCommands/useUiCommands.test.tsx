@@ -15,7 +15,7 @@ vi.mock('../wsTransport', () => ({
 }))
 
 const role = vi.fn<() => 'leader' | 'follower' | 'fallback'>()
-vi.mock('./leaderTab', () => ({ leaderRole: () => role(), installLeaderTracking: () => () => {} }))
+vi.mock('./leaderTab', () => ({ TAB_ID: 'tab', leaderRole: () => role(), installLeaderTracking: () => () => {} }))
 
 const openPathInDeck = vi.fn()
 vi.mock('./openPathInDeck', () => ({ openPathInDeck: (...args: unknown[]) => openPathInDeck(...args) }))
@@ -24,6 +24,7 @@ const revealBrowserTab = vi.fn()
 vi.mock('./revealBrowserTab', () => ({ revealBrowserTab: (...args: unknown[]) => revealBrowserTab(...args) }))
 
 import { useXbriefFileStore } from '../xbriefFileStore'
+import { createOpenReporter, type OpenBody } from '../openProjects'
 import { FOLLOWER_WAIT_MS, useUiCommands } from './useUiCommands'
 
 /** A BroadcastChannel stand-in: tests read `posted` and deliver with `receive`. */
@@ -67,6 +68,19 @@ afterEach(() => {
 })
 
 describe('useUiCommands', () => {
+  it('forgets earlier input, so the project a command opens does not count as used (PAN-7679)', () => {
+    role.mockReturnValue('leader')
+    const sent: OpenBody[] = []
+    const reporter = createOpenReporter({ send: (body) => sent.push(body), now: Date.now })
+    renderHook(() => useUiCommands(navigation))
+    reporter.input()
+    openPathInDeck.mockImplementation(() => reporter.update(['demo'], true))
+    listener!(command)
+    reporter.input()
+    reporter.stop()
+    expect(sent.map((body) => body.used)).toEqual([[], ['demo']])
+  })
+
   it('reveals an agent browser tab in the leader tab without focusing or raising the window (PAN-6042)', () => {
     role.mockReturnValue('leader')
     const raiseWindow = vi.fn()

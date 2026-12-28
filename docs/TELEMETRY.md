@@ -322,6 +322,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agents/:id/classify-completion`
 - `/api/agents/:id/conversation`
 - `/api/agents/:id/conversation/outline`
+- `/api/agents/:id/conversation/questions`
 - `/api/agents/:id/heartbeat`
 - `/api/agents/:id/message`
 - `/api/agents/:id/permissions/:requestId/respond`
@@ -483,6 +484,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/preview-ports`
 - `/api/conversations/:name/pull-requests`
 - `/api/conversations/:name/pull-requests/sync`
+- `/api/conversations/:name/questions`
 - `/api/conversations/:name/read-state`
 - `/api/conversations/:name/release`
 - `/api/conversations/:name/release/complete`
@@ -636,6 +638,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/questions/:id/dismiss`
 - `/api/questions/:id/resolve`
 - `/api/registered-projects`
+- `/api/registered-projects/personal`
+- `/api/registered-projects/personal/open`
+- `/api/registered-projects/personal/star`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
 - `/api/self/cli`
