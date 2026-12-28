@@ -91,3 +91,17 @@ it('a write that failed is over', async () => {
   expect([...running.values()].filter((path) => path.startsWith(home))).toEqual([]);
   rmSync(home, { recursive: true, force: true });
 });
+
+it('a write that nobody waits for and that fails is still reported as unhandled', async () => {
+  const listeners = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  try {
+    const reported = new Promise((resolve) => { process.once('unhandledRejection', resolve); });
+    void appendFile(join(home, 'missing', 'file'), 'x');
+    await expect(reported).resolves.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    process.removeAllListeners('unhandledRejection');
+    for (const listener of listeners) process.on('unhandledRejection', listener);
+    rmSync(home, { recursive: true, force: true });
+  }
+});

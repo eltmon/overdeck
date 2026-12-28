@@ -178,7 +178,7 @@ test then removed its temporary home, a loaded machine was still writing there, 
 `ENOTEMPTY: directory not empty, rmdir`. Found with a spy on 2026-12-28: 19 files with about 90 tests.
 
 - **The runner waits.** `tests/setup/runner.ts` waits after each test, also a failed one, and before its `afterEach`,
-  until all writes under way have ended, for 2 seconds at most. A test does nothing for it.
+  until the writes under way that it knows have ended, for 2 seconds at most. A test does nothing for it.
 - **What the clean-up itself starts, the test waits for.** When `stop()` in an `afterEach` or `afterAll` notes something,
   call `await writesHaveEnded()` (`tests/helpers/writes-have-ended.ts`) before the removal.
 - **The guard.** A test that removes a folder while something is written in it is red every time, with the file that is
@@ -186,7 +186,10 @@ test then removed its temporary home, a loaded machine was still writing there, 
 - **To look for more:** `OVERDECK_TEST_SLOW_WRITES=25 npx vitest run <files>` makes every write 25 ms late, as on a loaded
   machine. A test with a faked clock over real writes, or with hundreds of writes, can be red there for another reason.
 
-Only `node:fs` of the code that Vitest loads is seen: not `git` or another program, and not a test that mocks the file system.
+What is seen: the calls of `fs/promises` with a path (`writeFile`, `appendFile`, `mkdir`, `rename`, `copyFile` and the
+like) of the code that Vitest loads. What is not: a write with a callback, a stream, a write through an open `FileHandle`,
+`git` or another program, and a test that mocks the file system. The guard stands at `rm` and `rmSync`, not at `rmdir`.
+A test whose code writes in one of those ways waits for its end itself.
 
 ### Requests to the live dashboard
 
@@ -491,6 +494,7 @@ ratio (duration ÷ effective timeout); every test at a ratio of 0.40 or more ("a
 shard ran. A test without a limit of its own has 20 s on CI and 5 s everywhere else (`tests/setup/time-limits.ts`,
 PAN-7760), because a CI machine can be 4 to 6 times slower. The list measures it against the 5 s on CI too, so a slow test
 does not hide behind the longer limit: from 2 s up it is at risk, and over 5 s its ratio is above 1.0 although it passed.
+The list has no row for a `beforeAll` or `afterAll`, which has the same 20 s: a slow one only raises its file in "slowest files".
 A test that is there because it really waits, for a timer of the real clock, is a finding: see "Real-time waits".
 The ratio includes the test's `beforeEach`/`afterEach` hook time, so a passing test
 can still show a ratio above 1.0 — read it as a warning signal, not an exact verdict. A test
