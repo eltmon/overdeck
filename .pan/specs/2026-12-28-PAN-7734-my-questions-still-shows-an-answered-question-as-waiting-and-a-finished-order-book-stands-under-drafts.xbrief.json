@@ -4,17 +4,17 @@
     "created": "2026-12-28T02:57:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7734: My questions still shows an answered question as waiting, and a finished order book stands under Drafts",
-    "updated": "2026-12-28T03:05:12.322Z"
+    "updated": "2026-12-28T03:05:46.888Z"
   },
   "plan": {
     "id": "pan-7734",
     "title": "My questions still shows an answered question as waiting, and a finished order book stands under Drafts",
-    "status": "proposed",
+    "status": "running",
     "uid": "7ce2c7d4-b295-4db0-a31f-46db0814668e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T02:57:59Z",
-    "updated": "2026-12-28T03:05:12.322Z",
+    "updated": "2026-12-28T03:05:46.888Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7734",
@@ -385,5 +385,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
