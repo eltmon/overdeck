@@ -6,7 +6,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 
 - **One Durable Object per account** (`AccountDirectory`, SQLite storage), named by the account's `userId` (`DIRECTORY.idFromName(userId)`). It owns every directory socket of that account's machines.
 - **The Worker** checks each device token through the account service's `AccountRpc.verifyDevice` (service binding `ACCOUNT`), then hands the socket to the account's Durable Object with the verified identity in `X-Connect-Identity`. The token comes from `Authorization` (machines) or, when that header is absent, from the `overdeck.bearer.<token>` WebSocket subprotocol (phones, whose WebView cannot set headers); the Worker echoes that exact subprotocol on the 101 so the browser keeps the socket. The token never reaches the Durable Object, which never reads `Authorization`.
-- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). For Google Chat it keeps no token and answers Google's own requests with a status line ([Google Chat](#google-chat-pan-7672)). Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
+- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). For Google Chat it stores no token, answers Google's own requests with a status line, and posts the messages, cards and private messages that a machine asks for, because Google's app token must not leave the Worker ([Google Chat](#google-chat-pan-7672)). It does not store what it posts. Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
 - Layout copies `services/share`: own Bun workspace (`@overdeck/connect-service`, FSL-1.1-MIT), Web APIs only, only `src/index.ts` imports `cloudflare:workers`, typechecked by `npm run typecheck:connect`, tests under `tests/unit/services/connect/` and `tests/integration/services/connect/`.
 
 | File | Role |
@@ -20,7 +20,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/ice-relay.ts` | The `ice-servers` and `relay-usage` answers shared by both reducers |
 | `src/push-state.ts` | Pure push decisions: registration, the `push` checks and rate limit, the `push-result` for a delivery outcome |
 | `src/activity-state.ts` | Pure Live Activity decisions (PAN-4839): activity registration, machine reports, the summed push, its rate limit and outcomes |
-| `src/push/` | Push I/O: `config.ts` (secrets, shared types), `jwt.ts` (base64url, PEM, JWS input), `http.ts` (2 s fetch timeout), `apns.ts`, `fcm.ts`, `deliver.ts` (provider choice, one retry; `deliverActivity` for Live Activity updates) |
+| `src/push/` | Push I/O: `config.ts` (secrets, shared types), `jwt.ts` (base64url, PEM, JWS input), `http.ts` (2 s fetch timeout), `service-account.ts` (a Google service account and its access tokens, shared with Google Chat, PAN-7717), `apns.ts`, `fcm.ts`, `deliver.ts` (provider choice, one retry; `deliverActivity` for Live Activity updates) |
 | `src/directory.ts` | Durable Object glue: sockets, alarm, effects in order persist → register → send → close |
 | `src/directory-store.ts` | SQLite schema, the `clients` upserts and the load that rebuilds the reducer state at wake-up |
 | `src/relay-meter.ts`, `src/turn.ts` | Monthly relay usage; Cloudflare Realtime TURN credentials (600 s TTL) |
@@ -38,8 +38,10 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/jira-install.ts` | PAN-6924: `JiraInstallHost`, one per person, machine and Jira site: token custody, one refresh per revision, restore on a failed sign-in |
 | `src/integrations/jira-api.ts` | PAN-6924: Atlassian's token, accessible-resources and `/myself` calls with typed outcomes (5 s, 4 s for a refresh), the authorize URL, the scopes and route paths |
 | `src/integrations/jira-routes.ts` | PAN-6924: `GET /i/jira/install` and `/callback`, the page texts and `jiraWorkspaceId` |
-| `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague |
-| `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange and the People API call |
+| `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
+| `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
+| `src/integrations/google-chat-rest.ts` | PAN-7717: the four requests to the Google Chat API, `cardsV2`, and what each status of Google means |
+| `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
 | `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
 | `src/integrations/google-id-token.ts` | PAN-7672: the check of Google's bearer token, and `googleJson`, one call to Google with a 5 s timeout |
 | `src/integrations/account-store.ts` | PAN-6140: the account DO's integration tables, install states, the install index, held events and the `integration-*` frame answers |
@@ -144,7 +146,7 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **Jira triggers (PAN-6508).** Starting work from Jira does not use the Jira sign-in below and did not change with it. Jira is not an `integration-event` provider: the account DO refuses an event that names `jira`, and `decodeDelegation` answers `unrecognized_event` for a `jira` envelope. A Jira automation rule posts ids only (`{"v":1,"event":"label"|"comment","issue":…,"comment":…}`) to a Jira trigger: the Tailscale Funnel URL, or the webhook inbox (`/h/<id>`), which seals and holds each delivery for 24 hours like any trigger event. On the primary dashboard, [factory-jira.ts](../src/dashboard/server/services/factory-jira.ts) reads the label change or the comment back from the trigger's project's own Jira site and builds the `DelegationCommand` itself, so the actor, action and text come only from Jira. It claims each event in the shared delegation ledger under the key `jira:<site>:<event id>` (`label:<history id>` or `comment:<comment id>`). [jira-delegations.ts](../src/dashboard/server/services/jira-delegations.ts) keeps one run per site and issue key in `~/.overdeck/integrations/jira-delegations.json`, [jira-comments.ts](../src/dashboard/server/services/jira-comments.ts) holds the command parser and the comment texts, and [jira-mirror-service.ts](../src/dashboard/server/services/jira-mirror-service.ts) keeps the status comment, the questions and the result up to date. A peer dashboard answers `503`, so the inbox retries.
 
-**Frames (section 6.3 of the PRD).** Machine → directory: `integration-install-start`, `integration-list`, `integration-allowlist` (at most 50 `add` and 50 `remove`), `integration-token`, `integration-uninstall`, `integration-ack`, `integration-nack` (60–3600 s). Directory → machine: `integration-install-url`, `integration-installs` (the answer to list, allowlist and uninstall: every install of the account), `integration-token-result`, `integration-event`, `integration-changed` (sent to every machine socket when an install is added, removed or changes status). Phones and connectors never receive an integration frame, and a phone that sends one gets `bad_frame`. Without the four Linear secrets every Linear request frame answers `error integration_not_configured` and the `/i/linear/*` routes answer 503 (D-6140-19); the same holds for Slack's frames and `/i/slack/*` routes without the four Slack secrets (see Providers).
+**Frames (section 6.3 of the PRD).** Machine → directory: `integration-install-start`, `integration-list`, `integration-allowlist` (at most 50 `add` and 50 `remove`), `integration-token`, `integration-chat` (one [Google Chat call](#google-chat-pan-7672), PAN-7717; `bad_frame` for every other provider), `integration-uninstall`, `integration-ack`, `integration-nack` (60–3600 s). Directory → machine: `integration-install-url`, `integration-installs` (the answer to list, allowlist and uninstall: every install of the account), `integration-token-result`, `integration-chat-result`, `integration-event`, `integration-changed` (sent to every machine socket when an install is added, removed or changes status). Phones and connectors never receive an integration frame, and a phone that sends one gets `bad_frame`. Without the four Linear secrets every Linear request frame answers `error integration_not_configured` and the `/i/linear/*` routes answer 503 (D-6140-19); the same holds for Slack's frames and `/i/slack/*` routes without the four Slack secrets (see Providers).
 
 ### Owner check (PAN-6957)
 
@@ -360,7 +362,7 @@ For a conversation, "Your conversation" stands in place of the issue id.
 
 ### Google Chat (PAN-7672)
 
-People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. This part is the intake: sign-in, events and the status line. No machine handles a Google Chat request yet; one that gets it records it and runs nothing. The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
+People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each with a status line, and posts for the machine. No machine handles a Google Chat request yet; one that gets it records it and runs nothing. The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
 
 **A connection is a person** (D-2), not a company: Google leaves the customer id out for direct messages and personal accounts. So `workspaceId` is the digits of the person's Google id and `workspaceName` is their name.
 
@@ -368,14 +370,14 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 
 | Object | Holds |
 | --- | --- |
-| `google-chat:<person id>` (`GoogleChatInstallHost`) | One connection: the person, the overdeck.ai account, the target machine, the allowlist, the keys of the last 24 hours' events, and the names of the routes it has written |
+| `google-chat:<person id>` (`GoogleChatInstallHost`) | One connection: the person, the overdeck.ai account, the target machine, the allowlist, the keys of the last 24 hours' events, the names of the routes it has written, the spaces it may post in (id, name, and the person of a direct message), and the ids of the people who have written to it |
 | `google-chat-route:space-<id>` and `google-chat-route:user-<id>` (`GoogleChatRouteHost`) | One route: the connection a space belongs to, or the one that last took a message of a person without a connection |
 
 **Sign-in (D-3, D-4).** `integration-install-start` with `provider: "google-chat"` answers a `/i/google-chat/install` link. It passes the [owner check](#owner-check-pan-6957), and `/i/google-chat/owner` then redirects to Google's consent screen with the scopes `openid` and `userinfo.profile`. `/i/google-chat/callback` spends the state, exchanges the code, and reads the person from the People API (`people/me`), because Google documents that `people/123` there and `users/123` in Chat are the same person. Each call to Google is given up after 5 seconds. The token serves that one call and is not stored, so Google Chat does not need `INTEGRATION_TOKEN_KEYS`. The id never comes from a chat message: with a code to paste, an attacker could ask somebody to paste it and would then receive that person's messages. Signing in again from the same overdeck.ai account keeps the allowlist and moves the target machine; another account takes the connection over with an empty allowlist.
 
 **Token check (`google-id-token.ts`).** `POST /i/google-chat/events` checks the bearer token before it reads the body: RS256 with a key of `https://www.googleapis.com/oauth2/v3/certs` (kept for the `max-age` Google gives, between 1 minute and 24 hours), Google as the issuer, `<PUBLIC_BASE_URL>/i/google-chat/events` as the audience, and `service-<GOOGLE_CHAT_PROJECT_NUMBER>@gcp-sa-gsuiteaddons.iam.gserviceaccount.com` as the verified email. A bad token answers 401. If the keys cannot be read, the answer is 503.
 
-**No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`.
+**No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`. The machine asks the Worker to post instead ("Posting for a machine" below).
 
 **The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. The route, the connection and the machine all read events with that one reader.
 
@@ -389,7 +391,7 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 
 So a person with a connection always works on their own machine, also where a colleague has allowed them. A space goes to the first connected person who mentions Overdeck there, and stays theirs until they disconnect or Overdeck leaves the space. When a message goes to somebody else's machine, the answer names that person. The connection writes a route after it has forwarded or held a mention. If that write fails, the message still counts as sent. Removing a connection clears its routes; one that is left over is cleared when it is next used.
 
-**Answers (D-10).** The status line is the answer to Google's own request, so it needs no API call and no token. Names and labels lose the characters `<>*_~` and backticks first.
+**Answers (D-10).** The status line is the answer to Google's own request, so it needs no API call and no token. Names and labels lose the characters `<>[]*_~`, backslashes and backticks first.
 
 | Case | Text (`GOOGLE_CHAT_TEXT`) |
 | --- | --- |
@@ -434,7 +436,83 @@ All of these are status 200, because Google repeats a request that fails. Only a
 4. Google shows Bo "Sent to Studio (Ada's machine)."
 5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1" }`.
 
-`tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, and the removal on real workerd. **Nobody has recorded a real request from Google yet**, so its bodies follow Google's documentation. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with two assumptions: the issuer and key set of the bearer token, and that a People API id equals the Chat id.
+**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of five fixed calls and never passes on a request to Google as the machine wrote it. No machine sends the frame yet ([PAN-7718](https://github.com/eltmon/overdeck/issues/7718)).
+
+| `call.op` | What it does | Allowed when |
+| --- | --- | --- |
+| `post` | Posts a text (Markdown) or a card, in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
+| `update` | Replaces a message that this connection posted, named by the same `postId`. A text also removes the card | the space is on the list |
+| `people` | One page of the people in a space, and the cursor of the next page | the space is on the list |
+| `spaces` | The connection's own list, newest first, at most 500. No request to Google, because Google's list holds the spaces of every customer (D-4) | always |
+| `direct` | The space of the app's direct messages with one person, or null. The space then joins the list | the person is connected or on the allowlist, and a colleague has also written to this connection before (D-7): the allowlist alone could name a stranger |
+
+Only the connection's target machine may call. The account object checks that and answers another machine `not_target_machine`; the connection's object checks it again. Then, all before any request to Google (D-1), it checks the space, the person, and the limit of 120 calls per minute. A space gets on the list when a message from an allowed person arrives from it, before that message is forwarded, because the machine can answer first (D-5). A click adds no space. The space of a person's direct messages is usable only while that person is allowed (D-6).
+
+`google-chat-call.ts` decodes the call. Ids are bare (`AAAA`, not `spaces/AAAA`). In a text it removes control characters except line breaks and tabs. In a title or a label it turns them into one space. A button's `value` with a control character is refused. The limits are `INTEGRATION_CHAT_LIMITS`: 32,000 characters of text, 200 of title, 50 buttons, 100 characters of label, 256 of value, and 32,000 bytes for the whole request body.
+
+**Message ids (D-2, D-3).** Google lets the app change every message of the app, so the machine never names a message of Google's. It chooses a `postId` and keeps it for retries and updates. The Worker makes `digest`, the first 32 hex characters of SHA-256 over `<workspaceId>\n<space>\n<postId>`, and sends `requestId=<digest>` and `messageId=client-<digest>`. So a repeated post appears once, and the same `postId` from another connection is another message.
+
+**The token.** `google-chat-rest.ts` gets a `chat.bot` token with the service account in `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` and keeps it in memory until 5 minutes before its end ([`push/service-account.ts`](../services/connect/src/push/service-account.ts), shared with Firebase push). The token request is given up after 2 seconds and the call after 5. Neither the token nor the key is in a frame, a log line or a storage row, and the text of a message is in no log line or storage row.
+
+**Answers.** `integration-chat-result` carries `ok: true` and the `answer`, or `ok: false`, an `error` and `retryAfterSeconds`, which is a number for `try_later` and null otherwise:
+
+| `error` | Meaning |
+| --- | --- |
+| `try_later` | Google answered 429 (its `Retry-After`, or 2 seconds), or the connection is over its limit (60 seconds) |
+| `unknown_space` | The space is not on the list, or Overdeck is not in it any more |
+| `not_allowed` | The person is not allowed, or never wrote to this connection |
+| `unknown_message` | There is no message of this connection with that `postId` |
+| `refused` | Google refused this call, or the body is too large. A retry does not help |
+
+What a 403 or 404 of Google means depends on the call (D-8):
+
+| Call | 403 | 404 |
+| --- | --- | --- |
+| `post` without `viewer`, `people` | the space leaves the list, `unknown_space` | the same |
+| `post` with `viewer` | `refused`, because it can be about the person | the same |
+| `update` | the space leaves the list, `unknown_space` | `unknown_message`; the space stays |
+| `direct` | `refused` | the answer `space: null` |
+
+A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope is missing) is about Overdeck's own Google project. It removes no space. It answers the `error` frame `upstream_unavailable`, as do 5xx, 401, a timeout and a failed token request. A retry with the same `postId` is safe.
+
+**Worked post.** Studio answers in Ada's space with a card:
+
+1. The machine sends:
+
+   ```json
+   {
+     "type": "integration-chat", "requestId": "r-81", "provider": "google-chat", "workspaceId": "1001",
+     "call": {
+       "op": "post", "postId": "work-PAN-123-card", "space": "AAAA", "thread": "t1", "viewer": null,
+       "message": { "kind": "card", "card": { "title": "Merge PAN-123?", "text": "All checks < 5 min.\nReady.", "buttons": [{ "label": "Merge", "value": "q7:merge" }], "input": null } }
+     }
+   }
+   ```
+
+2. `AAAA` is on the list of `google-chat:1001`, so the Worker sends this to Google (shortened) as `POST /v1/spaces/AAAA/messages?requestId=4d2ff54db955ba41dfcb3126d034d4ea&messageId=client-4d2ff54db955ba41dfcb3126d034d4ea&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`:
+
+   ```json
+   {
+     "cardsV2": [{ "cardId": "overdeck", "card": {
+       "header": { "title": "Merge PAN-123?" },
+       "sections": [{ "widgets": [
+         { "textParagraph": { "text": "All checks &lt; 5 min.<br>Ready." } },
+         { "buttonList": { "buttons": [{ "text": "Merge", "onClick": { "action": {
+           "function": "https://connect.overdeck.ai/i/google-chat/events",
+           "parameters": [{ "key": "overdeckInstall", "value": "1001" }, { "key": "overdeckValue", "value": "q7:merge" }]
+         } } }] } }
+       ] }]
+     } }],
+     "fallbackText": "Merge PAN-123?",
+     "thread": { "name": "spaces/AAAA/threads/t1" }
+   }
+   ```
+
+3. The machine receives `{ "type": "integration-chat-result", "requestId": "r-81", "ok": true, "answer": { "op": "post", "thread": "t1" } }`. A click on **Merge** comes back as an event whose text is `q7:merge`.
+
+**The 24-hour notice.** When a first message expires, the connection posts into its thread: "Studio did not reconnect within 24 hours, so nothing ran. Ask again once it is online." The rules for the space are the same. After a 429 it waits 1 second and tries once more. An expired reply or click gets no notice.
+
+`tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. **Nobody has recorded a real request from Google yet**, so its bodies follow Google's documentation. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
 
 ### Jira sign-in (PAN-6924)
 
@@ -533,7 +611,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
-- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 120 per minute per person who writes in Google Chat (key `google-chat:<person id>`), 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes.
+- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 120 per minute per person who writes in Google Chat (key `google-chat:<person id>`), 120 Google Chat calls per minute per connection (key `google-chat-call:<person id>`, PAN-7717), the Google Chat message limits of `INTEGRATION_CHAT_LIMITS`, 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes.
 
 ## Configuration
 
@@ -549,11 +627,11 @@ Any other plan answers 503 `account_service_outdated`.
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
 | `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
-| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` (PAN-7672). |
+| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | secrets | PAN-6141: the Slack app's client id and secret and its request signing secret. Unset (any of these or `INTEGRATION_TOKEN_KEYS`): `/i/slack/*` answers 503 `slack_not_configured`, Slack frames answer `integration_not_configured`, `/healthz` reports `slack: false`. |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | secrets | PAN-6924: the Atlassian app's client id and secret. Unset (either, or `INTEGRATION_TOKEN_KEYS`, or a `PUBLIC_BASE_URL` that is not `https:`): `/i/jira/*` answers 503 `jira_not_configured`, Jira sign-in and token frames answer `integration_not_configured`, `/healthz` reports `jira: false`. |
-| `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID`, `GOOGLE_CHAT_CLIENT_SECRET` | secrets | PAN-7672: the number of the Google Cloud project that owns the Chat app, and the client id and secret of its web sign-in. Unset (any): `/i/google-chat/*` answers 503 `google_chat_not_configured`, Google Chat frames answer `integration_not_configured`, `/healthz` reports `googleChat: false`. |
+| `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID`, `GOOGLE_CHAT_CLIENT_SECRET`, `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` | secrets | PAN-7672: the number of the Google Cloud project that owns the Chat app, and the client id and secret of its web sign-in. PAN-7717: the JSON key of the service account the app posts with. It reaches the spaces of every customer, so it is only ever a Worker secret. Unset (any), or a key that is not JSON with `client_email` and `private_key`: `/i/google-chat/*` answers 503 `google_chat_not_configured`, Google Chat frames answer `integration_not_configured`, `/healthz` reports `googleChat: false`. |
 | `ACCOUNT_BASE_URL` | var | PAN-6957: `https://account.overdeck.ai`, where every install link passes the [owner check](#owner-check-pan-6957). It must be an `https:` origin with no path, query, fragment or credentials, else it counts as unset. Unset: `integration-install-start` answers `integration_not_configured`, `/i/linear/install`, `/i/slack/install` and `/i/google-chat/install` answer a 503 page after the state check, and Jira reads as paused (`/healthz` reports `jira: false`). Tokens, lists, allowlists and uninstalls of existing installs keep working. |
 | `JIRA_INSTALLS_PAUSED` | var | PAN-6924: any non-empty value stops new Jira sign-ins; existing ones keep working. |
 | `INTEGRATION_TOKEN_KEYS` | secret | `<id>:<base64 of 32 bytes>[,<id>:<base64>…]`; ids are 1–16 of `[a-z0-9]`, unique. The first key encrypts, every key decrypts; rotate by putting a new key first and keeping the old one until every install has refreshed its tokens once (a refresh stores both tokens under the first key; a read re-encrypts only the access token). Any malformed entry disables the intake. Unset (any of the four Linear secrets): `/i/linear/*` answers 503, Linear frames answer `integration_not_configured`, `/healthz` reports `linear: false`. Slack and Jira share the key set. |
@@ -590,7 +668,7 @@ An older deployed directory refuses `hello-client` with `platform: node` as `bad
 11. Rollback: `npx wrangler rollback` returns to the previous Worker version.
 12. The owner check (PAN-6957), with the Jira rollout: first apply the account D1 migrations (`0013` and `0014`) (`npx wrangler d1 migrations apply overdeck-account --remote`), then deploy `overdeck-account`, then deploy this Worker. If this Worker went first, its install links would redirect to `/auth/connect-install`, which the older account Worker does not have.
 13. Deleting the records of revoked clients (PAN-7699): this Worker and `overdeck-account` change together, after a D1 migration. Follow `docs/ACCOUNT-SERVICE.md`, "Deploy", "Deleting the records of revoked clients (PAN-7699)".
-14. Google Chat app (PAN-7672, rolled out in [PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): deploy `overdeck-account` **first**, because an older one refuses `/i/google-chat/owner` and every sign-in link then ends on its 400 page. Then `npx wrangler secret put` for `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID` and `GOOGLE_CHAT_CLIENT_SECRET`, and deploy this Worker. In the Google Cloud project, the sign-in client's redirect URI is `https://connect.overdeck.ai/i/google-chat/callback` and the Chat app's endpoint is `https://connect.overdeck.ai/i/google-chat/events`. `/healthz` then reports `googleChat: true`.
+14. Google Chat app (PAN-7672, rolled out in [PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): deploy `overdeck-account` **first**, because an older one refuses `/i/google-chat/owner` and every sign-in link then ends on its 400 page. Then `npx wrangler secret put` for `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID`, `GOOGLE_CHAT_CLIENT_SECRET` and `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` (PAN-7717: create a JSON key for a service account of the Chat app's project, paste the file's content, then delete the file), and deploy this Worker. In the Google Cloud project, the sign-in client's redirect URI is `https://connect.overdeck.ai/i/google-chat/callback` and the Chat app's endpoint is `https://connect.overdeck.ai/i/google-chat/events`. `/healthz` then reports `googleChat: true`.
 
 ### Jira rollout checklist (PAN-6924)
 

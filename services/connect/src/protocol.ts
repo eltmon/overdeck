@@ -10,6 +10,7 @@ import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PREFS_BOX_MAX_CHARS, PUSH
 import type { ClientToDirectoryFrame, DirectoryEndpoint, IntegrationProvider, IntegrationUser, MachineToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
 import { DELEGATION_PROVIDERS } from '../../../packages/contracts/src/factory-bridge.ts';
 import type { SignalData } from '../../../packages/contracts/src/sharing.ts';
+import { chatCallOf } from './integrations/google-chat-call.ts';
 
 /** 64 KiB, counted in UTF-16 code units (`string.length`). */
 export const MAX_FRAME_CHARS = 65_536;
@@ -295,6 +296,11 @@ function build(obj: Obj): MachineToDirectoryFrame {
         workspaceId: integrationIdOf(obj, 'workspaceId'),
         forceRefresh: bool(obj, 'forceRefresh'),
       };
+    case 'integration-chat': {
+      const call = chatCallOf(obj['call']);
+      if (call === null) fail();
+      return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE), provider: providerOf(obj), workspaceId: integrationIdOf(obj, 'workspaceId'), call };
+    }
     case 'integration-uninstall':
       return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE), provider: providerOf(obj), workspaceId: integrationIdOf(obj, 'workspaceId') };
     case 'integration-ack':

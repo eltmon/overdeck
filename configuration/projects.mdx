@@ -121,11 +121,22 @@ Single-repo issue workspaces also hide the files Overdeck copies into
 `.claude/` (skills, Overdeck's `pan-*.md` agents, `settings.json`,
 `settings.local.json`, `mcp.json`, and the two Overdeck marker files) through a
 git exclude file private to that workspace. So a fresh workspace starts clean,
-and those files cannot be committed by accident. The exclude file does not
+and those files cannot be committed by accident. This applies with or without a
+`workspace:` block in `projects.yaml`, and `pan start` adds the rule to a
+workspace that an older version created without it. The exclude file does not
 change your main checkout. If your project tracks one of these files,
 Overdeck's edits to it still count as changes. To commit a new file at one of
 these paths from an issue workspace, use `git add -f`. A polyrepo workspace
 uses its root `.gitignore` instead.
+
+The rule does not hide a file that git already tracks. If an older version
+committed Overdeck's files to your feature branch, remove them from the branch
+in the workspace. The files stay on disk:
+
+```bash
+git rm -r --cached <path>
+git commit -m "Remove Overdeck sync files"
+```
 
 Tests and quality gates are **not** detected. Configure those yourself; see
 [Project Configuration](#project-configuration).
@@ -389,6 +400,27 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 **What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories. How old the answers of GitHub are is on the project page, see [How current a project is](#how-current-a-project-is). Commits without a pull request and repositories outside GitHub are not counted.
 
 Your last look stays on this machine, like the stars. It is stored for each person, and it moves along when you rename the project.
+
+### Browse an organization
+
+You can look through the repositories of a GitHub organization before you download one. Open the project switcher and choose **Browse an organization**, or choose it in the **Add a project** dialog. The page is `/projects/browse?org=<organization>`.
+
+The list is what the GitHub account of this computer sees: the account that `gh auth status` names. To see it as another account, run `gh auth switch`, then **Refresh**. The page shows 100 repositories at a time, the newest change first. Archived repositories and forks are hidden until you turn on **Archived** or **Forks**.
+
+Nothing is downloaded, registered or checked before you choose a repository. Each row has:
+
+| Button | What it does |
+| --- | --- |
+| Star | Puts the repository at the top of this page the next time you open it. It is a star in Overdeck, not on github.com. |
+| **Look on GitHub** | Opens the repository on github.com |
+| **Work on it here** | Opens the clone form with the address filled in. Nothing happens until you press **Clone repository**. **Cancel** brings you back to the list. |
+| **Open** | In place of **Work on it here** when the repository is already a project here |
+
+The search finds each word in the name, the language and the description. It reads the parts of the list that are not here yet, and tells you how far it is. After 1,000 more repositories it stops, and **Search more** goes on. You can also paste a GitHub link to find its repository.
+
+Overdeck saves only your stars, on this machine. A saved star holds GitHub's ID of the repository and the name of its owner, never the name of the repository. When you clone a starred repository from this page, the new project gets the star. The list itself is gone when you leave the page.
+
+If GitHub does not show you the organization, the page says why and removes the list. When the organization uses single sign-on, run `gh auth refresh` and approve the organization in the browser. **Paste a link** and **Open a folder** work without the list.
 
 ### Owner groups
 

@@ -18,6 +18,8 @@
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
+import type { ServiceAccount } from './push/service-account.ts';
+import { parseServiceAccount } from './push/service-account.ts';
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace;
@@ -62,6 +64,8 @@ export interface Env {
   GOOGLE_CHAT_PROJECT_NUMBER?: string;
   GOOGLE_CHAT_CLIENT_ID?: string;
   GOOGLE_CHAT_CLIENT_SECRET?: string;
+  /** Worker secret (PAN-7717): the JSON key of the service account the Google Chat app posts with. */
+  GOOGLE_CHAT_SERVICE_ACCOUNT_JSON?: string;
   /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
   INTEGRATION_TOKEN_KEYS?: string;
   /** Var (PAN-6957): the account service origin, https://account.overdeck.ai, where install links pass the owner check. */
@@ -172,19 +176,26 @@ export interface GoogleChatConfig {
   clientSecret: string;
   /** The service account that signs this app's events: the only `email` its bearer token may carry. */
   senderEmail: string;
+  /** PAN-7717: the account the app posts with. Its token reaches every customer's spaces, so it never leaves the Worker. */
+  serviceAccount: ServiceAccount;
 }
 
-/** PAN-7672: the Google Chat app's values, or null unless all three and an https PUBLIC_BASE_URL are set and the project number is digits. */
+/**
+ * PAN-7672: the Google Chat app's values, or null unless all four and an https PUBLIC_BASE_URL are set, the project
+ * number is digits and the service account parses (PAN-7717 D-9: an app that could never answer is off).
+ */
 export function parseGoogleChatConfig(env: Env): GoogleChatConfig | null {
   if (!present(env.GOOGLE_CHAT_PROJECT_NUMBER) || !present(env.GOOGLE_CHAT_CLIENT_ID) || !present(env.GOOGLE_CHAT_CLIENT_SECRET) || !isHttpsUrl(env.PUBLIC_BASE_URL)) {
     return null;
   }
   const projectNumber = env.GOOGLE_CHAT_PROJECT_NUMBER.trim();
-  if (!/^\d+$/.test(projectNumber)) return null;
+  const serviceAccount = parseServiceAccount(env.GOOGLE_CHAT_SERVICE_ACCOUNT_JSON);
+  if (!/^\d+$/.test(projectNumber) || serviceAccount === null) return null;
   return {
     clientId: env.GOOGLE_CHAT_CLIENT_ID.trim(),
     clientSecret: env.GOOGLE_CHAT_CLIENT_SECRET.trim(),
     senderEmail: `service-${projectNumber}@gcp-sa-gsuiteaddons.iam.gserviceaccount.com`,
+    serviceAccount,
   };
 }
 
@@ -255,6 +266,8 @@ export const INTERNAL = {
 export const INSTALL_PATHS = {
   install: '/install', event: '/event', revoked: '/revoked', token: '/token', status: '/status',
   allowlist: '/allowlist', uninstall: '/uninstall', expired: '/expired',
+  /** PAN-7717: one Google Chat call; the body is `{ environmentId, call }` and the answer an IntegrationChatResult. */
+  chat: '/chat',
 } as const;
 
 /** The calling account DO's id (hex), sent on every account DO → install DO request. */

@@ -1,6 +1,7 @@
 /**
  * PAN-6772: the git the start gate (`routes/agents/spawn-issue.ts`) runs at an issue workspace before
- * an agent launches: whether the workspace has uncommitted changes, and their diff stat.
+ * an agent launches: whether the workspace has uncommitted changes, and their diff stat. PAN-7728: `pan
+ * start` uses the same trust check before it hides Overdeck's sync output in an existing workspace.
  *
  * Host git at the workspace runs only where Overdeck trusts the git dir (`workspacePathGitEnv`): the
  * git dir the registered checkout records for a workspace that is a repository root, or plain git at
@@ -13,6 +14,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { workspacePathGitEnv } from '../git/trusted-git-env.js';
+import { ensureWorkspaceSyncExclude, type WorkspaceSyncExcludeResult } from '../workspace-manager/sync-exclude.js';
 
 const execAsync = promisify(exec);
 
@@ -29,6 +31,22 @@ export async function resolveStartGateGit(issueId: string, workspacePath: string
   } catch (err) {
     return { trusted: false, reason: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * PAN-5395: hide single-repo .claude/ sync output (worktree exclude) so workspaces made before the fix start.
+ *
+ * PAN-7728: the returned `git` is the one to read the workspace with afterwards. A pinned environment
+ * holds a copy of the worktree's `core.excludesFile`, so it is resolved again after a write. The writer
+ * never gets that environment: git config writes are wrong under it (see `host-git-dir.ts`).
+ */
+export async function hideStartGateSyncOutput(
+  issueId: string,
+  workspacePath: string,
+  git: Extract<StartGateGit, { trusted: true }>,
+): Promise<{ git: StartGateGit; syncExclude: WorkspaceSyncExcludeResult }> {
+  const syncExclude = await ensureWorkspaceSyncExclude(workspacePath);
+  return { git: syncExclude.status === 'written' ? await resolveStartGateGit(issueId, workspacePath) : git, syncExclude };
 }
 
 function options(workspacePath: string, git: Extract<StartGateGit, { trusted: true }>) {

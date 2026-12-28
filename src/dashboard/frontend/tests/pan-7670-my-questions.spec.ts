@@ -159,9 +159,9 @@ test('the bars of a new answer and of a question that waits', async ({ page }) =
     return { width, height, color: color === colorOf('--primary') ? 'primary' : color === colorOf('--warning') ? 'warning' : 'other' };
   });
   await expect(bar(page, 'Jump to message: Does a restore work without the network?. It has a new answer')).toBeVisible();
-  // The colour fades in.
+  // The colours fade in, each bar on its own.
   await expect.poll(() => line('Why does the nightly backup take so long?. It waits for you')).toEqual({ width: 16, height: 4, color: 'warning' });
-  expect(await line('Does a restore work without the network?. It has a new answer')).toEqual({ width: 16, height: 4, color: 'primary' });
+  await expect.poll(() => line('Does a restore work without the network?. It has a new answer')).toEqual({ width: 16, height: 4, color: 'primary' });
   expect(await line('Which machines have no backup yet?')).toEqual({ width: 16, height: 2, color: 'other' });
 });
 
