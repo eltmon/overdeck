@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7807",
+  "created": "2026-12-28T18:32:16.266Z",
+  "updated": "2026-12-28T18:32:16.266Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ticket-home": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7807",
+      "claimedAt": "2026-12-28T18:32:16.266Z"
+    }
+  }
+}
