@@ -124,6 +124,42 @@ Before E-AC-1, try a delegation without a personal key for the test workspace. C
 
 **Passed.** The first start failed with "Entity not found: Issue". After the key changed, the planning agent started. The target machine needs a key for the delegating workspace ([#6569](https://github.com/eltmon/overdeck/issues/6569)). [Evidence](../.pan/uat/pan-6150/e-ac-1.md).
 
+## Second workspace (PAN-6619)
+
+Proves that another Linear workspace can install the public app, run a delegation and revoke access without affecting the first. First run: 2026-12-28, passed ([PAN-6619](https://github.com/eltmon/overdeck/issues/6619); [evidence](../.pan/uat/pan-6619/live.md)). Before each evidence commit, run `node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-6619`.
+
+One overdeck.ai account and two test machines, set up as in [Prerequisites](#prerequisites). The main dashboard stays unchanged.
+
+| | Machine A | Machine B |
+| --- | --- | --- |
+| Linear workspace | `Overdeck` (owns the app) | a new free workspace `Overdeck Check B`, team key `LCB` |
+| Home and link | `~/.overdeck-linear-check`, `/tmp/odk-lc` | `~/.overdeck-linear-check-b`, `/tmp/odk-lcb` |
+| Port, tmux socket, wrapper | 3411, `overdeck-lc`, `lc` | 3412, `overdeck-lcb`, `lcb` |
+| Project | `llc`, `~/Projects/overdeck-linear-check` | `lcb`, a second clone of the same GitLab repository |
+
+Start B from a copy of A's `config.yaml` without `tracker_keys.linear`. Never copy `environment-id.json`, `account.json` or key files: B would then be A.
+
+1. Sign both machines in (`pan account login`) and restart each server after its sign-in. `pan machines directory` lists three machines with no `machine_limit` error: the free limit is exactly three.
+2. Baseline A: `lc pan integrations list --json` shows `active`, and a mention on an undelegated `LLC` issue gets "Looking into your comment on …". Record `installedAt`.
+3. Create workspace B, team `LCB` and a personal API key. Move the key through the clipboard into B's config as `tracker_keys.linear` (mode 0600). **Never delegate on B without it**: B would read a real workspace's key.
+4. Turn **Public** on, if it is off: workspace `Overdeck` → Settings → API → OAuth applications → `Overdeck` → **Edit application** → **Public** → **Save**. This needs the operator's yes. The page shows secrets, so take no screenshot of it.
+5. On B's dashboard (`http://127.0.0.1:3412`), open **Settings → Anywhere → Integrations → Install Linear** and pick workspace B on both Linear screens. `lcb pan integrations list --json` shows B's workspace `active` with B's environment id. The list is per account, so it shows A's install too; compare ids.
+6. Delegate `LCB-1` to Overdeck. The session shows "Starting LCB-1 in …", `lcb pan status` shows the agent, and A starts no agent and records no request. Then `lcb pan kill LCB-1`.
+7. In workspace B, open **Settings → Applications → Overdeck → Revoke access**. B's install leaves the list within two minutes.
+8. A is still `active` with the same `installedAt`, and a new mention on `LLC` gets its reply.
+9. Clean up: sign B out (`lcb pan account logout`) and remove its entry on `https://account.overdeck.ai/account`, matched by environment id. Stop both servers by the pids on 3411 and 3412, then their tmux servers.
+
+**First run:** all checks passed. Linear showed no warning, review request or refusal. B's first activity came 0.7 s after the delegation, and B's install was gone 64 s after the revoke. Turning **Public** off again was not tried; Linear leaves the checkbox enabled.
+
+**Traps:**
+
+- `~/.overdeck.env` is read from the home directory whatever `OVERDECK_HOME` says, so a test machine without its own key reads a real Linear workspace ([#6569](https://github.com/eltmon/overdeck/issues/6569)). Start test servers with a clean environment (`env -i`).
+- A reboot removes the `/tmp/odk-lc*` links. `server.js` and `bin/pan` point into the workspace they were built in and break when it is removed.
+- A server can start a backlog sequencer at boot; stop it with `pan kill`.
+- Stopping a test server leaves its tmux server, and agent processes can outlive that too. Look for processes whose `OVERDECK_HOME` is the test home.
+- Linear's first install screen can preselect another workspace of the signed-in user.
+- A signed-out machine keeps its directory entry and its place under the machine limit until the account page removes it. `pan machines forget` removes only the machine that runs it.
+
 ## Cleanup
 
 Stop the test machine by the pid that listens on port 3411. Keep its home, the install, the test workspace and the GitLab project for the next run. Revoke or rotate nothing unless the run leaked a secret; `scan` is the check.

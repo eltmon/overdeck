@@ -38,7 +38,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
-import ts from 'typescript';
+import { initSync, parse } from 'es-module-lexer';
 
 const scriptRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -150,21 +150,29 @@ const testFrameworkDeps = ['dependencies', 'optionalDependencies'].flatMap((fiel
 const { allowed, malformed } = readAllowlist();
 
 const files = collectJsFiles(distDir);
+initSync();
 /** package name -> Set of dist files importing it */
 const externals = new Map();
 
 for (const file of files) {
   const source = readFileSync(file, 'utf8');
-  // detectJavaScriptImports=false keeps this to ES module syntax — static
-  // `import`/`export ... from` and dynamic `import()`. That is precisely what
-  // Node resolves in this ESM package. Enabling it would also match AMD/UMD
-  // `define([...])` dependency arrays and the bundler's `__require` shim inside
-  // inlined third-party code (e.g. `define(["protobufjs/minimal"], ...)`),
-  // which Node never resolves — pure false positives.
-  const preprocessed = ts.preProcessFile(source, true, false);
-  for (const ref of preprocessed.importedFiles) {
-    if (!isBareSpecifier(ref.fileName)) continue;
-    const name = packageNameOf(ref.fileName);
+  // Only ES module syntax — static `import`/`export ... from` and dynamic
+  // `import()`. That is precisely what Node resolves in this ESM package, and
+  // not AMD/UMD `define([...])` arrays or the bundler's `__require` shim inside
+  // inlined third-party code, which Node never resolves.
+  // PAN-7824: a real lexer. `ts.preProcessFile` does not know regular
+  // expressions: one with a quote in it (effect's Logger.js) puts it out of
+  // step, and it then reads the examples in later comments as imports.
+  let imports;
+  try {
+    [imports] = parse(source);
+  } catch (error) {
+    console.error(`✗ dist externals check: ${relative(root, file)} could not be read: ${error.message}`);
+    process.exit(1);
+  }
+  for (const { n: specifier } of imports) {
+    if (!isBareSpecifier(specifier)) continue;
+    const name = packageNameOf(specifier);
     if (!externals.has(name)) externals.set(name, new Set());
     externals.get(name).add(relative(root, file));
   }

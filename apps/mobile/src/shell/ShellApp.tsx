@@ -408,6 +408,8 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     setView(next);
   }, []);
 
+  const openSettings = useCallback(() => leaveMachine({ kind: 'settings' }), [leaveMachine]);
+
   const forget = useCallback(
     async (environmentId: string, next: View = { kind: 'machines' }) => {
       const remaining = paired.filter((m) => m.environmentId !== environmentId);
@@ -485,6 +487,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
               setCurrentMachineId(null);
               navigate('/');
             }}
+            onSettings={openSettings}
             notice={dialError && phase !== 'live' ? (
               <div role="alert" data-component="phone-connection-notice" className="border-b border-border bg-background px-4 py-2 text-sm text-foreground">
                 <p>{dialError.message}</p>

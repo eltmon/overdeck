@@ -4,6 +4,7 @@
  */
 import { type JSX } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { settingsPathText } from '@overdeck/contracts';
 
 import { ModelPicker, type HarnessChipDetail, type ModelPickerProps } from './ModelPicker';
 
@@ -35,7 +36,7 @@ export function antigravityChipDetail(credential: AntigravityLaunchCredential | 
     const title = credential.method === 'google-sign-in'
       ? "This conversation runs on agy's Google sign-in (Google AI plan quota)."
       : credential.method === 'gemini-api-key'
-        ? 'This conversation uses the Gemini API key, billed per token (Settings → Google → Antigravity credential).'
+        ? `This conversation uses the Gemini API key, billed per token (${settingsPathText('provider-google-credential')}).`
         : 'This conversation uses Agent Platform credentials.';
     return { text, title, warning: false };
   }

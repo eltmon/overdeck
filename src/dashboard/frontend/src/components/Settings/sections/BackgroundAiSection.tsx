@@ -16,7 +16,8 @@ import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { BG_FEATURE_COST_SOURCE } from '../settingsPageConstants';
 import { JevSettingsPanel } from './JevSettingsPanel';
 import { Money } from '../../shared/Money';
-import { nextSecretInput } from '@overdeck/contracts';
+import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const JEV_FEATURE_KEYS = ['jevTurnEndAssessment', 'jevAcceptanceCriteriaReview', 'jevMemoryRelevance'] as const;
 
@@ -171,10 +172,10 @@ export function BackgroundAiSection({
   };
 
   return (
-    <section id="background-ai" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('background-ai')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Gauge className="w-4 h-4 text-muted-foreground" />
-        Background AI
+        {settingsPlaceLabel('background-ai')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         Automatic, behind-the-scenes model calls Overdeck makes on your behalf — conversation

@@ -1,5 +1,7 @@
 import { Brain } from 'lucide-react';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface MemorySectionProps {
   formData: SettingsConfig;
@@ -25,10 +27,10 @@ export function MemorySection({ formData, onSettingsChange }: MemorySectionProps
   };
 
   return (
-    <section id="memory" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('memory')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Brain className="w-4 h-4 text-muted-foreground" />
-        Memory
+        {settingsPlaceLabel('memory')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         Configure durable memory extraction, prompt-time retrieval, rollups, and activity refresh behavior.

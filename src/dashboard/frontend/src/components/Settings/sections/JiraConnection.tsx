@@ -33,6 +33,8 @@ import {
   type IntegrationsResponse,
   type JiraBindingsView,
 } from '../anywhere/integrationsApi';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const BUTTON_BASE = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted transition-colors disabled:opacity-50';
 const BUTTON = `${BUTTON_BASE} text-foreground`;
@@ -184,7 +186,7 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     if (only === undefined) {
       if (Date.now() >= started.expiresAt) {
         setWaiting(null);
-        setNote('The sign-in link expired. Choose Connect Jira to start again.');
+        setNote(`The sign-in link expired. Choose ${settingsPlaceLabel('tracker-keys-connect-jira')} to start again.`);
       } else if (asked) {
         setNote('No new sign-in yet. Finish on the Atlassian page, then check again.');
       }
@@ -268,8 +270,8 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-foreground">Jira Cloud</h3>
         {signedIn && available && (
-          <button type="button" className={sites.length === 0 ? PRIMARY_BUTTON : BUTTON} disabled={busy} onClick={() => void connect()}>
-            {sites.length === 0 ? 'Connect Jira' : 'Connect another site'}
+          <button type="button" {...settingsPlaceProps('tracker-keys-connect-jira')} className={sites.length === 0 ? PRIMARY_BUTTON : BUTTON} disabled={busy} onClick={() => void connect()}>
+            {sites.length === 0 ? settingsPlaceLabel('tracker-keys-connect-jira') : 'Connect another site'}
           </button>
         )}
       </div>

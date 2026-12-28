@@ -160,6 +160,64 @@ function costDatabase(): SqliteDatabase | null {
   return costDb;
 }
 
+/** `pan cost backfill` stores a request without a request id under no key, but with the time of its line. */
+function isStoredWithoutId(db: SqliteDatabase | null, record: CostEvent): boolean {
+  if (!db) return false;
+  try {
+    return db.prepare('SELECT 1 FROM cost_events WHERE session_id = ? AND request_id IS NULL AND model = ? AND ts = ? LIMIT 1')
+      .get(record.sessionId ?? null, record.model, Date.parse(record.ts)) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stores a request in the database and in the archive, each once, also when the transcript is read from its beginning
+ * again or another writer works beside this one. False: the archive could not be written. The row comes first (PAN-7828):
+ * the usage page counts every line of the archive, so only the writer whose row is new adds one.
+ */
+const recordOnce = (record: CostEvent, hasRequestId = true): boolean => {
+  const key = record.requestId;
+  const db = costDatabase();
+
+  if (!key) {
+    try {
+      appendCostEvent(record, { db });
+      return true;
+    } catch (err) {
+      console.error('[cost-events] archive append failed (retrying next run):', err);
+      return false;
+    }
+  }
+
+  // PAN-6221 D7: .seen, then cost_events, then the database row, then the archive line.
+  if (seenRequestIds.has(key)) return true;
+  if (isRequestRecorded(db, key) || (!hasRequestId && isStoredWithoutId(db, record))) {
+    seenRequestIds.add(key);
+    return true;
+  }
+  if (db) {
+    try {
+      // INSERT OR IGNORE returns false when another writer stored this key
+      // between the lookup and the insert: it is then a duplicate.
+      if (!insertCostEvent(record, db) && isRequestRecorded(db, key)) {
+        seenRequestIds.add(key);
+        return true;
+      }
+    } catch (err) {
+      console.error('[cost-events] SQLite insert failed (archive still written):', err);
+    }
+  }
+  try {
+    appendCostEvent(record, { db: null });
+  } catch (err) {
+    console.error('[cost-events] archive append failed (retrying next run):', err);
+    return false;
+  }
+  seenRequestIds.add(key);
+  return true;
+};
+
 // Read only NEW content from the transcript (efficient for large files)
 let fd: number;
 try {
@@ -171,6 +229,9 @@ try {
 const stat = fstatSync(fd);
 // Where the next run starts reading.
 let nextOffset = stat.size;
+// PAN-7828: a request has its own time, not the time at which it is read: after a gap that can be days later. A line
+// without a time (none in 500,000 measured ones) gets the time of the line before it, else the start of the transcript.
+let timeBefore = (lastOffset === 0 && stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime).toISOString();
 if (stat.size <= lastOffset) {
   closeSync(fd);
 } else {
@@ -195,27 +256,18 @@ if (stat.size <= lastOffset) {
     try {
       // The request, then its advisor calls (PAN-7459). PAN-6079: the hook's row
       // wins the request_id dedup, so it must carry the effort itself.
-      const extracted = extractCostEventsFromLine(line, { agentId, issueId, sessionType, sessionId });
+      const extracted = extractCostEventsFromLine(line, { agentId, issueId, sessionType, sessionId, messageIdFallback: 'main', timeWithout: timeBefore });
       for (const { warnings: _warnings, ...costEvent } of extracted) {
-        // Skip already-seen ids — transcript has multiple entries per API request (PAN-238).
-        // The cost correction sweep may have added a session's last reply before
-        // the session was resumed: it is then already in both stores (PAN-7459).
-        const key = costEvent.requestId;
-        if (key) {
-          if (seenRequestIds.has(key)) continue;
-          seenRequestIds.add(key);
-          if (isRequestRecorded(costDatabase(), key)) continue;
-        }
-        appendCostEvent({
+        recordOnce({
           ...costEvent,
-          ts: new Date().toISOString(),
           accountKey: accountKeyFromEnv(process.env, extracted[0]!.provider),
           ...(cavemanVariant ? { cavemanVariant } : {}),
-        }, { db: costDatabase() });
+        }, line.includes('"requestId"'));
       }
     } catch {
       // Skip malformed lines silently
     }
+    timeBefore = line.match(/"timestamp":"(\d{4}-[^"]+)"/)?.[1] ?? timeBefore;
   }
 }
 
@@ -236,58 +288,17 @@ try {
         sessionType,
         sessionId,
         messageIdFallback: true,
+        timeWithout: timeBefore,
       });
       let recorded = true;
       for (const { warnings: _warnings, ...costEvent } of extracted) {
-        recorded = recordSubagentEvent({
+        recorded = recordOnce({
           ...costEvent,
           accountKey: accountKeyFromEnv(process.env, extracted[0]!.provider),
           ...(cavemanVariant ? { cavemanVariant } : {}),
         }) && recorded;
       }
       return recorded;
-    };
-
-    const recordSubagentEvent = (record: CostEvent): boolean => {
-      const key = record.requestId;
-      const db = costDatabase();
-
-      if (!key) {
-        try {
-          appendCostEvent(record, { db });
-          return true;
-        } catch (err) {
-          console.error('[cost-events] subagent archive append failed (retrying next run):', err);
-          return false;
-        }
-      }
-
-      // D7: .seen, then cost_events, then the database row, then the archive line.
-      if (seenRequestIds.has(key)) return true;
-      if (isRequestRecorded(db, key)) {
-        seenRequestIds.add(key);
-        return true;
-      }
-      if (db) {
-        try {
-          // INSERT OR IGNORE returns false when another writer stored this key
-          // between the lookup and the insert: it is then a duplicate.
-          if (!insertCostEvent(record, db) && isRequestRecorded(db, key)) {
-            seenRequestIds.add(key);
-            return true;
-          }
-        } catch (err) {
-          console.error('[cost-events] subagent SQLite insert failed (archive still written):', err);
-        }
-      }
-      try {
-        appendCostEvent(record, { db: null });
-      } catch (err) {
-        console.error('[cost-events] subagent archive append failed (retrying next run):', err);
-        return false;
-      }
-      seenRequestIds.add(key);
-      return true;
     };
 
     // D16: on SubagentStop, drain the finished subagent's transcript first.

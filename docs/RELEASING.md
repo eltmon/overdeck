@@ -382,13 +382,20 @@ Either way: fix it on `main`, then cut the next version through `pan release sta
 
 ### The clean install is refused
 
-`scripts/clean-install-check.mjs` packs the package, installs it for real into an empty project and reads what npm says (PAN-7803). It runs in `pan release check`, and on CI on Linux and on a Mac when `package.json` or `bun.lock` changes. It refuses each `deprecated` line and each critical or high finding of `npm audit` that is not on its list. `overrides` in `package.json` do not help: they do not reach the person who installs the package.
+`scripts/clean-install-check.mjs` packs the package, installs it for real into an empty project and reads what npm says (PAN-7803). It runs in `pan release check`, and on CI on Linux and on a Mac when `package.json` or `bun.lock` changes. It refuses each `deprecated` line, each package that refuses the Node in use (`EBADENGINE`), and each critical or high finding of `npm audit` that is not on its list. It asks the registry the same about the packages that are built into `dist` ([docs/BUILD.md](BUILD.md), "Packages built into dist"), because `npm audit` does not see those. CI on Linux runs it a second time with Node 22.16.0, the lowest that `engines` promises, and there it also starts the installed package: the CLI, and the dashboard server until it shows its page (`--start`, only for CI). `overrides` in `package.json` do not help: they do not reach the person who installs the package.
 
 1. Find what brings the package: `npm ls <package>` in a folder where `@overdeck/core` is installed.
-2. Raise or replace that dependency, or move it to `devDependencies` when only the build needs it.
-3. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, or the GHSA id), `package`, `reason` and `date`.
+2. Raise or replace that dependency, or move it to `devDependencies` when only the build needs it. A line that ends in "built in" is about a package in `dist`: raise it in `package.json` or `bun.lock` and build again.
+3. An engine line: hold the package at a version that allows Node 22.16, or build it in, when it runs there. A higher minimum is the operator's decision.
+4. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, `engine`, or the GHSA id), `package`, `reason` and `date`. For a package that is built in, add `"bundled": true`. A row with `"lockOnly": true` is for a package that is in `bun.lock` and does not reach a user; it excuses nothing in the install or in `dist`.
 
 A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
+
+### A file is missing in the package
+
+The release packs `@overdeck/core` after the tests and stops when the tarball lacks one of the files in `scripts/package-files.mjs` (PAN-7828). CI does the same on a pull request that touches the build, and so does the clean install check. The build made the file, so look for a later step that removes it: `npm test` starts with `pretest`, which builds the CLI again and empties `dist/`. Put the folder on the list in `scripts/kept-dist.mjs`. To check a published version: `node scripts/clean-install-check.mjs --version X.Y.Z`.
+
+When you add a build step that puts something new into the package, add one of its files to `REQUIRED` in `scripts/package-files.mjs`.
 
 ### `pan release check` fails tests on the no-loss matrix
 

@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7794",
+  "created": "2026-12-28T18:22:34.740Z",
+  "updated": "2026-12-28T18:57:55.128Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "end-connection": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7794",
+      "claimedAt": "2026-12-28T18:22:34.740Z",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "end-connection.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "end-connection.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "end-connection.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "end-connection.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "end-connection.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "account-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7794",
+      "claimedAt": "2026-12-28T18:24:19.813Z",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "account-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "account-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "account-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "account-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "account-entry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:47.014Z"
+    },
+    "privacy-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7794",
+      "claimedAt": "2026-12-28T18:55:46.480Z",
+      "doneAt": "2026-12-28T18:57:55.128Z"
+    },
+    "privacy-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:57:55.128Z"
+    },
+    "privacy-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:57:55.128Z"
+    },
+    "privacy-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:57:55.128Z"
+    },
+    "privacy-text.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:57:55.128Z"
+    }
+  }
+}
