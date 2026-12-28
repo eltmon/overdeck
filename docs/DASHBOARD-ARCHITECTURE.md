@@ -3192,7 +3192,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 | 14 | otherwise | agent stopped | Idle | waiting |
 
 `deriveIssueState`'s fourth attention value, `work-not-started` (PAN-4399, a
-gave-up or stalled post-planning auto-start read from the workspace journal —
+gave-up, refused or stalled post-planning auto-start read from the workspace journal —
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
 here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and

@@ -4294,8 +4294,10 @@ the one tunable: a `handoff.deferred`/`.retried` entry reads as
 failed: <error>, retrying at HH:MM") after the first failed retry instead of
 after the two-hour window (PAN-6748), while the retries go on (a retry's own
 `skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
-`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
-reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` (the retries
+ran out) or `outcome: 'failed'` (a refusal no wait fixes, for example
+uncommitted files; PAN-7729) reads as `status: 'not-started'`, and one with
+`outcome: 'stood-down'` reads as nothing; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
 may simply not have produced a pane yet. A real accepted spawn is never
