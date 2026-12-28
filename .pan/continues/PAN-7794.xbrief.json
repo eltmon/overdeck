@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7794",
   "created": "2026-12-28T18:22:34.740Z",
-  "updated": "2026-12-28T18:24:15.835Z",
+  "updated": "2026-12-28T18:24:19.813Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "end-connection.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T18:24:15.835Z"
+    },
+    "account-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7794",
+      "claimedAt": "2026-12-28T18:24:19.813Z"
     }
   }
 }
