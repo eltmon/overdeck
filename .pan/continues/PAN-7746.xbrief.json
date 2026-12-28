@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7746",
+  "created": "2026-12-28T05:20:15.244Z",
+  "updated": "2026-12-28T05:20:15.244Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reason-on-server": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7746",
+      "claimedAt": "2026-12-28T05:20:15.244Z"
+    }
+  }
+}
