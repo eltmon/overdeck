@@ -346,6 +346,18 @@ export const BrowserOpenTabs = Schema.Struct({
 })
 export type BrowserOpenTabs = typeof BrowserOpenTabs.Type
 
+/** PAN-7711: a tab that Overdeck closed because its work was finished; the History sheet can reopen it. */
+export const BrowserClosedTab = Schema.Struct({
+  closedTabId: NonEmptyString,
+  /** A local document is a `file:///` address. */
+  url: Schema.String,
+  title: Schema.String,
+  profileId: NonEmptyString,
+  closedAt: Schema.String,
+  executionHost: BrowserExecutionHost,
+})
+export type BrowserClosedTab = typeof BrowserClosedTab.Type
+
 const BrowserTabEventBaseSchema = Schema.Struct({
   tabId: BrowserTabId,
   createdAt: Schema.String,

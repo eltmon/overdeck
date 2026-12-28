@@ -7,6 +7,7 @@
 import type {
   BrowserAppearance,
   BrowserDownloadItem,
+  BrowserExecutionHost,
   BrowserExtensionMenuItem,
   BrowserFindResult,
   BrowserGeneralSettings,
@@ -85,8 +86,18 @@ export interface BrowserChromeUi {
   readonly devtools: BrowserDevToolsUi
 }
 
+export interface BrowserNewTabOptions {
+  readonly background?: boolean
+  /** Absent: the owner's profile. */
+  readonly profileId?: string
+  /** Absent: the owner's machine. */
+  readonly executionHost?: BrowserExecutionHost
+  /** Runs once the tab is open; never after a refused open. */
+  readonly onOpened?: () => void
+}
+
 export interface BrowserChromeActions {
-  newTab(url?: string, options?: { readonly background?: boolean }): void
+  newTab(url?: string, options?: BrowserNewTabOptions): void
   activateTab(tabId: string): void
   closeTab(tabId: string): void
   reopenClosedTab(): void

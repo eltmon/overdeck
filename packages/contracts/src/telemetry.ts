@@ -261,6 +261,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/captures/:name",
   "/api/browser/captures/:name/reveal",
   "/api/browser/captures/prune",
+  "/api/browser/closed-tabs",
+  "/api/browser/closed-tabs/:closedTabId",
   "/api/browser/cookie-import/:checkId",
   "/api/browser/cookie-import/:checkId/run",
   "/api/browser/cookie-import/check",
