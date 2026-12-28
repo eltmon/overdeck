@@ -169,4 +169,37 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
 
     expect(await screen.findByText('Showing the first 1000 members')).toBeInTheDocument();
   });
+
+  describe('on a Slack install (PAN-6603)', () => {
+    const SLACK: IntegrationInstallRow = { ...INSTALL, provider: 'slack', workspaceId: 'T0123ABCD', allowlist: [] };
+
+    it('allows a person with one POST to the slack path', async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(jsonResponse(200, String(url).endsWith('/members') ? MEMBERS : { installs: [SLACK] })));
+      renderEditor(SLACK);
+
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      await user.click(await screen.findByRole('button', { name: 'Allow Dev Patel' }));
+
+      await waitFor(() => expect(onInstalls).toHaveBeenCalledTimes(1));
+      expect(memberCalls().map(([url]) => String(url))).toEqual(['/api/anywhere/integrations/slack/T0123ABCD/members']);
+      expect(postCalls()).toHaveLength(1);
+      expect(postCalls()[0]?.[0]).toBe('/api/anywhere/integrations/slack/T0123ABCD/allowlist');
+      expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [{ id: 'u-dev', name: 'Dev Patel' }], remove: [] });
+    });
+
+    it('names Slack on another machine, and points to the CLI when the list is cut off', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderEditor({ ...SLACK, target: { thisMachine: false, label: 'laptop' } });
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      expect(screen.getByTestId('integration-members-elsewhere')).toHaveTextContent('Only laptop can read the Slack member list. Open Settings there to add people.');
+      unmount();
+
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { ...MEMBERS, truncated: true })));
+      renderEditor(SLACK);
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      expect(await screen.findByText('Showing only some of the people. Add anyone else with pan integrations allow <member id> --name <name>.')).toBeInTheDocument();
+    });
+  });
 });

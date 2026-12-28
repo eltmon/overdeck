@@ -18,6 +18,8 @@ import {
   PipelineMembershipUnavailableError,
   PIPELINE_PROJECT_CONCURRENCY,
 } from '../../../src/lib/pipeline-membership-gather.js';
+import { resetSecondTriesForTests } from '../../../src/lib/github-quota/second-try.js';
+import { asAsked, NetworkPausedError } from '../../../src/lib/network/network-call.js';
 import { shouldRefreshMembershipForResourceRefresh } from '../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 
 describe('pipeline membership service', () => {
@@ -376,5 +378,52 @@ describe('pipeline membership service', () => {
     await result;
 
     expect(maxActive).toBe(PIPELINE_PROJECT_CONCURRENCY);
+  });
+});
+
+describe('refused by the limit for looks (PAN-7668)', () => {
+  const gitHub = (path: string) => ({ name: path, path, github_repo: `o${path}`, issue_prefix: 'PAN' });
+  const refusal = () => new PipelineMembershipUnavailableError('forge_transient', 'not asked', { cause: new NetworkPausedError('api.github.com', 'budget', Date.now() + 40_000) });
+  const service = (gather: () => Promise<[]>) => createPipelineMembershipService({ gather, now: Date.now });
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
+  afterEach(() => { resetSecondTriesForTests(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it('no read of the page asks before the named time, and then all refused projects are asked about', async () => {
+    const projects = [gitHub('/refused-a'), gitHub('/refused-b')];
+    let refusals = 2;
+    const gather = vi.fn(async (): Promise<[]> => { if (refusals > 0) { refusals -= 1; throw refusal(); } return []; });
+    // A page that opens cold is not held until then.
+    expect((await getPipelineMembershipSnapshotsForResourceDiscovery(projects, service(gather))).every(({ error }) => error)).toBe(true);
+    for (let read = 0; read < 13; read += 1) { getPipelineMembershipSnapshotsForProjects(projects, service(gather)); await vi.advanceTimersByTimeAsync(3_000); }
+    expect(gather).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(gather).toHaveBeenCalledTimes(4);
+    expect(readPipelineMembershipSnapshotsForProjects(projects).every(({ memberships }) => memberships !== undefined)).toBe(true);
+  });
+
+  it('refused twice it waits for the next read after the second named time', async () => {
+    const projects = [gitHub('/refused-c')];
+    const gather = vi.fn(async (): Promise<[]> => { throw refusal(); });
+    getPipelineMembershipSnapshotsForProjects(projects, service(gather));
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(gather).toHaveBeenCalledTimes(2);
+    getPipelineMembershipSnapshotsForProjects(projects, service(gather));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(gather).toHaveBeenCalledTimes(2);
+    getPipelineMembershipSnapshotsForProjects(projects, service(gather));
+    expect(gather).toHaveBeenCalledTimes(3);
+  });
+
+  it('the page of a person, and an event, do not wait for it', async () => {
+    const projects = [gitHub('/refused-d')];
+    const gather = vi.fn(async (): Promise<[]> => []).mockRejectedValueOnce(refusal());
+    getPipelineMembershipSnapshotsForProjects(projects, service(gather));
+    await vi.advanceTimersByTimeAsync(1);
+    await asAsked(() => getPipelineMembershipSnapshotsForResourceDiscovery(projects, service(gather)));
+    expect(gather).toHaveBeenCalledTimes(2);
+    gather.mockRejectedValueOnce(refusal());
+    await refreshMembershipSnapshotsForProjects(projects, service(gather));
+    await refreshMembershipSnapshotsForProjects(projects, service(gather));
+    expect(gather).toHaveBeenCalledTimes(4);
   });
 });

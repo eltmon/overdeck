@@ -1,0 +1,202 @@
+{
+  "id": "2026-12-27-finish-the-software-factory-campaign",
+  "name": "Finish the software factory campaign",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6601",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:36:51.260Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6602",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [
+        "PAN-6601"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:36:56.494Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6603",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [
+        "PAN-6601"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:01.748Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6604",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [
+        "PAN-6602",
+        "PAN-6603"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:06.571Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7672",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [
+        "PAN-6602",
+        "PAN-6603"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:11.300Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6605",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:15.909Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6619",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:20.584Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7673",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [
+        "PAN-6605"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:37:25.190Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7675",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [
+        "PAN-6604"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:43:03.946Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7676",
+      "lane": "A",
+      "order": 10,
+      "prereqs": [
+        "PAN-7721"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:43:08.997Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7694",
+      "lane": "A",
+      "order": 11,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T23:26:50.350Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7717",
+      "lane": "A",
+      "order": 12,
+      "prereqs": [
+        "PAN-7672"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:25.567Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7718",
+      "lane": "A",
+      "order": 13,
+      "prereqs": [
+        "PAN-7717"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:29.978Z",
+      "addedBy": "planning-pan-7672"
+    },
+    {
+      "issue": "PAN-7719",
+      "lane": "A",
+      "order": 14,
+      "prereqs": [
+        "PAN-7718"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:36.445Z",
+      "addedBy": "planning-pan-7672"
+    },
+    {
+      "issue": "PAN-7720",
+      "lane": "A",
+      "order": 15,
+      "prereqs": [
+        "PAN-7717",
+        "PAN-7718",
+        "PAN-7694"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:41.653Z",
+      "addedBy": "planning-pan-7672"
+    },
+    {
+      "issue": "PAN-7721",
+      "lane": "A",
+      "order": 16,
+      "prereqs": [
+        "PAN-7719",
+        "PAN-7720"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:46.863Z",
+      "addedBy": "planning-pan-7672"
+    }
+  ],
+  "createdAt": "2026-12-27T22:36:45.048Z",
+  "updatedAt": "2026-12-28T01:18:52.811Z"
+}

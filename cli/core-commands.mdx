@@ -327,6 +327,38 @@ pan browser extension list                                 # --tab <tabId>, --js
 pan browser extension reload <id>                          # restarts it from its installed folder
 ```
 
+## pan council
+
+Asks two to five models of different makers the same question and collects their answers. [Council](/features/council) explains how models are chosen and what the agent does with the answers. In a conversation, use `/pan-council`.
+
+```bash
+pan council members --count 4
+pan council start --issue PAN-123 --brief question.md --quote plan.md
+pan council start --project overdeck --brief question.md --models <model>,<model>
+pan council wait 20261227-0a1b --timeout 540
+pan council save 20261227-0a1b --file answer.md
+```
+
+| Command | What it does | Options |
+| --- | --- | --- |
+| `pan council members` | Lists the models a council would ask, with maker, harness and reason; starts nothing | `--models <ids>`, `--count <n>`, `--json` |
+| `pan council start` | Prints that list, starts every member read-only on one commit, and prints the council id to stdout | `--brief <file>` (required), `--quote <file>` (repeatable), `--issue <id>`, `--project <key>`, `--title <text>`, `--kind question\|review`, `--score`, `--at <ref>`, `--models <ids>`, `--count <n>`, `--parent <id>` |
+| `pan council wait <id>` | Waits for every member, then prints the answers, the reason for each missing one, and the costs | `--timeout <seconds>` |
+| `pan council round <id>` | Shows each member the others' answers without names and asks again | `--brief <file>`, `--at <ref>` (reviews only) |
+| `pan council show <id>` | Shows members, rounds, answers and costs as they are now | `--json` |
+| `pan council save <id>` | Saves question, answer, members, costs and raw answers in the project's `.pan/notes/`, then stops the members | `--file <file>` (required) |
+| `pan council list` | Lists councils, saved ones with their file, newest first | `--issue <id>`, `--project <key>`, `--json` |
+| `pan council stop <id>` | Stops the members and removes their copy of the code; answers stay | none |
+
+`--models` and `--count` take two to five and cannot be combined. `start` and `round` are refused in pipeline agents and in the Flywheel.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done; for `wait`, at least one member answered and none is still working. |
+| 1 | An error, for example no maker is connected or no member started. |
+| 2 | `wait` only: no member answered. |
+| 3 | `wait` only: the timeout passed and a member is still working. |
+
 ## pan pr wait
 
 Blocks until a pull request meets a condition. The dashboard does the waiting on GitHub webhooks, so the command never polls GitHub. It prints a line when the pull request changes and one final line.

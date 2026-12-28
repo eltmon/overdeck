@@ -18,6 +18,7 @@ const {
   mockGetProjectSync,
   mockFindProjectByPathSync,
   mockListProjectsSync,
+  mockListProjectsAsync,
   mockGetProjectPanPaths,
   mockStartFlywheelRun,
   mockBackfillUnknownOrderIssues,
@@ -26,6 +27,7 @@ const {
   mockGetProjectSync: vi.fn(),
   mockFindProjectByPathSync: vi.fn(),
   mockListProjectsSync: vi.fn(),
+  mockListProjectsAsync: vi.fn(),
   mockGetProjectPanPaths: vi.fn(),
   mockStartFlywheelRun: vi.fn(),
   mockBackfillUnknownOrderIssues: vi.fn(async () => {}),
@@ -61,6 +63,7 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => {
     getProjectSync: mockGetProjectSync,
     findProjectByPath: mockFindProjectByPathSync,
     listProjectsSync: mockListProjectsSync,
+    listProjectsAsync: mockListProjectsAsync,
   };
 });
 
@@ -204,6 +207,7 @@ beforeEach(() => {
   mockGetProjectSync.mockReset().mockReturnValue(null);
   mockFindProjectByPathSync.mockReset().mockReturnValue(null);
   mockListProjectsSync.mockReset().mockReturnValue([]);
+  mockListProjectsAsync.mockReset().mockResolvedValue([]);
   // Default to a throwaway plan home so an unconfigured resolution path can
   // never fall through to the repo's own `.pan/`.
   defaultPanHome = mkdtempSync(join(tmpdir(), 'pan-orders-default-'));
@@ -802,6 +806,37 @@ describe('/api/orders routes', () => {
       body: { project: 'unnamed-key', projectName: null, books: [{ project: 'unnamed-key', projectName: null }] },
     });
     projectNames.clear();
+  });
+
+  it('answers all=1 for all projects and hides items from a restricted caller', async () => {
+    const configs = ['gotu', 'krux'].map((key) => ({ name: key.toUpperCase(), path: gitFixture() }) as ProjectConfig);
+    const [gotu, krux] = configs as [ProjectConfig, ProjectConfig];
+    mockGetProjectSync.mockImplementation((key: string) => ({ gotu, krux })[key] ?? null);
+    mockGetProjectPanPaths.mockImplementation((path: string) => panPaths(path));
+    mockListProjectsAsync.mockResolvedValue([{ key: 'gotu', config: gotu }, { key: 'krux', config: krux }]);
+    const setup = makeOrdersRouteLayer({ issueLookup: openIssues });
+    for (const key of ['gotu', 'krux']) {
+      const id = `2026-07-18-${key}`;
+      await requestOrdersRoute(setup, `/api/orders?project=${key}`, mutation('POST', { id, name: key }));
+      await requestOrdersRoute(setup, `/api/orders/${id}/items?project=${key}`, mutation('POST', { items: [{ issue: `${key}-1`, lane: 'A' }] }));
+    }
+
+    const open = await requestOrdersRoute(makeOrdersRouteLayer({ readScope: () => null }), '/api/orders?all=1');
+    const restricted = makeOrdersRouteLayer({ readScope: () => ({ readable: new Set() }) });
+    const hidden = await requestOrdersRoute(restricted, '/api/orders?all=1');
+    const single = await requestOrdersRoute(restricted, '/api/orders?project=krux');
+
+    expect(open).toMatchObject({ status: 200, body: { reading: 0, failed: [], books: [
+      { project: 'gotu', projectName: 'GOTU', items: [{ issue: 'GOTU-1', lane: 'A', addedBy: expect.any(String) }] },
+      { project: 'krux', projectName: 'KRUX', items: [{ issue: 'KRUX-1', lane: 'A' }] },
+    ] } });
+    const rows = hidden.body['books'] as Array<Record<string, unknown>>;
+    expect(rows.map((row) => row['items'])).toEqual([
+      [{ issue: 'GOTU-1', status: 'open', waitingReason: 'The order book is not queued yet' }],
+      [{ issue: 'KRUX-1', status: 'open', waitingReason: 'The order book is not queued yet' }],
+    ]);
+    expect(rows[1]!['items']).toEqual((single.body['books'] as Array<Record<string, unknown>>)[0]!['items']);
+    expect(rows[1]!['progress']).toMatchObject({ items: [] });
   });
 
   it('rejects an unknown ?project= key with 400 across GET and mutation routes', async () => {

@@ -49,13 +49,9 @@ export async function wipeCommand(issueId: string, options: WipeOptions): Promis
     try {
       const yaml = await import('js-yaml');
       const projectsConfig = yaml.load(readFileSync(projectsYamlPath, 'utf-8')) as any;
-      for (const [, config] of Object.entries(projectsConfig.projects || {})) {
-        const projConfig = config as any;
-        if (getIssuePrefix(projConfig)?.toUpperCase() === prefix) {
-          projectPath = projConfig.path;
-          break;
-        }
-      }
+      const configs = Object.values(projectsConfig.projects || {}) as any[];
+      projectPath = (configs.find((config) => getIssuePrefix(config)?.toUpperCase() === prefix)
+        ?? configs.find((config) => config.issue_prefixes?.some((entry: string) => entry.toUpperCase() === prefix)))?.path;
     } catch {
       // Ignore YAML parse errors
     }

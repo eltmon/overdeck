@@ -7,6 +7,7 @@ vi.mock('../../../../src/lib/overdeck/github-listing-repos.js', async (original)
   ...(await original<typeof import('../../../../src/lib/overdeck/github-listing-repos.js')>()), gitHubRepoForListing: mocks.repo,
 }));
 
+import { asAsked, isDeliberate, NetworkPausedError } from '../../../../src/lib/network/network-call.js';
 import {
   keepSubstrateIssues, listSubstrateIssues, resetSubstrateIssuesForTests, SUBSTRATE_ASK_MS, SUBSTRATE_READ_ALL_MS, SUBSTRATE_RETRY_MS,
 } from '../../../../src/lib/flywheel/substrate-issues.js';
@@ -38,6 +39,38 @@ beforeEach(() => {
 });
 afterEach(() => { keepSubstrateIssues(null); vi.useRealTimers(); });
 afterAll(() => { uptime.mockRestore(); });
+
+describe('a person opens the page while the look of a tab is refused (PAN-7668)', () => {
+  let asked: number;
+  beforeEach(() => {
+    asked = 0;
+    mocks.ask.mockImplementation(async () => {
+      if (!isDeliberate()) throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 30_000);
+      asked += 1;
+      return page([issue(1), issue(2)]);
+    });
+  });
+
+  it('nothing is known yet: the page asks itself, once for two of them', async () => {
+    const tab = listSubstrateIssues('/p', SINCE);
+    const people = [asAsked(() => listSubstrateIssues('/p', SINCE)), asAsked(() => listSubstrateIssues('/p', SINCE))];
+    await expect(tab).rejects.toThrow('not asked');
+    expect((await Promise.all(people)).map(({ issues }) => issues.length)).toEqual([2, 2]);
+    expect(asked).toBe(1);
+  });
+
+  it('something is known: a tab waits for its turn, and the page of a person brings the new ones', async () => {
+    await asAsked(() => read());
+    await vi.advanceTimersByTimeAsync(SUBSTRATE_ASK_MS);
+    await read();
+    const calls = mocks.ask.mock.calls.length;
+    await read();
+    expect(mocks.ask).toHaveBeenCalledTimes(calls);
+    await asAsked(() => read());
+    expect(asked).toBe(2);
+    expect((await listSubstrateIssues('/p', SINCE)).asOf).toBeGreaterThan(START);
+  });
+});
 
 describe('listSubstrateIssues', () => {
   it('asks nothing for an hour, also after a restart, and says how old the list is', async () => {

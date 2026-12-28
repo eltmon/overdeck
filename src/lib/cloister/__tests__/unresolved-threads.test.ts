@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('../../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: ask }));
 
+import { keepContextInFakeTimers } from '../../../../tests/helpers/timers-with-context.js';
 import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../../github-state/local-state.js';
-import { NetworkPausedError } from '../../network/network-call.js';
+import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
+import { asAsked, isDeliberate, NetworkPausedError } from '../../network/network-call.js';
 import {
   keepThreadCounts, listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests,
   UNRESOLVED_THREADS_MAX_AGE_MS, UNRESOLVED_THREADS_TTL_MS,
@@ -23,8 +25,8 @@ async function read(repo = 'o/a'): Promise<Array<[number, number]>> {
   return [...await counts];
 }
 
-beforeEach(() => { vi.useFakeTimers(); ask.mockReset(); resetUnresolvedThreadsForTests(); keepThreadCounts(null); });
-afterEach(() => { keepThreadCounts(null); vi.useRealTimers(); });
+beforeEach(() => { vi.useFakeTimers(); keepContextInFakeTimers(); ask.mockReset(); resetUnresolvedThreadsForTests(); keepThreadCounts(null); });
+afterEach(() => { keepThreadCounts(null); resetSecondTriesForTests(); vi.useRealTimers(); });
 
 describe('listUnresolvedThreadCounts (PAN-4753 WI-7)', () => {
   it('counts unresolved threads per PR and omits PRs with none', async () => {
@@ -166,5 +168,72 @@ describe('with the local GitHub state (PAN-7600)', () => {
     await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
     await read();
     expect(await read()).toEqual([]);
+  });
+});
+
+describe('refused by the limit for looks (PAN-7668)', () => {
+  const refused = () => new NetworkPausedError('api.github.com', 'budget', Date.now() + 30_000);
+
+  it('asks once more at the named time, for all refused repos together, and shows the last counts until then', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]]), repository([2, [false]])));
+    await Promise.all([read('o/a'), read('o/b')]);
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockRejectedValueOnce(refused()).mockResolvedValue(answer(repository([1, [false, false]]), repository([2, []])));
+    await Promise.all([read('o/a'), read('o/b')]);
+    for (let look = 0; look < 5; look += 1) expect(await read('o/a')).toEqual([[1, 1]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(36_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect([await read('o/a'), await read('o/b')]).toEqual([[[1, 2]], []]);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('refused twice it waits for its next turn', async () => {
+    ask.mockImplementation(async () => { throw refused(); });
+    await read();
+    await vi.advanceTimersByTimeAsync(36_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    for (let look = 0; look < 5; look += 1) { await read(); await vi.advanceTimersByTimeAsync(20_000); }
+    expect(ask).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['while the look of a tab is under way', 'after it was refused'])('a person who opens the page %s gets fresh counts, with one question', async (when) => {
+    ask.mockResolvedValue(answer(repository([1, [false]])));
+    await read();
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    let asked = 0;
+    ask.mockImplementation(async () => {
+      if (!isDeliberate()) throw refused();
+      asked += 1;
+      return answer(repository([1, [false, false, false]]));
+    });
+    const tab = listUnresolvedThreadCounts('o/a');
+    if (when === 'after it was refused') await vi.advanceTimersByTimeAsync(200);
+    const people = [asAsked(() => listUnresolvedThreadCounts('o/a')), asAsked(() => listUnresolvedThreadCounts('o/a'))];
+    await vi.advanceTimersByTimeAsync(400);
+    expect((await Promise.all(people)).map((counts) => [...counts])).toEqual([[[1, 3]], [[1, 3]]]);
+    expect([...await tab]).toEqual([[1, 1]]);
+    expect(asked).toBe(1);
+  });
+
+  it('the question of a person does not leave with one that a tab gathers for another repo', async () => {
+    ask.mockImplementation(async () => { if (!isDeliberate()) throw refused(); return answer(repository([1, [false]])); });
+    const tab = listUnresolvedThreadCounts('o/b');
+    const page = asAsked(() => listUnresolvedThreadCounts('o/a'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect([[...await page], [...await tab]]).toEqual([[[1, 1]], []]);
+  });
+
+  it('a page does not wait long for a GitHub that is silent', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]])));
+    await read();
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockRejectedValueOnce(refused()).mockReturnValue(new Promise(() => undefined));
+    await read();
+    const page = asAsked(() => listUnresolvedThreadCounts('o/a'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect([...await page]).toEqual([[1, 1]]);
   });
 });

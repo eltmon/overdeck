@@ -1,0 +1,351 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7699: A revoked or lost phone keeps its name and push token on overdeck.ai until the account is deleted",
+    "updated": "2026-12-28T00:56:43.313Z"
+  },
+  "plan": {
+    "id": "pan-7699",
+    "title": "A revoked or lost phone keeps its name and push token on overdeck.ai until the account is deleted",
+    "status": "running",
+    "uid": "40af6512-ca84-4d8b-8f2f-a5ee1b40821f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T00:55:00Z",
+    "updated": "2026-12-28T00:56:43.313Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7699",
+        "label": "PAN-7699",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "privacy",
+      "overdeck-ai",
+      "connect-service",
+      "account-service",
+      "mcp-connector"
+    ],
+    "narratives": {
+      "Problem": "Revoking a phone or a bot on overdeck.ai ends its token but leaves its name, key and push token in the account's directory until the account is deleted.",
+      "Proposal": "The directory deletes the client rows of a revoked device, the account service repeats unconfirmed and older revocations every hour, and a bot that was disconnected on its machine deletes its own record.",
+      "NonGoals": "- No deploy, no remote D1 migration and no remote D1 query by the work agent: the rollout waits for one yes of the operator together with PAN-7698.\n- No edit under docs/legal/ and no edit of apps/mobile/store/privacy-app.html; the pull request body quotes the replacement text for the privacy page.\n- No source change in apps/mobile (tests only), so no new build of the phone app.\n- No frame or route that lets a machine delete the record of another device (PAN-5888).\n- /revoke-device does not delete or change machines rows; the account page's Remove does that.\n- The device re-check of the connect Worker does not delete rows: its outcome 'revoked' also covers rotated tokens and failed checks.\n- No automatic deletion of phones or bots that are only inactive and were not revoked.\n- No new list of phones on the account page; phones already stand under Devices.\n- The 90-day purge of revoked devices and the account deletion job stay as they are (PAN-7698)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The hourly cron of the account Worker cleans up old rows and retries failed pushes, with a new nullable column on devices.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Disconnect is covered by the bot itself, not by a new machine frame.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The two client limit messages change.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The privacy page is not edited in this pull request; its body carries the new sentences.",
+        "rationale": "PRD D-8, and the operator's comment of 2026-12-28 on the issue"
+      },
+      {
+        "summary": "The rollout is documented and prepared, not executed.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The bot part stays in this issue instead of a sibling issue.",
+        "rationale": "The comment on the issue names Disconnect as the same defect, and the operator asked to fix it now."
+      }
+    ],
+    "items": [
+      {
+        "id": "revoke-deletes-client",
+        "title": "Revoking a device deletes its client record in the directory",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7699",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/client-state.ts",
+            "services/connect/src/directory.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/__tests__/connect.test.ts",
+            "tests/unit/services/connect/client-state.test.ts",
+            "tests/unit/services/connect/directory-revoke-device.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/phone-app.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/client-state.test.ts tests/unit/services/connect/directory-revoke-device.test.ts packages/contracts/src/__tests__/connect.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "client-state.test.ts, directory-revoke-device.test.ts, connect.test.ts and miniflare.test.ts pass",
+            "the connect type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "account-confirms-forget"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7699.md: /revoke-device deletes the client rows of the device through the client reducer, before it closes sockets, and answers with the number deleted."
+        },
+        "items": [
+          {
+            "id": "revoke-deletes-client.ac1",
+            "title": "Given a phone or a connector with rows in clients, client_activities, activity_reports and held_prefs and no open socket, when POST /revoke-device names its device, then the directory deletes its rows in all four tables, returns { closed: 0, forgotten: 1 }, and preserves the rows of every other client and machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revoke-deletes-client.ac2",
+            "title": "Given the same client with an open socket, when its device is revoked and webSocketClose then runs, then the socket closes with 4001 and no clients row exists afterwards, also in a new DirectoryHost that loads the same storage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revoke-deletes-client.ac3",
+            "title": "Given POST /revoke-device with deviceId null, then the directory deletes the rows of every client of the account and preserves the machines rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revoke-deletes-client.ac4",
+            "title": "Given a device that was just revoked, when a hello-client arrives on its old socket or a new socket upgrade arrives with its identity, then the directory writes no clients row and the upgrade returns 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revoke-deletes-client.ac5",
+            "title": "The directory sends a sixth phone and an eleventh connector the two limit messages of PRD WI-1, which name the account page, and the /revoke-device row in docs/CONNECT-SERVICE.md shows what it deletes and what it returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-confirms-forget",
+        "title": "The account service confirms, retries and cleans up the records of revoked devices",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7699",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/migrations/0015_device_directory_forgotten.sql",
+            "services/account/src/directory-forget.ts",
+            "services/account/src/directory-view.ts",
+            "services/account/src/devices.ts",
+            "services/account/src/grants.ts",
+            "services/account/src/maintenance.ts",
+            "tests/unit/services/account/directory-forget.test.ts",
+            "tests/unit/services/account/device-revocation-push.test.ts",
+            "tests/unit/services/account/schema.test.ts",
+            "tests/unit/services/account/maintenance.test.ts",
+            "apps/mobile/src/shell/__tests__/signOut.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/directory-forget.test.ts tests/unit/services/account/device-revocation-push.test.ts tests/unit/services/account/schema.test.ts tests/unit/services/account/maintenance.test.ts tests/unit/services/account/directory-view.test.ts",
+            "npx vitest run tests/integration/services/account/miniflare.test.ts",
+            "npm --prefix apps/mobile test -- src/shell/__tests__/signOut.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "the five account unit test files pass",
+            "the account miniflare test passes with the new migration",
+            "signOut.test.ts passes",
+            "the account type-check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7699.md: record which revoked devices the directory confirmed, and push the others from the hourly cron."
+        },
+        "items": [
+          {
+            "id": "account-confirms-forget.ac1",
+            "title": "Given a revoke whose directory answer has a number in forgotten, then the account service persists directory_forgotten_at on the device; given an answer of only { closed: 1 } or a failed push, then the column stays NULL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-confirms-forget.ac2",
+            "title": "Given a device revoked before this change (directory_forgotten_at NULL) or one whose push failed, when the hourly maintenance runs, then it sends POST /revoke-device with that device id and persists directory_forgotten_at once confirmed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-confirms-forget.ac3",
+            "title": "Given 26 waiting devices, when maintenance runs, then it sends 25 pushes and leaves one for the next run; one failing account does not stop the other pushes; devices with revoked_by account-deletion are never pushed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-confirms-forget.ac4",
+            "title": "Given a phone whose directory socket is not online, when it signs out, then the app sends DELETE /v1/devices/<its id>, and the account service sends POST /revoke-device for that id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-confirms-forget.ac5",
+            "title": "The Deploy section of docs/ACCOUNT-SERVICE.md contains the rollout order (migration, connect Worker, account Worker), the query that returns 0 when the cleanup is finished, and the date 2027-02-01 before which it must be live; the revocation paragraph covers the hourly retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-forgets-itself",
+        "title": "A bot that was disconnected on its machine deletes its own record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7699",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/channel-api.ts",
+            "src/lib/mcp/connector/serve.ts",
+            "tests/unit/lib/mcp/connector/channel-api.test.ts",
+            "tests/unit/lib/mcp/connector/serve.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/BotsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/BotsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx",
+            "configuration/bots.mdx",
+            "changelog.d/pan-7699.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/channel-api.test.ts tests/unit/lib/mcp/connector/serve.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/BotsPanel.test.tsx src/components/bots/__tests__/BotRow.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "channel-api.test.ts and serve.test.ts pass",
+            "BotsPanel.test.tsx and BotRow.test.tsx pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7699.md: serve sends forget-client when its machine has refused its link key for 5 minutes, and the dialogs name Revoke for a bot that no longer runs."
+        },
+        "items": [
+          {
+            "id": "bot-forgets-itself.ac1",
+            "title": "Given a running pan mcp connector serve whose machine has refused its link key with unknown-peer in every round for 5 minutes, then it sends forget-client to the directory, prints the removal text of PRD WI-3 once, and stops asking the machine once the directory has closed the socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-forgets-itself.ac2",
+            "title": "Given refusals that end within 5 minutes, refusals separated by a time in which the machine was offline, or rounds that end in identity-refused or unreachable, then serve sends no forget-client and the link retries as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-forgets-itself.ac3",
+            "title": "Given pan mcp connector connect or logout, whose link has no onRemoved, then an unknown-peer refusal returns the same code and error text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-forgets-itself.ac4",
+            "title": "The Remove dialog of a connector and the Disconnect dialog of a connector show the texts of PRD WI-3 with account.overdeck.ai/account, and the Disconnect dialog of a hosted sign-in shows its text unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-forgets-itself.ac5",
+            "title": "The section 'Remove a bot' in configuration/bots.mdx shows when the record of a removed bot on overdeck.ai goes, and that Revoke on the account page deletes it for a bot that no longer runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "revoke-deletes-client",
+        "to": "account-confirms-forget",
+        "type": "informs"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The code change is about 250 lines in 10 source files. The surface counts high because two Workers, their contract, the bot connector and two dialogs each bring their own tests and docs. Splitting it would leave the promise 'a revoked or disconnected client is gone' half true between two pull requests, while the operator asked for one fix and one rollout.",
+      "canonicalFilename": "2026-12-28-PAN-7699-a-revoked-or-lost-phone-keeps-its-name-and-push-token-on-overdeck-ai-until-the-account-is-deleted.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -56,6 +56,8 @@ describe('isValidAgentDirectoryName', () => {
   it('accepts rally-format directories', () => {
     expect(isValidAgentDirectoryName('agent-f29698')).toBe(true);
     expect(isValidAgentDirectoryName('agent-us12345')).toBe(true);
+    expect(isValidAgentDirectoryName('agent-us100-review')).toBe(true);
+    expect(isValidAgentDirectoryName('agent-us100-slot-2')).toBe(true);
   });
 
   it('accepts durable planning directories', () => {
@@ -204,6 +206,16 @@ describe('findOrphanedAgentDirs', () => {
     expect(result.map((d) => d.name)).toEqual(['work-pan-208']);
     expect(isExternalAgentDirectory('ext-codex-plugin-x')).toBe(true);
     expect(isExternalAgentDirectory('agent-pan-1')).toBe(false);
+  });
+
+  it('keeps a worker directory without an issue id', async () => {
+    vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
+
+    mkdirSync(join(TEST_DIR, 'agent-council_overdeck-worker-1'), { recursive: true });
+    mkdirSync(join(TEST_DIR, 'work-pan-208'), { recursive: true });
+
+    const result = await findOrphanedAgentDirs(TEST_DIR);
+    expect(result.map((d) => d.name)).toEqual(['work-pan-208']);
   });
 
   it('preserves ended planning directories as durable history', async () => {

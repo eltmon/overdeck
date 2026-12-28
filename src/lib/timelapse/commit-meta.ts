@@ -13,12 +13,13 @@ import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../git/folder-git.js';
 import { attributeCommit, type CommitAttribution } from '../overdeck/project-changes.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
 // Copied from src/lib/cloister/factory-release-git.ts (release tooling, not imported):
 // merged PRs on main are squash commits titled `PAN-<n>: <title> (#<pr>)`.
-const ISSUE_PATTERN = /^([A-Z]+-\d+)[:\s]/;
+const ISSUE_PATTERN = new RegExp(`^(${RALLY_ID}(?=:)|[A-Z]+-\\d+)[:\\s]`);
 const PR_PATTERN = /\(#(\d+)\)\s*$/;
 
 const RECORD_SEPARATOR = '\x1e';

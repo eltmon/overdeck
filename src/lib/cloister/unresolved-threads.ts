@@ -14,28 +14,37 @@
  *
  * Never fails the board: without an answer the last counts stay, and a repo that
  * was never read has none.
+ *
+ * PAN-7668: when the limit for looks refused it, it is asked once more at the time that the limit named. A person who
+ * opens the board does not wait for that: the page asks itself.
  */
 import { githubGraphqlPartial } from '../github-quota/graphql-partial.js';
+import { askOnceMore, limitRefusedUntil } from '../github-quota/second-try.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import type { KeptAnswers } from '../kept-answers.js';
-import { withNetworkLane } from '../network/network-call.js';
+import { isDeliberate, withNetworkLane } from '../network/network-call.js';
 
 /** How long one repo's thread counts are served before the forge is read again. */
 export const UNRESOLVED_THREADS_TTL_MS = 2 * 60_000;
 export const UNRESOLVED_THREADS_MAX_AGE_MS = 30 * 60_000;
 /** The projects of a board ask within a moment of each other, so that one question holds them all. */
 const ASK_TOGETHER_MS = 100;
+/** So long the page of a person waits for counts that a look did not get. */
+const PERSON_WAIT_MS = 2_000;
 
 type Counts = ReadonlyMap<number, number>;
-/** `prs`: the open PRs and when each changed. `events`: how many thread events had come when it was read. `isLost`: GitHub gave no answer, and the counts are older. */
-interface Known { prs: string; events: number; at: number; counts: Counts; isLost?: boolean }
+/** `prs`: the open PRs and when each changed. `events`: how many thread events had come when it was read. `isLost`: GitHub gave no answer, and the counts are older. `isRefused`: the limit for looks was the reason, and `againAt` is the second try. */
+interface Known { prs: string; events: number; at: number; counts: Counts; isLost?: boolean; isRefused?: boolean; againAt?: number | null }
 /** `prs` is empty when a thread event came later: then they are read again. */
 interface Saved { prs: string; at: number; counts: Array<[number, number]> }
 
 const known = new Map<string, Known>();
 const threadEvents = new Map<string, number>();
 const reading = new Map<string, Promise<Counts>>();
-let waiting: Map<string, (counts: Counts | null) => void> | null = null;
+type Answer = Counts | Error | null;
+/** By whether a person asks: their question must not leave with one that the limit refuses. */
+const waiting = new Map<boolean, Map<string, (counts: Answer) => void>>();
+const refused = new Set<string>();
 let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
 
 const KEPT_MARK = 'counts';
@@ -62,7 +71,8 @@ export function resetUnresolvedThreadsForTests(): void {
   known.clear();
   threadEvents.clear();
   reading.clear();
-  waiting = null;
+  waiting.clear();
+  refused.clear();
 }
 
 interface RawRepository { pullRequests?: { nodes?: Array<{ number?: number; reviewThreads?: { nodes?: Array<{ isResolved?: boolean }> } }> } }
@@ -75,8 +85,8 @@ function countsOf(repository: RawRepository): Counts {
   }));
 }
 
-/** One question. Null for a repo that GitHub did not answer for. */
-async function askGitHub(repos: readonly string[]): Promise<Array<Counts | null>> {
+/** One question. Null for a repo that GitHub did not answer for, and the error when there was no answer at all. */
+async function askGitHub(repos: readonly string[]): Promise<Answer[]> {
   const parts = repos.map((slug, index) => {
     const [owner, name] = slug.split('/');
     return `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){`
@@ -89,22 +99,36 @@ async function askGitHub(repos: readonly string[]): Promise<Array<Counts | null>
       const repository = data[`r${index}`];
       return repository?.pullRequests ? countsOf(repository) : null;
     });
-  } catch {
-    return repos.map(() => null);
+  } catch (error) {
+    return repos.map(() => (error instanceof Error ? error : null));
   }
 }
 
-function askTogether(repoSlug: string): Promise<Counts | null> {
-  if (!waiting) {
-    const mine = waiting = new Map();
+function askTogether(repoSlug: string): Promise<Answer> {
+  const asked = isDeliberate();
+  const mine = waiting.get(asked) ?? new Map<string, (counts: Answer) => void>();
+  if (!waiting.has(asked)) {
+    waiting.set(asked, mine);
     setTimeout(() => {
-      if (waiting === mine) waiting = null;
+      if (waiting.get(asked) === mine) waiting.delete(asked);
       const repos = [...mine.keys()];
       void askGitHub(repos).then((answers) => { for (const [index, repo] of repos.entries()) mine.get(repo)!(answers[index]!); });
     }, ASK_TOGETHER_MS);
   }
-  const mine = waiting;
   return new Promise((resolve) => { mine.set(repoSlug, resolve); });
+}
+
+/** `answer`, or what was known when it takes long. */
+async function within(answer: Promise<Counts>, before: Counts): Promise<Counts> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<Counts>((resolve) => { timer = setTimeout(() => resolve(before), PERSON_WAIT_MS); });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
+async function askRefusedAgain(): Promise<void> {
+  const repos = [...refused];
+  refused.clear();
+  await Promise.all(repos.map((repo) => listUnresolvedThreadCounts(repo)));
 }
 
 /** PR number → unresolved review threads for the repo `owner/name`. Never rejects. */
@@ -128,16 +152,29 @@ export async function listUnresolvedThreadCounts(repoSlug: string): Promise<Coun
     if (saved) known.set(key, last = { prs: saved.prs, events: 0, at: saved.at, counts: new Map(saved.counts) });
   }
   const isSame = open !== undefined && last?.prs === prs && last.events === events && !last.isLost;
-  if (last && Date.now() - last.at < (isSame ? UNRESOLVED_THREADS_MAX_AGE_MS : UNRESOLVED_THREADS_TTL_MS)) return last.counts;
+  const asked = isDeliberate();
+  const dueAt = last && (last.againAt ?? last.at + (isSame ? UNRESOLVED_THREADS_MAX_AGE_MS : UNRESOLVED_THREADS_TTL_MS));
+  if (last && Date.now() < dueAt! && !(asked && last.isRefused)) return last.counts;
 
   const before = last;
-  const next = reading.get(key) ?? askTogether(repoSlug).then((counts) => {
-    // Without an answer the last counts stay, and the next try comes after 2 minutes, not at every read of the board.
-    const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null };
-    known.set(key, now);
-    if (counts && open) save(key, (threadEvents.get(key) ?? 0) === events ? prs : '', now);
-    return now.counts;
-  }).finally(() => reading.delete(key));
-  reading.set(key, next);
-  return last?.counts ?? next;
+  const ask = (): Promise<Counts> => {
+    const next = askTogether(repoSlug).then((answer) => {
+      const counts = answer instanceof Error ? null : answer;
+      const isRefused = limitRefusedUntil(answer) !== null;
+      const againAt = isRefused ? askOnceMore('the review threads', answer, askRefusedAgain) : null;
+      if (againAt !== null) refused.add(repoSlug);
+      // Without an answer the last counts stay, and the next try comes after 2 minutes, not at every read of the board.
+      const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null, isRefused, againAt };
+      known.set(key, now);
+      if (counts && open) save(key, (threadEvents.get(key) ?? 0) === events ? prs : '', now);
+      return now.counts;
+    }).finally(() => reading.delete(key));
+    reading.set(key, next);
+    return next;
+  };
+  const shared = reading.get(key);
+  // What a tab started may be refused. Then the page of a person asks itself.
+  const next = shared && asked ? shared.then((counts) => (known.get(key)?.isRefused ? reading.get(key) ?? ask() : counts)) : shared ?? ask();
+  if (!last) return next;
+  return asked && (shared || last.isRefused) ? within(next, last.counts) : last.counts;
 }

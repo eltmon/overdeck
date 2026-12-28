@@ -362,6 +362,21 @@
   color: var(--state-live-foreground);
 }
 
+/* A sentence, so it may wrap, unlike .metaItem. */
+.freshnessPart {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.freshnessPart:empty {
+  display: none;
+}
+
+.refreshNow:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+
 /* The deploy chip sets its phase colour inline; its dot follows it. */
 .metaDeploy::before {
   content: '';
@@ -517,9 +532,14 @@
     grid-row: 2;
   }
 
+  /* The ages of the project's facts (PAN-7680). */
+  .identity > .metaLine + .metaLine {
+    grid-row: 3;
+  }
+
   .actions {
     grid-column: 1 / 3;
-    grid-row: 3;
+    grid-row: 4;
     margin-top: 12px;
   }
 

@@ -14,8 +14,9 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { resolveEffort } from '../../../../lib/agents/resolve-effort.js';
 import { normalizeHarness } from '../../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../../http-helpers.js';
+import { RALLY_ID } from '../../../../lib/issue-id-pattern.js';
 
-const ISSUE_ID_PATTERN = /^[A-Z0-9]+-[0-9]+$/;
+const ISSUE_ID_PATTERN = new RegExp(`^(?:${RALLY_ID}|[A-Z0-9]+-[0-9]+)$`);
 
 const getEffortDefaultRoute = HttpRouter.add(
   'GET',

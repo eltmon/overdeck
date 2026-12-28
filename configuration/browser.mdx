@@ -179,7 +179,7 @@ browser:
 | `engine` | `auto` | `auto`, `bundled`, `external` | `auto` uses Playwright's Chromium when it is installed, else `executable`. `bundled` and `external` force one. |
 | `executable` | unset | an absolute path | The Chromium binary for `engine: external`, or the fallback for `auto`. |
 | `sandbox` | `true` | `true`, `false` | Chrome's sandbox. Only `false` here turns it off; a launch error never does. |
-| `max_tabs` | `32` | 1 to 64 | The most tabs the server keeps, loaded or not. One more is refused with `tab_limit_reached`. |
+| `max_tabs` | `32` | 1 to 64 | The most tabs the server keeps, loaded or not. At the limit, the oldest unloaded tab of an archived conversation or closed issue closes to make room. A tab of open work is never closed for this, except one that an agent opened and left idle for 30 minutes. If no tab can close, one more tab is refused with `tab_limit_reached`. |
 | `memory_saver.enabled` | `true` | `true`, `false` | Frees tabs nobody has looked at for a while. |
 | `memory_saver.idle_hours` | `4` | 1 to 168 | Awake hours a tab goes unviewed before Memory Saver frees it. Values are rounded and clamped to the range. |
 | `default_profile` | `default` | a profile id | The profile new tabs use when no binding and no scope rule picks another. A profile that no longer exists counts as `default`. See [Profiles](#profiles). |
@@ -334,6 +334,12 @@ A tab opened from a conversation's **Browser** button or from an issue belongs t
 conversation or issue and stays open when you close its pane. A tab opened from the Stage **+**
 menu or the project home belongs to nobody, and closing its pane closes the tab, so floating tabs
 never pile up to `browser.max_tabs`.
+
+A tab closes by itself 24 hours after its conversation was archived or its issue was closed. The 24
+hours start later if you opened the tab or had it on a screen after that. A tab stays open while it
+is on a screen, an agent uses it, it plays sound, or it has text you did not send. Overdeck keeps the
+address, so you can open the page again from
+[History](/features/browser#tabs-that-overdeck-closed). There is no setting for the time.
 
 ## Tabs after crashes and restarts
 

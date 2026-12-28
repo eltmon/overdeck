@@ -60,6 +60,7 @@ import type { Issue } from '../types';
 import { findListedIssue } from './issue-view/useIssueRecord';
 import { Modal } from './shared/Modal';
 import styles from './RestartRecoveryDialog.module.css';
+import form from './shared/ModalForm.module.css';
 
 type Kind = 'conversation' | 'agent';
 
@@ -415,7 +416,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
               {idleTotal > 0 ? 'Resume all interrupted' : 'Resume all'} <span className={styles.tnum}>{total}</span>
             </button>
             {/* Focus starts here so Enter resumes the selection (FR-11), not the close button. */}
-            <button type="button" className={`${styles.btn} ${styles.primary}`} autoFocus disabled={sending || selectedCount === 0} onClick={() => void resume(selectionOf(selected))}>
+            <button type="button" className={form.primaryButton} autoFocus disabled={sending || selectedCount === 0} onClick={() => void resume(selectionOf(selected))}>
               <span>Resume <span className={styles.tnum}>{selectedCount}</span> selected</span>
               <span className={styles.keycap} aria-hidden="true">↵</span>
             </button>
@@ -438,7 +439,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
             {failedOffered.length > 0 && (
               <button type="button" className={styles.btn} disabled={sending} onClick={() => void resume(selectionOf(failedOffered))}>Retry failed</button>
             )}
-            <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={onClose}>Close</button>
+            <button type="button" className={form.primaryButton} onClick={onClose}>Close</button>
           </>
         )}
       </div>
@@ -460,7 +461,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
       onKeyDown={onKeyDown}
       footer={footer}
     >
-      <div className={styles.header}>
+      <div className={`chrome-control bg-chrome text-foreground ${styles.header}`}>
         <div className={styles.titles}>
           <div className={styles.causeLine}>
             <span className={`${styles.badge} ${styles.needs}`}>{CAUSE_BADGE[snapshot.cause]}</span>

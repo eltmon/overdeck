@@ -146,6 +146,15 @@ describe('answerQuestionForOperator (PAN-6520 D-7b)', () => {
     expect(world.updates).toBe(0);
   });
 
+  // PAN-6602 D-6: Slack answers the question its message showed, never the next one.
+  it('exact: a gone question is decision-closed and the next one gets nothing', async () => {
+    world.shared = false;
+    mocks.getAgentPendingQuestions.mockResolvedValue([question('toolu_b', 'Second?')]);
+    const reply = await answerQuestionForOperator(AGENT, { answers: ['Yes'], toolUseId: 'toolu_a' }, deps(), { exactToolUseId: true });
+    expect(reply).toEqual({ status: 409, body: { error: 'This decision was already answered or withdrawn', code: 'decision-closed' } });
+    expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+  });
+
   // AC operator-gate.ac3
   it('an unowned task on a shared project is claimed for the operator with intent, owner and outcome lines', async () => {
     const reply = await answerQuestionForOperator(AGENT, { answers: ['Yes'], toolUseId: 'toolu_2' }, deps());

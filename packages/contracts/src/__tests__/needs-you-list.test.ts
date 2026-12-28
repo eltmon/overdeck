@@ -97,6 +97,20 @@ describe('buildNeedsYouList: the Activity rows that need a person', () => {
     expect(list({ flywheelRows, feedRows: [issueRow('PAN-1')] })).toHaveLength(2);
   });
 
+  it('a Flywheel item carries its request, and no other item does (PAN-7710)', () => {
+    const answer = { text: 'Yes', at: '2026-12-27T19:00:00.000Z' };
+    const text = 'start **both** fixes <https://a.test>';
+    const flywheelRows = flywheelNeedsYouRows({
+      needsYou: text,
+      needsYouItems: [{ text, firstRaisedTick: 4, firstRaisedAt: '2026-12-27T18:35:00.000Z', context: 'Should I start **both**?', answer }],
+    });
+    const items = list({ flywheelRows, feedRows: [issueRow('PAN-1')] });
+    const request = items.find((item) => item.kind === 'flywheel');
+    const other = items.find((item) => item.kind === 'issue');
+    expect(request?.flywheel).toMatchObject({ text, label: 'start both fixes', context: 'Should I start **both**?', firstRaisedAt: '2026-12-27T18:35:00.000Z', answer });
+    expect(other).not.toHaveProperty('flywheel');
+  });
+
   it('drops a system row that a decision or a waiting agent already shows', () => {
     const feedRows = [entry('disk-alert:/', 'disk'), entry('connector-access-request:r1'), entry('connector-access-request:r2'), entry('permission-request:p1'), entry('permission-request:p2')];
     const items = list({

@@ -337,9 +337,45 @@ projects:
 
 *Not required if `issue_prefixes` is specified.
 
+### Find a project
+
+The project switcher at the top of the dashboard's left column, the project chip on Home, **Projects** on Advanced Home and the **Project** choice on the [Order books](/configuration/order-books) page show your projects in one order:
+
+1. **Starred**: the projects you starred, by name. Click the star at the end of a row or tile to star the project, and click it again to remove the star.
+2. **Used lately**: the last eight projects you used that have no star, the newest first. It shows when you have more than 8 projects.
+3. All other projects, by [owner](#owner-groups). A long group shows its first 12 projects, and its **more** button adds 40.
+
+A row never moves while you can be about to click it. The new order shows when you open the menu again, or on Home after the pointer and the focus leave the tiles.
+
+With more than 8 projects, the switcher, the chip and the **Project** choice have a search. It understands:
+
+| You type or paste | You get |
+| --- | --- |
+| A GitHub link: a repository, pull request, issue or file, or `git@github.com:owner/repo.git` | The projects with that `github_repo` |
+| A link to a GitHub owner, `https://github.com/owner` | The projects of that owner |
+| An issue ID, `PAN-7679` | The projects with that issue prefix |
+| A number, `7679` or `#7679` | First the projects with a loaded issue of that number, then names and labels that contain it |
+| Any words | The projects that have each word in their name, key, owner, repository or path |
+
+When a project's name does not contain your text, a second line shows what matched. The list shows the first 40 results.
+
+The menus work with the keyboard alone:
+
+| Key | What it does |
+| --- | --- |
+| `Enter` | In the search: opens the first result. On a row: opens it. |
+| `↓`, `↑` | Moves from the search to the rows, between them, and back |
+| `→`, `←` | Moves to the star of the row, and back |
+| `Home`, `End` | Goes to the first or last row |
+| `Esc` | Closes the menu |
+
+A project counts as used when you click, press a key or scroll on a page that shows the project, one of its issues or one of its conversations. Opening a link alone does not count, and neither does an agent that opens a page for you.
+
+Stars and last use stay on this machine, in Overdeck's own database. They are not in `projects.yaml`, and nothing is sent to another service. They stay with the project when you change its name or its key.
+
 ### Owner groups
 
-The project switcher at the top of the dashboard's left column lists every project with its machine count and a status word. When your projects have two or more owners, it groups them by owner, and you can collapse each group. Each project's owner is the first of these that is set:
+Each row of the project switcher shows the project's machine count and a status word. When your projects have two or more owners, the switcher groups the projects that are not under **Starred** or **Used lately** by owner, and you can collapse each group. Each project's owner is the first of these that is set:
 
 1. `owner`
 2. The GitHub owner, the first part of `github_repo`
@@ -359,6 +395,20 @@ projects:
 ```
 
 The grouping is display only. Which identity acts on a repository is still resolved per repository.
+
+### How current a project is
+
+Overdeck reads your projects from GitHub, or from your issue tracker, in the background. The Home of a project says below its repository, branch and CI state how old that data is:
+
+- **Issues** and **Pull requests** show when they were last checked. The time is that of the last check that worked, also after a restart of Overdeck.
+- The main branch shows when it last changed, and when it was last checked if that is more than 60 minutes ago.
+- **could not be checked** means that the last try failed, for example while you are offline. The data from before stays on the page.
+
+Point at the line for the exact times, the repositories, the reason of a failure and the planned pace. The planned pace says how often Overdeck intends to check this project, and why. Overdeck does not use it yet.
+
+Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
+
+A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total.
 
 ### Quality gates
 

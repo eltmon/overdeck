@@ -1,0 +1,221 @@
+{
+  "version": "1",
+  "issueId": "PAN-6601",
+  "created": "2026-12-27T22:46:23.509Z",
+  "updated": "2026-12-27T23:01:16.250Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-conversation-doors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:46:23.509Z",
+      "doneAt": "2026-12-27T22:48:10.781Z"
+    },
+    "shared-conversation-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:48:10.781Z"
+    },
+    "shared-conversation-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:48:10.781Z"
+    },
+    "shared-conversation-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:48:10.781Z"
+    },
+    "opt-in-and-recorded-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:48:11.197Z",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "opt-in-and-recorded-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "opt-in-and-recorded-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "opt-in-and-recorded-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "opt-in-and-recorded-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "opt-in-and-recorded-hook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:49:24.959Z"
+    },
+    "slack-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:49:25.346Z",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "slack-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "slack-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "slack-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "slack-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "slack-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:51:16.209Z"
+    },
+    "thread-records": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:51:16.624Z",
+      "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "thread-records.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "thread-records.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "thread-records.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "thread-records.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "request-reading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:52:24.193Z",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "request-reading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "request-reading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "request-reading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "request-reading.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "request-reading.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:53:48.494Z"
+    },
+    "slack-handler": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:53:48.908Z",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-handler.ac9": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:58:21.012Z"
+    },
+    "slack-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:58:21.397Z",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "slack-relay.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T22:59:44.444Z"
+    },
+    "wiring-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:59:44.863Z",
+      "doneAt": "2026-12-27T23:01:16.249Z"
+    },
+    "wiring-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:01:16.249Z"
+    },
+    "wiring-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:01:16.249Z"
+    },
+    "wiring-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:01:16.249Z"
+    },
+    "wiring-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:01:16.249Z"
+    }
+  }
+}

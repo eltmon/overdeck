@@ -62,6 +62,10 @@ const OUTSIDE_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/browser/captures'],
   ['POST', '/api/browser/profiles'],
   ['PUT', '/api/browser/settings'],
+  ['GET', '/api/browser/open-tabs'],
+  ['POST', '/api/browser/open-tabs/close-finished'],
+  ['GET', '/api/browser/closed-tabs'],
+  ['DELETE', '/api/browser/closed-tabs/closed-1'],
 ];
 
 /** A `ChannelSocket` stand-in: just the symbol `isChannelSocket` checks for, and the marker. */

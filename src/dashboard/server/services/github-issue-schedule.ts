@@ -24,6 +24,8 @@ interface RepositoryPoll {
   /** The local state's change moment that read covered. */
   changedAt: string | null;
   failures: number;
+  /** Why the last read failed. */
+  failure: string | null;
   notBefore: number;
   /** A webhook announced a change that no read has covered yet. */
   noted: boolean;
@@ -52,7 +54,7 @@ export class GitHubIssueSchedule {
     const key = keyOf(repository);
     let entry = this.polls.get(key);
     if (!entry) {
-      entry = { polledAt: null, changedAt: null, failures: 0, notBefore: 0, noted: false };
+      entry = { polledAt: null, changedAt: null, failures: 0, failure: null, notBefore: 0, noted: false };
       this.polls.set(key, entry);
     }
     return entry;
@@ -108,17 +110,23 @@ export class GitHubIssueSchedule {
     });
   }
 
+  /** Why the last read of its issues failed; null when none has failed since the last good one. */
+  failureOf(repository: string): string | null {
+    return this.entry(repository).failure;
+  }
+
   /** `changedAt` is the local answer from before the read: a change during it is read again. */
-  beginRead(repository: string, answer: LocalAnswer<string> | null): { done: (now: number) => void; failed: (now: number) => void; unanswered: () => void; postponed: (until: number) => void } {
+  beginRead(repository: string, answer: LocalAnswer<string> | null): { done: (now: number) => void; failed: (now: number, reason: string) => void; unanswered: () => void; postponed: (until: number) => void } {
     const entry = this.entry(repository);
     const noted = entry.noted;
     entry.noted = false;
     return {
-      done: (now) => { Object.assign(entry, { polledAt: now, changedAt: answer?.value ?? null, failures: 0, notBefore: 0 }); },
+      done: (now) => { Object.assign(entry, { polledAt: now, changedAt: answer?.value ?? null, failures: 0, failure: null, notBefore: 0 }); },
       unanswered: () => { entry.noted ||= noted; },
       postponed: (until) => { entry.noted ||= noted; entry.notBefore = until; },
-      failed: (now) => {
+      failed: (now, reason) => {
         entry.failures += 1;
+        entry.failure = reason;
         entry.noted ||= noted;
         entry.notBefore = now + noAnswerBackoffMs(entry.failures, REPOSITORY_FAILURE);
       },

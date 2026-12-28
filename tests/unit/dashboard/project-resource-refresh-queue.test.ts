@@ -15,6 +15,12 @@ function deferred() {
   return { promise, resolve };
 }
 
+describe('a refresh that a person asked for (PAN-7680)', () => {
+  it('reads the membership at once, however young the snapshot is', () => {
+    expect(membershipRefreshForProject(project('alpha'), new Set(['operator-refresh']), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
+  });
+});
+
 describe('project resource refresh queue', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -38,6 +44,27 @@ describe('project resource refresh queue', () => {
       [alpha.path, new Set(['agent.created', 'agent.started'])],
       [beta.path, new Set(['agent.created'])],
     ]));
+    queue.stop();
+  });
+
+  it('gathers a project that is only there for the periodic refresh after the events (PAN-7678)', async () => {
+    const refreshProjects = vi.fn().mockResolvedValue(undefined);
+    const queue = createProjectResourceRefreshQueue({ refreshProjects });
+    const periodic = project('periodic');
+    const both = project('both');
+    const event = project('event');
+
+    queue.enqueueProject(periodic, 'periodic-convergence');
+    queue.enqueueProject(both, 'periodic-convergence');
+    queue.enqueueProject(event, 'agent.created');
+    queue.enqueueProject(both, 'agent.started');
+    expect(queue.hasPending('periodic-convergence')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+
+    expect(refreshProjects.mock.calls[0]?.[0]).toEqual([both, event, periodic]);
+    expect(queue.hasPending('periodic-convergence')).toBe(false);
     queue.stop();
   });
 

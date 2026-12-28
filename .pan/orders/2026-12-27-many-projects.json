@@ -1,0 +1,119 @@
+{
+  "id": "2026-12-27-many-projects",
+  "name": "Many projects",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-7678",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:35.216Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7679",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:39.652Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7680",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [
+        "PAN-7679"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:43.964Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7681",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [
+        "PAN-7678",
+        "PAN-7680"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:48.190Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7682",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [
+        "PAN-7680"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:52.472Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7683",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [
+        "PAN-7681",
+        "PAN-7682"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:56.780Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7684",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [
+        "PAN-7680"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:50:01.052Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7685",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [
+        "PAN-7679"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:50:05.328Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7686",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [
+        "PAN-7679"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:50:09.558Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-27T22:49:30.231Z",
+  "updatedAt": "2026-12-27T22:59:41.831Z"
+}

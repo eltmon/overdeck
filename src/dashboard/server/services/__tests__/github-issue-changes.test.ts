@@ -157,6 +157,103 @@ describe('reading in pieces (PAN-7656)', () => {
     const missed = items.find(({ number }) => !named(pieces).has(number))!;
     expect(missed.number).toBe(101);
     expect(ended.isGone(row('R-101', OLD))).toBe(false);
+    // One of another moment is gone all the same (PAN-7666).
+    expect(ended.isGone(row('R-900', NEW))).toBe(true);
+    expect(ended.isGone(row('R-901', '2026-12-09T23:59:50Z'))).toBe(true);
+  });
+
+  /** So many tickets of one second, then 20 that changed a minute apart, and a deleted one. */
+  const bulk = [99, 100, 101, 150, 200, 201, 250];
+  const moved = [0, 1, 2, 60, 99, 100, 130];
+  const ways = {
+    change: (items: Item[], count: number) => { for (const item of items.slice(0, count)) item.at = T; },
+    close: (items: Item[], count: number) => { for (const item of items.slice(0, count)) Object.assign(item, { state: 'closed', at: T }); },
+    delete: (items: Item[], count: number) => { items.splice(0, count); },
+  };
+  it.each(Object.keys(ways) as Array<keyof typeof ways>)('says of no live ticket that it is gone, however far a border of pages moves when others %s (PAN-7666)', (way) => {
+    const wrong: string[] = [];
+    let deleted = 0;
+    for (const count of bulk) for (const change of moved) for (const after of [1, 2, 3, 4]) for (const isRestarted of [false, true]) {
+      if (change > count) continue;
+      const items = [...tickets(count).map((item) => ({ ...item, at: Date.parse(OLD) })), ...tickets(20, 'open', Date.parse(OLD) + 60_000).map((item) => ({ ...item, number: item.number + 500 }))];
+      let cursors = begin(true);
+      let ended: EndedRead | null = null;
+      for (let piece = 1; !ended; piece += 1) {
+        const question = cursors.piece('o/r')!;
+        const more = cursors.took('o/r', question, answer(items, question), T);
+        if (typeof more === 'object') ended = more;
+        if (piece === after) ways[way](items, change);
+        if (isRestarted && !ended) {
+          const next = new IssueCursors();
+          next.restore(JSON.parse(JSON.stringify(cursors.save())));
+          cursors = next;
+        }
+      }
+      const live = items.filter((item) => item.at < T && ended!.isGone(row(`R-${item.number}`, seconds(item.at))));
+      if (live.length > 0) wrong.push(`${count} of one second, ${change} ${way} after piece ${after}: ${live.map(({ number }) => number).join(', ')}`);
+      if (ended.isGone(row('R-999', NEW))) deleted += 1;
+    }
+    expect(wrong).toEqual([]);
+    // And it is no trick: a deleted one of another time is found nearly always.
+    expect(deleted).toBeGreaterThan(100);
+  });
+
+  it.each(Object.keys(ways) as Array<keyof typeof ways>)('after a time without Overdeck, many tickets changed in one second and others %s while the list is read: none is taken as gone by its old time (PAN-7671)', (way) => {
+    const wrong: string[] = [];
+    for (const count of bulk) for (const change of moved) for (const after of [1, 2, 3, 4]) {
+      if (change > count) continue;
+      const items = tickets(count).map((item) => ({ ...item, at: Date.parse(NEW) }));
+      const cursors = new IssueCursors();
+      // It was last looked at before all of them changed.
+      cursors.restore({ 'o/r': { since: OLD, fullAt: Date.parse(OLD), coveredAt: Date.parse(OLD) } });
+      cursors.beginFullRead('o/r', { windowStart, now: T }, false);
+      const { ended } = readAll(cursors, items, (piece) => { if (piece === after) ways[way](items, change); });
+      const live = items.filter((item) => item.at < T && ended.isGone(row(`R-${item.number}`, OLD)));
+      if (live.length > 0) wrong.push(`${count} of one second, ${change} ${way} after piece ${after}: ${live.map(({ number }) => number).join(', ')}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([['are known', T, true], ['were not answered', Date.parse(OLD), false]])('a slow read trusts the times of the rows when the changes beside it %s (PAN-7671)', (_how, coveredAt, isGone) => {
+    // The last page of this second is empty, so nothing says where the span ends.
+    const items = tickets(200).map((item) => ({ ...item, at: Date.parse(NEW) }));
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: NEW, fullAt: Date.parse(OLD), coveredAt } });
+    cursors.beginFullRead('o/r', { windowStart, now: T }, true);
+    expect(readAll(cursors, items).ended.isGone(row('R-900', OLD))).toBe(isGone);
+  });
+
+  it('the same read finds a deleted one when it needed pages only of a time that Overdeck knows (PAN-7671)', () => {
+    const items = [...tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) })), ...tickets(20, 'open', Date.parse(NEW)).map((item) => ({ ...item, number: item.number + 500 }))];
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: NEW, fullAt: Date.parse(NEW), coveredAt: T - 10 * 60_000 } });
+    cursors.beginFullRead('o/r', { windowStart, now: T }, false);
+    const { ended } = readAll(cursors, items);
+    expect(ended.isGone(row('R-900', NEW))).toBe(true);
+    // One that nobody ever looked at has times that nobody can trust.
+    const first = new IssueCursors();
+    first.beginFullRead('o/r', { windowStart, now: T }, false);
+    expect(readAll(first, items).ended.isGone(row('R-900', NEW))).toBe(false);
+  });
+
+  it('spares every ticket when a version before this one saved that it had pages (PAN-7666)', () => {
+    const cursors = new IssueCursors();
+    cursors.restore({ 'o/r': { since: LAST, fullAt: T, coveredAt: T, reading: { list: 'closed', since: windowStart, page: 1, startedAt: T, windowStart, named: [], isSlow: true, hadPages: true } } });
+    expect(readAll(cursors, []).ended.isGone(row('R-1', OLD))).toBe(false);
+  });
+
+  it('knows the pages of one moment also after a restart (PAN-7666)', () => {
+    const items = [...tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) })), ...tickets(130, 'open', Date.parse(NEW)).map((item) => ({ ...item, number: item.number + 500 }))];
+    let cursors = begin(true);
+    for (let piece = 0; piece < 4; piece += 1) {
+      const question = cursors.piece('o/r')!;
+      cursors.took('o/r', question, answer(items, question), T);
+    }
+    const after = new IssueCursors();
+    after.restore(JSON.parse(JSON.stringify(cursors.save())));
+    cursors = after;
+    const { ended } = readAll(cursors, items);
+    expect([ended.isGone(row('R-999', OLD)), ended.isGone(row('R-999', NEW))]).toEqual([false, true]);
   });
 
   it('goes on after a restart where it stopped', () => {

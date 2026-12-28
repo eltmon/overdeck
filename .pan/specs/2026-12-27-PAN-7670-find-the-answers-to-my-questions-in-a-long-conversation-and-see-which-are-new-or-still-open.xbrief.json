@@ -1,0 +1,784 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:08:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7670: Find the answers to my questions in a long conversation, and see which are new or still open",
+    "updated": "2026-12-27T23:09:06.988Z"
+  },
+  "plan": {
+    "id": "pan-7670",
+    "title": "Find the answers to my questions in a long conversation, and see which are new or still open",
+    "status": "running",
+    "uid": "2a6f57ec-be87-41a2-aa91-11c59d26f3e7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T23:08:19Z",
+    "updated": "2026-12-27T23:09:06.988Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7670",
+        "label": "PAN-7670",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "flywheel",
+      "phone"
+    ],
+    "metadata": {
+      "sizeJustification": "One feature through the stored index, two routes, the list and the panel. Half of the files are tests and the fixed places where a new route is registered; a smaller plan would ship a list without new marks, or marks without a list.",
+      "canonicalFilename": "2026-12-27-PAN-7670-find-the-answers-to-my-questions-in-a-long-conversation-and-see-which-are-new-or-still-open.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The operator asks questions in long conversations and cannot find the answers later, or see which are new or wait for a reply.",
+      "Proposal": "Match questions and finished answers with fixed rules in the stored transcript index, and show them in a My questions list with marks for new answers and open questions back.",
+      "NonGoals": "- Do not add layout B, a list that stays beside the chat.\n- Do not call a model to match, shorten or name questions.\n- Do not add a flag, a setting or a new timer.\n- Do not list or close the questions of the Needs-you list; only its answer notice closes a question back.\n- Do not add a manual close for a question back.\n- Do not show new answers for lanes, archived, vault or linked-machine rows; they have no unread mark either.\n- Do not change senderFromEnv or who may write into a pane.\n- Do not change what the outline routes or the bars of other harnesses return.\n- Do not list questions of the conversations before a handoff or /clear; they stay in those conversations.\n- Do not write to a transcript file."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The answer is the first finished text after a message, not the last text of the turn",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Parts of a message come from the headings of its answer; a heading without a match says so",
+        "rationale": "PRD D-2, D-3"
+      },
+      {
+        "summary": "A question back stops waiting after 5 later typed messages without a match; there is no manual close, because layout A has none",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Every typed message except pure replies counts as a question, not only texts with a question mark",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Old records of agent messages stored as the operator's are corrected once by a rule",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An operator who runs pan tell from inside Claude Code (for example with \"! pan tell\") is recorded as an agent, and the message no longer answers a pan ask; the same variables are all that tells an agent without its id from a person",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Seen means any part of the answer on screen for 1 second in a viewed conversation, for all parts of a message together",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "A longer absence is 10 minutes, measured by the age of the oldest new answer",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "The \"Answer to\" line is pinned to the top of the timeline and not placed inside the row as in the mockup",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "Agent sessions get the list without new marks",
+        "rationale": "PRD D-14"
+      }
+    ],
+    "items": [
+      {
+        "id": "sender-truth",
+        "title": "Record the right sender for messages of agents without their id",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7670",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/harness-process.ts",
+            "src/lib/agents/message-origin.ts",
+            "src/cli/commands/tell.ts",
+            "src/lib/overdeck/conversation-questions-schema.ts",
+            "src/lib/overdeck/conversation-read-state-schema.ts",
+            "src/lib/agents/__tests__/message-origin.test.ts",
+            "src/lib/overdeck/__tests__/conversation-questions-schema.test.ts",
+            "tests/unit/cli/tell.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/message-origin.test.ts src/lib/overdeck/__tests__/conversation-questions-schema.test.ts tests/unit/cli/tell.test.ts"
+          ],
+          "expected_outputs": [
+            "All three files report 0 failed tests, with cases for an env without OVERDECK_AGENT_ID"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9"
+          ],
+          "foundationFor": [
+            "seen-and-count"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7670.md: detect a harness process, record its messages as an agent's, and correct the old records once."
+        },
+        "items": [
+          {
+            "id": "sender-truth.ac1",
+            "title": "Given CLAUDECODE is set and OVERDECK_AGENT_ID is not, inferMessageOrigin for pan-tell returns origin \"agent\" with the name \"Another agent\"; without any harness variable it returns \"typed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-truth.ac2",
+            "title": "Given the same environment, pan tell leaves an open operator decision open; from a plain shell the same message still closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-truth.ac3",
+            "title": "The first open updates a typed record to \"agent\" when its sender process id occurs once and its preview names 4 digits or #n and has no \"?\"; a record whose process id occurs twice, or with a \"?\", stays \"typed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-truth.ac4",
+            "title": "A second open of the database updates no record and preserves the first value of conversations.answers_baseline_at",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "matching-rules",
+        "title": "Match questions, answers and questions back with fixed rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7670",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/conversation-questions.ts",
+            "packages/contracts/src/conversation-outline.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/overdeck/conversation-questions/text.ts",
+            "src/lib/overdeck/conversation-questions/match.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/text.test.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/match.test.ts",
+            "src/lib/overdeck/conversation-questions/__tests__/real-day.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/conversation-questions/__tests__/text.test.ts src/lib/overdeck/conversation-questions/__tests__/match.test.ts"
+          ],
+          "expected_outputs": [
+            "Both files report 0 failed tests, with one case for each row of the WI-7 table"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "facts-and-route"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7670.md: write the text rules, the matcher and the shared types as pure functions."
+        },
+        "items": [
+          {
+            "id": "matching-rules.ac1",
+            "title": "Given the Slack question of 17:09:53, the matcher returns the answer of 17:10:12 and \"Do you want me to build it now?\" as waiting, still after the message of 22:20:58, and no longer after the message of 22:25:34",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matching-rules.ac2",
+            "title": "Given the message of 22:20:58 with its answer, the matcher returns 4 rows labelled with the 4 headings; an answer with only bold words at the start of its paragraphs returns 1 row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matching-rules.ac3",
+            "title": "Given a heading that shares no word with the message, its row has doubt \"part\"; given an answer that promises more and a fitting later text, the row has both the promise and the later answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matching-rules.ac4",
+            "title": "Agent messages, ticks, notices, slash commands and pure replies produce no row, and a message without a finished text returns answer null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matching-rules.ac5",
+            "title": "Given a question back that nobody answers, it stops waiting after 5 later typed messages, and waits again when the agent repeats it within 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "facts-and-route",
+        "title": "Store the facts of a transcript and serve the questions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7670",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/transcript-index-schema.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/dashboard/server/services/conversation/transcript-facts.ts",
+            "src/dashboard/server/services/conversation/transcript-index.ts",
+            "src/dashboard/server/services/conversation/questions.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/routes/conversation-questions.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/transcript-facts.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-questions-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/transcript-facts.test.ts src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts src/dashboard/server/routes/__tests__/conversation-questions-route.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts"
+          ],
+          "expected_outputs": [
+            "All four files report 0 failed tests; the route test has a Claude case and a Codex case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "seen-and-count",
+            "list-and-jump",
+            "bars-seen-away"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7670.md: extend the stored index, add the worker job, the reader for all harnesses and the two routes."
+        },
+        "items": [
+          {
+            "id": "facts-and-route.ac1",
+            "title": "GET /api/conversations/:name/questions returns the rows of the whole transcript for a Claude and for a Codex conversation, and 404 for an unknown name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-and-route.ac2",
+            "title": "GET /api/agents/:id/conversation/questions returns rows with tracksSeen false and isNew false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-and-route.ac3",
+            "title": "After lines are added to a transcript, the next request reads only the new bytes and returns the new answer; after the file is replaced it returns no row of the old file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-and-route.ac4",
+            "title": "A usage-limit record, a sidechain record and a text before a tool call create no answer; an AskUserQuestion without a result returns as waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-and-route.ac5",
+            "title": "A token with the phone's scopes is accepted on both routes, and a token without read:conversations is rejected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seen-and-count",
+        "title": "Store seen answers and show the count on the conversation row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-questions-schema.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/conversation-seen-answers.ts",
+            "src/dashboard/server/routes/conversation-read-state.ts",
+            "src/dashboard/server/services/conversation/questions.ts",
+            "src/dashboard/server/services/new-answer-counts.ts",
+            "src/dashboard/server/services/conversation-list-merged.ts",
+            "src/dashboard/frontend/src/lib/conversationReadReports.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/lib/overdeck/__tests__/conversation-seen-answers.test.ts",
+            "src/dashboard/server/services/__tests__/new-answer-counts.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.questions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-seen-answers.test.ts src/dashboard/server/services/__tests__/new-answer-counts.test.ts src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ConversationRowContent.questions.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both commands report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7670.md: add the store, the answers field of the read-state route, the background count and the row text."
+        },
+        "items": [
+          {
+            "id": "seen-and-count.ac1",
+            "title": "Given two new answers, a seen report for one persists it, and the next questions request returns only the other as new",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seen-and-count.ac2",
+            "title": "An answer from before the baseline or before the conversation was created returns isNew false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seen-and-count.ac3",
+            "title": "Given a count that never finishes, the conversation list still answers at once with the last known newAnswerCount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seen-and-count.ac4",
+            "title": "A row with newAnswerCount 1 renders \"1 new answer\", with 3 \"3 new answers\", and with 0 no text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seen-and-count.ac5",
+            "title": "Mark as read in the row menu sends answers \"all\" and clears the count; opening the conversation alone preserves it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-and-jump",
+        "title": "My questions: the button, the list and the jump to the answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/questions/ConversationQuestions.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsButton.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsList.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsLayer.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/AnswerLine.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/revealHeading.ts",
+            "src/dashboard/frontend/src/components/chat/questions/questions.module.css",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/BookmarksButton.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/QuestionsList.test.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/QuestionsLayer.test.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/QuestionsButton.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/questions/__tests__/QuestionsList.test.tsx src/components/chat/questions/__tests__/QuestionsLayer.test.tsx src/components/chat/questions/__tests__/QuestionsButton.test.tsx"
+          ],
+          "expected_outputs": [
+            "All three files report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7670.md: build the provider, the button in three places, the list, and the jump with the \"Answer to\" line."
+        },
+        "items": [
+          {
+            "id": "list-and-jump.ac1",
+            "title": "The button renders \"My questions\" with \"3 new, 1 waits for you\" in the header, in an embedded panel and on the phone, and does not render without a question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-and-jump.ac2",
+            "title": "The list renders newest first with time, first sentence, \"Waits for you: …\" and the note of a doubtful match; New and Waits for me render only matching rows, with parts on their own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-and-jump.ac3",
+            "title": "A click on a row closes the list, scrolls to the answer also when it was not loaded, marks it, and shows \"Answer to: <question>\" at the top; for a part it scrolls to its heading; when the answer is gone, the list stays open and the row says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-and-jump.ac4",
+            "title": "In a timeline of 480 px or less the list renders 6 px from both sides; Escape closes it and returns the focus to the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-and-jump.ac5",
+            "title": "A finished turn sends one questions request, and scrolling or typing sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bars-seen-away",
+        "title": "Bars for new and open answers, seen reports, and the line after an absence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/marks.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBars.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/messageBars.module.css",
+            "src/dashboard/frontend/src/components/chat/questions/useSeenAnswers.ts",
+            "src/dashboard/frontend/src/components/chat/questions/AwayLine.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/QuestionsLayer.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/marks.test.ts",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/useSeenAnswers.test.tsx",
+            "src/dashboard/frontend/src/components/chat/questions/__tests__/AwayLine.test.tsx",
+            "src/dashboard/frontend/tests/pan-7670-my-questions.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/message-bars.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/messageBars/__tests__/marks.test.ts src/components/chat/questions/__tests__/useSeenAnswers.test.tsx src/components/chat/questions/__tests__/AwayLine.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7670-my-questions.spec.ts"
+          ],
+          "expected_outputs": [
+            "Both commands report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7670.md: mark the bars, report answers that were on screen, and show the line on return."
+        },
+        "items": [
+          {
+            "id": "bars-seen-away.ac1",
+            "title": "A bar whose question has a new answer renders 4 px high in the primary color, one with a question back in the warning color, and its accessible name says which",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-seen-away.ac2",
+            "title": "An answer on screen for 1 second in a viewed conversation sends one seen report; 0.9 seconds, or a window without focus, sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-seen-away.ac3",
+            "title": "Given a new answer that is 10 minutes old when the conversation comes into view, the line renders with both counts; at 9 minutes it does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-seen-away.ac4",
+            "title": "Show them opens the list on New with all answers of that moment, also the one seen meanwhile; Dismiss hides the line and preserves the marks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-seen-away.ac5",
+            "title": "With 20,000 messages, scrolling renders no timeline row more than before and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-conversation-proof",
+        "title": "Prove the list on the real Flywheel conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s .tmp/pan-7670-real-check.md"
+          ],
+          "expected_outputs": [
+            "The file exists, with a table that has the observed value for each row of the WI-7 table, and pictures of the list, a jump and the bars"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7670.md: run the job on copies of the real transcript and database, compare the table, and look at the list in the browser."
+        },
+        "items": [
+          {
+            "id": "real-conversation-proof.ac1",
+            "title": ".tmp/pan-7670-real-check.md shows an observed value for each of the 6 rows of the WI-7 table, and each one matches the expected value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-conversation-proof.ac2",
+            "title": "The evidence shows the time of the first index of the 240 MB copy and of an update after added lines, and the update reads only the added bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-conversation-proof.ac3",
+            "title": "The pictures show the list with old entries that the browser had not loaded, and a jump to one of them that shows its answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe My questions for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:08:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7670.md",
+            "images/dashboard/conversation-my-questions-light.png",
+            "images/dashboard/conversation-my-questions-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"My questions\" features/conversations.mdx docs/DASHBOARD-ARCHITECTURE.md changelog.d/pan-7670.md"
+          ],
+          "expected_outputs": [
+            "Each of the three files has at least one match"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7670.md: write the user section, the architecture notes, the changelog entry and the pictures."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx shows a \"My questions\" section that names when an answer counts as seen, the 10 minutes, what a guess looks like, and what other harnesses and agent sessions show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md names transcript_facts, conversation_seen_answers, both routes, the background count and the sender rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-7670.md renders one entry in the format of changelog.d/README.md with a link to the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sender-truth",
+        "to": "seen-and-count",
+        "type": "blocks"
+      },
+      {
+        "from": "matching-rules",
+        "to": "facts-and-route",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-and-route",
+        "to": "seen-and-count",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-and-route",
+        "to": "list-and-jump",
+        "type": "blocks"
+      },
+      {
+        "from": "seen-and-count",
+        "to": "bars-seen-away",
+        "type": "blocks"
+      },
+      {
+        "from": "list-and-jump",
+        "to": "bars-seen-away",
+        "type": "blocks"
+      },
+      {
+        "from": "sender-truth",
+        "to": "real-conversation-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "bars-seen-away",
+        "to": "real-conversation-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "bars-seen-away",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

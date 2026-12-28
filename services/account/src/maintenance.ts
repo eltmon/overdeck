@@ -1,13 +1,16 @@
 /**
  * Hourly cron (`0 * * * *`): retry open deletion jobs and, when billing is configured, pending Creem cancels
- * (PAN-4294 D-11), then purge expired short-lived rows (PRD PAN-4293 §7.10, FR-13). A rate-limit row lives for its
+ * (PAN-4294 D-11), forget deleted accounts in the rows that stay (PAN-7698), push revoked devices the directory has not
+ * confirmed (PAN-7699), then purge expired short-lived rows (PRD PAN-4293 §7.10, FR-13). A rate-limit row lives for its
  * bucket's window and at least an hour, so the 24-hour sign-up windows survive the hourly run (PAN-5455 FR-8).
  * Retention boundaries are measured with deps.now(), so tests drive them with an injected clock.
  */
 import { runPendingCancels } from './billing/cancel.ts';
 import { parseBillingConfig } from './billing/catalog.ts';
 import { runDeletionJob } from './deletion.ts';
+import { forgetRevokedDevices } from './directory-forget.ts';
 import type { Deps, Env } from './env.ts';
+import { forgetDeletedAccounts } from './forget-accounts.ts';
 import { LIMITS } from './rate-limit.ts';
 
 const HOUR_MS = 3_600_000;
@@ -26,6 +29,8 @@ export const RETENTION = {
 
 export interface MaintenanceReport {
   deletionJobsRun: number;
+  /** PAN-7699: revoked devices whose directory records were confirmed deleted in this run. */
+  directoryForgotten: number;
   purged: Record<
     | 'auth_requests'
     | 'auth_codes'
@@ -72,10 +77,31 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
   const rc = { env, deps };
 
   const open = await db.prepare('SELECT user_id FROM deletion_jobs WHERE completed_at IS NULL ORDER BY requested_at ASC').all<{ user_id: string }>();
-  for (const job of open.results) await runDeletionJob(rc, job.user_id);
+  // One failing job or clean-up must not stop the next job or the purges. No account id goes into the log.
+  for (const job of open.results) {
+    try {
+      await runDeletionJob(rc, job.user_id);
+    } catch (error) {
+      console.error('deletion job failed', error);
+    }
+  }
+  // Also without an open job: rows of accounts deleted earlier.
+  try {
+    await forgetDeletedAccounts(rc);
+  } catch (error) {
+    console.error('forgetting deleted accounts failed', error);
+  }
 
   const billing = parseBillingConfig(env);
   if (billing !== null) await runPendingCancels(rc, billing);
+
+  // Before the purge: a device row that is gone can no longer be pushed.
+  let directoryForgotten = 0;
+  try {
+    directoryForgotten = await forgetRevokedDevices(rc);
+  } catch (error) {
+    console.error('forgetting revoked devices failed', error);
+  }
 
   const purge = async (sql: string, ...values: number[]) => (await db.prepare(sql).bind(...values).run()).meta.changes;
   const purged: MaintenanceReport['purged'] = {
@@ -97,5 +123,5 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
     // A late payment for a deleted account leaves a row whose user is gone (PAN-4294 FR-11); drop it once nothing is left to cancel.
     subscriptions: await purge('DELETE FROM subscriptions WHERE user_id NOT IN (SELECT user_id FROM users) AND (cancel_done_at IS NOT NULL OR cancel_requested_at IS NULL)'),
   };
-  return { deletionJobsRun: open.results.length, purged };
+  return { deletionJobsRun: open.results.length, directoryForgotten, purged };
 }

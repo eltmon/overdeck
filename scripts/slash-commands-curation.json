@@ -44,6 +44,7 @@
     "issues": "Lifecycle",
     "strike": "Lifecycle",
     "swarm": "Lifecycle",
+    "council": "Lifecycle",
     "task": "Lifecycle",
     "approve": "Lifecycle",
     "inspect": "Lifecycle",

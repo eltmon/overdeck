@@ -140,7 +140,7 @@ describe('Jira in the Connect configuration (PAN-6924 WI-1)', () => {
     const health = async (over: Partial<Env>): Promise<string> =>
       (await handle(new Request('https://connect.test/healthz'), { PUBLIC_BASE_URL: 'https://connect.test', ...OWNER_CHECK, ...over } as unknown as Env, deps)).text();
     const ready = await health(JIRA);
-    expect(JSON.parse(ready)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: true });
+    expect(JSON.parse(ready)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: true, googleChat: false });
     for (const value of Object.values(JIRA)) expect(ready).not.toContain(value);
     expect(JSON.parse(await health({ ...JIRA, ...LINEAR, ...SLACK }))).toMatchObject({ linear: true, slack: true, jira: true });
     for (const over of [{}, { ...JIRA, JIRA_CLIENT_SECRET: undefined }, { ...JIRA, INTEGRATION_TOKEN_KEYS: undefined }, { ...JIRA, JIRA_INSTALLS_PAUSED: '1' }]) {

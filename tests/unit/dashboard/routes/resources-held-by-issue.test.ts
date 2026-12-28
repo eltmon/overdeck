@@ -158,6 +158,13 @@ describe('buildHeldResources', () => {
     expect(held.issues[0]).toMatchObject({ paneCount: 1, workspacePath: '/home/u/p/workspaces/feature-pan-12/src' });
   });
 
+  it('attributes a no-agent pane to a Rally issue by its workspace (PAN-6605)', () => {
+    const held = buildHeldResources(input({
+      panes: [pane({ id: 'w9:p1', harness: 'unknown', model: 'unknown', workspace: '/home/u/p/workspaces/feature-us100/src' })],
+    }));
+    expect(held.issues.map((row) => row.issueId)).toEqual(['US100']);
+  });
+
   it('gives a row to an issue that holds only a stack, only a Fly machine, or only a remote agent', () => {
     const held = buildHeldResources(input({
       stacks: [stack('PAN-3', ['running', 'running', 'stopped'])],

@@ -95,6 +95,7 @@ import { startVaultService, stopVaultService } from './services/vault-service.js
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
+import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -231,6 +232,7 @@ if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
 (await import('../../lib/overdeck/conversation-approval-waits.js')).setApprovalWaitSource((await import('./services/needs-you-feed.js')).conversationApprovalWaits); // PAN-7057
+(await import('../../lib/overdeck/conversation-issue-need.js')).setIssueNeedSource((await import('./services/issue-needs-somebody.js')).issueNeed); // PAN-7712
 if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
@@ -515,7 +517,8 @@ void (async () => {
     void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     void import('./services/issue-times.js').then((m) => m.startIssueTimes((identifier) => getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier }]))).catch((err) => console.warn('[issue-times] start failed:', err)); // PAN-7616
     const stopTriggers = startResourceRefreshTriggers();
-    const stopConvergence = startProjectResourceConvergence();
+    const checkPlanLog = isPeerDashboard ? null : (await import('./services/check-plan-log.js')).startCheckPlanLog(); // PAN-7680
+    const stopConvergence = startProjectResourceConvergence(undefined, undefined, undefined, checkPlanLog?.onTurn);
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol({ feedRows: async () => (await import('./services/activity-feed-projection.js')).activityFeedRows() });
@@ -532,6 +535,7 @@ void (async () => {
       warmUp.stop();
       stopTriggers();
       stopConvergence();
+      checkPlanLog?.stop();
       stopResourcesSnapshot();
       stopRunawayPatrol();
       stopProjectResourceRefreshQueue();
@@ -669,6 +673,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   networkBoot.stop();
   closeConversationSearchService();
   closeMemoryFtsDatabases();
+  await flushLedgerWrites(); // PAN-7705: nobody waits for it while the server runs, so the last requests would be lost
   process.exit(0);
 };
 process.once('SIGTERM', () => void handleShutdownSignal('SIGTERM'));

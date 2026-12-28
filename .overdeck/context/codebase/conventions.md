@@ -134,7 +134,7 @@
   refused by `npm run lint:test-turn-count`; use `eventually()` (with `advanceFakeTimers: false`
   to keep a fake clock still), or mark a fake-clock-only loop `// turn-count-ok: <reason>`
   (`docs/TESTING.md`, PAN-6939).
-- Issue IDs are `LETTERS-NUMBER`: `parseIssueId` (`src/lib/issue-id.ts`) and dozens of path/session regexes assume a letters-only prefix, so project issue prefixes must be letters only; use `issue_pattern` for other ID shapes (PAN-4860). `parseIssueId` also accepts Rally ids (`US100`), but workspace, branch and spec-file lookups do not yet (#6605).
+- Issue IDs are `LETTERS-NUMBER`: `parseIssueId` (`src/lib/issue-id.ts`) and dozens of path/session regexes assume a letters-only prefix, so project issue prefixes must be letters only; use `issue_pattern` for other ID shapes (PAN-4860). Rally ids (`US100`) have no dash and work in the whole pipeline (#6605). A regex that reads an issue id from a branch, folder, session or file name takes its Rally part from `src/lib/issue-id-pattern.ts` (`RALLY_ID`, or `RALLY_ID_LOWER` when the regex has no `i` flag) and puts it first in the id group: `` new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i') ``. Never add an `i` flag for it, and never look for Rally ids in free text.
 - Spawn budgets: `tests/helpers/spawn-budget.ts` counts and denies host-tool spawns at the real
   `node:child_process` boundary. Install it in `vi.hoisted`, before the subject is imported, never
   `vi.mock` `child_process` in the same file, and `restore()` in `afterAll` (`docs/TESTING.md`,

@@ -265,20 +265,20 @@ A mention inside a thread is also a `start`, because people mention Overdeck in 
 
 ### Limitations
 
-[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. Linear and Slack events reach the connect service, and your machine receives each command, records it once and acknowledges it. The connect service can receive Slack mentions, direct messages and button clicks, but machines do not act on them yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install from Overdeck until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603).
+[Linear agent](/configuration/linear-agent), [Slack](/configuration/slack), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. Linear and Slack events reach the connect service, and your machine receives each command, records it once and acknowledges it. Your machine runs work from Slack mentions, direct messages, thread replies and button clicks once the workspace is [installed](/configuration/slack#install). Two settings in `~/.overdeck/config.yaml` control it: `integrations.slack.delegation` turns it on, which starting the install does for you, and `integrations.slack.channel_projects` holds the [default project of each channel](/configuration/slack#channel-defaults). Slack lets Overdeck read one thread per minute and 15 messages of it, so a busy thread may reach the agent without its earlier messages.
 
 ### When it is off
 
-Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`, and Jira requests until the project has a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies). With Rally delegation off, Overdeck reads and posts nothing in Rally. Rally requests never appear in the recorded-request list: Overdeck answers them in the Rally discussion instead. With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). The dashboard and `pan` commands still work with either integration off.
+Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`, and Jira requests until the project has a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies). With Rally delegation off, Overdeck reads and posts nothing in Rally. Rally requests never appear in the recorded-request list: Overdeck answers them in the Rally discussion instead. With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). With Slack delegation off (`integrations.slack.delegation`, off until you start a Slack install on this machine), your machine records the request in the same list, starts nothing and says so in the Slack thread; `integrations.slack.channel_projects` then has no effect. See [Slack](/configuration/slack#turn-it-off). The dashboard and `pan` commands still work with any of these integrations off.
 
 ### Recovery
 
-For GitHub, [retry the webhook or mention the App again](#limits-and-recovery). For Linear, use the steps below.
+For GitHub, [retry the webhook or mention the App again](#limits-and-recovery). For Linear and Slack, use the steps below.
 
 - **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
 - **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.
 - **An event arrived twice.** A redelivered or retried event never runs twice, because your machine keeps a 48-hour record of the events it handled.
-- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept. See [Reconnect](/configuration/linear-agent#reconnect).
+- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept. See [Reconnect](/configuration/linear-agent#reconnect) for Linear and [Recovery](/configuration/slack#recovery) for Slack.
 
 ## GitLab Issues
 
@@ -321,7 +321,11 @@ projects:
     tracker: rally
     issue_prefixes: [F, US, DE, TA, TC]  # All Rally artifact types → this project
     rally_project: /project/67890
+    github_repo: acme/enterprise         # Where the code and the pull requests are
+    status_owner: tracker                # Needed when the code is on GitHub
 ```
+
+A project that keeps its code on GitHub needs `status_owner: tracker`. It tells Overdeck that the tickets are in Rally, and that `github_repo` holds only the code and the pull requests.
 
 ### Rally ID Formats
 
@@ -345,6 +349,15 @@ With this configuration:
 - `pan workspace create F29698` → resolves to your project
 - `pan workspace create US12345` → resolves to your project
 - `pan workspace create DE118304` → resolves to your project
+
+Overdeck names everything it makes after the ID, in lower case and without a dash:
+
+| What | Name for `US100` |
+|------|------------------|
+| Branch | `feature/us100` |
+| Workspace folder | `workspaces/feature-us100` |
+
+`US100` and `DE100` are two different tickets, so each one has its own branch, workspace, plan and pull request. All ticket types of a project share one merge queue. Write the ID as Rally does: `US-100` is not a Rally ID.
 
 ### Delegate from a Rally discussion
 
@@ -416,7 +429,6 @@ Overdeck only accepts "@overdeck start" here. Use Overdeck for anything else. <a
 - Turn delegation on for one machine per Rally project. Two machines that read the same project would both start the work.
 - Anyone who can edit another person's post in Rally can change it before Overdeck reads it. Overdeck acts on a post once, so later edits change nothing.
 - The dashboard link opens only where that dashboard is reachable, and it still asks for the normal sign-in.
-- Rally ids such as `US100` cannot get through the pipeline yet ([#6605](https://github.com/eltmon/overdeck/issues/6605)). Until that lands, Overdeck answers every start with `Overdeck did not start US100, because this version cannot run Rally work items yet.` and starts nothing.
 
 #### When it is off
 

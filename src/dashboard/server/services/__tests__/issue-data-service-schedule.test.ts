@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   paginate: vi.fn(),
   counts: vi.fn(),
+  pauseMs: vi.fn((): number => 0),
   config: vi.fn(),
   linearKey: vi.fn((): string | null => null),
   rally: vi.fn((): { apiKey: string } | null => null),
@@ -34,6 +35,7 @@ vi.mock('../tracker-config.js', async (importOriginal) => ({
   getRallyConfig: mocks.rally,
 }));
 vi.mock('../github-issue-counts.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../github-issue-counts.js')>()), askIssueCounts: mocks.counts }));
+vi.mock('../../../../lib/github-quota/rest-meter.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../../lib/github-quota/rest-meter.js')>()), patRestPauseDelayMs: mocks.pauseMs }));
 vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: mocks.jiraPoll }));
 vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/tracker/tracker-projects.js')>()),
@@ -155,6 +157,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
     github = new FakeGitHub();
     mocks.paginate.mockReset().mockImplementation(github.paginate);
     mocks.counts.mockReset().mockImplementation(github.counts);
+    mocks.pauseMs.mockReset().mockReturnValue(0);
     mocks.linearKey.mockReturnValue(null);
     mocks.rally.mockReturnValue(null);
     mocks.rallyIssues.mockReset().mockReturnValue([]);
@@ -847,6 +850,57 @@ describe('IssueDataService polling (PAN-7396)', () => {
           expect(service.getIssues({ cycle: 'all', includeCompleted: true }).find(({ identifier }) => identifier === 'A-1')).toMatchObject({ title: 'renamed' });
         });
 
+        it('a first read has every change of the time when it was cut off, also more than a piece, and when it is cut off again (PAN-7666)', async () => {
+          useRepos('a');
+          github.issues.set('a', many(150));
+          let open = failAfter(2);
+          service = await start();
+          await vi.advanceTimersByTimeAsync(5_000);
+          service.stop();
+          vi.setSystemTime(Date.now() + 8 * HOUR);
+          const now = Date.now();
+          github.issues.set('a', github.issues.get('a')!.map((issue) => (issue.number <= 130 ? { ...issue, updated_at: iso(now - HOUR + issue.number * 1_000), title: 'renamed' } as never : issue)));
+          github.issues.get('a')!.push({ number: 777, state: 'open', updated_at: iso(now - MINUTE) });
+          local.tell('o/a', now - MINUTE);
+          // The closed ones, the first piece of the changes, and then nothing for a while.
+          open = failAfter(2);
+          service = await start();
+          await vi.advanceTimersByTimeAsync(30_000);
+          open();
+          await vi.advanceTimersByTimeAsync(30 * MINUTE);
+          const rows = service.getIssues({ cycle: 'all', includeCompleted: true });
+          expect(rows.filter(({ title }) => title === 'renamed')).toHaveLength(130);
+          expect(rows.map(({ identifier }) => identifier)).toContain('A-777');
+        });
+
+        it('a rate limit of GitHub holds the check until it ends, and is no failure of the repository (PAN-7666)', async () => {
+          github.issues.set('c', many(250));
+          await readOnce();
+          without('c', 120);
+          while (github.requests.length === 0) await vi.advanceTimersByTimeAsync(5_000);
+          // The pause that GitHub's answer began. The real one is written to the disk, which a faked clock does not wait for.
+          const until = Date.now() + 25_000 + 2 * MINUTE;
+          const limited = vi.fn(() => {
+            mocks.pauseMs.mockImplementation(() => Math.max(0, until - Date.now()));
+            return Object.assign(new Error('rate limited'), { status: 500, response: { headers: {} } });
+          });
+          const open = failAfter(0, limited);
+          await vi.advanceTimersByTimeAsync(MINUTE);
+          expect(limited).toHaveBeenCalledTimes(1);
+          // The pause ends, and a real failure follows: it is the first one, and waits 15 minutes.
+          const failed = vi.fn(() => Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } }));
+          failAfter(0, failed);
+          await vi.advanceTimersByTimeAsync(2 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(1);
+          await vi.advanceTimersByTimeAsync(11 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(1);
+          await vi.advanceTimersByTimeAsync(7 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(2);
+          failAfter(Infinity);
+          await vi.advanceTimersByTimeAsync(HOUR);
+          expect(ids(service).filter((id) => id.startsWith('C-'))).toHaveLength(249);
+        });
+
         it('a first read that nothing cuts off is followed by no question for changes', async () => {
           await readOnce();
           service.stop();
@@ -1033,6 +1087,40 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(15 * MINUTE);
       expect(ids(service)).toEqual(['A-1', 'B-2', 'B-4']);
       expect(service.getDiagnostics().github.lastError).toBe('Bad gateway');
+    });
+
+    it('the age and the failure of one repository are not those of another (PAN-7680)', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      expect(service.issuesChecked('github', 'o/a')).toEqual({ at: null, failure: null });
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      const readAt = service.issuesChecked('github', 'o/a').at!;
+      expect(readAt).toBeGreaterThanOrEqual(START);
+
+      github.broken.add('a');
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      // The local state confirms `o/b` all the time; `o/a` has a change that nobody could read.
+      const now = Date.now();
+      expect(service.issuesChecked('github', 'o/b')).toEqual({ at: now, failure: null });
+      const broken = service.issuesChecked('github', 'o/a');
+      expect(broken.failure).toEqual({ reason: 'Bad gateway', since: null });
+      expect(now - broken.at!).toBeGreaterThanOrEqual(19 * MINUTE);
+
+      github.broken.clear();
+      await vi.advanceTimersByTimeAsync(31 * MINUTE);
+      expect(service.issuesChecked('github', 'o/a')).toEqual({ at: Date.now(), failure: null });
+    });
+
+    it('an outage counts only for a repository that waits for a read (PAN-7680)', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.error = offline;
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(service.issuesChecked('github', 'o/a').failure).toEqual({ reason: 'fetch failed', since: null });
+      expect(service.issuesChecked('github', 'o/b')).toEqual({ at: Date.now(), failure: null });
     });
 
     it('drops the rows of a repository that is no longer configured', async () => {

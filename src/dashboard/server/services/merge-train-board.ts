@@ -54,6 +54,7 @@ import type {
   TrainStrike,
 } from './merge-train-board-types.js';
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
+import { isDeliberate } from '../../../lib/network/network-call.js';
 import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js';
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
@@ -66,6 +67,7 @@ import { isRedMainRepair } from '../../../lib/ci/red-main-repairs.js';
 import { recentMergesForProject } from './recent-merges.js';
 import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
 import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 /** One open PR or MR on a `feature/<id>` or `strike/<id>` branch, normalized across forges. */
 export interface OpenPr {
@@ -586,7 +588,8 @@ export async function getMergeTrainBoard(
 ): Promise<MergeTrainBoard> {
   // Several tabs and placements poll the same board; one settled read per
   // key serves them for a few seconds (NFR-6). Injected deps bypass it.
-  if (!deps) return boardCache(options.projectKey ?? '*', async () => readBoard(options, await defaultBoardDeps()));
+  // The page of a person does not share a read of a tab, which the limit for looks may have refused (PAN-7668).
+  if (!deps) return boardCache(`${options.projectKey ?? '*'}${isDeliberate() ? ' asked' : ''}`, async () => readBoard(options, await defaultBoardDeps()));
   return readBoard(options, deps);
 }
 
@@ -633,9 +636,10 @@ async function readBoard(options: { projectKey?: string }, d: BoardDeps): Promis
 
 // ─── default wiring ──────────────────────────────────────────────────────────
 
-const BRANCH = /^(feature|strike)\/([a-z][a-z0-9]*-\d+)$/i;
+const BRANCH = new RegExp(`^(feature|strike)/(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
 
-function parseBranch(branch: string | undefined): { kind: 'feature' | 'strike'; issueId: string } | null {
+/** The issue and kind of a branch the board shows. Exported for tests. */
+export function parseBranch(branch: string | undefined): { kind: 'feature' | 'strike'; issueId: string } | null {
   const match = BRANCH.exec(branch ?? '');
   return match ? { kind: match[1]!.toLowerCase() as 'feature' | 'strike', issueId: match[2]!.toUpperCase() } : null;
 }

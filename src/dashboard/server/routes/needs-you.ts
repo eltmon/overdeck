@@ -20,6 +20,8 @@
  * PAN-7255: `issuesPending` names the projects whose issue states are not worked
  * out yet since the start, and `issuesFailed` those where every try failed. For
  * them a missing issue does not mean "none".
+ * PAN-7680: `projectsOld` names those that were not checked lately, and `projectsUnreadable` those of them
+ * that could not be: what is listed for them can be out of date.
  *
  * PAN-7283: `items` is the one list that every page shows, for what this caller may read, as text
  * and ids only (`listEntry`). `itemsMissing` names sources that have not answered yet. `?items=0`
@@ -94,7 +96,7 @@ export interface LocalNeedsYouAgent extends NeedsYouAgent {
 
 export async function localNeedsYou(
   deps: LocalNeedsYouDeps,
-): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[]; issuesPending?: string[]; issuesFailed?: string[]; items?: NeedsYouEntry[]; itemsMissing?: string[] }> {
+): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[]; issuesPending?: string[]; issuesFailed?: string[]; projectsOld?: string[]; projectsUnreadable?: string[]; items?: NeedsYouEntry[]; itemsMissing?: string[] }> {
   // Read before the snapshot: a project that is known here has its states in the snapshot.
   const gaps = deps.issueStateGaps?.() ?? NO_ISSUE_STATE_GAPS;
   const [feed, snapshot, list] = await Promise.all([deps.build(), deps.snapshot(), deps.list?.().catch(noList)]);
@@ -155,6 +157,8 @@ export async function localNeedsYou(
   return { conversations: feed.conversations, agents, issues,
     ...(gaps.waiting.length > 0 ? { issuesPending: gaps.waiting.map(({ key }) => key) } : {}),
     ...(gaps.failed.length > 0 ? { issuesFailed: gaps.failed.map(({ key }) => key) } : {}),
+    ...(gaps.old.length > 0 ? { projectsOld: gaps.old.map(({ key }) => key) } : {}),
+    ...(gaps.unreadable.length > 0 ? { projectsUnreadable: gaps.unreadable.map(({ key }) => key) } : {}),
     ...(list ? { items: list.items.map(listEntry), ...(list.missing.length > 0 ? { itemsMissing: list.missing } : {}) } : {}) };
 }
 

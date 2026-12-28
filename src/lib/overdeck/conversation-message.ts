@@ -729,9 +729,11 @@ async function deliverConversationMessage(
     // nothing typed. Report it; the operator resends.
     const senderRefusal = senderRefusalOf(delivery.failure);
     if (senderRefusal) {
+      gate.notDelivered?.();
       return jsonResponse({ error: senderRefusal, code: 'sender-refused', deliveryUnknown: false, retryable: false }, { status: 403 });
     }
     if (!delivery.ok) {
+      gate.notDelivered?.();
       console.warn(`[conversations] ${conv.name}: not delivered via ${delivery.path}: ${delivery.failure ?? 'unknown failure'}`);
       return jsonResponse({
         error: `Not delivered: ${delivery.failure ?? 'the terminal refused the message'}`,

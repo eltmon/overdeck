@@ -46,6 +46,8 @@ export interface AgentRuntimeState {
   waitingReason?: string;
   waitingStartedAt?: string;
   waitingNotification?: string;
+  /** When the agent ended its turn; absent while it works, and after a mere session start or compaction (PAN-7710). */
+  turnEndedAt?: string;
   contextSaturatedAt?: string;
 }
 
@@ -65,7 +67,7 @@ export function sessionResumeDriftReasons(
   return reasons;
 }
 
-function snapshotToRuntimeState(snap: AgentRuntimeSnapshot | null): AgentRuntimeState | null {
+export function snapshotToRuntimeState(snap: AgentRuntimeSnapshot | null): AgentRuntimeState | null {
   if (!snap) return null;
   // Map Activity → legacy state. The legacy 'active' value collapses working
   // and thinking — neither consumer ever distinguished them.
@@ -92,6 +94,7 @@ function snapshotToRuntimeState(snap: AgentRuntimeSnapshot | null): AgentRuntime
     waitingReason: snap.waiting?.reason,
     waitingStartedAt: snap.waiting?.startedAt,
     waitingNotification: snap.waiting?.message,
+    turnEndedAt: snap.turnEndedAt,
     contextSaturatedAt: snap.contextSaturatedAt,
   };
 }

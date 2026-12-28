@@ -16,6 +16,7 @@ import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
 import { getOverdeckHome } from './paths.js';
 import { ownRepositoryRows } from './pr-head-repository.js';
 import { isExternalReviewWorktree } from './workspace-manager/issue-members.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 const BACKUP_RE = /(?:\.backup-[^/]*|\.bak|\.orig)$/i;
@@ -67,7 +68,7 @@ export const defaultHygieneRunner: HygieneRunner = {
   agents: () => listAgentStates(),
   sessions: () => listSessionsSync(),
   keepWorkspace: async (path, root) => {
-    const issueId = /\/feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i.exec(path)?.[1]?.toUpperCase();
+    const issueId = new RegExp(`/feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)(?:-strike|-slot-\\d+)?$`, 'i').exec(path)?.[1]?.toUpperCase();
     if (!issueId) return null;
     return await workLostByRemoval(path, issueId, { projectPath: root }) ?? await confirmClosedForRemoval(issueId);
   },

@@ -9,6 +9,8 @@
  * and /healthz reports `linear: false`. Missing Slack secrets (PAN-6141) are not a 503 either: the Slack
  * routes answer `slack_not_configured` and /healthz reports `slack: false`. Missing Jira secrets (PAN-6924)
  * are not a 503 either: Jira frames answer `integration_not_configured` and /healthz reports `jira: false`.
+ * Missing Google Chat values (PAN-7672) are not a 503 either: its frames answer `integration_not_configured`,
+ * its routes `google_chat_not_configured`, and /healthz reports `googleChat: false`.
  * Without ACCOUNT_BASE_URL (PAN-6957) no new integration sign-in can start, because its owner check runs on
  * account.overdeck.ai: `integration-install-start` answers `integration_not_configured`, the Linear and Slack
  * `/install` pages answer 503 and Jira reports paused (`jira: false`). Tokens, lists, allowlists and uninstalls
@@ -56,6 +58,10 @@ export interface Env {
   JIRA_CLIENT_SECRET?: string;
   /** PAN-6924 D-5: any non-empty value stops new Jira sign-ins; existing grants keep working. */
   JIRA_INSTALLS_PAUSED?: string;
+  /** Worker secrets for the Google Chat app (PAN-7672): its Google Cloud project number, and the OAuth client id and secret of the sign-in. */
+  GOOGLE_CHAT_PROJECT_NUMBER?: string;
+  GOOGLE_CHAT_CLIENT_ID?: string;
+  GOOGLE_CHAT_CLIENT_SECRET?: string;
   /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
   INTEGRATION_TOKEN_KEYS?: string;
   /** Var (PAN-6957): the account service origin, https://account.overdeck.ai, where install links pass the owner check. */
@@ -158,6 +164,27 @@ export function parseJiraConfig(env: Env): JiraConfig | null {
     clientId: env.JIRA_CLIENT_ID.trim(),
     clientSecret: env.JIRA_CLIENT_SECRET.trim(),
     tokenKeysRaw: env.INTEGRATION_TOKEN_KEYS.trim(),
+  };
+}
+
+export interface GoogleChatConfig {
+  clientId: string;
+  clientSecret: string;
+  /** The service account that signs this app's events: the only `email` its bearer token may carry. */
+  senderEmail: string;
+}
+
+/** PAN-7672: the Google Chat app's values, or null unless all three and an https PUBLIC_BASE_URL are set and the project number is digits. */
+export function parseGoogleChatConfig(env: Env): GoogleChatConfig | null {
+  if (!present(env.GOOGLE_CHAT_PROJECT_NUMBER) || !present(env.GOOGLE_CHAT_CLIENT_ID) || !present(env.GOOGLE_CHAT_CLIENT_SECRET) || !isHttpsUrl(env.PUBLIC_BASE_URL)) {
+    return null;
+  }
+  const projectNumber = env.GOOGLE_CHAT_PROJECT_NUMBER.trim();
+  if (!/^\d+$/.test(projectNumber)) return null;
+  return {
+    clientId: env.GOOGLE_CHAT_CLIENT_ID.trim(),
+    clientSecret: env.GOOGLE_CHAT_CLIENT_SECRET.trim(),
+    senderEmail: `service-${projectNumber}@gcp-sa-gsuiteaddons.iam.gserviceaccount.com`,
   };
 }
 

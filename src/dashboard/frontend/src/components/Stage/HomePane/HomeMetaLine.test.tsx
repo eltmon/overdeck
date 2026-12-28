@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { redMainEntryId, type FeedEntryRow, type ProjectCiSnapshot, type RedMainEntryName } from '@overdeck/contracts'
+import { formatStamp } from '../../../lib/restartRecoveryCopy'
 import { useDashboardStore } from '../../../lib/store'
 import { HomeMetaLine, releaseWord } from './HomeMetaLine'
 import styles from './home.module.css'
@@ -92,6 +93,13 @@ describe('HomeMetaLine (PAN-6898)', () => {
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
     expect(screen.getByText('No CI yet')).toHaveAttribute('title', 'No CI results have been recorded for this project')
     expect(screen.queryByRole('link', { name: /CI/ })).not.toBeInTheDocument()
+  })
+
+  it('says of a last known state from when it is, and that it is from before the restart (PAN-7662)', () => {
+    const last = { ...ciRecord({ '1': { status: 'completed', conclusion: 'success', htmlUrl: 'https://x/1' } }), lastKnown: true }
+    useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: last } })
+    render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
+    expect(screen.getByRole('link', { name: 'CI passing' })).toHaveAttribute('title', `main @ ${last.headSha.slice(0, 7)} — success (1/1 workflows), as of ${formatStamp(last.updatedAt)}, from before the restart`)
   })
 
   it('says CI passing, CI failing or CI running k/n from the project CI record', () => {

@@ -1,8 +1,18 @@
 // PAN-6037: the browser host core against fake Playwright objects. Real-Chromium coverage is
 // in the slow test of the real-chromium-check item.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { BrowserTabSnapshot, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Schema } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { archiveConversation, createConversation } from '../../overdeck/conversations.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { createSqliteClosedTabStore } from '../closed-tab-store.js';
+import { ownerKey, type OwnerWork } from '../owner-work.js';
+import { defaultServerBrowserDeps } from '../server-browser-deps.js';
 
 import { ServerBrowser } from '../server-browser.js';
 import type { StoredTabRow } from '../stored-tabs.js';
@@ -306,3 +316,120 @@ describe('ServerBrowser core (PAN-6037)', () => {
   });
 });
 
+describe('finished work makes room at the limit (PAN-7711)', () => {
+  const finished: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-9' };
+  const FINISHED: OwnerWork = { work: 'finished', finishedAt: 0, title: null };
+  const row = (tabId: string, owner: BrowserTabOwner, createdAt: number): StoredTabRow => ({
+    tab_id: tabId, owner_kind: owner.kind, owner_ref: owner.kind === 'issue' ? owner.issueId : owner.kind === 'conversation' ? owner.name : null,
+    profile_id: 'default', url: `https://${tabId}.test/`, title: tabId, history_json: null, scroll_json: null,
+    viewport_json: '{"width":1280,"height":800}', hidden: 0, opener_tab_id: null, position: createdAt, created_at: createdAt, updated_at: createdAt,
+  });
+  /** A restarted host with 32 restored tabs, of which `count` belong to finished work, and a clock. */
+  const restarted = (count: number, owner = finished, deps: Parameters<typeof hostHarness>[0] = {}) => {
+    let now = 1_000_000;
+    const recorded: string[] = [];
+    const rows = Array.from({ length: 32 }, (_, index) => (index < count ? row(`done-${index}`, owner, 100 + index) : row(`open-${index}`, issue, index)));
+    const harness = hostHarness({
+      ...deps,
+      deps: {
+        now: () => now,
+        store: { listRows: async () => rows, insert: async () => {}, update: async () => {}, remove: async () => {} },
+        ownerWork: async () => new Map([[ownerKey(finished), FINISHED]]),
+        closedTabs: { ...createSqliteClosedTabStore(), record: async (tab) => String(recorded.push(tab.tabId)), remove: async () => true },
+        ...deps.deps,
+      },
+    });
+    const ids = async () => (await Effect.runPromise((await harness.host()).listTabs({ includeHidden: true }))).tabs.map((tab) => tab.tabId);
+    return { harness, recorded, ids, advance: (ms: number) => void (now += ms) };
+  };
+
+  it('closes the oldest of 18 tabs of finished work, and 32 tabs stay open', async () => {
+    const { harness, recorded, ids, advance } = restarted(18);
+    await harness.host();
+    advance(120_000);
+    const opened = await harness.run(open({ owner: issue }));
+    const after = await ids();
+    expect(after).toHaveLength(32);
+    expect(after).toContain(opened.tabId);
+    expect(after).not.toContain('done-0');
+    expect(recorded).toEqual(['done-0']);
+  });
+
+  it('closes nothing in the first 2 minutes after a restart', async () => {
+    const { harness, recorded, ids, advance } = restarted(18);
+    await harness.host();
+    advance(119_999);
+    expect(await harness.run(failureOf(open({ owner: issue })))).toMatchObject({ _tag: 'BrowserTabLimitError', maxTabs: 32 });
+    expect(await ids()).toHaveLength(32);
+    expect(recorded).toEqual([]);
+  });
+
+  it('refuses when every tab belongs to open work, and names the list of open tabs', async () => {
+    const { harness, ids, advance } = restarted(0);
+    await harness.host();
+    advance(120_000);
+    const refused = await harness.run(failureOf(open({ owner: issue })));
+    expect(refused).toMatchObject({ _tag: 'BrowserTabLimitError', maxTabs: 32, message: expect.stringContaining('Open tabs…') });
+    expect(await ids()).toHaveLength(32);
+  });
+
+  it('closes nothing for an open that its owner or address refuses', async () => {
+    const { harness, ids, advance } = restarted(18);
+    await harness.host();
+    advance(120_000);
+    await harness.run(failureOf(open({ owner: { kind: 'conversation', name: 'gone' } })));
+    await harness.run(failureOf(open({ owner: issue, url: 'javascript:alert(1)' })));
+    expect(await ids()).toHaveLength(32);
+  });
+
+  it('lets one of two opens in when one tab of finished work is left', async () => {
+    const { harness, ids, advance } = restarted(1);
+    const host = await harness.host();
+    advance(120_000);
+    const outcomes = await Promise.all([1, 2].map(() => Effect.runPromise(host.openTab({ owner: issue })).then(() => 'ok', (error: { _tag: string }) => error._tag)));
+    expect(outcomes.sort()).toEqual(['BrowserTabLimitError', 'ok']);
+    expect(await ids()).toHaveLength(32);
+  });
+
+  it('sweeps the restored tabs of work that finished a day ago, and stops with the host', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { harness, recorded, ids, advance } = restarted(18);
+      await harness.host();
+      advance(24 * 60 * 60_000);
+      vi.advanceTimersByTime(10 * 60_000);
+      await settle();
+      expect(recorded).toHaveLength(18);
+      expect(await ids()).toHaveLength(14);
+      await stopServerBrowser();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("knows an archived conversation and keeps its tab's address with the dependencies the server uses", async () => {
+    const originalHome = process.env.OVERDECK_HOME;
+    const home = mkdtempSync(join(tmpdir(), 'pan-7711-make-room-'));
+    process.env.OVERDECK_HOME = home;
+    closeOverdeckDatabase();
+    try {
+      createConversation({ name: 'conv-old', tmuxSession: 'conv-conv-old', cwd: home });
+      archiveConversation('conv-old');
+      const owner: BrowserTabOwner = { kind: 'conversation', name: 'conv-old' };
+      const { ownerWork, closedTabs } = defaultServerBrowserDeps();
+      const { harness, ids, advance } = restarted(1, owner, { deps: { ownerWork, closedTabs } });
+      await harness.host();
+      advance(120_000);
+      await harness.run(open({ owner: { kind: 'floating' } }));
+      expect(await ids()).not.toContain('done-0');
+      expect(await createSqliteClosedTabStore().list(owner)).toEqual([expect.objectContaining({ url: 'https://done-0.test/', title: 'done-0' })]);
+    } finally {
+      await stopServerBrowser();
+      closeOverdeckDatabase();
+      if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = originalHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

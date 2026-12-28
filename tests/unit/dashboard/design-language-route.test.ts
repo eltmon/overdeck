@@ -1,5 +1,5 @@
 /** PAN-7134: PUT /api/settings/design-language accepts every registered theme and nothing else. */
-import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGE_RULE } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,7 +48,7 @@ describe('PUT /api/settings/design-language', () => {
   it.each(['xbrief', 'toString', undefined])('refuses %s with the allowed values', async (theme) => {
     const { status, json } = await put(theme);
     expect(status).toBe(400);
-    expect(json.error).toBe('theme must be one of broadsheet, ledger, blueprint');
+    expect(json.error).toBe(`theme ${DESIGN_LANGUAGE_RULE}`);
     expect(saveDesignLanguage).not.toHaveBeenCalled();
   });
 });
