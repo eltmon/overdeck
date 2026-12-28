@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7851",
   "created": "2026-12-28T21:11:38Z",
-  "updated": "2026-12-28T21:11:38Z",
+  "updated": "2026-12-28T21:17:52.358Z",
   "gitState": {
     "branch": "feature/pan-7851",
     "sha": "8d102df",
@@ -29,6 +29,43 @@
       "mitigation": "It gets the address of the docs site; both kinds in use were tried and answer."
     }
   ],
-  "items": {},
+  "items": {
+    "notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "notes": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    }
+  },
   "feedback": []
 }
