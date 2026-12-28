@@ -111,7 +111,7 @@ describe('jobs that a pull request can skip', () => {
   });
 
   it('the clean install of the packed package runs on Linux and on a Mac when the packages changed (PAN-7803)', () => {
-    expect(filters.packages).toEqual(expect.arrayContaining(['package.json', 'bun.lock', 'scripts/clean-install-exceptions.json']));
+    expect(filters.packages).toEqual(expect.arrayContaining(['package.json', 'bun.lock', 'scripts/clean-install-*']));
     expect(jobs.integrations!.outputs!.packages).toBe('${{ steps.f.outputs.packages }}');
     for (const [name, filter] of [['clean-install', 'install'], ['bare-host-macos', 'macos']] as const) {
       const guard = jobs[name]!.steps.find((one) => one.run?.includes('scripts/clean-install-check.mjs'));
@@ -123,6 +123,18 @@ describe('jobs that a pull request can skip', () => {
   it('the clean install on Linux also audits the lock file, which only --pack does (PAN-7804)', () => {
     const guard = jobs['clean-install']!.steps.find((one) => one.run?.includes('scripts/clean-install-check.mjs'));
     expect(guard?.run).toBe('node scripts/clean-install-check.mjs --pack');
+  });
+
+  it('the packed package is also installed and started on the lowest Node that package.json promises (PAN-7824)', () => {
+    const { steps } = jobs['clean-install']!;
+    const start = steps.find((one) => one.run?.includes('clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz --start'));
+    const [lowest, used] = steps.filter((one) => one.uses?.startsWith('actions/setup-node'));
+    const { engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { engines: { node: string } };
+    expect(`>=${String(lowest?.with?.['node-version'])}`).toBe(engines.node);
+    // The one that comes last is in use for the other steps.
+    expect(String(used?.with?.['node-version'])).toBe('22');
+    expect(start?.if).toBe("${{ needs.integrations.outputs.packages == 'true' }}");
+    for (const file of ['tsdown.config.ts', 'src/dashboard/server/tsdown.config.ts', 'scripts/bundle-audit.mjs', 'scripts/bundled-packages.mjs', 'scripts/clean-install-exceptions.json']) expect(filters.packages!.some((glob) => matchesGlob(file, glob)), file).toBe(true);
   });
 
   it('a change of the workflow or its actions runs all of them', () => {

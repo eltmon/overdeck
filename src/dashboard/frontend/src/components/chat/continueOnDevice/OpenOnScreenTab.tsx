@@ -21,6 +21,7 @@ import {
 } from '../../Settings/anywhere/anywhereApi';
 import type { ContinueTarget } from './continueOnDeviceStore';
 import formStyles from '../../shared/ModalForm.module.css';
+import { SettingsPath } from '../../settings-path/SettingsPath';
 
 interface MintedLink {
   link: string;
@@ -54,7 +55,7 @@ function QrImage({ link }: { link: string }) {
 
 const BUTTON = formStyles.button;
 
-export function OpenOnScreenTab({ target, status }: { target: ContinueTarget; status: AnywhereStatus }) {
+export function OpenOnScreenTab({ target, status, onNavigate }: { target: ContinueTarget; status: AnywhereStatus; onNavigate?: () => void }) {
   const queryClient = useQueryClient();
   const reachable = useMemo(() => status.addresses.filter((address) => !address.loopback), [status]);
   const canPair = status.viewer.kind === 'root-session';
@@ -167,7 +168,7 @@ export function OpenOnScreenTab({ target, status }: { target: ContinueTarget; st
             {addError && <p className={formStyles.error}>{addError}</p>}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Add an address from a browser on this machine (Settings → Anywhere).</p>
+          <p className="text-xs text-muted-foreground">Add an address from a browser on this machine (<SettingsPath to="anywhere" onNavigate={onNavigate} />).</p>
         )}
       </div>
     );

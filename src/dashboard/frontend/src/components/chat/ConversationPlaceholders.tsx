@@ -3,6 +3,7 @@
  * ConversationView unchanged so the panel stays inside its file-size budget.
  */
 import { isNativeShell } from '../../lib/nativeShell';
+import { SettingsPathText } from '../settings-path/SettingsPathText';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 /** The messages read failed: the saved history may still be intact. */
@@ -32,7 +33,7 @@ export function SpawnFailedView({ error, onArchive, archivePending }: { error: s
   return (
     <div className={styles.conversationEmptyState}>
       <p className={styles.conversationEmptyStateTitle}>Failed to start</p>
-      <p className={styles.conversationEmptyStateSubtitle}>{error}</p>
+      <p className={styles.conversationEmptyStateSubtitle}><SettingsPathText text={error ?? ''} /></p>
       <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
         <button className={styles.conversationArchiveBtnLarge} hidden={isNativeShell()} onClick={() => onArchive?.()} disabled={archivePending}>
           {archivePending ? 'Archiving…' : 'Archive'}

@@ -288,6 +288,25 @@ describe('lint-dist-externals', () => {
     expect(run(root).ok).toBe(true);
   });
 
+  // PAN-7824: the quote in the regular expression put the scanner before this one out of step, and the comment became code.
+  const LOGGER = 'const text = (s) => `${s.replace(/\\\\([\\s\\S])|(")/g, "$1")}`;\n/**\n * import { Effect } from "effect"\n */\n';
+
+  it('does not take an example in a comment for an import, also after a regular expression with a quote', () => {
+    const root = makeRoot({ devDependencies: { effect: 'catalog:' } });
+    writeDistFile(root, 'dist/index.js', `${LOGGER}export { text };\n`);
+    expect(run(root).output).toContain('0 external packages');
+    writeDistFile(root, 'dist/index.js', `${LOGGER}export { text };\nawait import("effect");\n`);
+    expect(run(root).output).toContain('effect is imported by dist (dist/index.js) but it is a devDependency');
+  });
+
+  it('is red for a file that it cannot read', () => {
+    const root = makeRoot({});
+    writeDistFile(root, 'dist/index.js', 'import { from "effect";\n');
+    const { ok, output } = run(root);
+    expect(ok).toBe(false);
+    expect(output).toContain('dist/index.js could not be read');
+  });
+
   it('stays wired into npm run build', () => {
     // The guard only protects a publish/link if it actually runs during the
     // build. build-post-cli.mjs is the final step of `npm run build`, invoked

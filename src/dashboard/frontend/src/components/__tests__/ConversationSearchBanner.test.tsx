@@ -71,6 +71,14 @@ describe('ConversationSearchBanner', () => {
     expect(screen.queryByRole('button', { name: /add openai key/i })).not.toBeInTheDocument();
   });
 
+  it('links a settings path in the reason (PAN-7826)', () => {
+    mockUseStatus.mockReturnValue({
+      data: makeStatus({ available: false, unavailableReason: 'provider disabled in Settings → Providers' }),
+    } as ReturnType<typeof useConversationSearchStatus>);
+    render(<ConversationSearchBanner />);
+    expect(screen.getByRole('link', { name: 'Providers' })).toHaveAttribute('href', '/settings#providers');
+  });
+
   it('links to OpenAI billing when the failure is credit-related (PAN-3771)', () => {
     mockUseStatus.mockReturnValue({
       data: makeStatus({

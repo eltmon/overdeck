@@ -192,6 +192,16 @@ export const MachineLinkView = Schema.Struct({
 })
 export type MachineLinkView = typeof MachineLinkView.Type
 
+/** The dashboard address of a linked machine: `https://<name>/` from a tailnet `wss://<name>/ws/link` route; else null. */
+export function tailnetDashboardUrl(link: { readonly routes: ReadonlyArray<{ readonly kind: string; readonly url: string }> }): string | null {
+  for (const route of link.routes) {
+    if (route.kind !== "tailnet") continue
+    const match = /^wss:\/\/([^/:]+)(?::\d+)?\/ws\/link$/.exec(route.url)
+    if (match) return `https://${match[1]}/`
+  }
+  return null
+}
+
 /** One `machine` token this machine issued to another machine (inbound access). */
 export const InboundMachineView = Schema.Struct({
   tokenId: Schema.String,

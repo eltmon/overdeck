@@ -913,11 +913,19 @@ Settings (`/settings`) has a left-hand section list: Model Routing, Providers, P
 Security, Computer Use, Coding Agents, Tiered Execution, Swarming, Cloister, Close-out, Merge Train,
 Session Vault, Anywhere, Remote, Access Tokens, Voice, Conversations, Memory, Background AI,
 Terminal, TTS, Tracker Keys, GitHub, Appearance, Diff, Desktop App, Maintenance,
-Telemetry, and Experimental (last). Every change saves automatically; Desktop App content only
-renders inside the desktop app (see [Desktop app](/features/desktop-app)). See [Model routing](/configuration/model-routing),
+Telemetry, and Experimental (last). Every change saves automatically; the Desktop App settings
+show only inside the desktop app (see [Desktop app](/features/desktop-app)). See [Model routing](/configuration/model-routing),
 [Appearance](/configuration/appearance), [Issue trackers](/configuration/issue-trackers),
 [Auto-merge](/configuration/auto-merge) and [Anywhere](/anywhere). See the
 [Settings reference](/reference/settings) for what each section controls and where it is saved.
+
+Every section and many single controls have their own address, `/settings#<id>`: for example
+`/settings#tracker-keys` for the section and `/settings#tracker-keys-connect-jira` for its **Connect Jira**
+button. Overdeck's notices, and [settings paths in answers](/features/conversations#settings-paths-are-links),
+link to these addresses. The page scrolls to the place, focuses it and draws an outline around it for two
+seconds; it never presses a button. If a control is not on the page right now, for example because it
+needs a sign-in first, the page shows the section where it appears and says so. In a terminal, `pan`
+prints the address after a settings path.
 
 ## Experimental features
 

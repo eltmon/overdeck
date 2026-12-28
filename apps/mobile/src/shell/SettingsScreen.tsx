@@ -188,7 +188,7 @@ function notificationsHint({ permission, platform }: NotificationsSetting): stri
   if (permission === 'denied') {
     return platform === 'android'
       ? 'Off. Turn them on in Android Settings → Apps → Overdeck → Notifications.'
-      : 'Notifications are off for Overdeck in iOS Settings. Open Settings → Notifications → Overdeck to turn them on.';
+      : 'Notifications are off for Overdeck. Open iOS Settings → Notifications → Overdeck to turn them on.';
   }
   return 'Needs-you alerts from your paired machines. Their text is end-to-end encrypted; only this phone can read it.';
 }

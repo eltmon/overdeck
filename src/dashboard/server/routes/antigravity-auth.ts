@@ -1,5 +1,5 @@
 /**
- * Antigravity sign-in routes for Settings → Google (PAN-6434 D12).
+ * Antigravity sign-in routes for Settings → Providers → Google (PAN-6434 D12).
  *
  * - `GET /api/settings/antigravity-auth` → `{ installed, signedIn, setting, method, ready,
  *   error, keyringUnavailable, autoFallback }`: whether agy is installed, whether

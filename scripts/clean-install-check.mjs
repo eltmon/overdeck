@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
  * PAN-7803: what a person sees who installs Overdeck. Installs the packed package for real into an empty project and
- * refuses each "deprecated" line and each critical or high finding of `npm audit` that `clean-install-exceptions.json`
- * does not name with a reason and a date. It also refuses a package without one of the files of `package-files.mjs`. An entry that matches nothing any more is refused too.
+ * refuses each "deprecated" line, each package that refuses this Node (EBADENGINE, PAN-7824) and each critical or high
+ * finding of `npm audit` that `clean-install-exceptions.json` does not name with a reason and a date. The same for the
+ * packages that are built into the package (bundle-audit.mjs). It also refuses a package without one of the files of
+ * `package-files.mjs`. An entry that matches nothing any more is refused too.
  *
  *   node scripts/clean-install-check.mjs --pack              this checkout: the build in dist/, and bun.lock
  *   node scripts/clean-install-check.mjs --tarball <file>    a packed package
  *   node scripts/clean-install-check.mjs --version 0.102.0   a published version
+ *   … --start                                                and start what was installed; only on CI
  *
  * A lock file alone does not do: npm prints no "deprecated" line for it. Neither does this checkout: the `overrides` of
  * package.json do not reach the person who installs the package.
@@ -17,25 +20,33 @@
  * Exit code 0: clean. 1: something is refused. 2: it could not be measured.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { askRegistry, judgeBundle } from './bundle-audit.mjs';
+import { bundledPackages, wrongCopies } from './bundled-packages.mjs';
+import { startInstalled } from './clean-install-start.mjs';
 import { REQUIRED } from './package-files.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const INSTALL_LIMIT_MS = 10 * 60_000;
 
-/** `{ id, package, reason, date, lockOnly? }`; `id` is `deprecated` or the GHSA id of an advisory. */
+/**
+ * `{ id, package, reason, date }`; `id` is `deprecated`, `engine` or the GHSA id of an advisory. A row is for what npm
+ * installs, unless it says `"bundled": true` (built into dist) or `"lockOnly": true` (only in the lock file, never with
+ * a user: it excuses nothing in the install or in dist).
+ */
 export function readExceptions(text) {
   const list = JSON.parse(text);
   for (const entry of list) {
     for (const field of ['id', 'package', 'reason', 'date']) {
       if (typeof entry[field] !== 'string' || entry[field].trim() === '') throw new Error(`An exception has no ${field}: ${JSON.stringify(entry)}`);
     }
+    const marks = ['bundled', 'lockOnly'].filter((mark) => mark in entry);
+    if (marks.length > 1 || marks.some((mark) => entry[mark] !== true)) throw new Error(`An exception is either bundled or lockOnly, and then the value is true: ${JSON.stringify(entry)}`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) throw new Error(`An exception has no date like 2026-12-28: ${JSON.stringify(entry)}`);
-    if ('lockOnly' in entry && entry.lockOnly !== true) throw new Error(`An exception has no valid lockOnly, which is true or absent: ${JSON.stringify(entry)}`);
   }
   return list;
 }
@@ -51,9 +62,15 @@ function compare(found, rows, mayBeStale = () => true) {
   };
 }
 
-/** What an install printed and what `npm audit --json` found, against the list. A lockOnly row does not count here. */
+/** What an install printed and what `npm audit --json` found, against the list. Only a row without a mark counts here. */
 export function judge({ log, audit, exceptions }) {
   const found = new Map();
+  const engines = [...log.matchAll(/^npm warn EBADENGINE\s+package: '([^']+)',\s*\nnpm warn EBADENGINE\s+required: (.+?),?$/gim)];
+  if (engines.length !== [...log.matchAll(/^npm warn EBADENGINE Unsupported engine/gim)].length) throw new Error('npm names a package that refuses this Node in a form that is not known');
+  for (const [, spec, required] of engines) {
+    const name = spec.slice(0, spec.lastIndexOf('@'));
+    found.set(`engine ${name}`, `${spec} refuses Node ${process.versions.node}, it needs ${required}`);
+  }
   for (const [, spec, text] of log.matchAll(/^npm warn deprecated (\S+?): (.*)$/gim)) {
     const name = spec.slice(0, spec.lastIndexOf('@'));
     found.set(`deprecated ${name}`, `${spec} is deprecated: ${text}`);
@@ -67,7 +84,7 @@ export function judge({ log, audit, exceptions }) {
       found.set(`${id} ${advisory.name}`, `${advisory.name} ${advisory.range} (${advisory.severity}): ${advisory.title} ${advisory.url}`);
     }
   }
-  return compare(found, exceptions.filter((entry) => !entry.lockOnly));
+  return compare(found, exceptions.filter((entry) => !entry.bundled && !entry.lockOnly));
 }
 
 /**
@@ -119,26 +136,41 @@ async function main(args) {
   try {
     const [tarball, version] = [valueOf('--tarball'), valueOf('--version')];
     if (!tarball && !version && !args.includes('--pack')) throw new Error('Say --pack, --tarball <file> or --version <version>');
+    if (args.includes('--start') && !process.env.CI) throw new Error('--start is only for CI: the server would work on the agents of this computer');
     const subject = tarball ? resolve(tarball) : version ? `@overdeck/core@${version}` : await pack(folder);
     writeFileSync(join(folder, 'package.json'), '{"name":"clean-install","version":"1.0.0","private":true}');
     const install = await run('npm', ['install', '--ignore-scripts', '--no-fund', '--no-audit', '--loglevel=warn', subject], folder);
     if (install.code !== 0) throw new Error(`npm install failed:\n${install.stderr.slice(-2000)}`);
     const audit = await run('npm', ['audit', '--json'], folder);
-    const results = [['Clean install', 'the install', judge({ log: install.stderr + install.stdout, audit: parsed(audit.stdout), exceptions })]];
+    const core = join(folder, 'node_modules/@overdeck/core');
+    const clean = judge({ log: install.stderr + install.stdout, audit: parsed(audit.stdout), exceptions });
+    const missing = REQUIRED.filter((name) => !existsSync(join(core, name)))
+      .map((name) => `the package lacks ${name} ("A file is missing in the package")`);
+    clean.refused.push(...missing);
+    const packages = bundledPackages(join(core, 'dist'));
+    const bundle = judgeBundle({ packages, answer: await askRegistry(packages), exceptions });
+    clean.refused.push(...bundle.refused, ...wrongCopies(join(core, 'dist')));
+    clean.accepted.push(...bundle.accepted);
+    clean.stale.push(...bundle.stale);
+    if (args.includes('--start')) {
+      const home = join(folder, 'home');
+      mkdirSync(home);
+      const wrong = await startInstalled(core, home);
+      clean.refused.push(...wrong);
+      if (wrong.length === 0) console.log(`started  on Node ${process.versions.node}: the CLI, and the server with its page`);
+    }
+    const results = [[`Clean install on Node ${process.versions.node}, with ${packages.length} built-in packages`, 'npm ls', clean]];
     if (args.includes('--pack')) {
       // It exits with 1 when it finds something, so only its output counts.
       const lock = await run('bun', ['audit', '--json'], ROOT);
-      results.push(['Lock file', 'bun.lock', judgeLock({ audit: parsed(lock.stdout), exceptions })]);
+      results.push(['Lock file', 'bun why', judgeLock({ audit: parsed(lock.stdout), exceptions })]);
     }
-    const missing = REQUIRED.filter((name) => !existsSync(join(folder, 'node_modules/@overdeck/core', name)))
-      .map((name) => `the package lacks ${name} ("A file is missing in the package")`);
-    results[0][2].refused.push(...missing);
-    for (const [name, place, { refused, accepted, stale }] of results) {
+    for (const [name, why, { refused, accepted, stale }] of results) {
       for (const text of accepted) console.log(`listed   ${text}`);
       for (const text of refused) console.error(`REFUSED  ${text}`);
-      for (const text of stale) console.error(`STALE    ${text}: the list names it, and ${place} does not have it any more. Take it out of the list.`);
+      for (const text of stale) console.error(`STALE    ${text}: the list names it, and it is not there any more. Take it out of the list.`);
       console.log(`${name}: ${refused.length} refused, ${accepted.length} listed, ${stale.length} stale.`);
-      if (refused.some((text) => !missing.includes(text))) console.error(`Replace or raise the package that brings it (${place === 'bun.lock' ? 'bun why' : 'npm ls'} <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md and docs/DEPENDENCIES.md.`);
+      if (refused.some((text) => !missing.includes(text))) console.error(`Replace or raise the package that brings it (${why} <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md and docs/DEPENDENCIES.md.`);
     }
     return results.some(([, , { refused, stale }]) => refused.length + stale.length > 0) ? 1 : 0;
   } finally {

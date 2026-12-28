@@ -1,4 +1,6 @@
 /** Dashboard visits. This import leaf deliberately knows nothing about the pane store. */
+import { withoutTranscriptReturn } from './transcriptReturn';
+
 export type DeckHistoryMode = 'push' | 'replace' | 'restore';
 export interface DeckHistoryEntry {
   version: 1;
@@ -80,5 +82,5 @@ export function writeDeckDestination(path: string, entry?: DeckHistoryEntry, ori
   const same = entry && current ? sameDeckDestination(entry, current) : path === currentDeckPath();
   const state = { ...window.history.state, overdeckDeck: entry };
   if (origin === 'replace' || same) window.history.replaceState(state, '', path);
-  else window.history.pushState(state, '', path);
+  else window.history.pushState(withoutTranscriptReturn(state), '', path);
 }

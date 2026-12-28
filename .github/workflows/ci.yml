@@ -843,8 +843,11 @@ jobs:
             packages:
               - 'package.json'
               - 'bun.lock'
-              - 'scripts/clean-install-check.mjs'
-              - 'scripts/clean-install-exceptions.json'
+              - 'scripts/clean-install-*'
+              - 'scripts/bundle*'
+              - 'scripts/build-post-cli.mjs'
+              - 'tsdown.config.ts'
+              - 'src/dashboard/server/tsdown.config.ts'
             # What an install, the build and the published package's dependencies come from.
             install:
               - '**/package.json'
@@ -976,6 +979,13 @@ jobs:
     steps:
       - *checkout
 
+      # The lowest Node.js that `engines` in package.json promises, for the last step. Node.js 22 below comes after it and is in use.
+      - name: Fetch the lowest Node.js we promise
+        id: lowest
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
       - name: Use Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -1037,3 +1047,14 @@ jobs:
           kill "$SERVER_PID" 2>/dev/null || true
           wait "$SERVER_PID" 2>/dev/null || true
           if [ "$ok" != 1 ]; then cat /tmp/pan-dashboard.log; exit 1; fi
+
+      # PAN-7824: a package that needs a higher Node than we promise prints a warning there and nowhere else. This is also
+      # the only start from an installed package, without our own node_modules.
+      - name: The packed package installs and starts on the lowest Node.js we promise
+        if: ${{ needs.integrations.outputs.packages == 'true' }}
+        run: |
+          export PATH="$RUNNER_TOOL_CACHE/node/${LOWEST#v}/x64/bin:$PATH"
+          [ "$(node -v)" = "$LOWEST" ]
+          node scripts/clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz --start
+        env:
+          LOWEST: ${{ steps.lowest.outputs.node-version }}

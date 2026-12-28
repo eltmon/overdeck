@@ -30,14 +30,15 @@ Do not delete the lines of a package from `bun.lock`: Bun then resolves everythi
 
 ## The lock audit
 
-`node scripts/clean-install-check.mjs --pack` judges two things with one list, `scripts/clean-install-exceptions.json`:
+`node scripts/clean-install-check.mjs --pack` judges three things with one list, `scripts/clean-install-exceptions.json`:
 
 - **The clean install:** what a person gets who installs the package.
+- **What is built in:** the packages in `dist`, which `npm audit` does not see (PAN-7824, [BUILD.md](BUILD.md)).
 - **The lock file:** `bun audit` over all workspaces, with the build tools and everything we bundle.
 
-It refuses each critical or high finding that no row names. It runs in CI when `package.json` or `bun.lock` changes, and in `pan release check`.
+It refuses each critical or high finding that no row names. It runs in CI on Linux when `package.json` or `bun.lock` changes, and in `pan release check`. With `--tarball` or `--version` it judges only the first two.
 
-A row with `"lockOnly": true` is for a build tool, which never reaches a user. The clean install ignores such a row, so the package is still refused there. The lock audit uses all rows, and reports a `lockOnly` row as `STALE` when the finding is gone. Never give a package that ships a `lockOnly` row: raise it.
+A row with `"lockOnly": true` is for a build tool, which never reaches a user. The clean install and the audit of what is built in ignore such a row, so the package is still refused there. A row with `"bundled": true` is for a package in `dist`. The lock audit uses all rows, and reports a `lockOnly` row as `STALE` when the finding is gone. Never give a package that ships a `lockOnly` row: raise it.
 
 ## Critical and high findings, December 2026
 
@@ -58,7 +59,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `react-router`, `react-router-dom` | 7.18.4 → 7.18.8 | page, phone app | no: both flaws are in the server part | raised |
 | `es-toolkit` | 1.52.0 → 1.53.2 | page, through Mermaid | no: Mermaid does not call `template` | raised |
 | `form-data` | removed | server, through `dbus-next` | no | removed with `dbus-next` (PAN-7803) |
-| `toml` | 5.0.1, and the older one in `effect` | server | no: nothing that ships reads TOML through `effect` | ours raised, `effect`'s on the list (PAN-7803) |
+| `toml` | 5.0.1, and the older one in `effect` | server | no: nothing that ships reads TOML through `effect` | ours raised (PAN-7803); `effect`'s is not in `dist` and is on the list as `lockOnly` (PAN-7824) |
 | `vite`, `postcss`, `source-map-js` | 8.3.1 → 8.3.8, 8.5.28 → 8.5.35, 1.2.1 → 1.3.0 | tools (page and phone build) | no | raised |
 | `tar` | 7.5.22 → 7.5.24 | tools (desktop and phone build) | no: archives of Electron, Node.js and Capacitor | raised; the findings that are left need `tar` 8 and are on the list as `lockOnly` |
 | `http-cache-semantics` | 4.2.0 → 4.3.0 | tools (desktop build) | no | raised |

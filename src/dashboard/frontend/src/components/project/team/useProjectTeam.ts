@@ -5,6 +5,7 @@
  * view. An invitation code is never put in the query cache: only the invite mutation's own result holds it.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { settingsPathText } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
 export type OrgRole = 'owner' | 'admin' | 'member';
@@ -75,8 +76,8 @@ export class TeamRequestError extends Error {
 }
 
 const ERROR_TEXT: Record<string, string> = {
-  'signed-out': 'Sign in to overdeck.ai in Settings → Anywhere first.',
-  'account-refused': 'overdeck.ai refused this machine’s sign-in. Sign in again in Settings → Anywhere.',
+  'signed-out': `Sign in to overdeck.ai in ${settingsPathText('anywhere')} first.`,
+  'account-refused': `overdeck.ai refused this machine’s sign-in. Sign in again in ${settingsPathText('anywhere')}.`,
   unsupported: 'overdeck.ai does not offer teams yet.',
   unreachable: 'overdeck.ai cannot be reached right now. Try again later.',
   'already-linked': 'This project is already linked to a team.',

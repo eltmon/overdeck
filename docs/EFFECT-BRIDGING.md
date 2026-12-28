@@ -4,6 +4,9 @@
 `Promise`. When a callee already returns `Effect.Effect`, yield it directly so
 its fiber runs and its typed error channel remains available to the caller.
 
+`effect` is a development dependency with one exact version, and the build puts the parts
+we use into `dist` (PAN-7824, [BUILD.md](BUILD.md)).
+
 ```ts
 // Correct: the thunk returns a Promise.
 const module = yield* Effect.promise(() => import('./module.js'));

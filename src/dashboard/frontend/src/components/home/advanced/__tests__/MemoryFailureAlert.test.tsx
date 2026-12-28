@@ -21,10 +21,10 @@ describe('MemoryFailureAlert', () => {
     expect(alert).toHaveTextContent(guidance);
   });
 
-  it('Open Settings › Memory calls onOpenSettings', () => {
+  it('Open Settings → Memory calls onOpenSettings', () => {
     const onOpenSettings = vi.fn();
     render(<MemoryFailureAlert failure={failure('x')} onOpenSettings={onOpenSettings} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open Settings › Memory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings → Memory' }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 });
