@@ -421,7 +421,9 @@ Overdeck reads your projects from GitHub, or from your issue tracker, in the bac
 - The main branch shows when it last changed, and when it was last checked if that is more than 60 minutes ago.
 - **could not be checked** means that the last try failed, for example while you are offline. The data from before stays on the page.
 
-Point at the line for the exact times, the repositories, the reason of a failure and the planned pace. The planned pace says how often Overdeck intends to check this project, and why. Overdeck does not use it yet.
+Point at the line for the exact times, the repositories, the reason of a failure and how often Overdeck reads the project's details, and why. Overdeck reads them every few minutes while something is under way in the project or it is open on a page, every 30 minutes for a project that you starred or used lately, and every 6 hours for the others. News from GitHub, such as a changed issue, brings the next read forward.
+
+When you open a project, Overdeck reads its details at once: branches, pull requests, plans and workspaces. It does not when it read them less than a minute ago. After Overdeck starts, a quiet project shows **not read yet**, or its list from before the start, until you open it or its next read.
 
 Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
 

@@ -2,7 +2,7 @@
 # Rows: <count> <quiet|changed>/<caller>, measured by tests/integration/github-start-budget.test.ts.
 # A caller without a row may send nothing. A ceiling only goes down: lint-ratchet-audit.sh refuses a raise.
 2 quiet/github-state
-4 changed/ci-repair
+2 changed/ci-repair
 2 changed/close-out
 2 changed/github-state
 1 changed/issue-poller

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CheckedFact, KindReason, ProjectFreshness } from '@overdeck/contracts';
+import type { CheckedFact, CheckPlan, KindReason, ProjectFreshness } from '@overdeck/contracts';
 import { agoWords, gapAge, freshnessParts, freshnessTooltip } from '../projectFreshness';
 
 const MINUTE = 60_000;
@@ -66,16 +66,18 @@ describe('the tooltip', () => {
       'Pull requests: never checked',
       'main: last checked 2026-12-28 11:59, newest commit 2026-12-28 11:25',
       'Repositories: o/a, o/b',
-      'Planned pace: every 30 minutes, because you starred it. Overdeck does not use this pace yet.',
+      'Details are read every 30 minutes, because you starred it. Opening the project reads them at once.',
     ]);
   });
 
-  it.each<[KindReason, number, string]>([
-    ['agent', MINUTE, 'every minute, because an agent works in it'],
-    ['none', 6 * HOUR, 'every 6 hours, because nothing is under way in it'],
-    ['no-events', HOUR, 'every hour, because it sends no events'],
-    ['a newer one' as KindReason, 5 * MINUTE, 'every 5 minutes'],
-  ])('says the pace for the reason %s', (reason, everyMs, words) => {
-    expect(freshnessTooltip(project({}, { repositories: [], plan: { kind: 'work', reason, everyMs } }))).toBe(`Planned pace: ${words}. Overdeck does not use this pace yet.`);
+  const OPENING = ' Opening the project reads them at once.';
+  it.each<[CheckPlan['kind'], KindReason, number, string]>([
+    ['work', 'agent', MINUTE, 'every few minutes, because an agent works in it.'],
+    ['open', 'on-screen', 5 * MINUTE, 'every few minutes, because it is open on a page.'],
+    ['quiet', 'none', 6 * HOUR, `every 6 hours, because nothing is under way in it.${OPENING}`],
+    ['regular', 'no-events', HOUR, `every hour, because it sends no events.${OPENING}`],
+    ['regular', 'a newer one' as KindReason, 5 * MINUTE, `every 5 minutes.${OPENING}`],
+  ])('says the pace of a project of kind %s for the reason %s', (kind, reason, everyMs, words) => {
+    expect(freshnessTooltip(project({}, { repositories: [], plan: { kind, reason, everyMs } }))).toBe(`Details are read ${words}`);
   });
 });
