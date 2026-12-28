@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7711",
   "created": "2026-12-28T00:54:44.112Z",
-  "updated": "2026-12-28T01:11:04.647Z",
+  "updated": "2026-12-28T01:11:05.474Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "bulk-close.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T01:11:04.647Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7711",
+      "claimedAt": "2026-12-28T01:11:05.474Z"
     }
   }
 }
