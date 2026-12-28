@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-28T00:16:36.631Z",
+  "updated": "2026-12-28T00:16:37.713Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
         "kind": "result",
         "text": "Operator, dashboard, od-bc6b13e4: \"Yes, my message has the details\" (to: May the privacy page and the terms go online). Details, od-65f2ba7c: \"Well I have been paying for development costs of Overdeck through my mind your now LLC, so I suppose we can use that and support@mindyournow.com for now?\" They also want support@overdeck.ai later (own conversation). No postal address given, so none is shown. Spelling \"Mind Your Now LLC\" and the address confirmed on the public site mindyournow.com. Verdicts per block: https://github.com/eltmon/overdeck/issues/7694#issuecomment-8133869932. Texts approved at b50954e5162."
       }
+    },
+    "publish-and-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7694",
+      "claimedAt": "2026-12-28T00:16:37.712Z"
     }
   }
 }
