@@ -6,6 +6,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ProjectNewsBody } from '@overdeck/contracts';
+
 import type { DashboardCredential } from '../dashboard-auth.js';
 
 // The path helpers read OVERDECK_HOME when they load.
@@ -22,8 +24,9 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { listProjectSeen } = await import('../../../../lib/overdeck/project-seen.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
-const { isPageOpen } = await import('../../services/page-open.js');
+const { isPageOpen, onPageOpened } = await import('../../services/page-open.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
+const { setGitHubLocalState } = await import('../../../../lib/github-state/local-state.js');
 const { projectNewsRouteLayer } = await import('../project-news.js');
 
 const T = 1_800_000_000_000;
@@ -69,6 +72,63 @@ afterAll(() => {
   closeOverdeckDatabase();
   vi.unstubAllEnvs();
   rmSync(TEST_HOME, { recursive: true, force: true });
+});
+
+describe('GET /api/registered-projects/news', () => {
+  const rows = () => getOverdeckDatabase().prepare('SELECT * FROM project_seen').all();
+  const news = async (query = '') => (await call('GET', `${NEWS}${query}`)).body as ProjectNewsBody;
+
+  it('answers for all registered projects, from the last look, and stores nothing whoever asks', async () => {
+    await look('beta', T - 1_000);
+    const stored = rows();
+    vi.setSystemTime(T + 40 * 60_000);
+    for (const credential of [...PEOPLE, ...OTHERS]) {
+      auth.credential = credential;
+      expect((await call('GET', NEWS)).status).toBe(200);
+      expect((await call('GET', `${NEWS}?project=beta`)).status).toBe(200);
+      expect((await call('GET', `${NEWS}?project=alpha`)).status).toBe(200);
+    }
+    expect(rows()).toEqual(stored);
+    const body = await news();
+    expect(body.asOf).toBe(T + 40 * 60_000);
+    expect(body.projects.map(({ key, since, pulls }) => [key, since, pulls])).toEqual([
+      ['alpha', null, undefined],
+      ['beta', { lookedAtMs: T, seenToMs: T - 1_000 }, undefined],
+    ]);
+  });
+
+  it('counts one project from the look before this visit and lists its pull requests', async () => {
+    await look('beta', T);
+    expect((await news('?project=beta')).projects).toMatchObject([{ key: 'beta', since: null, merges: null, pulls: { merges: [], reviews: [] } }]);
+    vi.setSystemTime(T + 40 * 60_000);
+    await look('beta', T + 40 * 60_000);
+    expect((await news('?project=beta')).projects[0]!.since).toEqual({ lookedAtMs: T, seenToMs: T });
+    expect((await news()).projects[1]!.since).toEqual({ lookedAtMs: T + 40 * 60_000, seenToMs: T + 40 * 60_000 });
+  });
+
+  it('answers 404 to an unknown project and is a state read', async () => {
+    expect(await call('GET', `${NEWS}?project=gone`)).toEqual({ status: 404, body: { error: 'Project not found' } });
+    expect((await call('GET', `${NEWS}?project=`)).status).toBe(404);
+    expect(requiredScopeFor('GET', NEWS)).toBe('read:state');
+  });
+
+  it('asks nobody: no page counts as opened, the GitHub reader is not used and nothing is fetched', async () => {
+    const asked = { refresh: vi.fn(async () => undefined), hold: vi.fn(() => () => undefined), readChecks: vi.fn(async () => undefined) };
+    const withdraw = setGitHubLocalState({
+      ...asked, current: () => true, openPullRequests: () => null, finishedPullRequests: () => null, pullRequest: () => null,
+      pullRequestByHead: () => null, issuesChangedAt: () => null, defaultBranch: () => null, onChange: () => () => undefined,
+    });
+    const opened = vi.fn();
+    const stop = onPageOpened(opened);
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    await news();
+    await news('?project=beta');
+    stop();
+    withdraw();
+    for (const call of [...Object.values(asked), opened, fetched]) expect(call).not.toHaveBeenCalled();
+    expect(isPageOpen()).toBe(false);
+    fetched.mockRestore();
+  });
 });
 
 describe('POST /api/registered-projects/news/seen', () => {
