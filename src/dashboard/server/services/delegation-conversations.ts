@@ -31,7 +31,8 @@ export const RELAY_MESSAGE_WINDOW = 20;
 export const STILL_WORKING_RESPONSE =
   'The conversation is still working after 30 minutes. Its answer will be in the Overdeck dashboard on this machine.';
 export const NO_ANSWER_RESPONSE = 'The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.';
-const CUT_NOTE = '\n\nThe full answer is in the Overdeck dashboard on this machine.';
+/** Ends an answer that was cut. */
+export const CUT_NOTE = '\n\nThe full answer is in the Overdeck dashboard on this machine.';
 
 /** The status and JSON body one of the conversation doors answered. */
 export interface DoorAnswer {
