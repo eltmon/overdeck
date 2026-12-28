@@ -1,0 +1,68 @@
+{
+  "version": "1",
+  "issueId": "PAN-7800",
+  "created": "2026-12-28T16:16:07Z",
+  "updated": "2026-12-28T16:16:07Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The signal is onChange of the local state. It comes after each answer of the pulse with the repositories that changed, so nothing has to be asked or timed.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only projects that somebody waits for are filled early. The others would take places of the start that nobody needs.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A passing project with work waits for the next pass too: a merge asks live, an open page asks at once, and a red run that starts there comes as an event.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "onChange comes often, for every pull request.",
+      "mitigation": "The listener looks only at the projects that were skipped and forgets each one when its main is named."
+    }
+  ],
+  "items": {
+    "named": {
+      "status": "pending"
+    },
+    "named.ac1": {
+      "status": "pending"
+    },
+    "named.ac2": {
+      "status": "pending"
+    },
+    "named.ac3": {
+      "status": "pending"
+    },
+    "named.ac4": {
+      "status": "pending"
+    },
+    "named.ac5": {
+      "status": "pending"
+    },
+    "named.ac6": {
+      "status": "pending"
+    },
+    "named.ac7": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
