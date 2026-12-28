@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7698",
   "created": "2026-12-28T00:57:19.727Z",
-  "updated": "2026-12-28T00:59:34.481Z",
+  "updated": "2026-12-28T01:00:37.049Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-28T00:59:30.673Z"
     },
     "overdue-deletion-alert": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7698",
-      "claimedAt": "2026-12-28T00:59:34.481Z"
+      "claimedAt": "2026-12-28T00:59:34.481Z",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "overdue-deletion-alert.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:00:37.048Z"
     }
   }
 }
