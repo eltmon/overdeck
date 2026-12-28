@@ -442,8 +442,9 @@ before a write.
    `projects.id`, `workspaces.project_id`, `project_targets.project_id`,
    project-scope `pinned_docs.scope_id`, `conversations`, `merge_queue`,
    `merge_sets`, `release_sets` and `pending_auto_merges.project_key`,
-   `transcript_checkpoints.project_id`, `browser_history.project_key` and the
-   project-scope browser profile owner and binding refs. The YAML rewrite runs
+   `transcript_checkpoints.project_id`, `project_personal.project_key` (the
+   operator's stars and last use, PAN-7679), `browser_history.project_key` and
+   the project-scope browser profile owner and binding refs. The YAML rewrite runs
    inside the open transaction: it renames the entry's key in place (comments
    and order kept), appends the old key to `former_keys`, and, when the entry
    had no `issue_prefix` or `issue_prefixes`, pins `issue_prefix` to the

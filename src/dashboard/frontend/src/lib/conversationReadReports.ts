@@ -4,6 +4,8 @@
  * `ConversationPanel` that intersects the viewport, in a visible document
  * whose window has focus. The phone app needs no window focus, because a web
  * view can be in front without it.
+ *
+ * It also names the conversation's project as open on this page (PAN-7679).
  */
 import { useEffect, type RefObject } from 'react';
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
@@ -11,6 +13,7 @@ import { create } from 'zustand';
 
 import { fetchWithTimeout } from './apiFetch';
 import { isNativeShell } from './nativeShell';
+import { addOpenClaim, type ClaimedConv } from './openProjects';
 
 /** `read`: it came into view, or Mark as read. `seen`: it was in view until now, or got news there. `unread`: Mark as unread. */
 export type ReadAction = 'read' | 'seen' | 'unread';
@@ -142,7 +145,7 @@ function report(queryClient: QueryClient, name: string, action: ReadAction): voi
  * shown yet), and when news arrives while it is in view (`seen`).
  */
 export function useConversationReadReports(
-  conversation: ReadStateRow & { id: number; origin?: string },
+  conversation: ReadStateRow & Omit<ClaimedConv, 'origin'> & { id: number; origin?: string },
   rootRef: RefObject<HTMLElement | null>,
   enabled: boolean,
 ): void {
@@ -150,6 +153,27 @@ export function useConversationReadReports(
   const { name } = conversation;
   const active = enabled && conversation.id > 0 && (conversation.origin ?? 'local') === 'local';
   const news = active && conversation.unread === true && !conversation.markedUnread;
+
+  // PAN-7679: a conversation on screen names its project, also without focus, and also one that is not reported here.
+  // Not on mount: the deck keeps its hidden tabs mounted.
+  const { projectKey, cwd, gitOrigin, origin } = conversation;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let removeClaim: (() => void) | null = null;
+    const show = (shown: boolean) => {
+      if (shown === (removeClaim !== null)) return;
+      removeClaim?.();
+      removeClaim = shown ? addOpenClaim({ conversation: { projectKey, cwd, gitOrigin, origin } }) : null;
+    };
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => show(entries.at(-1)?.isIntersecting === true));
+    if (observer) observer.observe(root);
+    else show(true);
+    return () => {
+      observer?.disconnect();
+      show(false);
+    };
+  }, [projectKey, cwd, gitOrigin, origin, rootRef]);
 
   // Before the effect that brings the panel into view, so opening an unread conversation sends `read` alone.
   useEffect(() => {

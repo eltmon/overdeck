@@ -410,8 +410,8 @@ sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
 names the Enter route and the project; Advanced adds the terminal and Codex
 chords, Simple adds a "Not sure yet? Talk it through first" link. The project
 chip's menu renders through `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-PAN-6126): the same rows, owner groups, filter and `useProjectStatus` status
-word as the project switcher, over registered projects only, with
+PAN-6126): the same rows, sections, stars, search and status word as the
+project switcher, over registered projects only, with
 `Not in a project` and `Add a project…` below. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
@@ -4830,6 +4830,53 @@ and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clea
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 
+## Which project is open (PAN-7679)
+
+The server knows which projects the visible dashboard pages name, and when a person last used each
+project. `src/dashboard/server/services/open-projects.ts` holds the open projects in memory
+(`listOpenProjects(nowMs)` answers `{ key, sinceMs }[]`); `project_personal` in `overdeck.db` holds the
+stars and the last use (`src/lib/overdeck/project-personal.ts`, the only door to the table). Everything
+is keyed by registry key. Nothing here asks another host for anything.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/personal` | `read:state` | none |
+| `POST /api/registered-projects/personal/star` | `approve` | `{ key, starred }` |
+| `POST /api/registered-projects/personal/open` | `approve` | `{ page, seq, projects, used }` |
+
+All three answer `{ stars, lastUsed, open }` for registered projects. A conversation agent's token holds
+`approve` too, so both writes also ask for a person's credential (`isPersonCredential`): a dashboard
+session, a paired device or a paired phone. Every other credential gets 403.
+
+**What a page names.** A surface adds a claim while it is mounted (`useOpenClaim`,
+`src/dashboard/frontend/src/lib/openProjects.ts`). The page names the union of its claims, at most 20
+projects, while the document is visible. It does not need focus: a page on a second monitor is open.
+
+| Surface | Claim |
+| --- | --- |
+| The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
+| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
+
+All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
+the left column of another page claim nothing. A new surface that shows one project adds its own claim.
+
+**What counts as used.** Only input on the page: a pointer press, a key or the wheel, at most 5 s before
+the project opened or at any time while it is open. It counts for every project the page then names.
+Selecting, restoring and loading alone do not count, so a direct link counts at the first input.
+`useUiCommands` forgets earlier input before it acts, so `pan open` from an agent never counts by itself.
+
+**Rhythm.** `ProjectOpenSync` reports at once when the set or the visibility changes and at the first use
+of an open project, then every 40 s while the page names something. A page that hides or closes sends one
+note with no projects. The server drops a page after 90 s of silence, so a restarted server knows all open
+projects again after at most 40 s. `seq` counts up for each page, and a note that arrives after a later one
+is ignored. After a 401, 403 or 404 the page stops reporting until it loads again.
+
+The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
+(`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
+that calls a method it does not know.
+
 ## Left column (PAN-5293, PAN-7480)
 
 One left column, `components/frame/LeftColumn.tsx`, stands beside every desktop
@@ -4939,12 +4986,15 @@ the other at the same size. `display: none` would measure its virtual rows as
 
 1. **Project switcher** (`ProjectSwitcher.tsx`), at the left of the project line.
    The button shows the project's colored initials mark (`ProjectMark.tsx`) and
-   its name; the tooltip has the path with the home directory as `~`. Its rows, owner groups, filter and status word come
+   its name; the tooltip has the path with the home directory as `~`. Its rows, sections, stars, search and status word come
    from the shared `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
-   PAN-6126): `useProjectStatus` is the one count source, shared with the Home
-   composer's project chip — `<n> working`, else `<n> in review`, else `idle`.
-   The filter matches a project's name or key, case-insensitive, and appears
-   above 8 projects; Enter picks the first visible match. Then come **No
+   PAN-6126, PAN-7679), as in the Home composer's project chip and the Order books
+   page: `useProjectStatusWords` is the one count source, `<n> working`, else
+   `<n> in review`, else `idle`. `arrangeProjects` (`lib/projectOrder.ts`) gives
+   the order and `useSteadyOrder` holds it while the menu is open. The search
+   (`lib/projectSearch.ts`) appears above 8 projects; Enter picks the first
+   match. A caller also calls `useProjectPersonal(hasProjects)` itself, so that
+   the stars are there before its menu opens. Then come **No
    project**, projects on other machines (`OtherMachineProjects`, which get no
    mark) and **Add a project** (opens the Add-project dialog). Under the selected
    project's name come its CI, deploy and GitHub identity (`ProjectFactsLine.tsx`),

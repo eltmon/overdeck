@@ -1,0 +1,138 @@
+/**
+ * PAN-7679: the operator's starred and last used projects, by registry key
+ * (`GET /api/registered-projects/personal`). Another tab's change shows when
+ * this page is shown again and when a list opens; nothing polls.
+ */
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+
+import { fetchWithTimeout } from './apiFetch';
+import { fetchRegisteredProjects } from './registeredProjects';
+
+export interface ProjectPersonalBody {
+  stars: string[];
+  /** Registry key → server time of the last use, in ms. */
+  lastUsed: Record<string, number>;
+  /** Projects that a visible page names. */
+  open: string[];
+}
+
+export const PROJECT_PERSONAL_QUERY_KEY = ['project-personal'] as const;
+const STAR_MUTATION_KEY = ['project-star'] as const;
+
+const NOTHING: ProjectPersonalBody = { stars: [], lastUsed: {}, open: [] };
+
+export class ProjectPersonalError extends Error {
+  constructor(readonly status: number) {
+    super(`Stars and last use: the server answered ${status}`);
+    this.name = 'ProjectPersonalError';
+  }
+}
+
+/** Not signed in, not allowed, or an older server: no star can be saved here. */
+export function isPersonalRefusal(error: unknown): boolean {
+  return error instanceof ProjectPersonalError && [401, 403, 404].includes(error.status);
+}
+
+export async function readProjectPersonalBody(res: Response): Promise<ProjectPersonalBody> {
+  if (!res.ok) throw new ProjectPersonalError(res.status);
+  const body = await res.json() as Partial<ProjectPersonalBody> | null;
+  if (!Array.isArray(body?.stars) || !body.lastUsed || !Array.isArray(body.open)) throw new Error('Invalid stars and last use response');
+  return { stars: body.stars, lastUsed: body.lastUsed, open: body.open };
+}
+
+function starsBeingSaved(queryClient: QueryClient): number {
+  return queryClient.isMutating({ mutationKey: STAR_MUTATION_KEY });
+}
+
+function store(queryClient: QueryClient, body: ProjectPersonalBody): void {
+  // A read that is running can carry the older state.
+  void queryClient.cancelQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
+  queryClient.setQueryData(PROJECT_PERSONAL_QUERY_KEY, body);
+}
+
+/** Takes the answer of another request. While a star is being saved, that answer can be older than the star, so it is ignored. */
+export function applyProjectPersonal(queryClient: QueryClient, body: ProjectPersonalBody): void {
+  if (starsBeingSaved(queryClient) === 0) store(queryClient, body);
+}
+
+export interface ProjectPersonal {
+  stars: ReadonlySet<string>;
+  lastUsed: Readonly<Record<string, number>>;
+  /** The first read answered or failed. */
+  settled: boolean;
+  /** False for a row that is not a registered project, and for every row when the server refuses this page. */
+  canStar: (key: string) => boolean;
+}
+
+/** `hasProjects` false: there is nothing to star or to order, so the server is not asked, also at the start of an empty dashboard. */
+export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
+  const { data, error, isPending } = useQuery({
+    queryKey: PROJECT_PERSONAL_QUERY_KEY,
+    queryFn: async ({ client, signal }) => {
+      const body = await readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal', { signal }));
+      // As in applyProjectPersonal: the star that is being saved is newer than this answer.
+      return starsBeingSaved(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
+    },
+    enabled: hasProjects,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+    // The server is this machine or a linked one; the browser's idea of "offline" says nothing about it.
+    networkMode: 'always',
+  });
+  const { data: registered } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
+  const { stars, lastUsed } = data ?? NOTHING;
+  const registeredKeys = new Set((registered ?? []).map((project) => project.key));
+  const available = !isPending && !isPersonalRefusal(error);
+  return {
+    stars: new Set(stars),
+    lastUsed,
+    settled: !isPending,
+    canStar: (key) => available && registeredKeys.has(key),
+  };
+}
+
+interface StarChange {
+  key: string;
+  starred: boolean;
+}
+
+function withStar(body: ProjectPersonalBody, { key, starred }: StarChange): ProjectPersonalBody {
+  const others = body.stars.filter((star) => star !== key);
+  return { ...body, stars: starred ? [...others, key] : others };
+}
+
+/** Stars or unstars a project: at once on the page, then on the server. A failed save puts the star back and says so. */
+export function useToggleProjectStar(): (key: string, starred: boolean) => void {
+  const queryClient = useQueryClient();
+  const current = () => queryClient.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? NOTHING;
+  const { mutate } = useMutation({
+    mutationKey: STAR_MUTATION_KEY,
+    // One after another, so the last answer holds every star.
+    scope: { id: STAR_MUTATION_KEY[0] },
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (change: StarChange) => readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal/star', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+    })),
+    onMutate: (change) => {
+      const before = current();
+      store(queryClient, withStar(before, change));
+      return { starred: before.stars.includes(change.key) };
+    },
+    onSuccess: (body) => {
+      // This save still counts. Another one waits: its star is not in this answer.
+      if (starsBeingSaved(queryClient) === 1) store(queryClient, body);
+    },
+    onError: (_error, { key }, before) => {
+      if (before) store(queryClient, withStar(current(), { key, starred: before.starred }));
+      // The star before can itself be one that was not saved, after two quick clicks. The server knows.
+      if (starsBeingSaved(queryClient) === 1) void queryClient.invalidateQueries({ queryKey: PROJECT_PERSONAL_QUERY_KEY });
+      toast.error('Could not save the star.');
+    },
+  });
+  return (key, starred) => mutate({ key, starred });
+}
