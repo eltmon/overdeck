@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -162,6 +162,14 @@ else {
   it('refuses a second copy of effect in one of the two bundles', async () => {
     const red = await run({ dist: { ...DIST, 'acp-host.js': EFFECT } });
     expect(red).toMatchObject({ status: 1, output: expect.stringContaining('REFUSED  the rest of dist has 2 copies of effect') });
+  });
+
+  it('needs nothing but Node: CI on a Mac runs it without our node_modules', () => {
+    mkdirSync(join(folder, 'scripts'));
+    for (const name of readdirSync(join(ROOT, 'scripts')).filter((file) => file.endsWith('.mjs') || file === 'clean-install-exceptions.json')) copyFileSync(join(ROOT, 'scripts', name), join(folder, 'scripts', name));
+    const { status, stderr } = spawnSync(process.execPath, [join(folder, 'scripts/clean-install-check.mjs')], { encoding: 'utf8' });
+    expect(stderr).toContain('Say --pack');
+    expect(status).toBe(2);
   });
 
   it('says that it could not measure when the install fails, a registry gives no answer, or nothing is named', async () => {
