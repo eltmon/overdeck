@@ -34,8 +34,9 @@ import { listProjectsSync } from '../projects.js';
 import { getMainWorkspace, getWorkspaceById, getWorkspaceForIssue, listProjects, listWorkspaces } from './resolver.js';
 import { archiveWorkspace, createWorkspace, upsertProjectFromConfig } from './writer.js';
 import type { WorkspaceOrigin } from './types.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
-const FEATURE_DIR_PATTERN = /^feature-([a-z]+-\d+)$/i;
+const FEATURE_DIR_PATTERN = new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i');
 
 /** Upsert every projects.yaml entry into the projects table. Idempotent. */
 export function seedProjectsFromYaml(): void {
@@ -226,7 +227,7 @@ export async function archiveDeadIssueWorkspaces(
   return result;
 }
 
-const ISSUE_HOME_DIR_PATTERN = /^[a-z]+-\d+$/i;
+const ISSUE_HOME_DIR_PATTERN = new RegExp(`^(?:${RALLY_ID}|[a-z]+-\\d+)$`, 'i');
 
 /**
  * Move every entry from `oldPath` into `newPath` (creating `newPath` if

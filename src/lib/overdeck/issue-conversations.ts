@@ -24,6 +24,7 @@ import { execFileRead } from '../spawn-helper/client.js';
 import { LEGACY_CONVERSATION_SELECT, type LegacyConversationRow } from './conversation-select.js';
 import { isAgentConversationName, rowToLegacyConversation, type LegacyConversation } from './conversations.js';
 import { getOverdeckDatabase } from './infra.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 
 export type IssueWorkReason = 'issue' | 'review' | 'commits' | 'pull-request' | 'cost';
 
@@ -160,7 +161,7 @@ function listIssuesByConversation(names: readonly string[]): Map<string, Set<str
     .prepare(`${LINK_SELECT} AND l.source <> 'branch' AND c.name IN (${placeholders(names)}) ORDER BY l.number DESC`)
     .all(...names) as PullRequestLinkRow[];
   for (const { name, headBranch } of rows) {
-    const id = /^(?:feature|strike)\/([a-z][a-z0-9]*-\d+)(?:-|$)/.exec(headBranch ?? '')?.[1];
+    const id = new RegExp(`^(?:feature|strike)/(${RALLY_ID_LOWER}|[a-z][a-z0-9]*-\\d+)(?:-|$)`).exec(headBranch ?? '')?.[1];
     if (id) issues.set(name, (issues.get(name) ?? new Set()).add(id.toUpperCase()));
   }
   return issues;

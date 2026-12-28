@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { GitRefusedError, hostGitEnv } from './git/folder-git.js';
 import { createSettledTtlPromiseCache } from './concurrency.js';
 import { resolveGitCommonDir } from './git/git-dir-fs.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 
 export { resolveGitCommonDir } from './git/git-dir-fs.js';
 
@@ -49,7 +50,7 @@ export interface SalvageableStashEntry extends ParsedStashEntry {
 }
 
 const ISO_STASH_TIMESTAMP_PATTERN = '(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))';
-const ISSUE_ID_PATTERN = '([A-Z]+(?:-[A-Z]+)*-\\d+)';
+const ISSUE_ID_PATTERN = `(${RALLY_ID}|[A-Z]+(?:-[A-Z]+)*-\\d+)`;
 const ISSUE_ID_REGEX = new RegExp(`^${ISSUE_ID_PATTERN}$`);
 
 function isoForStash(date = new Date()): string {

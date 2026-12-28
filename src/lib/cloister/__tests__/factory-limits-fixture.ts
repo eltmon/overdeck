@@ -13,6 +13,8 @@ export interface FixtureOptions {
   reserveUsd?: number;
   /** Raw `budget:` block for the demo project, written as JSON-compatible YAML. */
   projectBudget?: Record<string, unknown>;
+  /** Set these as `issue_prefixes` in place of the project's `issue_prefix: DEMO`. */
+  issuePrefixes?: string[];
   /** A running order book with these issues and this budget. */
   book?: { issues: string[]; budget?: Record<string, number> };
 }
@@ -32,7 +34,7 @@ export async function budgetFixture(options: FixtureOptions = {}) {
   const budgetYaml = options.projectBudget
     ? `    budget:\n${Object.entries(options.projectBudget).map(([key, value]) => `      ${key}: ${JSON.stringify(value)}`).join('\n')}\n`
     : '';
-  writeFileSync(join(home, 'projects.yaml'), `projects:\n  demo:\n    name: demo\n    path: ${projectRoot}\n    issue_prefix: DEMO\n${budgetYaml}`);
+  writeFileSync(join(home, 'projects.yaml'), `projects:\n  demo:\n    name: demo\n    path: ${projectRoot}\n    ${options.issuePrefixes ? `issue_prefixes: ${JSON.stringify(options.issuePrefixes)}` : 'issue_prefix: DEMO'}\n${budgetYaml}`);
 
   vi.resetModules();
   const infra = await import('../../overdeck/infra.js');

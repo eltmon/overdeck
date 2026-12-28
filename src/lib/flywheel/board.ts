@@ -30,6 +30,7 @@ import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
 import { MERGE_VERIFY_SOURCE, openVerificationDeferral, VERIFICATION_DEFERRAL_CAP, verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
 import type { QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 // ─── journal labels ──────────────────────────────────────────────────────────
 
@@ -192,7 +193,7 @@ export interface GateIssueCandidate {
   paths: readonly string[];
 }
 
-const WORKTREE_ISSUE_RE = /(?:feature|hoff)-([a-z]+-\d+)(?:-strike)?(?:\/|$)/i;
+const WORKTREE_ISSUE_RE = new RegExp(`(?:feature|hoff)-(${RALLY_ID}|[a-z]+-\\d+)(?:-strike)?(?:/|$)`, 'i');
 
 function isSameOrParent(parent: string, child: string): boolean {
   const base = parent.replace(/\/+$/, '');

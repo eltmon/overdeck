@@ -22,8 +22,9 @@ import { isValidRange } from './source-history.js';
 import type { ForgeLookup } from './source-issue.js';
 import { loadArchMap, readArchMapFile } from './store.js';
 import type { ArchMapContext } from './validate.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
-export const ISSUE_ID_TARGET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+export const ISSUE_ID_TARGET = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 
 /** The error for a `since` value `parseSince` refuses. Exported so the CLI can name its flag. */
 export const SINCE_ERROR = 'since takes <n>d, <n>h or a date at most 90 days back';

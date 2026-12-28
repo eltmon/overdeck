@@ -19,6 +19,7 @@ import { sumUnsharedBytes } from '../workspace/disk-cost.js';
 import { isPathInside, type MeasuredSource } from './build.js';
 import { listKeptVolumes } from '../workspace-manager/kept-volumes.js';
 import { parseDockerSystemDfVerbose } from './docker.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export const DU_TIMEOUT_MS = 120_000;
 export const DOCKER_TIMEOUT_MS = 60_000;
@@ -27,11 +28,11 @@ const TOOL_PROBE_TIMEOUT_MS = 10_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 /** `closed-issue-workspaces.ts`'s pattern (not imported: that module pulls the close-out graph). */
-const WORKSPACE_ISSUE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i;
+const WORKSPACE_ISSUE_DIR_PATTERN = new RegExp(`^feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)(?:-strike|-slot-\\d+)?$`, 'i');
 /** An issue id standing alone in a name: `hoff-pan-34` yes, `t3-62a832cd` (a hash) no. */
 const ISSUE_ID_PATTERN = /(?:^|[^a-z0-9])([a-z][a-z0-9]*-\d+)(?![a-z0-9])/i;
 /** PAN-6944: a member worktree, `<workspaces>/.members/<key>/feature-<issue>`; it belongs to the home issue's workspace. */
-const MEMBER_WORKTREE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)$/i;
+const MEMBER_WORKTREE_DIR_PATTERN = new RegExp(`^feature-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)$`, 'i');
 const MEMBERS_DIR = '.members';
 const TIME_OPTION_REJECTED = /unrecognized option|illegal option|invalid option/i;
 

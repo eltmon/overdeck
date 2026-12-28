@@ -20,8 +20,7 @@ import {
   type ProjectConfig,
   type VersionSyncConfig,
 } from '../../../lib/projects.js';
-import { resolveSwarmPolicy } from '../../../lib/swarm-policy.js';
-import type { SwarmPolicyLayer } from '../../../lib/swarm-policy.js';
+import { resolveSwarmPolicy, type SwarmPolicyLayer } from '../../../lib/swarm-policy.js';
 import { setProjectVersionSync } from '../../../lib/projects-writer.js';
 import { listUatGenerations, type UatGeneration } from '../../../lib/overdeck/merge-sync.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
@@ -74,6 +73,7 @@ import { findSpecByIssue } from '../../../lib/pan-dir/specs.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
 import { isDiscoverableAgentSession } from '../services/resource-discovery.js';
+import { RALLY_ID_LOWER } from '../../../lib/issue-id-pattern.js';
 
 // ─── Shared IssueDataService (via singleton) ────────────────────────────────
 
@@ -578,7 +578,7 @@ export async function fetchProjectSessionTree(
     const candidateIssueLowers = new Set<string>();
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const match = /^feature-([a-z]+-\d+)(?:-strike|-slot-\d+)?$/.exec(entry.name);
+      const match = new RegExp(`^feature-(${RALLY_ID_LOWER}|[a-z]+-\\d+)(?:-strike|-slot-\\d+)?$`).exec(entry.name);
       if (match) candidateIssueLowers.add(match[1]!);
     }
     // Live agent sessions can exist with no workspace directory at all; seed

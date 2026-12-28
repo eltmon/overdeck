@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { getOverdeckHome } from './paths.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -60,7 +61,7 @@ export interface BridgePoolPressure {
 }
 
 /** `overdeck-feature-pan-2997_devnet`, `myn-feature-min-852_default`, … */
-const FEATURE_NETWORK_RE = /^(.+?)-feature-[a-z0-9]+-\d+_(?:devnet|default)$/i;
+const FEATURE_NETWORK_RE = new RegExp(`^(.+?)-feature-(?:${RALLY_ID}|[a-z0-9]+-\\d+)_(?:devnet|default)$`, 'i');
 
 export function parseBridgeNetworkNames(stdout: string): string[] {
   return stdout

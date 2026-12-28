@@ -30,6 +30,7 @@ import { grantMachineLink, GrantMachineLinkError } from '../services/machine-lin
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
 import { buildEnvironmentDescriptor } from './environment.js';
 import { getOverdeckVersion } from './misc/shared.js';
+import { isRallyId } from '../../../lib/issue-id-pattern.js';
 
 const MAX_LABEL_LENGTH = 200;
 
@@ -293,7 +294,7 @@ export async function handleIssueActivity(
   read: typeof issueActivity = issueActivity,
 ): Promise<HttpServerResponse.HttpServerResponse> {
   if (credential?.kind !== 'machine') return jsonResponse({ error: 'issue activity is for linked machines only' }, { status: 403 });
-  if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return jsonResponse({ error: 'issue must be an issue id like PAN-7' }, { status: 400 });
+  if (!isRallyId(issueId) && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return jsonResponse({ error: 'issue must be an issue id like PAN-7' }, { status: 400 });
   return jsonResponse(await read(issueId));
 }
 

@@ -13,8 +13,9 @@
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
-const ISSUE_ID = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+const ISSUE_ID = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 const SEGMENT_SEPARATOR = /&&|\|\||;|\||\n|\$\(|\(/;
 const LEADING_ENV_ASSIGNMENTS = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/;
 const START_ISSUE_TOOL = /(^|__)start_issue$/;

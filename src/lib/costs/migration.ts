@@ -12,6 +12,7 @@ import { homedir } from 'os';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { appendCostEvent, CostEvent, eventsFileExists, getLastEventMetadata } from './events.js';
 import { getPricing, calculateCost, TokenUsage } from '../cost.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 // ============== Types ==============
 
@@ -65,10 +66,10 @@ function getProjectsYamlPath(): string {
 function inferIssueId(agentDir: string): string | null {
   // Strip 'agent-' or 'planning-' prefix
   const stripped = agentDir.replace(/^(agent|planning)-/, '');
-  // Match pattern like 'pan-105' or 'min-663'
-  const match = stripped.match(/^([a-z]+)-(\d+)$/i);
+  // Match pattern like 'pan-105', 'min-663' or the Rally id 'us100'
+  const match = stripped.match(new RegExp(`^(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   if (match) {
-    return `${match[1].toUpperCase()}-${match[2]}`;
+    return match[1].toUpperCase();
   }
   return null;
 }

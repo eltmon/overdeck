@@ -121,6 +121,8 @@ describe('listReadyIssuesForProject — GitHub monorepo (unchanged)', () => {
       forgeOf: () => 'github',
       listPullRequests: async () => [
         ghRow('feature/pan-1', 1),
+        ghRow('feature/us100', 100),
+        ghRow('feature/update2', 101),
         ghRow('feature/pan-2', 2, { reviewDecision: 'REVIEW_REQUIRED' }),
         ghRow('feature/pan-3', 3, { isDraft: true }),
         ghRow('feature/pan-4', 4, { mergeable: 'CONFLICTING' }),
@@ -128,7 +130,7 @@ describe('listReadyIssuesForProject — GitHub monorepo (unchanged)', () => {
       ],
       githubPrFacts,
     });
-    expect(ready).toEqual([{ issueId: 'PAN-1', title: 'PR 1', pr: 1 }]);
+    expect(ready).toEqual([{ issueId: 'PAN-1', title: 'PR 1', pr: 1 }, { issueId: 'US100', title: 'PR 100', pr: 100 }]);
     expect(githubPrFacts).not.toHaveBeenCalled();
   });
 });

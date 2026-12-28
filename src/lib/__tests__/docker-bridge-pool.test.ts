@@ -58,6 +58,13 @@ describe('groupBridgeNetworkNames', () => {
     expect(groups).toEqual([{ label: 'overdeck-feature-*', count: 1 }]);
   });
 
+  it('counts the network of a Rally issue with its project (PAN-6605)', () => {
+    expect(groupBridgeNetworkNames(['shop-feature-us100_devnet', 'shop-feature-us100abc_devnet'])).toEqual([
+      { label: 'other', count: 1 },
+      { label: 'shop-feature-*', count: 1 },
+    ]);
+  });
+
   it('returns nothing for no networks', () => {
     expect(groupBridgeNetworkNames([])).toEqual([]);
   });
