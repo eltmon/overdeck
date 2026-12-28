@@ -8,7 +8,7 @@ import {
   _resetReadReportsForTests, sendReadAction, useConversationReadReports, useViewedConversations, withViewedRead,
 } from './conversationReadReports';
 
-interface Row { id: number; name: string; origin?: string; unread?: boolean; markedUnread?: boolean }
+interface Row { id: number; name: string; origin?: string; unread?: boolean; markedUnread?: boolean; newAnswerCount?: number }
 
 let intersect: (isIntersecting: boolean) => void;
 let focused: boolean;
@@ -211,6 +211,17 @@ describe('sendReadAction', () => {
     expect(after[1]).toBe(before[1]);
     expect(client.getQueryData<Row[]>(['mobile-conversations'])![0]).toMatchObject({ unread: false });
     expect(client.getQueryData(['mobile-conversation', '1'])).toMatchObject({ unread: false });
+  });
+
+  it('keeps the count of new answers, except with all (PAN-7670)', async () => {
+    client.setQueryData(['conversations'], [{ id: 1, name: 'a', unread: true, newAnswerCount: 2 }]);
+    const count = () => client.getQueryData<Row[]>(['conversations'])![0]!.newAnswerCount;
+    await sendReadAction(client, 'a', 'read');
+    expect(count()).toBe(2);
+    await sendReadAction(client, 'a', 'seen', ['m1']);
+    expect(count()).toBe(2);
+    await sendReadAction(client, 'a', 'read', 'all');
+    expect(count()).toBe(0);
   });
 
   it('cancels nothing when no cached row changes, so a first load finishes', async () => {

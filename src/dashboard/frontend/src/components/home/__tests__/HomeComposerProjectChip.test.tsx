@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { HomeComposerProjectChip, pickerProjects, type HomeComposerProjectChipProps } from '../HomeComposerProjectChip';
@@ -9,8 +9,12 @@ import type { ProjectData } from '../../CommandDeck/projectsData';
 
 const working: Record<string, number> = {};
 vi.mock('../../../lib/selectors/agentsWorking', () => ({
-  useAgentsWorking: (opts?: { projectKey?: string }) => ({ count: working[opts?.projectKey ?? ''] ?? 0, byRole: {}, rows: [] }),
+  useAgentsWorking: () => ({
+    rows: Object.entries(working).flatMap(([projectKey, count]) => Array.from({ length: count }, () => ({ projectKey }))),
+  }),
 }));
+
+let personal = { stars: [] as string[], lastUsed: {} as Record<string, number>, open: [] };
 
 const PROJECTS = [
   { key: 'overdeck', name: 'Overdeck', path: '/home/user/Projects/overdeck' },
@@ -20,6 +24,8 @@ const PROJECTS = [
 function renderChip(props: Partial<HomeComposerProjectChipProps> = {}, deck: ProjectData[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], deck);
+  client.setQueryData(['project-personal'], personal);
+  client.setQueryData(['registered-projects'], props.projects ?? PROJECTS);
   const onChange = vi.fn();
   const view = render(
     <QueryClientProvider client={client}>
@@ -30,6 +36,7 @@ function renderChip(props: Partial<HomeComposerProjectChipProps> = {}, deck: Pro
 }
 
 beforeEach(() => {
+  personal = { stars: [], lastUsed: {}, open: [] };
   for (const key of Object.keys(working)) delete working[key];
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   useDashboardStore.setState({
@@ -113,7 +120,7 @@ describe('HomeComposerProjectChip', () => {
     expect(chip.className).not.toContain('pickerBtn');
   });
 
-  it('filter matches key and name above 8 projects, placeholder "Filter projects"', () => {
+  it('searches key and name above 8 projects', () => {
     const projects = [
       { key: 'p0', path: '/p/p0' },
       { key: 'p1', path: '/p/p1' },
@@ -128,7 +135,6 @@ describe('HomeComposerProjectChip', () => {
     renderChip({ projects });
     fireEvent.click(screen.getByTestId('home-composer-project'));
     const filter = screen.getByTestId('home-project-filter');
-    expect(filter).toHaveAttribute('placeholder', 'Filter projects');
     fireEvent.change(filter, { target: { value: 'target' } });
     expect(screen.getByTestId('home-project-row-zz-target')).toBeInTheDocument();
     expect(screen.queryByTestId('home-project-row-p0')).not.toBeInTheDocument();
@@ -184,6 +190,21 @@ describe('HomeComposerProjectChip', () => {
     expect(screen.getByTestId('sidebar-owner-zen')).toBeInTheDocument();
   });
 
+  it('puts stars first, and works with the keyboard alone (PAN-7679)', async () => {
+    personal = { stars: ['overdeck'], lastUsed: {}, open: [] };
+    renderChip();
+    fireEvent.click(screen.getByTestId('home-composer-project'));
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    expect(screen.getByTestId('home-project-row-overdeck')).toHaveFocus();
+    press('ArrowRight');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Unstar Overdeck' })).toHaveFocus();
+    press('ArrowDown');
+    expect(screen.getByTestId('home-project-row-myn')).toHaveFocus();
+    press('Escape');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('home-composer-project')).toHaveFocus());
+  });
+
   it('Enter in the filter picks the first match and reports its key', () => {
     const projects = [
       { key: 'p0', path: '/p/p0' },
@@ -204,16 +225,16 @@ describe('HomeComposerProjectChip', () => {
   });
 
   it('pickerProjects drops issue-only groups and falls back to registered fields when the deck list is empty', () => {
-    const registered = [{ key: 'alpha', name: 'Alpha', path: '/p/alpha' }];
+    const registered = [{ key: 'alpha', name: 'Alpha', path: '/p/alpha', issuePrefixes: ['ALP'] }];
     expect(pickerProjects(registered, [])).toEqual([
-      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, features: [] },
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, issuePrefixes: ['ALP'], features: [] },
     ]);
 
     const deckWithIssueOnlyGroup: ProjectData[] = [
       { key: 'issue-only', name: 'IssueOnly', path: '', features: [{ issueId: 'X-1' } as ProjectData['features'][number]] },
     ];
     expect(pickerProjects(registered, deckWithIssueOnlyGroup)).toEqual([
-      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, features: [] },
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, issuePrefixes: ['ALP'], features: [] },
     ]);
   });
 });

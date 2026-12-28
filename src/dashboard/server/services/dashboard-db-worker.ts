@@ -52,6 +52,7 @@ import { parseKimiConversationMessages } from './kimi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from './ohmypi-conversation-parser.js';
 import { parsePiConversationMessages } from './pi-conversation-parser.js';
 import { readCachedClaudeTranscript } from './conversation/claude-transcript-reader.js';
+import { conversationQuestionsJob } from './conversation/questions-job.js';
 import { transcriptOutlineJob } from './conversation/transcript-index.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
@@ -215,6 +216,8 @@ async function runJob(
       return readRoleContext(payload as number);
     case 'transcriptOutline':
       return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
+    case 'conversationQuestions':
+      return conversationQuestionsJob(payload as Parameters<typeof conversationQuestionsJob>[0]);
     case 'rebuildUsageLedger':
       return createUsageLedger({ keptFile: usageLedgerKeptFile() }).catchUp();
     default: {

@@ -88,6 +88,7 @@ function fakeServer(books: FixtureBook[], options: { project?: string; override?
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/registered-projects') return Response.json(projects);
+    if (url === '/api/registered-projects/personal') return Response.json({ stars: [], lastUsed: {}, open: [] });
     if (url === '/api/flywheel/status') return Response.json({ run: 'running' });
     if (url.startsWith('/api/orders/backlog-candidates')) return Response.json({ candidates: [] });
     const overridden = await options.override?.(url, init);
@@ -386,7 +387,9 @@ describe('OrderBookPage', () => {
 
     await waitFor(() => expect(projectButton()).toHaveTextContent('Overdeck'));
     fireEvent.click(projectButton());
-    const rows = within(screen.getByRole('dialog', { name: 'Choose a project' })).getAllByRole('menuitem');
+    const menu = within(screen.getByRole('dialog', { name: 'Choose a project' }));
+    await menu.findByRole('menuitem', { name: /Overdeck/ });
+    const rows = menu.getAllByRole('menuitem');
     expect(rows.map((row) => /All projects|Mind Your Now|Overdeck/.exec(row.textContent ?? '')?.[0])).toEqual(['All projects', 'Mind Your Now', 'Overdeck']);
     expect(rows[2]).toHaveAttribute('aria-current', 'true');
   });
@@ -605,8 +608,9 @@ describe('OrderBookPage', () => {
       expect(picker).toHaveTextContent('Choose a project');
       fireEvent.click(picker);
       const menu = screen.getByRole('dialog', { name: 'Choose a project' });
+      const row = await within(menu).findByRole('menuitem', { name: /Mind Your Now/ });
       expect(within(menu).queryByRole('menuitem', { name: /All projects/ })).toBeNull();
-      fireEvent.click(within(menu).getByRole('menuitem', { name: /Mind Your Now/ }));
+      fireEvent.click(row);
       expect(create).toBeEnabled();
       fireEvent.click(create);
 

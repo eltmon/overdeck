@@ -4,7 +4,8 @@
  * D-13) so the Slack handler and relay run the same code; nothing here knows a provider.
  *
  * `readTurn` decides what a waiting turn has come to:
- * - `timed_out`: the message was sent more than 30 minutes ago.
+ * - `timed_out`: the message was sent more than 30 minutes ago, counted from `timeoutFrom` when that is
+ *   later: the time a person needed to answer the conversation does not count (PAN-6602).
  * - `ended`: no conversation has the name any more.
  * - `waiting`: there is no transcript yet, the turn has not ended, or the newest message is still
  *   the one from before the send.
@@ -87,12 +88,18 @@ export async function defaultCreateConversation(body: {
   );
 }
 
-export async function defaultMessageConversation(name: string, message: string): Promise<DoorAnswer> {
+/**
+ * Messages a conversation. `answersToolUseId` names the pending question the message answers, so that the
+ * push history records it as answered (PAN-6602). The door does not refuse a question that is gone.
+ */
+export async function defaultMessageConversation(name: string, message: string, answersToolUseId?: string): Promise<DoorAnswer> {
   const [{ handleConversationMessage }, { decodeDoorResponse }] = await Promise.all([
     import('../../../lib/overdeck/conversation-message.js'),
     import('../../../lib/overdeck/scheduled-message-delivery.js'),
   ]);
-  return decodeDoorResponse(await handleConversationMessage(name, { message }));
+  if (answersToolUseId === undefined) return decodeDoorResponse(await handleConversationMessage(name, { message }));
+  const { resolveSessionFile } = await import('../../../lib/overdeck/conversation-reads.js');
+  return decodeDoorResponse(await handleConversationMessage(name, { message, answersToolUseId }, { resolveSessionFile, generateAiTitle: async () => {} }));
 }
 
 /** The newest messages of the conversation's transcript. */
@@ -129,11 +136,11 @@ export function answerSince(messages: readonly RelayMessage[], sentAt: number): 
 /** What a waiting turn has come to. Never throws. */
 export async function readTurn(
   name: string,
-  turn: Pick<ConversationTurn, 'sentAt' | 'baselineMessageId'>,
+  turn: Pick<ConversationTurn, 'sentAt' | 'baselineMessageId'> & { readonly timeoutFrom?: number | null },
   now: number,
   readers: TurnReaders,
 ): Promise<TurnReading> {
-  if (now - turn.sentAt > ANSWER_TIMEOUT_MS) return { kind: 'timed_out' };
+  if (now - Math.max(turn.sentAt, turn.timeoutFrom ?? 0) > ANSWER_TIMEOUT_MS) return { kind: 'timed_out' };
   let state: ConversationActivity;
   try {
     state = await readers.activity(name);

@@ -34,6 +34,7 @@ import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/
 import { decodeTarget } from '../components/xbrief/planWindow';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
+import { useOpenClaim } from '../lib/openProjects';
 import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
 
 // Home, issue and pipeline agent tabs need the deck's data (PAN-6404); other pane windows never load it.
@@ -298,12 +299,15 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
     };
   }, [deckKey, paneId, popoutDeck, seeded]);
 
+  const noTab = !seeded || duplicate || !local;
+  useOpenClaim(noTab ? null : { deck: deckKey });
+
   const label = local?.label;
   useEffect(() => {
     if (label) document.title = `${label} — Overdeck`;
   }, [label]);
 
-  if (!seeded || duplicate || !local) {
+  if (noTab) {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background">
         <div className={MESSAGE_CLASS}>

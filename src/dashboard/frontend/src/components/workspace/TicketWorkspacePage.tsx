@@ -23,6 +23,7 @@ import { CheckCircle2, ChevronLeft, ExternalLink, GitMerge, Plus, Search } from 
 import { formatCost } from '../../lib/displayCurrency';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { useOpenClaim, workspaceClaim } from '../../lib/openProjects';
 import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { waitsOfPullRequests } from '../epics/epicModel';
@@ -156,6 +157,7 @@ function FactsPanel({ rows }: { rows: Array<{ label: string; value: ReactNode; t
 
 export function TicketWorkspacePage({ workspace, onBack, headerActions, gather = false }: TicketWorkspacePageProps) {
   const issueId = workspace.issueId;
+  useOpenClaim(workspaceClaim(workspace));
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
   const { data, isPending } = useIssueMembers(issueId);
   // An ordinary ticket answers 200 with no members; null means the read itself failed (an unreadable record answers 409).

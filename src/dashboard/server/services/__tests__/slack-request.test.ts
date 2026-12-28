@@ -4,11 +4,16 @@
 import type { DelegationSubject } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
+import type { Question } from '../../../../lib/ask-user-question-signals.js';
 import type { GitHubProjectLookups } from '../factory-github.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
 import {
   agentMessage,
+  ASK_DETAILS_MAX_CHARS,
+  askMessage,
+  closedAskMessage,
   conversationPrompt,
+  parseAskValue,
   parseProjectChoice,
   plainSlackText,
   projectButtons,
@@ -18,7 +23,8 @@ import {
   type SlackRequest,
   type SlackRequestLookups,
 } from '../slack-request.js';
-import type { SlackThread } from '../slack-web-api.js';
+import type { PendingAsk } from '../slack-ask-sources.js';
+import type { SlackDirectMessage, SlackThread } from '../slack-web-api.js';
 
 const project = (key: string, name: string): ProjectEntry => ({ key, config: { name, path: `/work/${key}` } as ProjectEntry['config'] });
 const PROJECTS = [project('myn', 'Mind Your Now'), project('web', 'Web'), project('krux', 'Krux'), project('api', 'R&D')];
@@ -192,5 +198,100 @@ describe('safeAnswer', () => {
   });
   it('returns at most 12 000 characters', () => {
     expect(safeAnswer('<@U1>'.repeat(4_000))).toHaveLength(SLACK_ANSWER_MAX_CHARS);
+  });
+});
+
+describe('askMessage (PAN-6602)', () => {
+  const AGENT = { id: 'ask-1', issueId: 'PAN-1' };
+  const FIRST = { question: 0, waitedMs: null };
+  const permission = (overrides: Partial<Extract<PendingAsk, { kind: 'permission' }>> = {}): PendingAsk => ({
+    kind: 'permission', ref: 'sha256:ab', tool: 'Bash command', details: 'npm test\nRun the tests', cut: false, ...overrides,
+  });
+  const question = (labels: string[], more: Partial<Question> = {}): Question => ({
+    question: 'Which database?', header: 'DB', multiSelect: false, options: labels.map((label) => ({ label, description: `about ${label}` })), ...more,
+  });
+  const asked = (...questions: Question[]): PendingAsk => ({ kind: 'question', ref: 'toolu_1', questions });
+  const labels = (message: SlackDirectMessage): string[] => message.buttons.map((button) => button.label);
+
+  it('offers one button per option, with indexes as values, and keeps the question out of the headline', () => {
+    const message = askMessage(AGENT, asked(question(['Postgres', 'SQLite'])), FIRST);
+    expect(message.headline).toBe("PAN-1 has a question. Click an answer, or reply in this message's thread.");
+    expect(message.details).toBe('Which database?\n\n- Postgres: about Postgres\n- SQLite: about SQLite');
+    expect(message.buttons).toEqual([{ label: 'Postgres', value: 'ask:ask-1:0:0' }, { label: 'SQLite', value: 'ask:ask-1:0:1' }]);
+    expect(message.buttons.map((button) => parseAskValue(button.value))).toEqual([
+      { kind: 'question', askId: 'ask-1', question: 0, option: 0 },
+      { kind: 'question', askId: 'ask-1', question: 0, option: 1 },
+    ]);
+  });
+
+  it('says which question of a set it shows', () => {
+    const message = askMessage({ id: 'ask-1', issueId: null }, asked(question(['a']), question(['b'], { question: 'And then?' }), question(['c'])), { question: 1, waitedMs: null });
+    expect(message.headline).toBe("Your conversation has a question. Question 2 of 3. Click an answer, or reply in this message's thread.");
+    expect(message.details).toContain('And then?');
+    expect(message.buttons).toEqual([{ label: 'b', value: 'ask:ask-1:1:0' }]);
+  });
+
+  it.each([
+    ['several choices', question(['a', 'b'], { multiSelect: true })],
+    ['more than 25 options', question(Array.from({ length: 26 }, (_, i) => `o${i}`))],
+    ['no options', question([])],
+  ])('takes a typed reply only for a question with %s', (_label, only) => {
+    const message = askMessage(AGENT, asked(only), FIRST);
+    expect(message.buttons).toEqual([]);
+    expect(message.headline).toBe("PAN-1 has a question. Reply in this message's thread.");
+  });
+
+  it('offers Allow and Deny for a request that is shown in full', () => {
+    const message = askMessage(AGENT, permission(), FIRST);
+    expect(message).toEqual({
+      headline: 'PAN-1 asks for permission: Bash command.',
+      details: 'npm test\nRun the tests',
+      buttons: [{ label: 'Allow', value: 'perm:ask-1:allow', style: 'primary' }, { label: 'Deny', value: 'perm:ask-1:deny', style: 'danger' }],
+    });
+    expect(message.buttons.map((button) => parseAskValue(button.value))).toEqual([
+      { kind: 'permission', askId: 'ask-1', choice: 'allow' },
+      { kind: 'permission', askId: 'ask-1', choice: 'deny' },
+    ]);
+  });
+
+  it.each([
+    ['is cut', permission({ cut: true })],
+    ['is longer than 2,900 characters', permission({ details: 'x'.repeat(ASK_DETAILS_MAX_CHARS + 1) })],
+  ])('offers Deny alone for a request that %s, also when it is late', (_label, pending) => {
+    for (const waitedMs of [null, 7_200_000]) {
+      const message = askMessage(AGENT, pending, { question: 0, waitedMs });
+      expect(labels(message)).toEqual(['Deny']);
+      expect(message.headline).toContain('It is too long to show here. Open it in Overdeck to allow it.');
+      expect(message.details!.length).toBeLessThanOrEqual(ASK_DETAILS_MAX_CHARS + 1);
+    }
+  });
+
+  it('hides a secret, and then offers no Allow, because the person cannot see all of the request', () => {
+    const secret = ['sk', 'ant', 'abcdefghijklmnop'].join('-');
+    const message = askMessage(AGENT, permission({ details: `curl -H "x-api-key: ${secret}" https://a.test` }), FIRST);
+    expect(message.details).not.toContain(secret);
+    expect(labels(message)).toEqual(['Deny']);
+    expect(message.headline).toContain('Part of it is hidden here. Open it in Overdeck to allow it.');
+  });
+
+  it('says how long a late request waited and offers Allow anyway, with a value of its own', () => {
+    const message = askMessage(AGENT, permission(), { question: 0, waitedMs: 3 * 3_600_000 + 60_000 });
+    expect(message.headline).toBe('PAN-1 asks for permission: Bash command. It has waited 3 hours, and the files may have changed since.');
+    expect(message.buttons.map((button) => button.label)).toEqual(['Allow anyway', 'Deny']);
+    expect(parseAskValue(message.buttons[0]!.value)).toEqual({ kind: 'permission', askId: 'ask-1', choice: 'confirm' });
+  });
+
+  it.each([
+    ['answered', 'PAN-1: answered.'],
+    ['allowed', 'PAN-1: allowed.'],
+    ['denied', 'PAN-1: denied.'],
+    ['elsewhere', 'PAN-1: answered in Overdeck, or no longer needed.'],
+    ['lost', 'PAN-1: your answer did not reach the agent. Open it in Overdeck.'],
+  ] as const)('replaces the whole message when the ask is %s', (outcome, headline) => {
+    expect(closedAskMessage('PAN-1', outcome)).toEqual({ headline, details: null, buttons: [] });
+  });
+
+  it.each(['project:c1:myn', 'ask:x', 'ask:x:0', 'ask:x:a:0', 'perm:x:always', 'perm:x:allow:1', 'perm::allow', 'ask:a b:0:0'])('reads no answer from "%s"', (value) => {
+    expect(parseAskValue(value)).toBeNull();
   });
 });

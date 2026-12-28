@@ -227,6 +227,7 @@ export function ConversationRowContent({
   const scheduleTitle = conv.nextScheduledRunAt
     ? `${scheduleCount} active schedule${scheduleCount === 1 ? '' : 's'} · next run ${new Date(conv.nextScheduledRunAt).toLocaleString()}`
     : '';
+  const newAnswers = row.kind === 'archived' ? 0 : conv.newAnswerCount ?? 0;
   const items = leavingItems ?? (linked ? (
     <>
       <OwnerChip conv={conv} />
@@ -234,6 +235,8 @@ export function ConversationRowContent({
     </>
   ) : (
     <>
+      {/* First, because an item that does not fit is dropped from the end. */}
+      {newAnswers > 0 && <span data-meta="new-answers" className={css.newAnswers}>{newAnswers === 1 ? '1 new answer' : `${newAnswers} new answers`}</span>}
       {roleAndIteration(conv) && <span data-meta="role">{roleAndIteration(conv)}</span>}
       {conv.laneKey && <LaneBadge conv={conv} linked={!phone} />}
       {/* The phone row has always named its issue. */}

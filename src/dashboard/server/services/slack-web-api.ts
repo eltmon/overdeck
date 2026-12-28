@@ -1,6 +1,7 @@
 /**
- * The machine's Slack Web API client (PAN-6601 WI-3): the posts Overdeck makes in a thread, and the
- * one thread read a start may ask for.
+ * The machine's Slack Web API client (PAN-6601 WI-3): the posts Overdeck makes in a thread, the one
+ * thread read a start may ask for, and the direct messages of questions and permission requests
+ * (PAN-6602 WI-2).
  *
  * Each call runs inside `tokens.withToken('slack', teamId, …)` and goes through the network door:
  * - `post` is `chat.postMessage` in the thread. `text` is plain text: `&`, `<` and `>` are escaped
@@ -10,6 +11,12 @@
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
  *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
  *   because low-data mode refuses the others and a person waits for the start.
+ * - `openDirect` is `conversations.open`. It returns the `D…` channel that the other two need, because
+ *   `chat.update` refuses a user id.
+ * - `postDirect` is `chat.postMessage` at the top level of that channel, and `updateDirect` is
+ *   `chat.update`. Both always send `text` and `blocks`: an update without them would keep the old
+ *   buttons. The details go in a preformatted `rich_text` element, because `mrkdwn` would hide the `*`
+ *   and `_` of a command (D-11). `text` is what a notification shows, so it holds the headline only.
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
  *   `SlackWebApi`, which is what the request handler needs.
@@ -68,6 +75,14 @@ export interface SlackButton {
   readonly label: string;
   /** Comes back as the text of an `answer` command when a person clicks. */
   readonly value: string;
+  readonly style?: 'primary' | 'danger';
+}
+
+export interface SlackDirectMessage {
+  readonly headline: string;
+  /** Shown as it is, in a fixed-width block. */
+  readonly details: string | null;
+  readonly buttons: readonly SlackButton[];
 }
 
 interface InThread {
@@ -98,6 +113,12 @@ export interface SlackWebApi {
   postEphemeral(teamId: string, message: InThread & { readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
+  /** The channel id of the app's direct messages with `user`. */
+  openDirect(teamId: string, user: string): Promise<string>;
+  /** Returns the message's `ts`. */
+  postDirect(teamId: string, channel: string, message: SlackDirectMessage): Promise<string>;
+  /** Replaces the whole message, its buttons included. */
+  updateDirect(teamId: string, at: { readonly channel: string; readonly ts: string }, message: SlackDirectMessage): Promise<void>;
 }
 
 export interface SlackWebApiDeps {
@@ -158,19 +179,40 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
   throw new SlackApiError('refused', 'Slack refused the request');
 }
 
+function actionsOf(buttons: readonly SlackButton[]): unknown {
+  return {
+    type: 'actions',
+    elements: buttons.map((button, index) => ({
+      type: 'button',
+      action_id: `overdeck-${index}`,
+      text: { type: 'plain_text', text: button.label.slice(0, SLACK_BUTTON_LABEL_MAX) },
+      value: button.value,
+      ...(button.style ? { style: button.style } : {}),
+    })),
+  };
+}
+
 function blocksOf(text: string, buttons: readonly SlackButton[]): unknown[] {
-  return [
-    { type: 'section', text: { type: 'mrkdwn', text } },
-    {
-      type: 'actions',
-      elements: buttons.map((button, index) => ({
-        type: 'button',
-        action_id: `overdeck-${index}`,
-        text: { type: 'plain_text', text: button.label.slice(0, SLACK_BUTTON_LABEL_MAX) },
-        value: button.value,
-      })),
-    },
+  return [{ type: 'section', text: { type: 'mrkdwn', text } }, actionsOf(buttons)];
+}
+
+/** The text and blocks of a direct message. Rich text is literal, so only `text` is escaped. */
+function directBody({ headline, details, buttons }: SlackDirectMessage): Record<string, unknown> {
+  const elements = [
+    { type: 'rich_text_section', elements: [{ type: 'text', text: headline }] },
+    // Slack may refuse an empty text element.
+    ...(details === null || details === '' ? [] : [{ type: 'rich_text_preformatted', elements: [{ type: 'text', text: details }] }]),
   ];
+  return {
+    text: escapeText(headline),
+    blocks: [{ type: 'rich_text', elements }, ...(buttons.length > 0 ? [actionsOf(buttons)] : [])],
+  };
+}
+
+/** A value that an `ok` answer must carry. */
+function expected(value: unknown): string {
+  if (typeof value !== 'string' || value === '') throw new SlackApiError('unavailable', 'Slack left out a value of its answer');
+  return value;
 }
 
 function threadMessage(value: unknown, appUserId: string): SlackThreadMessage[] {
@@ -212,6 +254,25 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         const messages = Array.isArray(body['messages']) ? body['messages'] : [];
         return { messages: messages.flatMap((value: unknown) => threadMessage(value, token.appUserId)), more: body['has_more'] === true };
       });
+    },
+
+    openDirect(teamId, user) {
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const { channel } = await callSlack(fetchFn, token.accessToken, 'conversations.open', { write: true, json: { users: user } });
+        return expected(isRecord(channel) ? channel['id'] : undefined);
+      });
+    },
+
+    postDirect(teamId, channel, message) {
+      const json = { channel, ...directBody(message), unfurl_links: false, unfurl_media: false };
+      return deps.tokens.withToken('slack', teamId, async (token) =>
+        expected((await callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }))['ts']),
+      );
+    },
+
+    async updateDirect(teamId, { channel, ts }, message) {
+      const json = { channel, ts, ...directBody(message) };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
     },
   };
 }
