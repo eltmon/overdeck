@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { KeptAnswers } from '../../kept-answers.js';
 import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { UNKNOWN_CHANGES_WAIT_MS } from '../closed-by-reference.js';
@@ -185,6 +186,21 @@ describe('listVerifyingOnMainIssues (PAN-7396)', () => {
       expect(named(run)).toEqual([['r3']]);
       await listVerifyingOnMainIssues(UNKNOWN_CHANGES_WAIT_MS, deps);
       expect(named(run)).toEqual([['r3'], ['r4']]);
+    });
+
+    it('does not list a repository whose turn has not come, and counts the 15 minutes from when it did (PAN-7683)', async () => {
+      const run = vi.fn(async (query: string) => answer(query));
+      const listed = { repos: () => [repos[3]!], run, changedAt: () => null, kept };
+      try {
+        setDeferred(['O/r3'], 24 * 60 * MINUTE);
+        for (let at = 0; at <= 70 * MINUTE; at += MINUTE) expect(await listVerifyingOnMainIssues(at, listed)).toEqual([]);
+        setDeferred([], 0);
+        for (let at = 71 * MINUTE; at < 86 * MINUTE; at += MINUTE) await listVerifyingOnMainIssues(at, listed);
+        expect(run).not.toHaveBeenCalled();
+        expect(await listVerifyingOnMainIssues(86 * MINUTE, listed)).toHaveLength(1);
+      } finally {
+        setDeferred([], 0);
+      }
     });
   });
 });

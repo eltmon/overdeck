@@ -9,8 +9,10 @@ export const NETWORK_STATUS_QUERY_KEY = ['network-status'] as const;
 const GITHUB_HOST = 'api.github.com';
 /** Offline, saving data or after a failure, the age of the GitHub data shows from here on. */
 export const SHOW_AGE_MS = 5 * 60_000;
-/** Longer than any normal wait between two reads: older data is news by itself. */
+/** Longer than most waits between two reads: older data is news by itself, once the next read is late too. */
 export const OVERDUE_MS = 35 * 60_000;
+/** With nothing but quiet repositories the next read is hours away. So late it is late (PAN-7683). */
+export const LATE_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 async function fetchNetworkStatus(): Promise<NetworkStatus> {
@@ -84,14 +86,16 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
 
   if (gitHub) {
     const failed = offline !== undefined || gitHub.failure !== null;
-    const { lastPulseAt, savedAt } = gitHub;
+    const { lastPulseAt, nextPulseAt, savedAt } = gitHub;
+    const isLate = nextPulseAt !== null && now - nextPulseAt >= LATE_MS;
     if (lastPulseAt === null) {
       if (failed) {
         said.push(savedAt === undefined ? 'GitHub data from before the start' : `GitHub data ${age(now - savedAt)}`);
         detail.push(`GitHub has not been read since Overdeck started. What you see was ${savedAt === undefined ? 'saved before that' : `last confirmed at ${clock(savedAt, now)}`} and can be out of date.`);
       }
-    } else if (now - lastPulseAt >= (failed || dataMode.low ? SHOW_AGE_MS : OVERDUE_MS)) {
-      said.push(`GitHub data ${age(now - lastPulseAt)}`);
+    } else if (failed || dataMode.low ? now - lastPulseAt >= SHOW_AGE_MS : now - lastPulseAt >= OVERDUE_MS && isLate) {
+      // While data is saved it is read less often on purpose, so its age is news only when the next read is late.
+      if (failed || isLate) said.push(`GitHub data ${age(now - lastPulseAt)}`);
       detail.push(`GitHub was last read at ${clock(lastPulseAt, now)}.`);
     }
     if (gitHub.failure && !offline && said.length > 0) detail.push(`The last read failed: ${gitHub.failure.reason}.`);

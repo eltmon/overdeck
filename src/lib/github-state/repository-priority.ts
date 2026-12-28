@@ -3,9 +3,9 @@
  * come from the server (`services/repository-facts.ts`).
  *
  * The details of a project and the CI runs of its main branch follow it
- * (`services/details-plan.ts`, PAN-7681). The pulse does not: it asks about all
- * repositories, and is the safety net of the quiet ones. The dashboard logs each
- * hour what was left out (`services/check-plan-log.ts`).
+ * (`services/details-plan.ts`, PAN-7681), and so does the pulse (`pulse-plan.ts`,
+ * PAN-7683). The dashboard logs each hour what was asked
+ * (`services/check-plan-log.ts`).
  */
 import type { CheckPlan, KindReason, RepositoryKind } from '@overdeck/contracts';
 

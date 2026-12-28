@@ -5,6 +5,7 @@ vi.mock('../repository-facts.js', () => ({
   projectPlan: (decisions: RepositoryDecisions, key: string) => decisions.repositories.get((decisions.projects.get(key) ?? [])[0] ?? '')?.plan ?? null,
 }));
 
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import type { LocalPullRequest } from '../../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
@@ -230,6 +231,16 @@ describe('a start (D-6)', () => {
     kept.set('/a', NOW - 48 * HOUR);
     expect(plan.isDue(a)).toBe(true);
     expect(plan.wantedAtStart(a)).toBe(false);
+  });
+
+  it('a project whose repository waits for its first turn keeps its pace, and still gets its own turn (PAN-7683)', () => {
+    openPrs.delete('o/a');
+    plan.take(decide({ a: 'quiet', b: 'quiet' }));
+    expect(plan.groupOf(a)).toBe('round');
+    setDeferred(['O/A'], MINUTE);
+    expect([plan.groupOf(a), plan.isDue(a)]).toEqual(['pace', true]);
+    setDeferred([], 0);
+    expect(plan.groupOf(a)).toBe('round');
   });
 
   it('calls a project deferred that is `pace`, not tried since the start, not due and not queued', () => {

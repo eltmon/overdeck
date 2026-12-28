@@ -48,6 +48,7 @@ vi.mock('../../../../lib/tracker/rally.js', () => ({ RallyTracker: class { listI
 
 import { classOfGitHubCall, GitHubBudget, nextBudgetCallId } from '../../../../lib/github-quota/budget.js';
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
@@ -211,6 +212,23 @@ describe('IssueDataService polling (PAN-7396)', () => {
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it('waits at the start for what is not known, but not for a repository whose turn has not come (PAN-7683)', async () => {
+    try {
+      const { refresh, tell } = localState(new Map());
+      tell('o/a', START - HOUR);
+      setDeferred(['o/b'], HOUR);
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refresh).not.toHaveBeenCalled();
+      setDeferred([], 0);
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      setDeferred([], 0);
+    }
   });
 
   describe('which lists are not read to their end (PAN-7690)', () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ located: undefined as unknown }));
 vi.mock('../../../../lib/cloister/pr-facts-preview.js', () => ({ locateIssuePr: () => mocks.located }));
 
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import { setGitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { localStateFrom } from '../../../../lib/github-state/local-view.js';
 import { FIRST_ANSWER_WAIT_MS, firstAnswerAsked, firstAnswerCame, holdForFirstAnswer, resetFirstAnswerForTests } from '../../../../lib/network/first-answer.js';
@@ -45,6 +46,26 @@ describe('readIssueMrUrl', () => {
       }
     }
     expect(askGitHub).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask while the repository waits for its first turn, and uses up no look (PAN-7683)', async () => {
+    mocks.located = { kind: 'unknown', repository: 'o/r' };
+    try {
+      setDeferred(['O/R'], 24 * 60 * 60_000);
+      expect(await read()).toBeNull();
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      expect(await read()).toBeNull();
+      expect(askGitHub).not.toHaveBeenCalled();
+      setDeferred([], 0);
+      expect(await read()).toBe(URL);
+      // The ticket changed since: that says nothing about the address.
+      setDeferred(['o/r'], 60_000);
+      changedAt = '2026-12-27T07:00:00Z';
+      expect(await read()).toBe(URL);
+      expect(askGitHub).toHaveBeenCalledTimes(1);
+    } finally {
+      setDeferred([], 0);
+    }
   });
 
   describe('a pull request that does not exist (PAN-7747)', () => {

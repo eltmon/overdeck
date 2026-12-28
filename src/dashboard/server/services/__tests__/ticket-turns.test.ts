@@ -1,6 +1,7 @@
 /** PAN-7682: which ticket list is read next, and which one waits. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import type { DetailsRank } from '../room-for-rest.js';
 import { TicketTurns } from '../ticket-turns.js';
@@ -32,6 +33,15 @@ describe('who waits', () => {
   it('each of the rest while fewer than 8 places are free, and nobody without a limit', () => {
     expect(waiting()).toEqual(five);
     for (free of [8, null]) expect(waiting()).toEqual([]);
+  });
+
+  it('each of the rest while fewer than 10 are free and repositories wait for their first turn (PAN-7683)', () => {
+    setDeferred(['o/x'], MINUTE);
+    free = 9;
+    expect(waiting()).toEqual(five);
+    free = 10;
+    expect(waiting()).toEqual([]);
+    setDeferred([], 0);
   });
 
   it('not one of an open project, of one with work, or one that was read before', () => {

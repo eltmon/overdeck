@@ -29,6 +29,7 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { resetCheckPlansForTests, setCheckPlans } from '../../../../lib/github-state/check-plans.js';
 import { SimulatedGitHub, type SimulatedPr } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { ISSUE_CHECK_MS } from '../../../../lib/github-state/issue-events.js';
@@ -140,6 +141,8 @@ beforeEach(async () => {
   github.add('o/r', { prs: [{ number: 42, sha: SHA, branch: 'feature/pan-42', mergeable: true, updatedAt: iso(), reviewDecision: null }] });
   pr = github.pr('o/r', 42);
   github.repositories.get('o/r')!.checks[SHA] = [RUNNING as never];
+  // A pull request of the pipeline waits for its merge, so work goes on in the project (PAN-7683).
+  setCheckPlans(new Map([['o/r', { kind: 'work', reason: 'merge', everyMs: 15 * MINUTE }]]), 24 * 60 * MINUTE);
   stop = startGitHubStateService({ isPeerDashboard: false }, {
     graphql: github.graphql, rest: github.rest as unknown as NonNullable<GitHubStateServiceDeps['rest']>, readMode: async () => 'serve', readSaved: async () => ({}), writeSaved: async () => undefined,
     listRepositories: async () => ['O/R'], coversRepo: async () => true, attended: async () => true, relayRunning: () => true,
@@ -149,6 +152,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   stop();
+  resetCheckPlansForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
   await flushLedgerWrites();

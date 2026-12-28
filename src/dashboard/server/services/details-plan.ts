@@ -12,6 +12,7 @@
  */
 import type { CheckPlan } from '@overdeck/contracts';
 
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import type { GitHubLocalState, LocalPullRequest } from '../../../lib/github-state/local-state.js';
 import { isPaceOver } from '../../../lib/github-state/repository-priority.js';
@@ -91,7 +92,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
     if (!project || project.plan.kind === 'work' || project.plan.kind === 'open') return 'round';
     if (deps.openProjects(Date.now()).includes(project.key)) return 'round';
     const local = deps.localState();
-    return project.repositories.every((repository) => local?.openPullRequests(repository)) ? 'pace' : 'round';
+    return project.repositories.every((repository) => local?.openPullRequests(repository) || isRepositoryDeferred(repository)) ? 'pace' : 'round';
   };
 
   const lastGoodMs = (path: string): number | null => {

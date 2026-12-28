@@ -24,7 +24,7 @@ A change applies without a restart. The setting is for the whole machine; a proj
 
 While Overdeck saves data:
 
-- it asks GitHub every 15 minutes, or every 2 minutes about a repository that something is waiting for;
+- it asks GitHub at most every 15 minutes about the projects in which work goes on or that you have open, and less often about the others. About a repository that something is waiting for it asks every 2 minutes;
 - other background requests to GitHub and your issue tracker are not made;
 - if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
 - the automatic backlog sequencer waits until the connection is normal.
@@ -41,7 +41,7 @@ The top bar shows one item when something is not normal, and nothing otherwise:
 |---|---|
 | `Offline since 14:05` | GitHub cannot be reached since then. After a day it names the day instead, and its tooltip has both. Overdeck tries again by itself, at least about every 2 minutes. |
 | `Low data: iPhone hotspot` | Overdeck saves data, and why |
-| `GitHub data 42 min old` | What you see about pull requests and CI is this old |
+| `GitHub data 42 min old` | Overdeck's last question to GitHub is this long ago, and the next one is late |
 
 In a narrow window the item is shortened; its tooltip and the health menu say all of it. On a phone and in a window below 900 px, a small cloud at the health dot stands for it, and a tap on the dot opens the health menu. The phone view and the phone app say it in one line below the header.
 

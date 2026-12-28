@@ -16,6 +16,7 @@ vi.mock('../../workspace-manager/issue-members.js', async (original) => ({
   adoptedHomePullRequest: () => null, reviewBranchFor: (id: string) => `feature/${id.toLowerCase()}`,
 }));
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../../github-state/local-state.js';
 import { closeOutChangeMark } from '../auto-close-out-deps.js';
 
@@ -68,6 +69,24 @@ describe('closeOutChangeMark', () => {
     finished = null;
     expect(mark()).toBeNull();
     expect(refresh).toHaveBeenCalledWith({ repository: 'acme/web' });
+  });
+
+  it('says that the turn of a repository has not come, of another member too (PAN-7683)', () => {
+    try {
+      setDeferred(['Acme/web'], 60_000);
+      expect(mark()).toMatchObject({ updatedAt: 'u1' });
+      finished = null;
+      expect(mark()).toBe('deferred');
+      finished = [];
+      elsewhere = null;
+      setDeferred(['acme/api'], 60_000);
+      members.list = [{ key: 'web', config: { github_repo: 'acme/web' }, entry: { key: 'web' }, isHome: true }, { key: 'api', config: { github_repo: 'acme/api' }, entry: { key: 'api' }, isHome: false }] as never;
+      expect(mark()).toBe('deferred');
+      setDeferred([], 0);
+      expect(mark()).toBeNull();
+    } finally {
+      setDeferred([], 0);
+    }
   });
 
   it('is undefined where a change would not show', () => {

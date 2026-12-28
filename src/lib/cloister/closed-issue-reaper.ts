@@ -8,6 +8,7 @@ import { AGENTS_DIR } from '../paths.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync } from '../projects.js';
 import { withoutResting } from '../projects/resting.js';
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
@@ -100,6 +101,13 @@ function rememberReaped(issueId: string): void {
   kept?.set(issueId, REAPED, { issues: issuesMarkOf(issueId) });
 }
 
+/** Not met yet, and the turn of its repository has not come, so nobody can say what changed there. It is met later (PAN-7683). */
+function waitsToBeMet(issueId: string): boolean {
+  if (met.has(issueId)) return false;
+  const github = resolveGitHubIssue(issueId);
+  return github.isGitHub && isRepositoryDeferred(`${github.owner}/${github.repo}`);
+}
+
 /** At the first look after a start: what was reaped lately, or in a repository where no issue changed since, is still reaped. */
 function meet(issueId: string): void {
   if (met.has(issueId)) return;
@@ -112,6 +120,7 @@ function meet(issueId: string): void {
 }
 
 function residueRecentlyReaped(issueId: string): boolean {
+  if (waitsToBeMet(issueId)) return true;
   meet(issueId);
   const reapedAt = residueReapedAt.get(issueId);
   return reapedAt !== undefined && Date.now() - reapedAt < REAPED_RESIDUE_RECHECK_MS;

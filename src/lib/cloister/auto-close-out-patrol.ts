@@ -90,6 +90,7 @@ import { closeOutDelayMinutes } from './close-out-settings.js';
 import { hasWorkOfItsOwn, type AutoCloseOutCandidate } from './closed-by-reference.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { withGitHubEvent } from '../github-quota/event.js';
+import { KnowableSince } from './repository-mark.js';
 
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
 export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
@@ -152,7 +153,7 @@ export interface AutoCloseOutDeps {
    * PAN-7419: the issue's last change and the pull requests that name it. Null while they are not known yet;
    * undefined when nobody will know, and then every look reads GitHub.
    */
-  changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined;
+  changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | 'deferred' | null | undefined;
   /** Survives a restart of the deacon. */
   kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'has' | 'set' | 'delete' | 'keys'>;
   /** PAN-7452: what the dashboard shows of the waiting issue; null when it is not known. */
@@ -188,6 +189,7 @@ const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
 
 let lastScanAt: number | null = null;
 let firstScanAt: number | null = null;
+const knowableSince = new KnowableSince();
 /** Until a pass of this process had its candidates. */
 let firstPass = true;
 /** When each issue was last examined at GitHub. */
@@ -208,6 +210,7 @@ export function __resetAutoCloseOutPatrolForTests(): void {
   passInFlight = null;
   lastScanAt = null;
   firstScanAt = null;
+  knowableSince.clear();
   firstPass = true;
   examinedAt.clear();
   retryAfter.clear();
@@ -386,7 +389,7 @@ async function tellClosedHolds(issueId: string, by: number, holds: readonly Clos
 export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOutDeps): Promise<string[]> {
   if (waitsForFirstLists(now) || (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS)) return [];
   lastScanAt = now;
-  firstScanAt ??= now;
+  const firstScan = firstScanAt ??= now;
 
   const actions: string[] = [];
   let settings: AutoCloseOutSettings;
@@ -461,7 +464,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     if (retryAt !== undefined && now < retryAt) continue;
 
     const mark = deps.changeMark?.(candidate);
-    if (mark === null && now - firstScanAt < UNKNOWN_CHANGES_WAIT_MS) {
+    const since = knowableSince.at(issueId, mark === 'deferred', firstScan, now);
+    // Its turn can be an hour away, so it is no reason to look again soon (PAN-7683).
+    if (mark === 'deferred') continue;
+    if (mark === null && now - since < UNKNOWN_CHANGES_WAIT_MS) {
       lastScanAt = now - AUTO_CLOSE_OUT_SCAN_INTERVAL_MS + UNKNOWN_CHANGES_SCAN_MS;
       continue;
     }

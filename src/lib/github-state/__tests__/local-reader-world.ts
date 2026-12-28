@@ -24,10 +24,10 @@ export function startLocalReader(github: SimulatedGitHub, overrides: Partial<Git
     readCi: async () => undefined, ciBranch: () => 'main', ciUnsettled: () => ({ running: false, unidentified: false }), ciEventsAgree: () => false,
     listRepositories: async () => [...github.repositories.keys()],
     interest: async (repository) => new Set(store.listOpenPrs(repository).map((record) => record.key.number)),
-    heldPullRequests: () => [], heldRepositories: async () => [], webhooksArrive: () => false, attended: async () => true, poolOf: async () => 'user', ...overrides,
+    planOf: () => 'not-known', heldPullRequests: () => [], heldRepositories: async () => [], webhooksArrive: () => false, attended: async () => true, poolOf: async () => 'user', ...overrides,
   });
   const unregister = setGitHubLocalState(localStateFrom((repository) => reader.view(repository), {
-    refresh: (options) => reader.refresh(options?.repository), hold: (repository) => reader.hold(repository), onChange: (listener) => reader.onChange(listener),
+    refresh: (options) => reader.refresh(options?.repository, options?.changed), hold: (repository) => reader.hold(repository), onChange: (listener) => reader.onChange(listener),
   }));
   reader.start();
   return { store, reader, stop: () => { reader.stop(); unregister(); } };

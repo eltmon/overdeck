@@ -29,6 +29,7 @@ const HOUR = 60 * MINUTE;
 /** A second more, so that an hour counted from here begins after the pulse that is due then. */
 const HALF_HOUR = 30 * MINUTE + SECOND;
 const LATER = '2026-12-25T12:30:00Z';
+const plan = (kind: 'work' | 'open', everyMs: number) => ({ kind, reason: 'agent', everyMs }) as const;
 const check = (id: number, name: string, status = 'completed', conclusion: string | null = status === 'completed' ? 'success' : null) => ({ id, name, status, conclusion });
 
 let github: SimulatedGitHub;
@@ -44,7 +45,7 @@ function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
     listRepositories: async () => [...github.repositories.keys()],
     // Every open PR is one somebody works on.
     interest: async (repository) => new Set(store.listOpenPrs(repository).map((record) => record.key.number)),
-    heldPullRequests: () => [], heldRepositories: async () => [], webhooksArrive: () => false, attended: async () => true, poolOf: async () => 'user', ...overrides,
+    planOf: () => 'not-known', heldPullRequests: () => [], heldRepositories: async () => [], webhooksArrive: () => false, attended: async () => true, poolOf: async () => 'user', ...overrides,
   });
   unregister = setGitHubLocalState(localStateFrom((repository) => reader.view(repository), {
     refresh: (options) => reader.refresh(options?.repository), hold: (repository) => reader.hold(repository), onChange: (listener) => reader.onChange(listener),
@@ -204,11 +205,12 @@ describe('request budgets (PAN-7396)', () => {
     expect(gitHubLocalState()!.pullRequest(REPO, 7)?.value).toMatchObject({ checksRead: true, checks: 'green' });
   });
 
-  it('asks every 15 minutes while webhooks arrive for every active repository, and every 5 once they stop', async () => {
+  it('asks every 15 minutes while webhooks arrive for a repository at work, and every 5 once they stop', async () => {
     let live = true;
     github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint')] } });
     github.add('o/quiet');
-    start({ webhooksArrive: (repository) => live && repository === REPO });
+    // The plan knows of the webhooks (PAN-7683).
+    start({ webhooksArrive: (repository) => live && repository === REPO, planOf: () => plan('work', live ? 15 * MINUTE : MINUTE) });
     await pass(31 * MINUTE);
     expect(pulseTimes()).toEqual([0, 900, 1800]);
     live = false;
@@ -223,9 +225,9 @@ describe('request budgets (PAN-7396)', () => {
     expect(pulseTimes()).toEqual([0, 1800]);
   });
 
-  it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode wait for the next full one', async () => {
+  it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode one every 15', async () => {
     manyRepositories();
-    start({ webhooksArrive: () => true });
+    start({ webhooksArrive: () => true, planOf: () => plan('open', 15 * MINUTE) });
     await pass(HALF_HOUR);
     const busyHour = async () => {
       const from = Date.now();
@@ -235,8 +237,8 @@ describe('request budgets (PAN-7396)', () => {
       }
       return github.count(from);
     };
-    // With the 4 full ones, 2 of which came when a shared one was due anyway.
-    expect(await busyHour()).toBe(32);
+    // They take along what is due by its pace, so nothing comes on top (PAN-7683).
+    expect(await busyHour()).toBe(30);
     setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
     expect(await busyHour()).toBe(4);
   });
@@ -360,7 +362,8 @@ describe('what a pulse makes the reader read', () => {
     await pass(4 * MINUTE + 30 * SECOND);
     expect(pulseTimes()).toEqual([0, 120, 240]);
     github.pr(REPO, 7).mergeable = true;
-    await pass(2 * MINUTE);
+    // Its next turn counts from the last time it was asked about (PAN-7683).
+    await pass(5 * MINUTE);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
   });
 
@@ -995,8 +998,8 @@ describe('repositories that rest (PAN-7684)', () => {
     setResting(NOTHING_RESTS, 0);
     for (const name of names) reader.askSoon(name);
     await pass(4 * MINUTE);
-    // 40 to a request, each repository once.
-    expect(pulses()).toHaveLength(5);
+    // 30 to a request, each repository once.
+    expect(pulses()).toHaveLength(7);
     expect(new Set(pulses().flatMap((request) => request.repositories)).size).toBe(200);
   });
 });

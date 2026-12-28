@@ -10,6 +10,23 @@ import { gitHubLocalState } from '../github-state/local-state.js';
 
 export type RepositoryMark = string | null | undefined;
 
+/**
+ * Since when something could have been known (PAN-7683): since the first look, or since the first one at which its
+ * repository did not wait for its turn any more. The patrols count their 15 minutes from then.
+ */
+export class KnowableSince {
+  /** Null while it waits for its turn. */
+  readonly #since = new Map<string, number | null>();
+
+  at(key: string, isDeferred: boolean, firstLookAt: number, now: number): number {
+    if (isDeferred) this.#since.set(key, null);
+    else if (this.#since.get(key) === null) this.#since.set(key, now);
+    return isDeferred ? now : this.#since.get(key) ?? firstLookAt;
+  }
+
+  clear(): void { this.#since.clear(); }
+}
+
 /** Moves when any issue of the repository changes. One without issues has the fixed mark `NO_ISSUES`. */
 export function issuesMark(repository: string): RepositoryMark {
   const local = gitHubLocalState();
