@@ -41,6 +41,14 @@ import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
 
+export const GOOGLE_CHAT_SCHEMA: readonly string[] = [
+  'CREATE TABLE IF NOT EXISTS chat_routes (name TEXT PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS chat_spaces (space TEXT PRIMARY KEY, name TEXT, person TEXT, at INTEGER NOT NULL)',
+  // Everybody who wrote or clicked while they were allowed (D-7).
+  'CREATE TABLE IF NOT EXISTS chat_people (person TEXT PRIMARY KEY)',
+];
+export const GOOGLE_CHAT_ROUTE_SCHEMA = 'CREATE TABLE IF NOT EXISTS chat_route (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)';
+
 const PROVIDER = 'google-chat';
 /** The `X-Connect-Provider` of a route object. */
 export const GOOGLE_CHAT_ROUTE = 'google-chat-route';
@@ -97,10 +105,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
 
   constructor(ctx: DurableObjectState, env: Env, deps: Deps) {
     super(ctx, env, deps);
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_routes (name TEXT PRIMARY KEY)');
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_spaces (space TEXT PRIMARY KEY, name TEXT, person TEXT, at INTEGER NOT NULL)');
-    // Everybody who wrote or clicked while they were allowed (D-7).
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_people (person TEXT PRIMARY KEY)');
+    for (const statement of GOOGLE_CHAT_SCHEMA) ctx.storage.sql.exec(statement);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -438,7 +443,7 @@ function refusal(error: IntegrationChatError, retryAfterSeconds: number | null =
 /** One route: the connection a space, or a person without a connection, belongs to. */
 export class GoogleChatRouteHost {
   constructor(private readonly ctx: DurableObjectState) {
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_route (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)');
+    ctx.storage.sql.exec(GOOGLE_CHAT_ROUTE_SCHEMA);
   }
 
   async fetch(req: Request): Promise<Response> {

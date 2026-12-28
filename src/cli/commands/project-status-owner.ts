@@ -15,7 +15,7 @@ import {
   type StatusOwner,
 } from '../../lib/tracker/status-owner.js';
 
-export const TRACKER_LABEL: Record<string, string> = { jira: 'Jira', linear: 'Linear', rally: 'Rally' };
+export const TRACKER_LABEL: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', linear: 'Linear', rally: 'Rally' };
 
 function printOwner(key: string, owner: StatusOwner, tracker: string | null): void {
   console.log(owner === 'tracker'
