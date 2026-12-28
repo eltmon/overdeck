@@ -1,0 +1,286 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T06:03:00Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7749: After every restart GitHub is asked again whether the branch of a ticket was ever merged"
+  },
+  "plan": {
+    "id": "pan-7749",
+    "title": "After every restart GitHub is asked again whether the branch of a ticket was ever merged",
+    "status": "running",
+    "uid": "faefab89-402f-4e77-9832-00ccd9c75400",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T06:03:00Z",
+    "updated": "2026-12-28T06:03:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7749",
+        "label": "PAN-7749",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "readMergedPullRequestForBranch keeps a merged pull request over a restart, but not the answer that there is none (PAN-7646), because the branch of an open ticket can still be merged. So each counted start of 2026-12-27 and 2026-12-28 had this look once. Inside one process the none is kept for ever, which is too long: a branch that merges later shows as not merged until the next restart.",
+      "Proposal": "One rule for the none, in the process and over a restart. It stands until the first of these: the ticket changes, the branch has a new commit, the branch may have been merged since, or 24 hours are over. Whether it may have been merged is read from the local GitHub state without a question: its list of finished pull requests names each merged branch, and says how far back it reaches.",
+      "NonGoals": "- A merged pull request is kept as before.\n- What decides or acts does not change. It asks GitHub live and never reaches this read.\n- No new store, setting, flag or environment variable.\n- No change for projects whose repository the local GitHub state does not hold."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "none-rule",
+        "title": "A none stands until something can have changed it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T06:03:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7749",
+          "files_scope": [
+            "src/lib/overdeck/pr-listing.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/pr-listing.ts: readMergedPullRequestForBranch keeps { row: null, at, repository, ticket, head } in the store of the merged ones. standsNone(kept, now) checks: the updatedAt of the ticket (polledIssues, handed over by kept-answers-start.ts) is the same or not known; the time of the newest commit of the branch and its distance from main (readFeatureBranchCached) are the same; `at` is less than 24 hours ago; and the merge rule of the next item. The same rule replaces the memory without an end in the process. Without a local state the none is kept nowhere."
+        },
+        "items": [
+          {
+            "id": "none-rule.ac1",
+            "title": "Given a none, when Overdeck starts again and nothing changed, then GitHub is not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "none-rule.ac2",
+            "title": "Given a none, when the ticket changes, or the branch has a new commit, or 24 hours are over, then GitHub is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "none-rule.ac3",
+            "title": "Given a request without an answer, when it is asked again, then nothing was kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "none-rule.ac4",
+            "title": "Given a process that runs for days, when a branch merges later, then it is shown as merged without a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-rule",
+        "title": "A merge of this very branch ends it, and only that",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T06:03:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7749",
+          "files_scope": [
+            "src/lib/overdeck/pr-listing.ts",
+            "tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/pr-listing.ts: the finished pull requests of the local state, for the repository that the none is about. A row counts when it is merged, not from a fork, and its branch and repository are both the same. When the list does not reach back to `at`, a merge may be missing, so the none has ended. A project with several repositories has a none for each."
+        },
+        "items": [
+          {
+            "id": "merge-rule.ac1",
+            "title": "Given a none, when the finished pull requests name this branch of this repository as merged, then the merged one is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac2",
+            "title": "Given 20 merges of other branches since, when the list names all of them, then GitHub is not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac3",
+            "title": "Given a branch of the same name that merged in a fork, or in the second repository of the project, when the none is looked at, then it stands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac4",
+            "title": "Given a none for one repository of a project, when the same branch of the other repository is asked about, then it does not answer for that one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac5",
+            "title": "Given a list that does not reach back to the none, when it is looked at, then GitHub is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "who-acts",
+        "title": "Who acts never uses the kept none",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T06:03:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7749",
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/services/__tests__/issue-state-for-decision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-state-for-decision.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/__tests__/issue-state-for-decision.test.ts: the state for a decision, before a merge and for a deletion do not reach this read, because they name no perIssuePrIds. The test holds that. The comment at perIssuePrIds says that it is for showing only."
+        },
+        "items": [
+          {
+            "id": "who-acts.ac1",
+            "title": "Given a kept none, when a decision, a merge or a deletion asks for the state of the ticket, then the read of the kept none is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "who-acts.ac2",
+            "title": "Given a kept none and a branch that merged a moment ago, when a deletion asks whether the work is over, then GitHub is asked live and says merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "title": "A start does not ask for it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T06:03:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7749",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-causes.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7749.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-open-tabs.test.ts: in a start after the first none is asked for. github-start-causes.ts: the cause pr-cache listRows says that it is ended. docs/GITHUB-STATE.md. changelog.d/pan-7749.md, with a line of its own that a branch merged later shows as merged without a restart."
+        },
+        "items": [
+          {
+            "id": "start.ac1",
+            "title": "Given the page of an old ticket whose branch was never merged, when Overdeck starts for the second time, then no look asks for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac2",
+            "title": "Given that branch, when it merges while Overdeck is down, then the page shows it as merged after the next start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "none-rule",
+        "to": "merge-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-rule",
+        "to": "who-acts",
+        "type": "blocks"
+      },
+      {
+        "from": "who-acts",
+        "to": "start",
+        "type": "blocks"
+      }
+    ]
+  }
+}

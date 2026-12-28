@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-7749",
+  "created": "2026-12-28T06:03:00Z",
+  "updated": "2026-12-28T06:03:00Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the Flywheel: not every merge into main ends the none, but a merge of this branch in this repository, or a gap in the list of merges. 99 pull requests merged into main in the 24 hours before this plan, one every 15 minutes. With each of them as a sign, nothing would be saved.",
+      "recordedAt": "2026-12-28T06:03:00Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The none in the process gets an end too. Today it has none.",
+      "recordedAt": "2026-12-28T06:03:00Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The list of finished pull requests holds 100 rows. After a long time without Overdeck it does not reach back.",
+      "mitigation": "Then GitHub is asked, as today."
+    },
+    {
+      "id": "H2",
+      "summary": "A merge that is pushed to main without a pull request is not in the list of finished pull requests, so it does not end the none.",
+      "mitigation": "The net for that case are the 24 hours, and the live question of whoever acts. What is shown can be a day old then."
+    }
+  ],
+  "items": {
+    "none-rule": {
+      "status": "pending"
+    },
+    "none-rule.ac1": {
+      "status": "pending"
+    },
+    "none-rule.ac2": {
+      "status": "pending"
+    },
+    "none-rule.ac3": {
+      "status": "pending"
+    },
+    "none-rule.ac4": {
+      "status": "pending"
+    },
+    "merge-rule": {
+      "status": "pending"
+    },
+    "merge-rule.ac1": {
+      "status": "pending"
+    },
+    "merge-rule.ac2": {
+      "status": "pending"
+    },
+    "merge-rule.ac3": {
+      "status": "pending"
+    },
+    "merge-rule.ac4": {
+      "status": "pending"
+    },
+    "merge-rule.ac5": {
+      "status": "pending"
+    },
+    "who-acts": {
+      "status": "pending"
+    },
+    "who-acts.ac1": {
+      "status": "pending"
+    },
+    "who-acts.ac2": {
+      "status": "pending"
+    },
+    "start": {
+      "status": "pending"
+    },
+    "start.ac1": {
+      "status": "pending"
+    },
+    "start.ac2": {
+      "status": "pending"
+    }
+  }
+}
