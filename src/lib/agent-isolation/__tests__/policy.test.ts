@@ -415,7 +415,7 @@ describe('resolveIsolationPolicyInput', () => {
       '.local/share/opencode', '.gemini/antigravity-cli',
     ];
     const secrets = ['.overdeck.env', '.overdeck.env.bak', '.codex'];
-    const overdeckStores = ['conversations/embeddings.db', 'archived-transcripts', 'antigravity'];
+    const overdeckStores = ['.overdeck.env', '.overdeck.env.bak', 'conversations/embeddings.db', 'archived-transcripts', 'antigravity'];
     // What an agent still needs beside them: its settings, skills and tools, and the CLI's own files.
     const kept = ['.claude/settings.json', '.claude/skills', '.grok/bin', '.pi/agent/settings.json', '.overdeck-notes'];
     const overdeckKept = ['conversations/conv-1', 'config.yaml'];

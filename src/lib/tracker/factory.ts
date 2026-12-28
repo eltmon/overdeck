@@ -18,6 +18,8 @@ import { parseEnvFile, readOverdeckEnvText } from '../env-loader.js';
 import { loadConfigSync as loadYamlConfig } from '../config-yaml.js';
 import { findProjectByTeam, getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractPrefix } from '../issue-id.js';
+import { displayPath } from '../projects/path-containment.js';
+import { userAccess } from '../user-access.js';
 
 // Configuration for a single tracker
 export interface TrackerConfig {
@@ -113,7 +115,7 @@ export function createJiraTrackerForIssue(issueId: string): JiraTracker {
 /**
  * Build the RallyTracker for a `rally_project` (PAN-6605). It works without a `[trackers.rally]` section:
  * the key comes from Settings, and the server and workspace from that section. What is missing comes
- * from `RALLY_*` in the environment, then in ~/.overdeck.env, which the CLI does not load.
+ * from `RALLY_*` in the environment, then in this home's .overdeck.env.
  */
 export function createRallyTracker(project: string | undefined): RallyTracker {
   const configured = loadConfigSync().trackers?.rally;
@@ -124,7 +126,7 @@ export function createRallyTracker(project: string | undefined): RallyTracker {
   if (!apiKey) {
     throw new TrackerAuthError({
       tracker: 'rally',
-      message: `API key not found. Configure in Settings or set ${keyName} in ~/.overdeck.env.`,
+      message: `API key not found. Configure in Settings or set ${keyName} in ${displayPath(userAccess().envFile)}.`,
     });
   }
   return new RallyTracker({

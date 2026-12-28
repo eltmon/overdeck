@@ -556,6 +556,8 @@ export interface YamlConfig {
     jira_base_url?: string;
   };
 
+  user_access?: string[]; // PAN-7850: read by user-access.ts, only from an other home's own file
+
   /** Shadow mode configuration */
   shadow?: ShadowConfig;
 

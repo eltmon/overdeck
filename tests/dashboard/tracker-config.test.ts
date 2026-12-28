@@ -1,13 +1,13 @@
 /**
  * Tests for initTrackerConfigCache() in src/dashboard/server/services/tracker-config.ts (PAN-446)
  *
- * initTrackerConfigCache() was changed to read ~/.overdeck.env asynchronously
+ * initTrackerConfigCache() was changed to read .overdeck.env asynchronously
  * via readFile from fs/promises (was previously sync readFileSync). These tests
  * verify cache population and fallback behavior.
  *
  * getLinearApiKey() checks config.yaml first, so we mock config-yaml to throw
  * (simulating no yaml config) so the function falls through to the env-file cache.
- * We also redirect homedir() to a temp dir via vi.doMock.
+ * OVERDECK_HOME is a temp dir, so the file read is the home's own one (PAN-7850).
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -19,13 +19,8 @@ let testDir: string;
 
 beforeEach(() => {
   testDir = mkdtempSync(join(tmpdir(), 'tracker-config-test-'));
+  vi.stubEnv('OVERDECK_HOME', testDir);
   vi.resetModules();
-  // Redirect homedir() to our temp dir so initTrackerConfigCache reads from there
-  vi.doMock('os', () => ({
-    homedir: () => testDir,
-    tmpdir,
-    platform: process.platform,
-  }));
   // Make loadYamlConfig throw so getLinearApiKey falls through to the env-file cache
   vi.doMock('../../src/lib/config-yaml.js', () => ({
     loadConfigSync: () => { throw new Error('no yaml config in test'); },
@@ -34,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   rmSync(testDir, { recursive: true, force: true });
 });
 
@@ -42,7 +38,7 @@ async function importTrackerConfig() {
 }
 
 describe('initTrackerConfigCache() — async env-file loading (PAN-446 regression)', () => {
-  it('populates the cache from ~/.overdeck.env and getLinearApiKey() returns it', async () => {
+  it('populates the cache from .overdeck.env and getLinearApiKey() returns it', async () => {
     writeFileSync(join(testDir, '.overdeck.env'), 'LINEAR_API_KEY=test-key-from-envfile\n');
 
     const { initTrackerConfigCache, getLinearApiKey } = await importTrackerConfig();
@@ -52,7 +48,7 @@ describe('initTrackerConfigCache() — async env-file loading (PAN-446 regressio
     expect(getLinearApiKey()).toBe('test-key-from-envfile');
   });
 
-  it('leaves cache null when ~/.overdeck.env does not exist', async () => {
+  it('leaves cache null when .overdeck.env does not exist', async () => {
     // No env file written; no process.env.LINEAR_API_KEY set
     const savedKey = process.env.LINEAR_API_KEY;
     delete process.env.LINEAR_API_KEY;

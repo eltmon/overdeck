@@ -1,19 +1,17 @@
 /**
  * Environment Variable Loader
  *
- * Loads environment variables from ~/.overdeck.env into process.env.
+ * Loads environment variables from this home's .overdeck.env into process.env.
  * This allows the settings system to access API keys configured in the .env file.
+ *
+ * "The env file" is `userAccess().envFile` (PAN-7850): ~/.overdeck.env in the user's home, and
+ * `<OVERDECK_HOME>/.overdeck.env` in another one.
  */
 
 import { readFileSync, existsSync } from 'fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
-
-/**
- * Path to the Overdeck environment file
- */
-const ENV_FILE_PATH = join(homedir(), '.overdeck.env');
+import { displayPath } from './projects/path-containment.js';
+import { TRACKER_VARIABLES, userAccess } from './user-access.js';
 
 /**
  * Parse a .env file content into key-value pairs
@@ -29,11 +27,11 @@ export function parseEnvFile(content: string): Record<string, string> {
     }
 
     // Parse KEY=VALUE format
-    const match = trimmed.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
+    const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
     if (match) {
       const [, key, value] = match;
       // Remove surrounding quotes if present
-      const cleanValue = value.replace(/^["']|["']$/g, '');
+      const cleanValue = value.trim().replace(/^["']|["']$/g, '');
       result[key] = cleanValue;
     }
   }
@@ -42,44 +40,69 @@ export function parseEnvFile(content: string): Record<string, string> {
 }
 
 /**
- * A fresh read of ~/.overdeck.env; {} when the file is missing or unreadable.
+ * A fresh read of the env file; {} when the file is missing or unreadable.
  * The path is resolved at call time, so a changed HOME is honored.
  */
 export async function readOverdeckEnvFile(): Promise<Record<string, string>> {
   try {
-    return parseEnvFile(await readFile(join(homedir(), '.overdeck.env'), 'utf-8'));
+    return parseEnvFile(await readFile(userAccess().envFile, 'utf-8'));
   } catch {
     return {};
   }
 }
 
 /**
- * The text of ~/.overdeck.env, or null when it is missing or unreadable. An isolated agent's sandbox
+ * The text of the env file, or null when it is missing or unreadable. An isolated agent's sandbox
  * denies the file but still shows that it exists, so a caller must never check first and then read.
  * Synchronous for the CLI and the tracker resolver, whose callers are synchronous.
  */
 export function readOverdeckEnvText(): string | null {
   try {
-    return readFileSync(join(homedir(), '.overdeck.env'), 'utf-8');
+    return readFileSync(userAccess().envFile, 'utf-8');
   } catch {
     return null;
   }
 }
 
 /**
- * The settings in ~/.overdeck.env that `pan` needs inside an isolated agent's sandbox, which cannot
+ * The settings in the env file that `pan` needs inside an isolated agent's sandbox, which cannot
  * read the file (PAN-7023). Never add a key, token or password here: sandboxed Bash sees the values.
  */
 const SANDBOX_ENV_SETTINGS = ['GITHUB_REPOS', 'SHADOW_MODE', 'OVERDECK_DASHBOARD_URL', 'DASHBOARD_URL'] as const;
 
-/** The `SANDBOX_ENV_SETTINGS` that ~/.overdeck.env sets, by name. */
+/** The `SANDBOX_ENV_SETTINGS` that the env file sets, by name. */
 export async function overdeckEnvSettings(): Promise<Record<string, string>> {
   const values = await readOverdeckEnvFile();
   return Object.fromEntries(SANDBOX_ENV_SETTINGS.flatMap((name) => (values[name] ? [[name, values[name]]] : [])));
 }
 
 /**
- * Load environment variables from ~/.overdeck.env
+ * Makes `env` hold only the access this process may use (PAN-7850); the CLI and the dashboard call it
+ * before anything else reads a token. An other home drops the shell's `TRACKER_VARIABLES`, unless its
+ * `user_access` names `shell` or this is a sandboxed agent. Then the env file is loaded: a variable that
+ * is already set wins, also when it is empty. Returns the names it dropped.
+ */
+export function applyUserAccess(env: NodeJS.ProcessEnv = process.env): string[] {
+  const access = userAccess();
+  const isIsolated = env.OVERDECK_ISOLATED === '1';
+  // An empty variable gives no access, so it stays and keeps its meaning.
+  const dropped = isIsolated || access.takes.has('shell') ? [] : TRACKER_VARIABLES.filter((name) => env[name]);
+  for (const name of dropped) delete env[name];
+  try {
+    for (const [name, value] of Object.entries(parseEnvFile(readFileSync(access.envFile, 'utf-8')))) {
+      if (env[name] === undefined) env[name] = value;
+    }
+  } catch (error) {
+    // A sandbox denies the file on purpose (PAN-7023), and a home may have none.
+    if (!isIsolated && existsSync(access.envFile)) {
+      console.warn(`Warning: Failed to load ${displayPath(access.envFile)}:`, (error as Error).message);
+    }
+  }
+  return dropped;
+}
+
+/**
+ * Load environment variables from the env file
  * Does not override existing environment variables.
  *
  * @returns Object with loaded variables and any errors
@@ -94,12 +117,13 @@ export function loadOverdeckEnv(): {
     skipped: [] as string[],
   };
 
-  if (!existsSync(ENV_FILE_PATH)) {
-    return { ...result, error: `Env file not found: ${ENV_FILE_PATH}` };
+  const { envFile } = userAccess();
+  if (!existsSync(envFile)) {
+    return { ...result, error: `Env file not found: ${envFile}` };
   }
 
   try {
-    const content = readFileSync(ENV_FILE_PATH, 'utf-8');
+    const content = readFileSync(envFile, 'utf-8');
     const envVars = parseEnvFile(content);
 
     for (const [key, value] of Object.entries(envVars)) {
@@ -119,7 +143,7 @@ export function loadOverdeckEnv(): {
 }
 
 /**
- * Get API keys from environment (after loading ~/.overdeck.env)
+ * Get API keys from environment (after loading the env file)
  */
 export function getApiKeysFromEnv(): {
   openai?: string;
@@ -140,7 +164,7 @@ export function getApiKeysFromEnv(): {
 }
 
 /**
- * Get shadow mode setting from environment (after loading ~/.overdeck.env)
+ * Get shadow mode setting from environment (after loading the env file)
  * Returns true if SHADOW_MODE is set to 'true', '1', or 'yes' (case insensitive)
  */
 export function getShadowModeFromEnv(): boolean {
