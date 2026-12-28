@@ -18,6 +18,7 @@ import type { UsageBucket, UsageCoverage, UsageModelRow } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
+import { MadeUpNotice } from './MadeUpNotice';
 import { ModelDialog } from './ModelDialog';
 import { OverdeckStats } from './OverdeckStats';
 import { RecentSessions } from './RecentSessions';
@@ -27,7 +28,7 @@ import { UsageChart } from './UsageChart';
 
 
 interface SummaryWindow { totalCost: number }
-interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow }
+interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow; madeUpSince?: string | null }
 
 async function fetchCostSummary(): Promise<CostSummary> {
   const res = await fetch('/api/costs/summary');
@@ -95,6 +96,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
           Totals leave out {missing.map((machine) => `${machine.label} (${COVERAGE_WORDS[machine.status]})`).join(', ')}.
         </div>
       )}
+      <MadeUpNotice since={summary.data?.madeUpSince} />
 
       <div className="grid grid-cols-1 gap-6 @[768px]/usage:grid-cols-2">
         <div className="flex flex-col gap-2">

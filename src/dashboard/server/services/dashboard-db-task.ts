@@ -78,10 +78,11 @@ export type DashboardDbOperation =
   | 'transcriptOutline'
   | 'conversationQuestions';
 
-/** Payload of `costReconcileSweep`. `claude-correction` writes to both cost stores in the worker itself (PAN-7459). */
+/** Payload of `costReconcileSweep`. `claude-correction` (PAN-7459) and `claude-makeup` (PAN-7830) write to both cost stores in the worker itself. */
 export type CostReconcileSweep =
   | { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] }
-  | { source: 'claude-correction'; maxMs: number };
+  | { source: 'claude-correction'; maxMs: number }
+  | { source: 'claude-makeup'; maxMs: number };
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
@@ -559,6 +560,10 @@ async function executeInline(
       if (sweep.source === 'claude-correction') {
         const { correctClaudeCosts } = await import('../../../lib/costs/claude-cost-correction.js');
         return correctClaudeCosts({ maxMs: sweep.maxMs });
+      }
+      if (sweep.source === 'claude-makeup') {
+        const { makeUpClaudeCosts } = await import('../../../lib/costs/claude-cost-makeup.js');
+        return makeUpClaudeCosts({ maxMs: sweep.maxMs });
       }
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
       return sweep.source === 'pi'
