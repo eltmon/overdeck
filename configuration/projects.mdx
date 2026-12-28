@@ -504,6 +504,21 @@ When you open a project, Overdeck reads its details at once: branches, pull requ
 
 Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
 
+When a project could not be checked for more than 60 minutes, its Home says why below the ages, with the step that helps. The sentence goes away once the check works again, or the project sleeps.
+
+| The Home says | The step |
+| --- | --- |
+| GitHub is not signed in on this computer. | Run `gh auth login` in a terminal, then **Refresh now**. |
+| The organization of the repository asks for single sign-on. | Run `gh auth refresh -h github.com`, then **Refresh now**. |
+| The GitHub account of this computer may not read the repository. | Give the account access. **GitHub settings** shows the account. |
+| GitHub does not show the repository: it is gone, or hidden from this account. | Correct its name in `projects.yaml`, or get access. |
+| No GitHub repository was found for its issues. | Set `github_repo` or `tracker` for the project in `projects.yaml`. This applies to a project that says `tracker: github`. |
+| The repository has more than 1000 open pull requests, too many to track. | If you do not work in it, click **Put to sleep**. |
+| Linear, Jira or Rally refused the key. | Check the key with **Tracker settings**. |
+| The last check failed, with the reason | Nothing: Overdeck tries again by itself. |
+
+The account that counts is the one that `gh auth status` names, also when a repository has the GitHub App.
+
 A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total, unless it is [asleep](#put-a-project-to-sleep).
 
 ### Quality gates

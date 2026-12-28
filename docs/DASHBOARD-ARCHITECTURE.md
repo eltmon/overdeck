@@ -7057,6 +7057,21 @@ The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshn
 - **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
 - **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
 - **`gap`** is `old` when a fact is older than 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. Nothing is `old` until the first pulse after a start came or failed.
+- **`problem`** (PAN-7746) comes with `gap: 'failed'`: `{ kind, reason, about }`. `about` is the repository (`failure.repository`) or the tracker's name, and is absent when the fault concerns all. Of several failed facts the first whose kind is not `other` counts. `src/lib/github-state/check-problem.ts` reads the kind from the text of the failure, on the server, because the pulse keeps only GitHub's message. It asks GitHub nothing. The first row that matches counts, so a rate limit (also a 403) is never read as a refusal:
+
+  | Kind | Text of the failure | Lasting |
+  | --- | --- | --- |
+  | `other` | `rate limit` | no |
+  | `signed-out` | `no gh login`, `HTTP 401`, `REST 401`, `Bad credentials` | no |
+  | `sso` | `SAML` | yes |
+  | `too-many-pull-requests` | `TOO_MANY_OPEN` | yes |
+  | `not-found` | `could not resolve to a repository`, `repository was not found`, `HTTP 404`, `REST 404` | yes |
+  | `no-access` | `resource not accessible`, `HTTP 403`, `REST 403` | yes |
+  | `other` | anything else (offline, 5xx, no answer) | no |
+
+  GitHub gives one answer for a repository that is gone and one that the account may not see, so `not-found` says both.
+- **Other trackers** (PAN-7746): a failure of Linear, Jira or Rally is `tracker-refused` when it says 401, 403, unauthorized, authentication, forbidden or API key, else `other`. It never reads as "GitHub is signed out".
+- **`no-repository`** (PAN-7746): a project that says `tracker: github`, has no `github_repo` and no GitHub repository in any checkout, after git answered (`lacksGitHubRepository`). It has `gap: 'failed'` and no fact. Where git failed for a moment, or the project names no tracker or another one, there is no gap.
 - **Clocks.** The page counts an age from `asOf` plus the time since it got the body, because the clock of a phone and that of the server can differ (`src/dashboard/frontend/src/lib/projectFreshness.ts`).
 - **Totals.** `check-plan-log.ts` looks once a minute and hands the keys with a gap to `issue-states-known.ts` (`noteCheckedProjects`). `issueStateGaps` then lists them as `old` and `unreadable`, `GET /api/needs-you` as `projectsOld` and `projectsUnreadable`. A project whose issue states are still `waiting` or `failed` is in neither. These lists hold no time, because they are compared every 5 seconds and a difference sends `needs_you.changed`. Such a project keeps its numbers, without a "+": old data can show too much as well as too little.
 - **News.** `projectFreshness` is a watched answer of `GET /api/page-status`, checked every minute. A time counts as changed in steps of 5 minutes, so a page can show a fact as older than it is, never as younger.

@@ -237,6 +237,36 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(await ask(async () => setResting(NOTHING_RESTS, 0))).toBeGreaterThan(4);
   });
 
+  it('does not ask about a repository with a lasting failure, a change and a person do (PAN-7746)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    github.add('o/unreadable', { unreadable: 'Resource not accessible' });
+    // Unattended, so that a full pulse comes only every 30 minutes.
+    await started({ listRepositories: async () => ['o/r', 'o/unreadable'], attended: async () => false });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    // A full pulse asks about both, so only an ask about this one counts.
+    const about = () => github.requests.filter((request) => request.repositories.join() === 'o/unreadable').length;
+    const local = gitHubLocalState()!;
+    const ask = async (refresh: () => Promise<unknown>) => {
+      // The reader itself holds back a repeated ask about a failed repository for 5 minutes.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      const before = about();
+      const answered = refresh();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await answered;
+      return about() - before;
+    };
+    expect(await ask(() => local.refresh({ repository: 'O/Unreadable' }))).toBe(0);
+    expect(await ask(() => gitHubLocalStateSnapshot({ refresh: 'o/unreadable' }))).toBe(0);
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable', changed: true }))).toBe(1);
+    expect(await ask(() => withDeliberateLane(() => local.refresh({ repository: 'o/unreadable' })))).toBe(1);
+
+    // A check that works again ends it, so a later missing answer asks as before.
+    github.add('o/unreadable');
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable', changed: true }))).toBe(1);
+    expect(gitHubReaderStatus()!.repositories['o/unreadable']!.failure).toBeNull();
+    expect(await ask(() => local.refresh({ repository: 'o/unreadable' }))).toBe(1);
+  });
+
   it('a request about all is answered from a fresh pulse while one repository rests (PAN-7684)', async () => {
     github.add('o/awake');
     setResting({ projects: ['r'], repositories: ['o/r'], linear: false }, 24 * 60 * MINUTE);

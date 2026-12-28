@@ -60,7 +60,24 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(trigger).toHaveTextContent('Needs you · 1');
     expect(trigger).not.toHaveTextContent('1+');
     fireEvent.click(trigger);
-    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('1 project not checked lately; 1 project could not be checked.');
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('1 project not checked lately; B could not be checked.');
+    expect(trigger).toHaveAttribute('aria-label', '1 thing need you. 1 project not checked lately; B could not be checked.');
+  });
+
+  it('opens the Home of an unreadable project from the menu, by keyboard too (PAN-7746)', () => {
+    useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'dfai', name: 'DFAI' }] } });
+    renderIndicator([item('issue:PAN-1')]);
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    const name = screen.getByRole('menuitem', { name: 'DFAI' });
+    expect(name).toHaveFocus();
+    fireEvent.keyDown(name, { key: 'ArrowDown' });
+    expect(name).not.toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(name).toHaveFocus();
+    fireEvent.click(name);
+    expect(window.location.pathname).toBe('/command-deck/dfai');
+    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    window.history.pushState({}, '', '/');
   });
 
   it.each([

@@ -22,7 +22,8 @@ vi.mock('../../../../lib/background-exec.js', () => ({
   },
 }));
 
-import { projectRepositories } from '../project-repositories.js';
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import { lacksGitHubRepository, projectRepositories } from '../project-repositories.js';
 
 const single = (key: string, repository?: string) => ({ key, config: { name: key, path: `/work/${key}`, ...(repository ? { github_repo: repository } : {}) } });
 
@@ -51,5 +52,24 @@ describe('projectRepositories (PAN-7680)', () => {
     projects.push(single('broken', 'o/broken'), single('fine', 'o/fine'));
     failing.add('/work/broken');
     expect([...(await projectRepositories()).values()]).toEqual([['o/broken'], ['o/fine']]);
+  });
+});
+
+describe('lacksGitHubRepository (PAN-7746)', () => {
+  const lacks = (key: string, repository?: string) => lacksGitHubRepository(single(key, repository).config as ProjectConfig);
+
+  it('is true when git answered and named none', async () => {
+    expect(await lacks('plain')).toBe(true);
+  });
+
+  it('is false when the config or an origin names one', async () => {
+    origins.set('/work/cloned', 'o/cloned');
+    expect(await lacks('cloned')).toBe(false);
+    expect(await lacks('named', 'o/named')).toBe(false);
+  });
+
+  it('is false when git failed', async () => {
+    failing.add('/work/broken-git');
+    expect(await lacks('broken-git')).toBe(false);
   });
 });

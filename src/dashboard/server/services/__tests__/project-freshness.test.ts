@@ -28,9 +28,10 @@ interface World {
   linear?: boolean;
   readerOff?: boolean;
   sleeping?: ReturnType<ProjectFreshnessDeps['sleeping']>;
+  lacksRepository?: boolean;
 }
 
-async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map() }: World) {
+async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
     openPullRequests: (name: string) => (known(name) ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
@@ -49,6 +50,7 @@ async function project({ pulse = {}, issues = {}, status = {}, config = { github
     issuesChecked: (tracker, of) => issues[of.toLowerCase()] ?? issues[tracker] ?? { at: null, failure: null },
     issueSources: () => ({ github: ['o/a', 'o/b'], linear, rally: false }),
     sleeping: () => sleeping,
+    lacksGitHubRepository: async () => lacksRepository,
   };
   return (await lookAtProjects(NOW, deps)).projects[0]!;
 }
@@ -80,7 +82,7 @@ describe('how old the facts of a project are (PAN-7680)', () => {
       issues: { 'o/a': { at: NOW - 20 * MINUTE, failure }, 'o/b': { at: NOW - MINUTE, failure: OK } },
     });
     expect(facts).toEqual({
-      issues: { at: NOW - 20 * MINUTE, failure },
+      issues: { at: NOW - 20 * MINUTE, failure: { ...failure, repository: 'o/a' } },
       pullRequests: { at: NOW - 9 * MINUTE, failure: null },
       main: { at: NOW - 9 * MINUTE, failure: null, branch: 'dev', changedAt: NOW - HOUR },
     });
@@ -140,6 +142,74 @@ describe('how old the facts of a project are (PAN-7680)', () => {
     const world: World = { config: { tracker: 'linear', issue_prefix: 'MIN' }, repositories: [], issues: { linear: { at: NOW - HOUR, failure: OK } } };
     expect((await project({ ...world, linear: true })).facts).toEqual({ issues: { at: NOW - HOUR, failure: null } });
     expect((await project(world)).facts).toEqual({});
+  });
+});
+
+describe('why a project cannot be checked (PAN-7746)', () => {
+  const never: World = { issues: { 'o/a': { at: NOW - MINUTE, failure: OK } } };
+  const failing = (reason: string, name = 'o/a') => ({ [name]: { confirmedAt: null, failure: { reason, since: NOW - HOUR } } });
+  const too = 'more than 1000 open pull requests; not tracked';
+
+  it.each([
+    ['REST 401', 'signed-out'],
+    ['the pulse got no data: Resource protected by organization SAML enforcement', 'sso'],
+    ['Could not resolve to a Repository with the name \'o/a\'.', 'not-found'],
+    ['Resource not accessible by integration', 'no-access'],
+    ['HTTP 403: API rate limit exceeded', 'other'],
+    [too, 'too-many-pull-requests'],
+  ])('names the repository and the kind of "%s": %s', async (reason, kind) => {
+    const answer = await project({ ...never, status: { repositories: failing(reason) } });
+    expect(answer).toMatchObject({ gap: 'failed', problem: { kind, reason, about: 'O/A' } });
+  });
+
+  it('a failure of all repositories concerns no one of them', async () => {
+    const answer = await project({ ...never, status: { failure: { reason: 'no gh login', since: NOW - HOUR } } });
+    expect(answer.problem).toEqual({ kind: 'signed-out', reason: 'no gh login' });
+  });
+
+  it('of two repositories names the one that fails', async () => {
+    const answer = await project({
+      repositories: ['o/a', 'o/b'], pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - HOUR } },
+      issues: { 'o/a': { at: NOW - MINUTE, failure: OK }, 'o/b': { at: NOW - MINUTE, failure: OK } },
+      status: { repositories: failing(too, 'o/b') },
+    });
+    expect(answer.problem).toEqual({ kind: 'too-many-pull-requests', reason: too, about: 'o/b' });
+  });
+
+  it('takes the fault that says what is wrong before one that does not', async () => {
+    const answer = await project({ issues: { 'o/a': { at: null, failure: { reason: 'Bad gateway', since: null } } }, status: { repositories: failing(too) } });
+    expect(answer.problem?.kind).toBe('too-many-pull-requests');
+  });
+
+  it('says that the tracker refused, and names it', async () => {
+    const answer = await project({
+      config: { tracker: 'linear', issue_prefix: 'MIN' }, repositories: [], linear: true,
+      issues: { linear: { at: NOW - 5 * HOUR, failure: { reason: 'Linear API error: 401 Unauthorized', since: null } } },
+    });
+    expect(answer.problem).toEqual({ kind: 'tracker-refused', reason: 'Linear API error: 401 Unauthorized', about: 'Linear' });
+  });
+
+  it('has neither gap nor problem once the check works again', async () => {
+    const answer = await project({ ...never, status: { repositories: failing(too) } });
+    expect(answer.gap).toBe('failed');
+    const after = await project(fresh);
+    expect(after.gap).toBeNull();
+    expect(after).not.toHaveProperty('problem');
+  });
+
+  it('a project that names GitHub as its tracker and has no repository is a fault', async () => {
+    const answer = await project({ config: { tracker: 'github' }, repositories: [] });
+    expect(answer).toMatchObject({ gap: 'failed', problem: { kind: 'no-repository', reason: 'no GitHub repository' }, facts: {} });
+  });
+
+  it.each([
+    ['only an issue prefix', { config: { issue_prefix: 'ABC' }, repositories: [] }],
+    ['another tracker', { config: { tracker: 'jira' }, repositories: [] }],
+    ['GitHub as its tracker, and git failed for a moment', { config: { tracker: 'github' }, repositories: [], lacksRepository: false }],
+  ] as Array<[string, World]>)('is no fault without a repository with %s', async (_name, world) => {
+    const answer = await project({ ...world, issues: { jira: { at: NOW - MINUTE, failure: OK } } });
+    expect(answer.gap).toBeNull();
+    expect(answer).not.toHaveProperty('problem');
   });
 });
 
