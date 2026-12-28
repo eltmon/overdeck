@@ -287,9 +287,12 @@ other installed TanStack packages as "found, not loaded". We measured both group
 
 | Group | Packages | Skills | List tokens |
 | --- | --- | --- | --- |
-| Loaded today: named by the project | `react-router`, `react-start`, `react-table` | 9 | about 600 |
-| Asked for by those skills | `router-core`, `start-client-core`, `table-core` | 22 | about 1,470 more |
-| The rest | `router-plugin`, `start-server-core`, `virtual-file-routes` | 3 | about 160 more |
+| Loaded today: named by the project | `react-router`, `react-start`, `react-table` | 8 | about 460 |
+| Asked for by those skills | `router-core`, `start-client-core`, `table-core` | 7 | about 350 more |
+| The rest | `start-server-core` | 1 | about 60 more |
+
+A folder with several `SKILL.md` files below each other counts as one skill, as in the pack: the inner files are read
+only when the skill points to them.
 
 **Recommendation: also load the middle group.** The skills of all three named packages declare that they need skills of
 that group, and some tell the agent to read them first. Without them the agent gets the React part and misses the base:
