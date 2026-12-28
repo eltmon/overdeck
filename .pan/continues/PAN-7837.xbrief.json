@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7837",
   "created": "2026-12-28T19:27:26.955Z",
-  "updated": "2026-12-28T20:15:56.013Z",
+  "updated": "2026-12-28T20:15:56.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "package-skills-dashboard.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "compare-candidates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T20:15:56.860Z"
     }
   }
 }
