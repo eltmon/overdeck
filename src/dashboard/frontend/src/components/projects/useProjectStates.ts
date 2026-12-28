@@ -1,7 +1,6 @@
 import type { ProjectFreshness } from '@overdeck/contracts';
 
 import type { ProjectStates } from '../../lib/projectFilter';
-import { stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useProjectsFreshness } from '../../lib/projectFreshness';
 import { useFailingMains, useProjectNews } from '../../lib/projectNews';
 import type { ProjectPersonal } from '../../lib/projectPersonal';
@@ -24,9 +23,7 @@ const countByProject = (rows: ReadonlyArray<{ projectKey?: string }>): Map<strin
 
 /** PAN-7684: what the dashboard already knows of each project, by registry key. Nothing here makes the server check a project. */
 export function useProjectStates(projects: readonly ProjectData[], { stars, lastUsed, asleep, tags }: ProjectPersonal): KnownProjects {
-  const needsYou = useNeedsYouItems();
-  // PAN-7795: no number before every source has answered.
-  const needsMe = countByProject(stillReading(useNeedsYouGaps()) ? [] : needsYou);
+  const needsMe = countByProject(useNeedsYouItems());
   const working = countByProject(useAgentsWorking().rows);
   const { byKey: news } = useProjectNews(projects.length > 0);
   const failingMain = useFailingMains();

@@ -117,7 +117,8 @@ const QUIET_GAPS: Partial<Record<ProjectNeedsYouGap, string>> = {
 
 function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap'], age: string | null): Omit<FactProps, 'label' | 'onClick'> {
   const count = countNeedsYou(here)
-  const elsewhere = `${outside} outside this project`
+  // PAN-7795: a source that is missing can hide items of any project.
+  const elsewhere = `${outside}${gap === 'partial' ? '+' : ''} outside this project`
   const missing = gap && GAP_CAPTIONS[gap]
   if (gap === 'reading') return { value: '–', word: 'need you', caption: GAP_CAPTIONS.reading, color: 'text-muted-foreground' }
   // PAN-7255: "+" says that there may be more; a zero is shown only when it is complete.
