@@ -1,0 +1,380 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T16:00:30Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7796: A request from outside is work: no step of it is refused by the limit of a start"
+  },
+  "plan": {
+    "id": "pan-7796",
+    "title": "A request from outside is work: no step of it is refused by the limit of a start",
+    "status": "running",
+    "uid": "25bc5d72-1783-42d8-b6d6-fe7f05ba6cbe",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T16:00:30Z",
+    "updated": "2026-12-28T16:00:30Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7796",
+        "label": "PAN-7796",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Parts of a request from outside are counted as looks. In the start of 09:29 on 2026-12-28 the search for our own progress comment was refused 4 times, and the comment came up to 2 minutes late. The question whether the sender may write is a look too: refused three times in 7 seconds, it drops the request. The same holds for the message about a deployment.",
+      "Proposal": "One function opens the work around each step of a request, for all sources: the intake of a request, and each comment pass of one run. The check of a deployment is work of the kind verification.",
+      "NonGoals": "- No new kind of work and no change of the locked list of ceilings.\n- No budget for Jira, Linear, Slack, Google Chat or Rally: there is none, so nothing refuses their calls in a start.\n- The timer passes ask nothing new. A run without news sends nothing, as today.\n- What a page asks about the new ticket and its branch stays a look.\n- The poll that looks for new posts in Rally stays as it is, also in low-data mode.\n- No setting and no flag."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "github",
+        "title": "A request from GitHub and the check of a deployment are work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:00:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7796",
+          "files_scope": [
+            "src/dashboard/server/services/outside-request.ts",
+            "src/dashboard/server/services/__tests__/outside-request.test.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/factory-release.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/outside-request.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/outside-request.ts: asOutsideRequest(subject, run) opens withGitHubEvent issue-write, in the foreground lane. factory-github.ts: around everything after the body was read as a request. github-mirror-service.ts: withGitHubEvent issue-write around each reconcile of one run; the lane stays. factory-release.ts: handleDeploymentStatus opens the event verification around verifyRelease."
+        },
+        "items": [
+          {
+            "id": "github.ac1",
+            "title": "Given a mention or an assignment in a GitHub ticket, when its installation and the permission of its sender are asked, then both belong to the work of that ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac2",
+            "title": "Given an ordinary comment that asks nothing of Overdeck, when it arrives, then no work is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac3",
+            "title": "Given a run with something new to say, when its comment is searched and written, then both belong to the work of that ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac4",
+            "title": "Given a run without news, when the timer passes, then nothing is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac5",
+            "title": "Given a message about a deployment, when the deployment is read again, then the reads are work of the kind verification",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept",
+        "title": "A request whose sender could not be checked is asked again, and it never ends in silence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:00:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7796",
+          "files_scope": [
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/__tests__/github-delegations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/github-delegations.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "factory-github.ts: steps 6 to 9 run on the chain of the ticket. Whether the App covers the repository and whether the sender may write are asked again after 2, 5, 15, 30 and 60 seconds and then each minute, for up to 5 minutes. The name of the App is asked again in the same way. After that the ticket gets the line that exists for it (access_unproven). github-delegations.ts: the list of open checks, with ids and no text. anywhere-boot.ts: a check that was open when the dashboard ended gets the same line at the next start."
+        },
+        "items": [
+          {
+            "id": "kept.ac1",
+            "title": "Given GitHub gives no answer about the sender, when it answers within 5 minutes that the sender may write, then the request runs once, and each try belongs to the work of the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac2",
+            "title": "Given GitHub gives no answer for 5 minutes, when the last try fails, then nothing ran, the ticket gets one line that Overdeck could not check the access, and Redeliver can run the request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac3",
+            "title": "Given a waiting request, when GitHub answers that the sender may not write, then nothing runs and no line is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac4",
+            "title": "Given a start that waits, when a stop of the same ticket arrives, then the stop runs after the start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept.ac5",
+            "title": "Given a request that waits, when the dashboard restarts, then the ticket gets the line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sources",
+        "title": "The other sources use the same function",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:00:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7796",
+          "files_scope": [
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "factory-intake.ts around handler.handle (Linear, Slack, Google Chat); factory-jira.ts around delegateJira; factory-rally.ts: receiveRallyPost, once the post was read as a new command."
+        },
+        "items": [
+          {
+            "id": "sources.ac1",
+            "title": "Given a request from Linear, Slack, Google Chat, Jira or Rally, when its handler runs, then what it asks of GitHub belongs to work with the ticket or the source as subject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources.ac2",
+            "title": "Given low-data mode, when a request from Jira or Linear is handled, then its first read is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "title": "A simulated start without a place left serves one request of each source",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:00:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7796",
+          "files_scope": [
+            "tests/integration/github-start-outside-requests.test.ts",
+            "tests/integration/github-start-requests.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-outside-requests.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-outside-requests.test.ts and tests/integration/github-start-requests.ts: the places of the start are used up. A signed GitHub message goes through runWebhookHandler; the others go through their real intake with a made-up host. The launched pan start is replaced by what it makes the server read, through the real operator-lane-layer.ts: start-planning reads the ticket and its comments and sets the label, POST /api/agents checks the ticket that has to be merged before."
+        },
+        "items": [
+          {
+            "id": "start.ac1",
+            "title": "Given a start with no place left for a look, when a person asks for work in a GitHub ticket, then the permission is asked, the agent is started and the progress comment is on the ticket within 10 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac2",
+            "title": "Given the same start, when one request each comes from Jira, Linear, Slack, Google Chat and Rally, then each starts its agent, Jira, Linear and Rally get an answer on the ticket (in Jira the status comment), the message of a chat reaches its agent, and no step is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac3",
+            "title": "Given the same start, when a message about a deployment arrives, then the deployment is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac4",
+            "title": "Given the same start, when pan start makes the server read the ticket and check the one that has to be merged before it, then nothing of that is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "causes",
+        "title": "The list of causes names what the software factory asks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:00:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7796",
+          "files_scope": [
+            "tests/integration/github-start-causes.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7796.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts tests/integration/github-start-new-user.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-causes.ts: the looks that a request from outside brings as a side effect get their place or their right reason, and so do the kinds that the log of 2026-12-28 has and the list lacks. docs/GITHUB-STATE.md: requests from outside in the table of work. changelog.d/pan-7796.md."
+        },
+        "items": [
+          {
+            "id": "causes.ac1",
+            "title": "Given the log of 2026-12-28, when each look of the server and its Deacon in a start is compared with the list, then none is missing from it, and what the code can ask but nobody saw stands there as a note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "causes.ac2",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for a request from outside, then it is named as work with its kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "causes.ac3",
+            "title": "Given changelog.d/pan-7796.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "github",
+        "to": "kept",
+        "type": "blocks"
+      },
+      {
+        "from": "kept",
+        "to": "sources",
+        "type": "blocks"
+      },
+      {
+        "from": "sources",
+        "to": "start",
+        "type": "blocks"
+      },
+      {
+        "from": "start",
+        "to": "causes",
+        "type": "blocks"
+      }
+    ]
+  }
+}

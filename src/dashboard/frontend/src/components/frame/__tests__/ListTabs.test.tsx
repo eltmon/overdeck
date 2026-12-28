@@ -1,10 +1,11 @@
 /**
  * PAN-7480 WI-2: the heads of the two lists — counts, dots, names and keys.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadLeftLists, setConversationFilters, useLeftLists } from '../../../lib/leftLists';
+import { beginFirstAnswers, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { useDashboardStore } from '../../../lib/store';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
@@ -42,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  useNeedsYouPush.setState({ firstAnswers: null });
   useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
 });
 
@@ -78,6 +80,20 @@ describe('ListTabs (PAN-7480 FR-3)', () => {
     expect(names()).toEqual(['Conversations, 3, 2 need you, 1 working', 'Issues, 2, 1 needs you, 1 working']);
     expect(dot('conversations')).toHaveClass('bg-state-needs-you');
     expect(dot('issues')).toHaveClass('bg-state-needs-you');
+  });
+
+  it.each([['complete', null], ['partial', { state: 'partial' as const, reading: [], failed: ['questions'] }]])('has no dot while the sources are read, and its dots when they are %s (PAN-7795)', (_state, after) => {
+    beginFirstAnswers();
+    renderTabs({
+      conversations: [conv(1, { sessionAlive: true, isWorking: true }), conv(2, { pendingInputCount: 1 })],
+      features: [issue('ALP-1', [working])],
+    });
+    expect(names()).toEqual(['Conversations, 2', 'Issues, 1']);
+    expect([dot('conversations'), dot('issues')]).toEqual([null, null]);
+    act(() => useNeedsYouPush.setState({ firstAnswers: after }));
+    expect(names()).toEqual(['Conversations, 2, 1 needs you, 1 working', 'Issues, 1, 1 working']);
+    expect(dot('conversations')).toHaveClass('bg-state-needs-you');
+    expect(dot('issues')).toHaveClass('bg-activity');
   });
 
   it('shows no zero for a project that is not read yet, and no issue count in All projects or with no project', () => {

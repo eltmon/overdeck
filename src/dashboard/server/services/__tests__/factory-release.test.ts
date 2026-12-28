@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../lib/release/release-engine.js', () => ({ runRelease: vi.fn() }));
 
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { runRelease } from '../../../../lib/release/release-engine.js';
 import type { GitRunner } from '../../../../lib/cloister/factory-release-git.js';
 import {
@@ -265,6 +266,20 @@ describe('verifyRelease', () => {
       status: 'unsupported-layout',
     });
     expect(existsSync(releaseStoreRoot())).toBe(false);
+  });
+
+  it('reads the deployment of a message as work of the kind verification (PAN-7796)', async () => {
+    const h = harness();
+    h.forge.set(12, deployment(12, SHA_12, [status(205, 'failure')]));
+    const read = h.deps.readDeployment!;
+    const seen: unknown[] = [];
+    h.deps.readDeployment = async (repo, id) => {
+      seen.push(currentGitHubEvent()?.kind, currentGitHubEvent()?.subject);
+      return read(repo, id);
+    };
+    await handleDeploymentStatus({ repository: { full_name: 'acme/web' }, deployment: { id: 12 } }, h.deps);
+    expect(seen.slice(0, 2)).toEqual(['verification', 'deployment 12 of acme/web']);
+    expect(new Set(seen)).toHaveLength(2);
   });
 
   it('emits one unavailable warning on the webhook path and ignores unusable payloads', async () => {

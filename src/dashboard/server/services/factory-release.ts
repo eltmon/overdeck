@@ -62,6 +62,7 @@ import {
   type ReleaseStatus,
 } from '../../../lib/cloister/factory-release-store.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { defaultBranchForRepo } from '../../../lib/project-repos.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -604,7 +605,9 @@ export async function handleDeploymentStatus(payload: unknown, deps: VerifyRelea
   const resolved = resolveDeps(deps);
   const projectKey = resolved.resolveRepo(fullName);
   if (!projectKey) return null;
-  const result = await verifyRelease({ projectKey, repo: fullName, deploymentId, trigger: 'deployment' }, deps);
+  // PAN-7796: GitHub says this once, so the limit of a start must not refuse its reads.
+  const result = await withGitHubEvent('verification', `deployment ${deploymentId} of ${fullName}`, () =>
+    verifyRelease({ projectKey, repo: fullName, deploymentId, trigger: 'deployment' }, deps));
   if (result.status === 'unavailable') {
     await resolved.emitOnce({
       id: `release-unavailable:${projectKey}:${deploymentId}`,
