@@ -94,7 +94,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "autoprefixer": "^10.6.1",
     "bippy": "0.7.3",
-    "happy-dom": "20.10.6",
+    "happy-dom": "21.0.4",
     "jsdom": "^27.4.0",
     "oxc-transform-react": "0.152.0",
     "postcss": "^8.5.35",
