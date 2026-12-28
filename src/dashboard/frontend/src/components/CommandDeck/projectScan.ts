@@ -24,3 +24,11 @@ const KEPT_WORDS: Readonly<Record<ProjectScanGap, string>> = {
 export function keptWords(scan: ProjectScanGap, keptAt: string): string {
   return `as of ${scanTime(keptAt)}, ${KEPT_WORDS[scan]}`;
 }
+
+/** What a project waits for that the limit for looks at GitHub refused, and until when (PAN-7499). Without a time once it has passed. */
+export function nextTryWords(nextTryAt: string, nowMs: number): string {
+  const seconds = Math.ceil((Date.parse(nextTryAt) - nowMs) / 1_000);
+  if (!(seconds > 0)) return 'waiting for GitHub';
+  const [count, unit] = seconds < 90 ? [seconds, 'second'] : [Math.round(seconds / 60), 'minute'];
+  return `waiting for GitHub, next try in ${count} ${unit}${count === 1 ? '' : 's'}`;
+}

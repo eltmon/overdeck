@@ -23,7 +23,7 @@ let ticketChanged: SeenLife;
 let opened: SeenLife;
 
 /** One start in which GitHub's events arrive, and what came of it. */
-async function live(openPages: () => Promise<unknown> = async () => undefined): Promise<SeenLife> {
+async function live(openPages: () => Promise<unknown> = async () => undefined, limits?: { places: number }): Promise<SeenLife> {
   let scans: SeenLife['scans'] = {};
   const { received } = await runLife(world, async () => {
     const { setWebhookHealthProvider } = await import('../../src/lib/overdeck/pr-freshness.js');
@@ -34,7 +34,7 @@ async function live(openPages: () => Promise<unknown> = async () => undefined): 
       scans = getResourceScan().projects;
       putBack();
     };
-  });
+  }, limits);
   return { scans, ciReads: received.map(({ what }) => what).filter((what) => what.includes(`repos/${QUIET}/actions/runs?branch=`)) };
 }
 
@@ -42,7 +42,8 @@ const pushToMain = (sha: string) => { Object.assign(world.github.repositories.ge
 
 beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-details-')));
-  await live();
+  // So it has places for all; `github-start-new-user.test.ts` is about a first start without them.
+  await live(undefined, { places: 1_000 });
   pushToMain('main-2');
   onlyMainMoved = await live();
   Object.assign(world.issues.get(QUIET)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });

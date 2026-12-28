@@ -11,6 +11,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setGitHubBudgetDoor, type BudgetDoor } from '../../github-quota/budget.js';
+import { resetFirstStartForTests } from '../../github-quota/first-start.js';
 import type { DodRowResult } from '../../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../../lifecycle/types.js';
 
@@ -159,6 +161,23 @@ afterEach(() => {
 });
 
 describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
+  it('lists nothing in the first start of a home that knows nothing, and runs after 5 minutes at the latest (PAN-7499)', async () => {
+    const deps = makeDeps();
+    vi.stubEnv('OVERDECK_HOME', workspace);
+    setGitHubBudgetDoor({} as BudgetDoor);
+    resetFirstStartForTests();
+    at(10);
+    expect(await pass(deps)).toEqual([]);
+    at(14);
+    await pass(deps);
+    expect(deps.listCandidates).not.toHaveBeenCalled();
+    at(15);
+    expect(await pass(deps)).toHaveLength(1);
+    setGitHubBudgetDoor(null);
+    resetFirstStartForTests();
+    vi.unstubAllEnvs();
+  });
+
   it('closes a verifying-on-main issue whose DoD passes once the delay has passed since its deploy, with no override', async () => {
     const deps = makeDeps();
 

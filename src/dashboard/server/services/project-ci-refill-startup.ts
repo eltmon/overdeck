@@ -1,3 +1,5 @@
+import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
+import { setFirstScanListener } from './resource-first-list.js';
 import { startProjectCiRefill } from '../../../lib/overdeck/project-ci-fill.js';
 import { detailsPlan } from './current-details-plan.js';
 import { pushedSuites } from './github-wait/commit-ring.js';
@@ -79,8 +81,15 @@ export async function startProjectCiRefillAfterProjectionReady(
   });
   // As for its details: a page's own note is no person's action.
   const stopOpened = onProjectOpened((projectKey, used) => (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey)));
+  // The limit for looks can make the first gather come after the first pass, which passes over a project that is not gathered
+  // yet. One whose CI is known waits for the next pass (PAN-7499).
+  setFirstScanListener((path) => {
+    const key = findProjectKeyByPath(path);
+    if (key !== null && readProjectCi(key) === null) refill.noteGathered(key);
+  });
   return {
     stop: () => {
+      setFirstScanListener(null);
       stopOpened();
       refill.stop();
     },

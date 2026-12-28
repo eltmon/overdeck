@@ -8,8 +8,8 @@
  *
  * Only looks take places and can be refused (PAN-7520). What a person or an agent asked for, a write, and the reads of
  * a piece of work (`event.ts`) always go and take none: how much work there is, nobody can choose. A live read without
- * an event is a look. A look that somebody waits for goes out without a place when none is left. A refused look takes no place either, also while the budget only reports: the log then says
- * what enforcing would do.
+ * an event is a look. A look that somebody waits for goes out without a place when none is left. A refused look takes no
+ * place either. Its caller is told when to come back (`second-try.ts`).
  *
  * The budget lives in the server, which outlives its Deacon; the Deacon asks it over IPC (`budget-link.ts`).
  * A process that sets no door (a `pan` command, a peer dashboard) has no budget.
@@ -20,8 +20,8 @@ import { isDeliberate, type NetworkLane } from '../network/network-call.js';
 import type { WireTally } from '../network/wire-count.js';
 import { LookPeriods, type MissingLook } from './look-periods.js';
 
-/** The limit counts and reports; it refuses nothing yet. PAN-7499 switches it on. */
-export const GITHUB_BUDGET_ENFORCED = false;
+/** Since PAN-7499 the limit acts. No setting changes that. A budget that only counts is left for tests and old records. */
+export const GITHUB_BUDGET_ENFORCED = true;
 
 export const START_WINDOW_MS = 5 * 60_000;
 export const START_PLACES = 20;
@@ -57,6 +57,8 @@ export interface BudgetDoor {
 }
 
 let budgetDoor: BudgetDoor | null = null;
+/** A second try comes up to 5 seconds after the time it was told (`second-try.ts`). */
+const TOLD_KEPT_MS = 5_000;
 let lastCallId = 0;
 
 /** `null` (the default) means that this process has no budget. */
@@ -99,6 +101,8 @@ export class GitHubBudget implements BudgetDoor {
 
   /** Places taken in the start. */
   #used = 0;
+  /** The last minute of the start in which a pulse was made, counted from the end: 5 is the first. */
+  #pulseMinute = 0;
   readonly #looks: LookPeriods;
   #tryAgain: { at: number; timer: NodeJS.Timeout } | null = null;
   /** Whether the places that the start did not use were handed over. */
@@ -147,6 +151,7 @@ export class GitHubBudget implements BudgetDoor {
     if (missing) this.#armTryAgain(now);
     if (hasPlace) {
       this.#told.delete(`${call.from} ${call.caller}`);
+      if (call.class === 'pulse' && inStart) this.#pulseMinute = this.#keptForPulse(now);
       this.#take(1, inStart);
       this.#looks.placed(call, now);
     }
@@ -274,9 +279,14 @@ export class GitHubBudget implements BudgetDoor {
     if (!isLook(kind)) return null;
     const left = this.#places - this.#used;
     if (inStart && left > (kind === 'background' ? this.#keptForPulse(now) : 0)) return null;
+    if (inStart) {
+      // The next full minute frees a place when the pulse of this one was made and the others need fewer than there are.
+      // Else each pulse to come takes its place, and none is free before the end (PAN-7499). A look is refused only with at
+      // most one place for each minute, so with an older pulse there are always too few.
+      const isFreeNext = kind === 'background' && this.#pulseMinute > 1 && left >= this.#pulseMinute;
+      return isFreeNext ? this.#startEnds - (this.#pulseMinute - 1) * MINUTE_MS : this.#firstAfterStart(kind);
+    }
     const needed = ((kind === 'background' ? PLACES_FOR_PULSE : 0) + 1) * PLACE_RETURNS_MS;
-    // The full minute from which one place less is kept than there are. With one left there is none in the start.
-    if (inStart) return left > 1 ? this.#startEnds - (left - 1) * MINUTE_MS : this.#firstAfterStart(kind);
     // Before `creditAt` nothing comes back: the start used the advance.
     return this.#credit >= needed ? null : Math.max(now, this.#creditAt) + needed - this.#credit;
   }
@@ -292,14 +302,10 @@ export class GitHubBudget implements BudgetDoor {
     if (before >= Math.max(first, now)) return before;
     this.#told.delete(key);
     let at = first;
-    for (const told of [...this.#told.values()].sort((a, b) => a - b)) if (told >= at) at = this.#nextPlaceAfter(told);
+    // Who did not come at its time, nor within the seconds that a second try may be late, holds no place any more.
+    for (const told of this.#told.values()) if (told >= now - TOLD_KEPT_MS) at = Math.max(at, told < this.#startEnds ? this.#firstAfterStart('background') : told + PLACE_RETURNS_MS);
     this.#told.set(key, at);
     return at;
-  }
-
-  #nextPlaceAfter(at: number): number {
-    if (at >= this.#startEnds) return at + PLACE_RETURNS_MS;
-    return at + MINUTE_MS < this.#startEnds ? at + MINUTE_MS : this.#firstAfterStart('background');
   }
 
   /** The first place that comes back is for the pulse, which may have waited too, and a background look leaves one more. */

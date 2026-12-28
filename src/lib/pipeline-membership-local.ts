@@ -14,6 +14,7 @@ import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { noteIssueStates } from './known-closed-issues.js';
 import { issuesDue, repositoryIssues, type RepositoryIssues } from './open-issue-list.js';
+import { resetCutOffReadsForTests } from './pipeline-membership-question.js';
 import { bothNeeds, createMembershipBatch, GitHubStateUnknownError, type MembershipAnswer, type MembershipNeed } from './pipeline-membership-batch.js';
 
 /** A repository of a registered project. */
@@ -272,6 +273,7 @@ export function mergedHeadsPerChange(
 
 export function resetMembershipLocalForTests(): void {
   batch = newBatch();
+  resetCutOffReadsForTests();
   keptStates.clear();
   keepIssueChanges(kept);
   keptHeads.clear();

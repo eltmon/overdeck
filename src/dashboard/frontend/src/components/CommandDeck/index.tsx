@@ -351,6 +351,7 @@ export function CommandDeck({
                   agentDataPending={!sessionTreesLoaded}
                   scan={selectedProjectData?.scan}
                   keptAt={selectedProjectData?.keptAt}
+                  nextTryAt={selectedProjectData?.nextTryAt}
                   api={api}
                 />
               )}

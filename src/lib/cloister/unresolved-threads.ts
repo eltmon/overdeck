@@ -34,8 +34,8 @@ const ASK_TOGETHER_MS = 100;
 const PERSON_WAIT_MS = 2_000;
 
 type Counts = ReadonlyMap<number, number>;
-/** `prs`: the open PRs and when each changed. `events`: how many thread events had come when it was read. `isLost`: GitHub gave no answer, and the counts are older. `isRefused`: the limit for looks was the reason, and `againAt` is the second try. */
-interface Known { prs: string; events: number; at: number; counts: Counts; isLost?: boolean; isRefused?: boolean; againAt?: number | null }
+/** `prs`: the open PRs and when each changed. `events`: how many thread events had come when it was read. `isLost`: GitHub gave no answer, and the counts are older. `isRefused`: the limit for looks was the reason, and `againAt` is the second try. `countedAt`: when GitHub gave the counts that are shown. */
+interface Known { prs: string; events: number; at: number; counts: Counts; isLost?: boolean; isRefused?: boolean; againAt?: number | null; countedAt?: number }
 /** `prs` is empty when a thread event came later: then they are read again. */
 interface Saved { prs: string; at: number; counts: Array<[number, number]> }
 
@@ -95,7 +95,7 @@ async function askGitHub(repos: readonly string[]): Promise<Answer[]> {
   });
   try {
     const { data } = await withNetworkLane('background', () => githubGraphqlPartial<Record<string, RawRepository | null>>(
-      `query{${parts.join(' ')} rateLimit{cost remaining limit resetAt}}`, {}, { caller: 'github-state' }));
+      `query{${parts.join(' ')} rateLimit{cost remaining limit resetAt}}`, {}, { caller: 'ui' }));
     return repos.map((_, index) => {
       const repository = data[`r${index}`];
       return repository?.pullRequests ? countsOf(repository) : null;
@@ -117,6 +117,13 @@ function askTogether(repoSlug: string): Promise<Answer> {
     }), ASK_TOGETHER_MS);
   }
   return new Promise((resolve) => { mine.set(repoSlug, resolve); });
+}
+
+/** While the limit for looks holds the question back: when the shown counts were read (null: never), and when it asks again. */
+export function heldBackThreadCounts(repoSlug: string): { countedAt: number | null; againAt: number } | null {
+  const last = known.get(repoSlug.toLowerCase());
+  // After a second refusal the next read of the board asks, once the time is over.
+  return last?.isRefused ? { countedAt: last.countedAt ?? null, againAt: last.againAt ?? last.at + UNRESOLVED_THREADS_TTL_MS } : null;
 }
 
 /** `answer`, or what was known when it takes long. */
@@ -165,7 +172,7 @@ export async function listUnresolvedThreadCounts(repoSlug: string): Promise<Coun
       const againAt = isRefused ? askOnceMore('the review threads', answer, askRefusedAgain) : null;
       if (againAt !== null) refused.add(repoSlug);
       // Without an answer the last counts stay, and the next try comes after 2 minutes, not at every read of the board.
-      const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null, isRefused, againAt };
+      const now: Known = { prs, events, at: Date.now(), counts: counts ?? before?.counts ?? new Map(), isLost: counts === null, isRefused, againAt, ...(counts ? {} : { countedAt: before?.isLost ? before.countedAt : before?.at }) };
       known.set(key, now);
       if (counts && open) save(key, (threadEvents.get(key) ?? 0) === events ? prs : '', now);
       return now.counts;

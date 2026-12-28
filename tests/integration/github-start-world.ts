@@ -42,7 +42,7 @@ const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
 export const FIRST = 'acme/r1';
 export const WEBHOOK_SECRET = 'simulated';
-const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+export const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
 /** The App has selected repositories, and not these. */
 const WITHOUT_APP: ReadonlySet<string> = new Set(['acme/r9', 'acme/r10', 'acme/r11']);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
@@ -136,7 +136,8 @@ export class StartWorld {
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
-  constructor(readonly root: string) {
+  /** `projects`: how many of the 11 repositories of GitHub are projects here. */
+  constructor(readonly root: string, readonly projects = REPOSITORIES.length) {
     // As on a real computer: the App's folder lies in it, so its tokens are kept (PAN-7439).
     this.home = join(root, 'home', '.overdeck');
     this.repositories = join(root, 'projects');
@@ -362,10 +363,12 @@ export class StartWorld {
     }
     if (rest === '') return ok({ id: 1, name: name.split('/')[1], full_name: name, default_branch: 'main', private: false, permissions: { push: true } });
     if (rest === '/issues') {
-      const { state = 'open', labels, since } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
+      const { state = 'open', labels, since, sort, direction, per_page: size = '30', page = '1' } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
+      const order = (issue: Issue) => (sort === 'updated' ? Date.parse(issue.updatedAt) : issue.number) * (direction === 'asc' ? 1 : -1);
       return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).map((issue) => this.restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b))
+        .slice((Number(page) - 1) * Number(size), Number(page) * Number(size)).map((issue) => this.restIssue(name, issue)));
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {
@@ -764,7 +767,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     writeFileSync(join(template, 'README.md'), 'A repository of the start test.\n');
     git(template, 'add', '.');
     git(template, 'commit', '--quiet', '-m', 'first');
-    const projects = REPOSITORIES.map((name, i) => {
+    const projects = REPOSITORIES.slice(0, this.projects).map((name, i) => {
       const path = join(this.repositories, `r${i + 1}`);
       cpSync(template, path, { recursive: true });
       git(path, 'remote', 'add', 'origin', `git@github.com:${name}.git`);
@@ -893,7 +896,7 @@ export async function startServer(world: StartWorld, places?: number): Promise<L
 }
 
 /** Starts what `deacon-main.ts` starts that can ask GitHub. The channel copies each message, as IPC does. */
-export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>, enforced = false): Promise<Life> {
+export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<typeof startServer>>): Promise<Life> {
   const { networkLoad } = await import('../../src/lib/network/network-call.js');
   const budget = await import('../../src/lib/github-quota/budget.js');
   const { startDeaconGitHubBudget } = await import('../../src/lib/github-quota/budget-link.js');
@@ -901,7 +904,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
   startDeaconGitHubBudget({
     send: (message) => { server.answerDeacon(structuredClone(message), (answer) => { listener(structuredClone(answer)); }); },
     onMessage: (next) => { listener = next; },
-  }, { enforced });
+  });
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!, (await import('../../src/lib/call-site.js')).callSite));
   const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
   const closeLocalDoor = useLocalGitHubDoor('deacon');
@@ -952,7 +955,7 @@ export async function runLife(world: StartWorld, openTabs: () => Promise<() => v
   const [one, two] = [new SimulatedProcess('server'), new SimulatedProcess('deacon')];
   await assertSeparateModules(one, two);
   const server = await runAs(one, () => startServer(world, places));
-  const deacon = await runAs(two, () => startDeacon(world, server, places !== undefined));
+  const deacon = await runAs(two, () => startDeacon(world, server));
   const closeTabs = await runAs(one, openTabs);
   await world.pass(minutes * MINUTE, () => server.load() + deacon.load());
   closeTabs();
@@ -966,10 +969,10 @@ export async function runLife(world: StartWorld, openTabs: () => Promise<() => v
 }
 
 /** Everything a test needs around `runLife`: the faked clock, the world on disk, and the counter that both processes share. */
-export async function openWorld(root: string): Promise<StartWorld> {
+export async function openWorld(root: string, projects?: number): Promise<StartWorld> {
   for (const name of ['log', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-  const world = new StartWorld(root);
+  const world = new StartWorld(root, projects);
   await world.build();
   const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
   vi.doMock('../../src/lib/network/wire-count.js', () => shared);

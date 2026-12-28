@@ -1,6 +1,6 @@
 /** PAN-7251: before the server's first scan of a project, its Pipeline never says that nothing is in flight. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../merge-train/train/MergeTrainLine', () => ({ MergeTrainLine: () => null }));
@@ -16,11 +16,11 @@ const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', bra
 /** 06:12 today, in the zone of the test machine. */
 const KEPT_AT = new Date(new Date().setHours(6, 12, 0, 0)).toISOString();
 
-function show(scan: ProjectScanGap | undefined, features: ProjectFeature[] = [], keptAt?: string) {
+function show(scan: ProjectScanGap | undefined, features: ProjectFeature[] = [], keptAt?: string, nextTryAt?: string) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nodes: [], edges: [], books: [], totalCost: 0 })));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={features} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} scan={scan} keptAt={keptAt} />
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={features} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} scan={scan} keptAt={keptAt} nextTryAt={nextTryAt} />
     </QueryClientProvider>,
   );
   return { summary: screen.getByTestId('pipeline-summary').textContent, empty: screen.queryByTestId('pipeline-empty')?.textContent ?? null };
@@ -39,6 +39,24 @@ describe('ProjectOverview before the first scan', () => {
     const { summary, empty } = show('failed');
     expect(summary).toBe('not known');
     expect(empty).toMatch(/could not be read/);
+  });
+
+  it('says what it waits for and until when, counts down, and shows what is known meanwhile (PAN-7499)', () => {
+    vi.useFakeTimers({ now: new Date().setHours(6, 20, 0, 0) });
+    try {
+      const inSeconds = (seconds: number) => new Date(Date.now() + seconds * 1_000).toISOString(); // wall-clock-ok: the faked clock
+      expect(show('waiting', [], undefined, inSeconds(40))).toEqual({ summary: 'waiting for GitHub, next try in 40 seconds', empty: 'Waiting for GitHub, next try in 40 seconds.' });
+      act(() => { vi.advanceTimersByTime(39_000); });
+      expect(screen.getByTestId('pipeline-summary').textContent).toBe('waiting for GitHub, next try in 1 second');
+      act(() => { vi.advanceTimersByTime(5_000); });
+      expect(screen.getByTestId('pipeline-empty').textContent).toBe('Waiting for GitHub.');
+      cleanup();
+      expect(show('waiting', [feature], undefined, inSeconds(240)).summary).toMatch(/^1 building.* · waiting for GitHub, next try in 4 minutes$/);
+      cleanup();
+      expect(show('waiting', [], KEPT_AT, inSeconds(40)).empty).toBe('No issue in flight as of 06:12, waiting for GitHub, next try in 40 seconds.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says that a project was not read on purpose (PAN-7681)', () => {

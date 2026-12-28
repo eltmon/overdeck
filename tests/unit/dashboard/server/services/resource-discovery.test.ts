@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   listConversations: vi.fn(),
   listLinkedConversations: vi.fn(),
   openPullRequests: [] as unknown[],
+  listsTryAt: null as number | null,
   readdir: vi.fn(),
   resolveAgentGitInfo: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('../../../../../src/dashboard/server/services/pipeline-membership.js', (
     project: configs[0],
     memberships: await mocks.getPipelineMembershipForProjects(configs),
   }],
+  firstListsTryAt: () => mocks.listsTryAt,
   refreshMembershipSnapshotsForProjects: async (configs: Array<{ name: string; path: string }>) => {
     try {
       const memberships = await mocks.getPipelineMembershipForProjects(configs);
@@ -123,6 +125,7 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
 
 import type { ResourceAllocatedIssue } from '../../../../../src/dashboard/server/services/resource-discovery.js';
 import { setKeptListStore } from '../../../../../src/dashboard/server/services/resource-kept-list.js';
+import { NOTHING_RESTS, setResting } from '../../../../../src/lib/projects/resting.js';
 import {
   discoverResourceAllocatedIssues,
   getCachedResourceAllocatedIssues,
@@ -294,6 +297,18 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
     mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
     await refreshResourceAllocatedProjects([overdeck]);
     expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
+  });
+
+  it('waits, and says until when, after a scan whose pipeline data the limit refused; it never counts as failed (PAN-7499)', async () => {
+    mocks.getPipelineMembershipForProjects.mockRejectedValue(new Error('not asked'));
+    mocks.listsTryAt = Date.parse('2026-12-27T12:00:40Z');
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await ids()).toEqual(['PAN-1']);
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null, nextTryAt: '2026-12-27T12:00:40.000Z' });
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 60_000);
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null, asleep: true });
+    setResting(NOTHING_RESTS, 0);
+    mocks.listsTryAt = null;
   });
 
   it.each(['missing_issue_prefix', 'tracker_unconfigured'])('is ready when the project cannot have pipeline issues (%s)', async (reason) => {

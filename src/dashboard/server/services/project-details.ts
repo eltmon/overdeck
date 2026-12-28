@@ -13,7 +13,7 @@ import { startCheckPlanLog } from './check-plan-log.js';
 import { setDetailsPlan } from './current-details-plan.js';
 import { createDetailsPlan, type DetailsPlan } from './details-plan.js';
 import { listOpenProjects, onProjectOpened } from './open-projects.js';
-import { membershipSnapshotAgeMs } from './pipeline-membership.js';
+import { membershipSnapshotAgeMs, setFirstListsListener } from './pipeline-membership.js';
 import {
   enqueueProjectResourceRefresh,
   enqueueProjectsResourceRefresh,
@@ -88,6 +88,11 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
   const plan = isPeerDashboard ? null : planOfThisServer();
   setDetailsPlan(plan);
   const stopTriggers = startResourceRefreshTriggers();
+  // Its lists are there now, so this gather asks for nothing: the reason is none of those that read them again.
+  setFirstListsListener((path) => {
+    const project = listProjectsSync().find(({ config }) => config.path === path)?.config;
+    if (project) enqueueProjectResourceRefresh(project, 'first-lists');
+  });
   const stopLog = plan && startCheckPlanLog(plan);
   const stopOpened = plan && onProjectOpened(gatherOpened(plan));
   const stopRotation = startProjectResourceConvergence(undefined, undefined, undefined, plan);
@@ -106,6 +111,7 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
     stop: () => {
       warmUp.stop();
       stopTriggers();
+      setFirstListsListener(null);
       stopLog?.();
       stopOpened?.();
       stopRotation();

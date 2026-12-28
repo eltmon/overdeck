@@ -188,6 +188,8 @@ export interface ProjectData {
   scan?: ProjectScanGap;
   /** With `scan`: `features` has rows of this earlier scan, marked `kept`. */
   keptAt?: string;
+  /** With `waiting`: the limit for looks at GitHub refused it, and then the server asks again (PAN-7499). */
+  nextTryAt?: string;
   features: ProjectFeature[];
 }
 
@@ -331,7 +333,7 @@ async function readMembershipError(
 }
 
 interface ResourceScanBody {
-  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string; deferred?: boolean; asleep?: boolean }>;
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string; deferred?: boolean; asleep?: boolean; nextTryAt?: string }>;
 }
 
 /** The `queryFn` of `['command-deck-projects']`; TanStack passes `client`. */
@@ -359,9 +361,9 @@ export async function fetchProjects({ client }: { client: QueryClient }): Promis
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const { state, keptAt, deferred, asleep } = scans?.[proj.key] ?? {};
+    const { state, keptAt, deferred, asleep, nextTryAt } = scans?.[proj.key] ?? {};
     const waiting = asleep ? 'asleep' as const : deferred ? 'deferred' as const : 'waiting' as const;
-    const scan = state === 'waiting' || state === 'failed' ? { scan: state === 'waiting' ? waiting : state, ...(keptAt ? { keptAt } : {}) } : {};
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state === 'waiting' ? waiting : state, ...(keptAt ? { keptAt } : {}), ...(nextTryAt ? { nextTryAt } : {}) } : {};
     const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, issuePrefixes: issuePrefixesOf(proj), ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }

@@ -166,6 +166,18 @@ describe('repositoryIssues', () => {
     expect(needs()).toEqual([{ since: asOf - 5 * MINUTE, labelled: true }]);
   });
 
+  it('does not ask for the changes again when a read that was cut off has them already, and keeps the list (PAN-7499)', async () => {
+    for (let number = 100; number < 350; number += 1) put(number);
+    rows.clear();
+    restart();
+    next = [{ hasLateChanges: true }];
+    expect(await read()).toMatchObject({ proven: true, open: openNow() });
+    expect(needs()).toEqual([{ since: null, labelled: true }]);
+    restart();
+    await read();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it('asks for the changes since all pages were read, and not from an answer that is there', async () => {
     rows.clear();
     restart();

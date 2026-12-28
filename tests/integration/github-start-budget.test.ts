@@ -2,7 +2,8 @@
  * PAN-7438: what a start asks GitHub, with a ceiling for each part of Overdeck that can only go down.
  *
  * The real services of the dashboard server and the real Deacon patrol run for 5 simulated minutes, three times over
- * one home: cold, then a quiet restart, then a restart after two repositories changed. The budget only reports.
+ * one home: cold, then a quiet restart, then a restart after two repositories changed. The limit acts. Only the cold one has
+ * places for all, because this is about a home that learned everything; `github-start-new-user.test.ts` is about a new one.
  *
  * - Server and Deacon have their own modules, so their own caches, as in production (`github-start-modules.ts`).
  *   Shared are the counter (`wire-count.ts`), because the undici channels belong to the process, and the clock.
@@ -34,7 +35,7 @@ const lives = {} as Record<LifeName, MeasuredLife>;
 
 beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-')));
-  lives.cold = await runLife(world);
+  lives.cold = await runLife(world, undefined, { places: 1_000 });
   lives.quiet = await runLife(world);
   world.change();
   lives.changed = await runLife(world);
@@ -75,7 +76,7 @@ describe('a start of the server and its Deacon', () => {
     expect(over, over.join('\n')).toEqual([]);
   });
 
-  it.each(['quiet', 'changed'] as const)('has at most 20 looks, and the budget would refuse none: %s (PAN-7520)', (name) => {
+  it.each(['quiet', 'changed'] as const)('has at most 20 looks, and the limit refuses none: %s (PAN-7520)', (name) => {
     expect(lives[name].report.automatic).toBeLessThanOrEqual(20);
     expect(lives[name].report.refused).toBe(0);
   });
@@ -93,7 +94,7 @@ describe('a start of the server and its Deacon', () => {
 
   it.each(['cold', 'quiet', 'changed'] as const)('records each request once, under the caller and the process that sent it: %s', (name) => {
     const { report, received } = lives[name];
-    expect(report).toMatchObject({ outsideDoor: 0, deliberate: 0, estimated: false, enforced: false });
+    expect(report).toMatchObject({ outsideDoor: 0, deliberate: 0, estimated: false, enforced: true });
     const misplaced = received.filter(({ call, from }) => call === null || call.from !== from)
       .map(({ call, from, what }) => `${from} sent, ${call ? `${call.from} counted for ${call.caller}` : 'no door counted'}: ${what}`);
     expect(misplaced, misplaced.join('\n')).toEqual([]);
