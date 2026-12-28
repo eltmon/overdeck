@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7826",
+  "created": "2026-12-28T18:20:26.852Z",
+  "updated": "2026-12-28T18:20:26.852Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "places-registry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:20:26.852Z"
+    }
+  }
+}
