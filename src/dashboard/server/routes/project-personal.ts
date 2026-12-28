@@ -118,9 +118,8 @@ const openRoute = HttpRouter.add(
     const registered = registeredKeys();
     const isRegistered = (key: string) => registered.has(key);
     const nowMs = Date.now();
-    if (noteOpenProjects({ page: note.page, seq: note.seq, projects: note.projects.filter(isRegistered) }, nowMs)) {
-      noteProjectsUsed(note.used.filter(isRegistered), nowMs);
-    }
+    const [projects, used] = [note.projects.filter(isRegistered), note.used.filter(isRegistered)];
+    if (noteOpenProjects({ page: note.page, seq: note.seq, projects, used }, nowMs)) noteProjectsUsed(used, nowMs);
     return jsonResponse(personalBody(registered));
   })),
 );

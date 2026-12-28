@@ -15,9 +15,9 @@ function deferred() {
   return { promise, resolve };
 }
 
-describe('a refresh that a person asked for (PAN-7680)', () => {
-  it('reads the membership at once, however young the snapshot is', () => {
-    expect(membershipRefreshForProject(project('alpha'), new Set(['operator-refresh']), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
+describe('a refresh that a person asked for (PAN-7680), and one of a project that opens (PAN-7681)', () => {
+  it.each(['operator-refresh', 'project-opened'])('%s reads the membership at once, however young the snapshot is', (reason) => {
+    expect(membershipRefreshForProject(project('alpha'), new Set([reason]), { ageMs: () => 0, fallbackMs: () => 60_000, trackerType: () => 'github' })).toBe(true);
   });
 });
 

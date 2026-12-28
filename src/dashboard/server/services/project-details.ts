@@ -1,17 +1,20 @@
 /**
  * PAN-7681: starts everything that gathers the details of projects: the events,
- * the check plan with its hourly log, the rotation and the warm-up. One start for
- * `main.ts` and for the test that counts what a start asks GitHub.
+ * the check plan with its hourly log, the rotation, the warm-up, and a page that
+ * opens a project. One start for `main.ts` and for the test that counts what a
+ * start asks GitHub.
  *
  * A peer dashboard has no plan, so it gathers every project in turn.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
-import { listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
+import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
+import { getProjectSync, listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
 import { createDetailsPlan, setDetailsPlan, type DetailsPlan } from './details-plan.js';
-import { listOpenProjects } from './open-projects.js';
+import { listOpenProjects, onProjectOpened } from './open-projects.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import {
+  enqueueProjectResourceRefresh,
   enqueueProjectsResourceRefresh,
   getProjectResourceRefreshQueueState,
   startProjectResourceConvergence,
@@ -26,6 +29,14 @@ import type { RepositoryDecisions } from './repository-facts.js';
 import { startResourceRefreshTriggers } from './resource-refresh-triggers.js';
 import { startResourceWarmUp } from './resource-warm-up.js';
 
+/** A project that opens is not read again when it was read this lately. */
+export const READ_LATELY_MS = 60_000;
+
+function isQueued(path: string): boolean {
+  const { activeProjectPaths, pendingProjectPaths } = getProjectResourceRefreshQueueState();
+  return activeProjectPaths.includes(path) || pendingProjectPaths.includes(path);
+}
+
 function planOfThisServer(): DetailsPlan {
   return createDetailsPlan({
     listProjects: listProjectsSync,
@@ -39,11 +50,21 @@ function planOfThisServer(): DetailsPlan {
       return age === null ? null : now - age;
     },
     keptAt: (path) => keptProjectList(path)?.at ?? null,
-    isQueued: (path) => {
-      const { activeProjectPaths, pendingProjectPaths } = getProjectResourceRefreshQueueState();
-      return activeProjectPaths.includes(path) || pendingProjectPaths.includes(path);
-    },
+    isQueued,
   });
+}
+
+function gatherOpened(plan: DetailsPlan): (key: string, used: boolean) => void {
+  return (key, used) => {
+    const project = getProjectSync(key);
+    if (!project || isQueued(project.path)) return;
+    // A list kept from before the start does not count: the page would wait for the rotation, which begins after 5 minutes.
+    const good = projectScanEndedAtMs(project.path) === null ? null : plan.lastGoodMs(project.path);
+    const age = good === null ? Infinity : Date.now() - good;
+    if (age >= 0 && age < READ_LATELY_MS) return;
+    // Every POST counts as a person's, also the note that a page sends by itself.
+    (used ? withDeliberateLane : asOwnWork)(() => { enqueueProjectResourceRefresh(project, 'project-opened'); });
+  };
 }
 
 /** For the warm-up. True for every project while the decisions cannot be read. */
@@ -67,6 +88,7 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
   setDetailsPlan(plan);
   const stopTriggers = startResourceRefreshTriggers();
   const stopLog = plan && startCheckPlanLog(plan);
+  const stopOpened = plan && onProjectOpened(gatherOpened(plan));
   const stopRotation = startProjectResourceConvergence(undefined, undefined, undefined, plan);
   // PAN-7442: after the first pulse, the projects with live agents before the others.
   const warmUp = startResourceWarmUp({
@@ -84,6 +106,7 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
       warmUp.stop();
       stopTriggers();
       stopLog?.();
+      stopOpened?.();
       stopRotation();
       stopProjectResourceRefreshQueue();
       setDetailsPlan(null);
