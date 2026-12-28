@@ -10,6 +10,7 @@ vi.mock('../../../../lib/activity-logger.js', async (importOriginal) => ({
   emitActivityEntry,
 }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { SIGN_IN_TELL_AFTER_MS } from '../../../../lib/browser/sign-in/watch.js';
 import { OTHER_AGENT, resetSignInAuth, signInHarness, stopSignInHarness } from './sign-in-harness.js';
@@ -76,7 +77,7 @@ it('keeps a code of the page out of logs, rows, activity, answers and the messag
   expect(tab.consoleEntries).toEqual([]);
   expect(tab.networkEntries).toEqual([]);
   await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS);
-  await vi.waitFor(() => expect(messageAgent).toHaveBeenCalledOnce());
+  await eventually(() => expect(messageAgent).toHaveBeenCalledOnce());
   await ask('GET', `/api/browser/agent/sign-in/${requestId}/wait?timeoutMs=1`);
 
   const rows = getOverdeckDatabase().prepare('SELECT * FROM agent_requests').all();
