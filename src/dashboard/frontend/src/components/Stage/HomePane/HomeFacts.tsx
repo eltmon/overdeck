@@ -2,6 +2,7 @@ import { countNeedsYou } from '@overdeck/contracts'
 import { keptWords, SCAN_WORDS } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
+import type { GapAge } from '../../../lib/projectFreshness'
 import { useMoneyFormat } from '../../../lib/displayCurrency'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
 import type { ProjectNeedsYou } from '../../../lib/selectors/needsYou'
@@ -49,6 +50,8 @@ export interface HomeFactsProps {
   needsYouGap?: 'waiting' | 'failed'
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed'; keptAt?: string }
+  /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
+  gap?: GapAge | null
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
   spend: { week: number; today: number } | null
   /** No issue prefix is known, so spend cannot be scoped to the project. */
@@ -96,13 +99,21 @@ function Fact({ label, value, valueText = String(value), word, caption, captionN
 
 const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' : 'text-muted-foreground')
 
-function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap']): Omit<FactProps, 'label' | 'onClick'> {
+const ageWords = (gap: HomeFactsProps['gap']): string | null => gap ? gap.failed ? 'could not be checked' : gap.checked : null
+
+function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap'], age: string | null): Omit<FactProps, 'label' | 'onClick'> {
   const count = countNeedsYou(here)
   const elsewhere = `${outside} outside this project`
   // PAN-7255: what is known shows at once; "+" says that there may be more.
   const missing = gap && (gap === 'waiting' ? 'not complete, still being read' : 'not complete, could not be read')
   if (here.length === 0) {
-    return { value: missing ? '0+' : 0, word: 'need you', caption: missing ?? (outside > 0 ? elsewhere : 'nothing waiting'), color: 'text-muted-foreground' }
+    return {
+      value: missing ? '0+' : 0,
+      word: 'need you',
+      caption: missing ?? age ?? (outside > 0 ? elsewhere : 'nothing waiting'),
+      detail: !missing && age && outside > 0 ? `${age}, and ${elsewhere}` : undefined,
+      color: 'text-muted-foreground',
+    }
   }
   const { ask } = here[0]!
   return {
@@ -115,14 +126,15 @@ function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['n
   }
 }
 
-function landedFact({ data, isError }: HomeFactsProps['changes']): Omit<FactProps, 'label' | 'onClick'> {
+function landedFact({ data, isError }: HomeFactsProps['changes'], isOld: boolean): Omit<FactProps, 'label' | 'onClick'> {
   if (isError) return { value: '–', word: 'landed', caption: 'unavailable', color: 'text-muted-foreground' }
   if (!data) return { value: '…', word: 'landed', caption: 'this week', color: 'text-muted-foreground' }
   const { count, viaPrs, capped } = landedSummary(data.commits)
   return {
     value: capped ? `${count}+` : String(count),
     word: 'landed',
-    caption: viaPrs > 0 ? `this week · ${viaPrs} via PRs` : 'this week',
+    // The commits come from the last fetched copy of the branch.
+    caption: viaPrs > 0 ? `this week · ${viaPrs} via PRs` : isOld && count === 0 ? 'in the local copy' : 'this week',
     color: zeroMuted(count),
   }
 }
@@ -153,6 +165,7 @@ export function HomeFacts({
   needsYou,
   needsYouGap,
   inReview,
+  gap,
   changes,
   spend,
   spendUnavailable,
@@ -166,7 +179,9 @@ export function HomeFacts({
   const { formatCost } = useMoneyFormat()
   const money = (usd: number) => formatCost(usd, { mode: 'compact' })
 
-  if (!needsYouGap && isQuiet({ agents, needsYou, inReview, changes })) {
+  const age = ageWords(gap)
+
+  if (!needsYouGap && !gap && isQuiet({ agents, needsYou, inReview, changes })) {
     return (
       <p role="group" aria-label="Project facts" className={styles.quiet}>
         All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
@@ -210,16 +225,16 @@ export function HomeFacts({
         color={zeroMuted(agents.count)}
         onClick={onAgents}
       />
-      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap)} onClick={onNeedsYou} />
+      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap, age)} onClick={onNeedsYou} />
       <Fact
         label="In review"
         value={inReview.count === 0 && inReview.scan && !inReview.keptAt ? '–' : inReview.count}
         word="in review"
-        caption={inReview.scan && inReview.keptAt ? keptWords(inReview.scan, inReview.keptAt) : inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReviewSub(inReview.prNumbers)}
+        caption={inReview.scan && inReview.keptAt ? keptWords(inReview.scan, inReview.keptAt) : inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReview.count === 0 && age ? age : inReviewSub(inReview.prNumbers)}
         color={zeroMuted(inReview.count)}
         onClick={onInReview}
       />
-      <Fact label="Landed this week" {...landedFact(changes)} onClick={onLanded} />
+      <Fact label="Landed this week" {...landedFact(changes, Boolean(gap))} onClick={onLanded} />
       <Fact label="Spend this week" {...spendFact} onClick={onSpend} />
     </div>
   )

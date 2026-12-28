@@ -6894,6 +6894,35 @@ The git and attribution layers share one in-memory LRU of 6 targets; nothing is 
 
 **Timelapse shares (PAN-6708).** The pane's **Share** opens the Shared Sessions dialog for `{ kind: 'timelapse', targetId: 'project:<key>' | 'workspace:<id>' }`. The host hub sends the build's export data (`src/lib/timelapse/export-data.ts`, the same sanitizer as the HTML export) on the share's `timelapse` channel through `sharing/timelapse-bridge.ts`, which waits for the build; `sharing/timelapse-share.ts` builds the read-only hub. The viewer renders `components/chat/sharing/SharedTimelapseView.tsx`, which lazy-loads `TimelapsePlayer`. Details in `docs/SHARED-SESSIONS.md`, "Timelapse shares (PAN-6708)".
 
+## How old a project's facts are (PAN-7680)
+
+The dashboard shows what it last read, and it can be hours old. The line below the metadata of a project Home says how old the issues, the pull requests and the main branch are. `src/dashboard/server/services/project-freshness.ts` collects the times; it asks GitHub nothing.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/freshness` | `read:state` | none |
+| `POST /api/registered-projects/refresh` | `approve`, and only a person's credential | `{ key }` |
+
+The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`): the server's clock (`asOf`), and for each registered project its repositories, its facts, a `gap` and the check plan ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan").
+
+| Fact | Time | Source |
+| --- | --- | --- |
+| `issues` | The rows are known to be right up to then | `IssueDataService.issuesChecked`: for GitHub one repository's last read, or the last pulse that saw no change since; for Linear, Rally and Jira the tracker's last good poll |
+| `pullRequests` | The last pulse that listed them | The local GitHub state |
+| `main` | The last pulse that read the branch; `changedAt` is the date of its newest commit | The local GitHub state |
+
+- **A time is a success.** A failed read leaves it as it was and adds `failure`. An answer restored from disk after a restart keeps its time.
+- **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
+- **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
+- **`gap`** is `old` when a fact is older than 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. Nothing is `old` until the first pulse after a start came or failed.
+- **Clocks.** The page counts an age from `asOf` plus the time since it got the body, because the clock of a phone and that of the server can differ (`src/dashboard/frontend/src/lib/projectFreshness.ts`).
+- **Totals.** `check-plan-log.ts` looks once a minute and hands the keys with a gap to `issue-states-known.ts` (`noteCheckedProjects`). `issueStateGaps` then lists them as `old` and `unreadable`, `GET /api/needs-you` as `projectsOld` and `projectsUnreadable`. A project whose issue states are still `waiting` or `failed` is in neither. These lists hold no time, because they are compared every 5 seconds and a difference sends `needs_you.changed`. Such a project keeps its numbers, without a "+": old data can show too much as well as too little.
+- **News.** `projectFreshness` is a watched answer of `GET /api/page-status`, checked every minute. A time counts as changed in steps of 5 minutes, so a page can show a fact as older than it is, never as younger.
+
+One look answers all readers for 10 seconds (`sharedProjectLook`).
+
+**Refresh now** (`src/dashboard/server/services/project-refresh.ts`) checks one project at once. It asks the local GitHub state for a pulse of each repository in the lane of a person's request, queues the scan of the project's details with the reason `operator-refresh`, and polls Linear, Rally or Jira for a project that keeps its issues there. It answers `{ project, refreshed }` after at most 45 seconds, because two early pulses are at least 30 seconds apart. `refreshed` is true only when the time of each repository's main branch moved: `refresh()` also resolves when GitHub was not asked at all, as while offline. A second press for the same project gets the answer of the first. An agent, a conversation and a linked machine get 403.
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:
@@ -6904,7 +6933,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | Registered project, no issues loaded | The full header band, Needs you (when non-empty), the merge train card, Recent changes, then Browser beside Explore. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 
-**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine` and `ProjectFreshnessLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
 **Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 

@@ -35,7 +35,7 @@ export interface SimulatedRepository {
   /** When the newest issue changed; `issues` say it themselves when there are any. */
   issuesAt: string | null;
   issues?: SimulatedIssue[];
-  head: { sha: string; rollup: string | null };
+  head: { sha: string; rollup: string | null; committedAt?: string };
   /** The id of `.github/workflows` on the default branch; null without the folder, `unsaid` when GitHub does not answer it. */
   workflows?: string | null;
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
@@ -264,7 +264,7 @@ export class SimulatedGitHub {
     const newestIssueAt = this.#newestIssueAt(repository);
     const page = (part: string) => Number(new RegExp(`${part}:pullRequests\\([^)]*first:(\\d+)`).exec(body)?.[1]);
     const open = this.#sorted(repository, true);
-    const branch = { name: 'main', target: { oid: repository.head.sha, statusCheckRollup: repository.head.rollup === null ? null : { state: repository.head.rollup } } };
+    const branch = { name: 'main', target: { oid: repository.head.sha, committedDate: repository.head.committedAt, statusCheckRollup: repository.head.rollup === null ? null : { state: repository.head.rollup } } };
     return {
       issues: { nodes: newestIssueAt === null ? [] : [{ updatedAt: newestIssueAt }] },
       branch,

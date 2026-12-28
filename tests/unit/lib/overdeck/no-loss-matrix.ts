@@ -810,6 +810,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/access-tokens',                   kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (kind token)' },
   { surface: 'DELETE /api/access-tokens/:id',             kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken' },
   { surface: 'GET /api/registered-projects',              kind: 'http', disposition: 'READ',        door: 'ConfigResolver.listProjects' },
+  { surface: 'GET /api/registered-projects/freshness',    kind: 'http', disposition: 'READ',        door: 'project-freshness.readProjectFreshness (PAN-7680)' },
+  { surface: 'POST /api/registered-projects/refresh',     kind: 'http', disposition: 'WRITE',       door: 'project-refresh.refreshProject (PAN-7680): person credentials only' },
   { surface: 'GET /api/registered-projects/personal',     kind: 'http', disposition: 'READ',        door: 'project-personal.listProjectPersonal (PAN-7679)' },
   { surface: 'POST /api/registered-projects/personal/star', kind: 'http', disposition: 'WRITE',     door: 'project-personal.setProjectStar (PAN-7679): person credentials only' },
   { surface: 'POST /api/registered-projects/personal/open', kind: 'http', disposition: 'WRITE',     door: 'open-projects.noteOpenProjects (in memory) + project-personal.noteProjectsUsed (PAN-7679): person credentials only' },

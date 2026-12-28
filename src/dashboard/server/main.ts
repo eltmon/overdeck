@@ -516,7 +516,8 @@ void (async () => {
     void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     void import('./services/issue-times.js').then((m) => m.startIssueTimes((identifier) => getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier }]))).catch((err) => console.warn('[issue-times] start failed:', err)); // PAN-7616
     const stopTriggers = startResourceRefreshTriggers();
-    const stopConvergence = startProjectResourceConvergence();
+    const checkPlanLog = isPeerDashboard ? null : (await import('./services/check-plan-log.js')).startCheckPlanLog(); // PAN-7680
+    const stopConvergence = startProjectResourceConvergence(undefined, undefined, undefined, checkPlanLog?.onTurn);
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol({ feedRows: async () => (await import('./services/activity-feed-projection.js')).activityFeedRows() });
@@ -533,6 +534,7 @@ void (async () => {
       warmUp.stop();
       stopTriggers();
       stopConvergence();
+      checkPlanLog?.stop();
       stopResourcesSnapshot();
       stopRunawayPatrol();
       stopProjectResourceRefreshQueue();

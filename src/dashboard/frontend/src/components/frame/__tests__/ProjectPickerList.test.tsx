@@ -1,6 +1,7 @@
 /** PAN-6126 WI-1: the shared project-picker rows and list. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ProjectFreshnessBody } from '@overdeck/contracts';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectPickerList, projectStatusWord } from '../ProjectPickerList';
@@ -27,12 +28,13 @@ let lastClient: QueryClient;
 
 function renderList(
   projects: ProjectData[],
-  options: { selected?: string; showCheck?: boolean; starRole?: 'menuitemcheckbox'; personal?: PersonalBody | null; header?: ReactNode } = {},
+  options: { selected?: string; showCheck?: boolean; starRole?: 'menuitemcheckbox'; personal?: PersonalBody | null; freshness?: ProjectFreshnessBody; header?: ReactNode } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], projects.filter((p) => p.key !== 'not-registered').map(({ key, name, path }) => ({ key, name, path })));
   const { personal = { stars: [], lastUsed: {}, open: [] } } = options;
   if (personal) client.setQueryData(['project-personal'], personal);
+  if (options.freshness) client.setQueryData(['project-freshness'], options.freshness);
   const onPick = vi.fn();
   render(
     <QueryClientProvider client={client}>
@@ -148,6 +150,21 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
     expect(screen.getByTestId('project-status-Alpha')).toHaveTextContent('2 working');
     expect(screen.getByTestId('project-status-Beta')).toHaveTextContent('1 in review');
     expect(screen.getByTestId('project-status-Gamma')).toHaveTextContent('idle');
+  });
+
+  it('shows the age of a project that was not checked lately in place of "idle" (PAN-7680)', () => {
+    working.busy = 1;
+    const asOf = Date.now();
+    const known = (key: string, gap: 'old' | 'failed' | null, at: number | null) => ({ key, repositories: [], gap, plan: null, facts: { issues: { at, failure: null } } });
+    const fiveHoursAgo = asOf - 5 * 3_600_000;
+    renderList([project('Busy'), project('Old'), project('Never'), project('Broken'), project('Fresh'), { ...project('Scan'), scan: 'waiting' }], {
+      freshness: { asOf, projects: [
+        known('busy', 'old', fiveHoursAgo), known('old', 'old', fiveHoursAgo), known('never', 'old', null),
+        known('broken', 'failed', fiveHoursAgo), known('fresh', null, asOf), known('scan', 'old', fiveHoursAgo),
+      ] },
+    });
+    const words = Object.fromEntries(['Busy', 'Old', 'Never', 'Broken', 'Fresh', 'Scan'].map((name) => [name, screen.getByTestId(`project-status-${name}`).textContent]));
+    expect(words).toEqual({ Busy: '1 working', Old: 'checked 5 hours ago', Never: 'never checked', Broken: 'not checked', Fresh: 'idle', Scan: 'loading' });
   });
 
   it('renders no rows and no text for an empty project list', () => {

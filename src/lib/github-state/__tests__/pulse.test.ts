@@ -54,6 +54,17 @@ describe('the pulse (PAN-7396)', () => {
     expect(pulseQuery([target()])).toContain('workflows:object(expression:"HEAD:.github/workflows"){oid}');
   });
 
+  it('says the date of the newest commit of a branch, and nothing when GitHub did not (PAN-7680)', async () => {
+    const said = async (target: object) => {
+      const [result] = await ask({ r0: repository([], { branch: { name: 'main', target } }) });
+      return result!.ok ? result.answer.defaultBranch : 'no answer';
+    };
+    const commit = { oid: 'main-1', statusCheckRollup: null };
+    expect(await said({ ...commit, committedDate: '2026-12-25T10:00:00Z' })).toEqual({ name: 'main', sha: 'main-1', rollup: 'none', committedAt: '2026-12-25T10:00:00Z' });
+    expect(await said(commit)).toEqual({ name: 'main', sha: 'main-1', rollup: 'none' });
+    expect(pulseQuery([target()])).toContain('fragment B on Ref{name target{...C ...on Commit{committedDate}}}');
+  });
+
   it('a field that failed under a PR says nothing about its checks, review or mergeability', async () => {
     const [result] = await ask({ r0: repository([pr({ headRef: { target: { oid: 'sha-7', statusCheckRollup: null } }, reviewDecision: null })]) }, [
       { path: ['r0', 'open', 'nodes', 0, 'headRef', 'target', 'statusCheckRollup'], message: 'Resource not accessible by personal access token' },

@@ -31,7 +31,7 @@ import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../
 import { networkCall, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { gitHubLocalStateSnapshot, gitHubReaderStatus, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
+import { gitHubLocalStateSnapshot, gitHubReaderStatus, gitHubRepositoriesWaitedOn, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 
 const MINUTE = 60_000;
 const SHA = 'a'.repeat(40);
@@ -115,6 +115,23 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     release();
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('names the repositories somebody waits on: a hold here, one of the Deacon, and a wait for a pull request (PAN-7680)', async () => {
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
+    for (const name of ['o/held', 'o/deacon', 'o/waited']) github.add(name, { prs: [{ number: 7 }] });
+    await started({ listRepositories: async () => ['O/R', 'O/Held', 'O/Deacon', 'O/Waited'] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
+    const release = gitHubLocalState()!.hold('O/Held');
+    await gitHubLocalStateSnapshot({ hold: ['o/deacon'] });
+    const releaseWait = githubStateSource().holdInterest('pr:github.com/o/waited#7');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gitHubRepositoriesWaitedOn().sort()).toEqual(['o/deacon', 'o/held', 'o/waited']);
+    release();
+    releaseWait();
+    await vi.advanceTimersByTimeAsync(REMOTE_HOLD_MS);
+    expect(gitHubRepositoriesWaitedOn()).toEqual([]);
   });
 
   it.each([

@@ -91,7 +91,7 @@ export class GitHubStateReader {
   readonly #repos = new Map<string, RepoState>();
   readonly #saved: SavedState;
   readonly #savedAt: number | null;
-  readonly #holds = new Holds();
+  readonly holds = new Holds();
   /** `<repository> <task>` that a wait needs which somebody asked for (PAN-7557). */
   readonly #askedHolds = new Holds();
   readonly #spent = new Map<ReaderLimit, number[]>();
@@ -262,7 +262,7 @@ export class GitHubStateReader {
 
   /** Somebody waits on this repository until the returned function is called. */
   hold(repository: string): () => void {
-    const release = this.#holds.hold(repository.toLowerCase());
+    const release = this.holds.hold(repository.toLowerCase());
     this.wake();
     return release;
   }
@@ -474,7 +474,7 @@ export class GitHubStateReader {
   async #judgeCadence(): Promise<void> {
     if (this.#listedAt === null || Date.now() - this.#listedAt >= REPO_LIST_MS) await this.#syncRepositories();
     const { store, webhooksArrive } = this.#deps;
-    this.#held = new Set([...this.#holds.keys(), ...[...await this.#deps.heldRepositories()].map((repository) => repository.toLowerCase())]);
+    this.#held = new Set([...this.holds.keys(), ...[...await this.#deps.heldRepositories()].map((repository) => repository.toLowerCase())]);
     const active = [...this.#repos.keys()].filter((repository) => this.#held.has(repository) || store.listOpenPrs(repository).length > 0);
     this.#interval = Math.max(
       active.length > 0 && active.every(webhooksArrive) ? REPAIR_PULSE_MS : PULSE_MS,
@@ -686,11 +686,11 @@ export class GitHubStateReader {
     }
     if (answer.defaultBranch) state.defaultBranchName = answer.defaultBranch.name;
     if (answer.defaultBranch?.rollup !== undefined) {
-      const { sha, rollup } = answer.defaultBranch;
+      const { sha, rollup, name, committedAt } = answer.defaultBranch;
       if (sha !== state.defaultBranch?.value.sha || rollup !== state.defaultBranch.value.checks) this.#touch(repository);
       const watched = this.#deps.ciBranch(repository);
       const workflows = answer.workflows === undefined || (watched !== null && watched !== answer.defaultBranch.name) ? {} : { workflows: answer.workflows };
-      state.defaultBranch = { value: { sha, checks: rollup, ...workflows }, confirmedAt: startedAt, restored: false };
+      state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(committedAt ? { name, committedAt } : {}) }, confirmedAt: startedAt, restored: false };
     }
     if (first && state.confirmedAt !== null) this.#touch(repository);
     state.view = null;

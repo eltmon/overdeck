@@ -99,6 +99,8 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
 
   const statusItems: StatusLineItem[] = [
     { id: 'needs-you', count: needsYouCount(countNeedsYou(needsItems), needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
+    { id: 'not-checked', count: needsYouGaps.old.length, label: `${needsYouGaps.old.length === 1 ? 'project' : 'projects'} not checked lately` },
+    { id: 'not-readable', count: needsYouGaps.unreadable.length, label: `${needsYouGaps.unreadable.length === 1 ? 'project' : 'projects'} could not be checked` },
     { id: 'working', count: agentsWorking.count, label: 'agents working', target: 'home-working', tone: 'live' },
     { id: 'paused', count: pauses.length, label: 'paused', target: 'home-working' },
     { id: 'ready', count: buckets.ready.length, label: 'ready to merge', target: 'home-ready' },

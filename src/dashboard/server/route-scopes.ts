@@ -108,6 +108,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7680: how old what is known about each project is.
+  { method: 'GET', path: '/api/registered-projects/freshness', scope: 'read:state' },
+  // Only a person checks a project now; the route refuses every other credential.
+  { method: 'POST', path: '/api/registered-projects/refresh', scope: 'approve' },
   // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
   { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
   { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
