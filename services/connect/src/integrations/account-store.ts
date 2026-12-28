@@ -27,6 +27,9 @@
  *
  * PAN-6924: Jira is served for sign-in only. It has no allowlist and no events, its install is usable
  * and removable only from its target machine (D-16), and removing it needs no Jira secrets (D-6).
+ *
+ * PAN-7672: a Google Chat install has an allowlist and events, but no machine ever gets a token for it
+ * (D-5): the app's token reaches the spaces of every customer.
  */
 import {
   INTEGRATION_HOLD_MS,
@@ -44,7 +47,7 @@ import type {
 } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationRequestFrame } from '../directory-state.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseGoogleChatConfig, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex, hexToBytes } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import type { InboxSql } from '../inbox.ts';
@@ -56,12 +59,13 @@ import { sealTo } from '../seal.ts';
  * PAN-6506 D-3: the providers this Worker serves. A machine frame naming another known provider, or a
  * served provider whose secrets are not set, is answered `integration_not_configured`.
  */
-export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear', 'slack', 'jira'];
+export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear', 'slack', 'jira', 'google-chat'];
 
 /** PAN-6141: whether this Worker serves `provider` and holds its secrets. */
 export function providerConfigured(env: Env, provider: IntegrationProvider): boolean {
   if (!SERVED_INTEGRATION_PROVIDERS.includes(provider)) return false;
   if (provider === 'jira') return parseJiraConfig(env) !== null;
+  if (provider === 'google-chat') return parseGoogleChatConfig(env) !== null;
   return provider === 'slack' ? parseSlackConfig(env) !== null : parseLinearConfig(env) !== null;
 }
 
@@ -513,7 +517,7 @@ const MESSAGES = {
   upstream_unavailable: 'The integration service did not answer; try again',
   allowlist_full: 'The allowlist holds at most 200 people besides the installer',
   unknown_machine: 'This machine is not in the directory',
-  bad_frame: 'A Jira sign-in has no allowlist',
+  bad_frame: 'This provider does not support that request',
 } as const satisfies { readonly [K in ConnectErrorCode]?: string };
 
 type IntegrationErrorCode = keyof typeof MESSAGES;
@@ -563,6 +567,7 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
     }
     case 'integration-token': {
+      if (frame.provider === 'google-chat') throw new IntegrationRequestError('bad_frame');
       const row = indexed(ctx, frame.provider, frame.workspaceId);
       if (row.environmentId !== ctx.environmentId) throw new IntegrationRequestError('not_target_machine');
       if (ctx.publicKeyHex === null) throw new IntegrationRequestError('unknown_machine');
