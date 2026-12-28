@@ -4,17 +4,17 @@
     "created": "2026-12-28T10:09:41Z",
     "author": "overdeck/0.0.0",
     "description": "PAN-7683: the question about all repositories asks only for those that are due",
-    "updated": "2026-12-28T10:16:57.860Z"
+    "updated": "2026-12-28T10:17:23.493Z"
   },
   "plan": {
     "id": "pan-7683",
     "title": "The question about all repositories asks only for those that are due",
-    "status": "proposed",
+    "status": "running",
     "uid": "765829fd-39c2-4836-b281-798cbb16aa9c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T10:09:41Z",
-    "updated": "2026-12-28T10:16:57.860Z",
+    "updated": "2026-12-28T10:17:23.493Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7683",
@@ -648,5 +648,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
