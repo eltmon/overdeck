@@ -4,17 +4,17 @@
     "created": "2026-12-28T03:10:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7717: Google Chat, part 2: the connect Worker posts for a machine",
-    "updated": "2026-12-28T03:10:08.573Z"
+    "updated": "2026-12-28T03:10:38.726Z"
   },
   "plan": {
     "id": "pan-7717",
     "title": "Google Chat, part 2: the connect Worker posts for a machine, so that Google's app token never leaves it",
-    "status": "proposed",
+    "status": "running",
     "uid": "6329549c-277f-4881-b5a2-392d1989f81e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T03:10:07Z",
-    "updated": "2026-12-28T03:10:08.573Z",
+    "updated": "2026-12-28T03:10:38.726Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7717",
@@ -577,5 +577,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
