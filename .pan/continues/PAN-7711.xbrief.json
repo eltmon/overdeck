@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7711",
   "created": "2026-12-28T00:54:44.112Z",
-  "updated": "2026-12-28T01:03:48.156Z",
+  "updated": "2026-12-28T01:03:48.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "make-room.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:03:48.156Z"
+    },
+    "finished-sweep": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7711",
+      "claimedAt": "2026-12-28T01:03:48.848Z"
     }
   }
 }
