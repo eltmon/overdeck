@@ -10,9 +10,10 @@
  * day after a list was last known to be complete, one question compares the
  * numbers of all repositories that are due. Where they differ twice, everything
  * is read again, one piece after the other with a pause, while the known rows
- * stay shown and changes go on coming in.
+ * stay shown and changes go on coming in. A repository that rests has no turn (PAN-7684).
  */
 import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import type { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs } from '../../../lib/github-quota/rest-meter.js';
@@ -119,7 +120,7 @@ export class GitHubIssueLists {
     try {
       return await withNetworkLane('background', async () => {
         const reading = names.find((name) => this.#isPieceDue(name, now));
-        if (reading === undefined) return this.#compare(repositories, names.filter((name) => (this.#cursors.completeAt(name) ?? now) + COMPLETE_FOR_MS <= now + TOGETHER_MS && (this.#notBefore.get(name) ?? 0) <= now), now);
+        if (reading === undefined) return this.#compare(repositories, names.filter((name) => !isRepositoryResting(name) && (this.#cursors.completeAt(name) ?? now) + COMPLETE_FOR_MS <= now + TOGETHER_MS && (this.#notBefore.get(name) ?? 0) <= now), now);
         try {
           await this.#ask(octokit, repositories.get(reading)!, this.#cursors.piece(reading)!);
           this.#failures.delete(reading);
@@ -153,6 +154,7 @@ export class GitHubIssueLists {
   }
 
   #dueAt(name: string): number {
+    if (isRepositoryResting(name)) return Infinity;
     const completeAt = this.#cursors.completeAt(name);
     const due = this.#cursors.reading(name) === 'slow' ? 0 : completeAt === null ? Infinity : completeAt + COMPLETE_FOR_MS;
     return Math.max(due, this.#notBefore.get(name) ?? 0);

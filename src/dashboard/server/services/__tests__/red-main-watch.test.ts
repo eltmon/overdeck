@@ -4,6 +4,7 @@ import type { MainCiState } from '../../../../lib/ci/red-main.js';
 import { keepMissingWorkflows } from '../../../../lib/ci/project-ci-github.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { UNFINISHED_REREAD_MS, heldRedCi, keepWatchedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchedCiHead, watchRepairs } from '../red-main-watch.js';
 
 const project = { key: 'overdeck', repo: 'o/r' };
@@ -32,7 +33,7 @@ beforeEach(() => {
     pullRequestByHead: () => null, issuesChangedAt: () => null, refresh: world.refresh, hold: () => () => undefined, onChange: () => () => undefined,
   } as unknown as GitHubLocalState);
 });
-afterEach(() => { unregister(); vi.useRealTimers(); });
+afterEach(() => { unregister(); setResting(NOTHING_RESTS, 0); vi.useRealTimers(); });
 
 async function hour(read: () => Promise<{ state: MainCiState; error?: unknown }>): Promise<void> {
   for (let minute = 0; minute < 60; minute += 1) {
@@ -218,6 +219,17 @@ describe('watchCi (PAN-7396)', () => {
     const read = vi.fn(async () => ({ state: { ...green, unfinished: true } }));
     await hour(read);
     expect(read).toHaveBeenCalledTimes(60 * 60_000 / UNFINISHED_REREAD_MS);
+  });
+
+  it('of a project that rests, only when something moved (PAN-7684)', async () => {
+    const read = vi.fn(async () => ({ state: { ...green, unfinished: true } }));
+    await watchCi(project, null, read);
+    setResting({ projects: ['overdeck'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    await hour(read);
+    expect(read).toHaveBeenCalledTimes(1);
+    world.branch = { sha: 'b', checks: 'failure' };
+    await hour(read);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   describe('while a run of main is unfinished (PAN-7530)', () => {

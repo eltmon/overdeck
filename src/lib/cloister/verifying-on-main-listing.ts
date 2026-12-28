@@ -7,12 +7,14 @@
  * listed again when the local GitHub state says that its issues changed, also
  * over a restart: its list is kept (PAN-7441). While it does not know the
  * repository, every 15 minutes, for the first time 15 minutes after the start.
+ * One that rests is not listed, and its last list stands (PAN-7684).
  * The answer selects candidates only: the close-out reads each issue again
  * before it acts.
  */
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { KeptAnswers } from '../kept-answers.js';
+import { isRepositoryResting } from '../projects/resting.js';
 import { runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { noAnswerBackoffMs } from '../tracker/missing-answer.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
@@ -114,7 +116,7 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
   }
 
   const since = new Date(now - CLOSED_BY_MERGE_MAX_MS).toISOString();
-  const due = now < askAgainAt ? [] : repos.filter(({ key, changedAt }) => isDue(listings.get(key), changedAt, now));
+  const due = now < askAgainAt ? [] : repos.filter(({ key, changedAt }) => !isRepositoryResting(key) && isDue(listings.get(key), changedAt, now));
   try {
     for (let offset = 0; offset < due.length; offset += REPOSITORIES_PER_REQUEST) {
       const asked = due.slice(offset, offset + REPOSITORIES_PER_REQUEST);

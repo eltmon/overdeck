@@ -16,6 +16,7 @@ import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-s
 import { askOnceMore } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
+import { withoutResting } from '../projects/resting.js';
 
 type Project = { key: string; config: ProjectConfig };
 type HeadObservation = ProjectCiHeadObservedEvent['payload'];
@@ -334,7 +335,7 @@ export function startProjectCiRefill(
   } = {},
 ): ProjectCiRefill {
   const state = createProjectCiFillState(deps.kept);
-  const listProjects = deps.projects ?? listProjectsSync;
+  const listProjects = () => withoutResting((deps.projects ?? listProjectsSync)()); // PAN-7684
   /** Those that the limit for looks refused. They are filled once more at the time that it named (PAN-7668). */
   const refused = new Set<string>();
   const soon = new Set<string>();

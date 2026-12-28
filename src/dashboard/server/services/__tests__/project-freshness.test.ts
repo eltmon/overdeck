@@ -27,9 +27,10 @@ interface World {
   repositories?: string[];
   linear?: boolean;
   readerOff?: boolean;
+  sleeping?: ReturnType<ProjectFreshnessDeps['sleeping']>;
 }
 
-async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false }: World) {
+async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map() }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
     openPullRequests: (name: string) => (known(name) ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
@@ -45,8 +46,9 @@ async function project({ pulse = {}, issues = {}, status = {}, config = { github
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     localState: () => (readerOff ? null : local) as never,
     readerStatus: () => (readerOff || status === null ? null : { lastPulseAt: NOW - MINUTE, nextPulseAt: null, failure: null, repositories: {}, ...status }),
-    issuesChecked: (tracker, name) => issues[name?.toLowerCase() ?? tracker] ?? { at: null, failure: null },
+    issuesChecked: (tracker, of) => issues[of.toLowerCase()] ?? issues[tracker] ?? { at: null, failure: null },
     issueSources: () => ({ github: ['o/a', 'o/b'], linear, rally: false }),
+    sleeping: () => sleeping,
   };
   return (await lookAtProjects(NOW, deps)).projects[0]!;
 }
@@ -56,13 +58,18 @@ const fresh: World = { pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - 35 *
 describe('how old the facts of a project are (PAN-7680)', () => {
   it('gives each fact the time of its last success, the date of the newest commit and the plan', async () => {
     expect(await project(fresh)).toEqual({
-      key: 'a', repositories: ['O/A'], gap: null, plan,
+      key: 'a', repositories: ['O/A'], gap: null, plan, sleep: null,
       facts: {
         issues: { at: NOW - 2 * MINUTE, failure: null },
         pullRequests: { at: NOW - MINUTE, failure: null },
         main: { at: NOW - MINUTE, failure: null, branch: 'main', changedAt: NOW - 35 * MINUTE },
       },
     });
+  });
+
+  it('asks a tracker other than GitHub about the project, whose polls can have left it out (PAN-7684)', async () => {
+    const world: World = { repositories: [], config: { tracker: 'jira' } as never, issues: { a: { at: NOW - 5 * HOUR, failure: OK }, jira: { at: NOW - MINUTE, failure: OK } } };
+    expect((await project(world)).facts.issues).toEqual({ at: NOW - 5 * HOUR, failure: OK });
   });
 
   it('of two repositories takes the oldest time, any failure and the newest commit', async () => {

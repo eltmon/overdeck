@@ -15,7 +15,7 @@
  * journals `merge.completed`, frees the agents and moves the tracker issue.
  *
  * An issue is a candidate only when all of these hold, cheapest first:
- * - it has an issue workspace;
+ * - it has an issue workspace, and its project does not rest (PAN-7684);
  * - its tracker is not GitHub (GitHub issues have the webhook), unless it
  *   spans registered projects (PAN-6944): a member merged last on GitLab, or
  *   in another repository, sends the issue no webhook, so the sweep asks the
@@ -48,6 +48,7 @@ import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
@@ -162,7 +163,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
   }
 
   for (const issueId of issueIds) {
-    if (handedToLifecycle.has(issueId)) continue;
+    if (handedToLifecycle.has(issueId) || isIssueResting(issueId)) continue;
     try {
       if (isGitHubTracked(issueId) && !spansProjects(issueId)) continue;
       const projectPath = resolveProjectPath(issueId);

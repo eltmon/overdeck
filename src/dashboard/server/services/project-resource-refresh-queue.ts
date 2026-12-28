@@ -2,6 +2,7 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
+import { withoutResting } from '../../../lib/projects/resting.js';
 import type { DetailsPlan } from './details-plan.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import { refreshResourceAllocatedProjects } from './resource-discovery.js';
@@ -225,6 +226,7 @@ export function stopProjectResourceRefreshQueue(): void {
  * last good scan first, then the one whose turn is longest ago. A step is 5 minutes / projects, at
  * least the debounce + 1 s, so with many projects a round gets longer. An event refresh is not a
  * turn. At most one periodic turn waits in the queue. The first turn comes 5 minutes after the start.
+ * A project that rests has no turn (PAN-7684).
  *
  * PAN-7681: with a `plan`, only a project that is due gets a turn, and a step without one enqueues
  * nothing. When a project with a turn in each round and one with a pace are both due, they alternate,
@@ -233,7 +235,7 @@ export function stopProjectResourceRefreshQueue(): void {
  */
 export function startProjectResourceConvergence(
   queue: Pick<ProjectResourceRefreshQueue, 'enqueueProject' | 'hasPending'> = projectResourceRefreshQueue,
-  listProjects: () => ProjectConfig[] = () => listProjectsSync().map((entry) => entry.config),
+  listProjects: () => ProjectConfig[] = () => withoutResting(listProjectsSync()).map((entry) => entry.config),
   lastScanAt: (projectPath: string) => string | null = (path) => keptProjectList(path)?.at ?? null,
   plan: Pick<DetailsPlan, 'groupOf' | 'isDue' | 'noteTurn' | 'noteNothingDue'> | null = null,
 ): () => void {

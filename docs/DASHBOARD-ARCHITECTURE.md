@@ -4917,17 +4917,22 @@ overlap or a name cut to a few letters: check those in the spec itself.
 The server knows which projects the visible dashboard pages name, and when a person last used each
 project. `src/dashboard/server/services/open-projects.ts` holds the open projects in memory
 (`listOpenProjects(nowMs)` answers `{ key, sinceMs }[]`); `project_personal` in `overdeck.db` holds the
-stars and the last use (`src/lib/overdeck/project-personal.ts`, the only door to the table). Everything
-is keyed by registry key. Nothing here asks another host for anything.
+stars, the last use and the sleep, `project_tags` the tags and `project_filters` the saved filters
+(`src/lib/overdeck/project-personal.ts`, the only door to the three tables). Everything is keyed by registry
+key. Nothing here asks another host for anything, with one exception: a note that opens a resting project
+(see "The page Projects, and projects that sleep" below).
 
 | Route | Scope | Body |
 | --- | --- | --- |
 | `GET /api/registered-projects/personal` | `read:state` | none |
 | `POST /api/registered-projects/personal/star` | `approve` | `{ key, starred }` |
 | `POST /api/registered-projects/personal/open` | `approve` | `{ page, seq, projects, used }` |
+| `POST /api/registered-projects/personal/change` | `approve` | `{ keys, change }`, 1 to 1000 keys |
+| `POST /api/registered-projects/personal/filters` | `approve` | `{ save: { name, condition, tags, text } }` or `{ remove: id }` |
 
-All three answer `{ stars, lastUsed, open }` for registered projects. A conversation agent's token holds
-`approve` too, so both writes also ask for a person's credential (`isPersonCredential`): a dashboard
+All answer `{ stars, lastUsed, open, asleep, tags, filters }` for registered projects; `change` adds `changed`,
+the keys that it changed. A conversation agent's token holds
+`approve` too, so all writes also ask for a person's credential (`isPersonCredential`): a dashboard
 session, a paired device or a paired phone. Every other credential gets 403.
 
 **What a page names.** A surface adds a claim while it is mounted (`useOpenClaim`,
@@ -4958,6 +4963,30 @@ is ignored. After a 401, 403 or 404 the page stops reporting until it loads agai
 The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
 (`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
 that calls a method it does not know.
+
+## The page Projects, and projects that sleep (PAN-7684)
+
+`/projects` (`pages/ProjectsPage.tsx`, `components/projects/`) lists every project of the deck. It joins what
+the dashboard knows anyway: the read model, the personal body, `GET /api/registered-projects/freshness` and
+`GET /api/registered-projects/news`. Each is one request for all projects, asks no other host, and is not sent
+again for a filter. The page makes no open claim, so 500 projects on it cause no check. `lib/projectFilter.ts` holds the filters, their
+order and their form in the address (`?show=needs-me&tag=payments&q=…`). The table mounts only the rows near
+the window, and keeps its order while the pointer or the focus is in it.
+
+**Several at once.** `useChangeProjects` (`lib/projectPersonal.ts`) sends one `change` for all selected keys, in
+one transaction on the server. Undo sends the opposite for `changed` only. No action there merges, closes or
+deletes.
+
+**Sleep.** `asleep` in the personal body is what the person said. Whether the project **rests**, that is, is left
+out of all periodic checks, is worked out by `src/dashboard/server/services/project-sleep.ts` and asked through
+`src/lib/projects/resting.ts`. `sleep` in the freshness body says both: null for an awake project, else since when,
+and in `stillRuns` what keeps it checked. The rule, every loop that uses it, and how the Deacon gets the list are in
+[GITHUB-STATE.md](GITHUB-STATE.md), "Sleeping projects (PAN-7684)".
+
+**Opening a resting project checks it once.** The note that names it looks at the sleep again and then starts the
+same refresh as **Refresh now**, without waiting for it, unless its facts are younger than 60 seconds. This is the
+one case in which an open note asks another host. Later notes find the project awake (`on-screen`) and ask
+nothing. The project rests again after the page is gone.
 
 ## What changed since you were there (PAN-7685)
 
