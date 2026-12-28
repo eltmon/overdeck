@@ -34,7 +34,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P6 | code | overdeck-landing:site/support/index.html | Nothing to remove. |
 | P7 | code | No table in the list below holds them; the sealed exceptions are `services/connect/src/integrations/account-store.ts` `integration_events` and `services/connect/src/inbox.ts` `inbox_events`. | Not on overdeck.ai, so nothing to remove. |
 | P8 | code | `docs/ANYWHERE-ARCHITECTURE.md`, `docs/SHARED-SESSIONS.md`, `docs/MCP-RELAY.md` | See the section of each feature. |
-| P9 | code | `configuration/harnesses.mdx`; Slack and Linear requests start such an agent on the machine: `docs/CONNECT-SERVICE.md` `What a message does` | Ask the provider; Overdeck has no copy on overdeck.ai. |
+| P9 | code | `configuration/harnesses.mdx`; Slack, Linear and Google Chat requests start such an agent on the machine: `docs/CONNECT-SERVICE.md` `What a message does` | Ask the provider; Overdeck has no copy on overdeck.ai. |
 | P10 | code | `services/account/migrations/0001_init.sql` `users` | `services/account/src/deletion.ts` `runDeletionJob` deletes the row. |
 | P11 | code | `services/account/migrations/0001_init.sql` `devices`, `services/account/src/devices.ts` `revokeDevice` | Removing a device marks it; the hourly cleanup deletes it later (see "How long we keep it"). |
 | P12 | code | `services/account/src/device-flow.ts` `requestPlace`, `services/account/migrations/0005_device_grant_place.sql` `device_grants`, `services/account/migrations/0012_sign_in_confirmation.sql` `sign_in_confirmations` | Deleted when the sign-in finishes, or by the hourly cleanup after it expires. |
@@ -134,7 +134,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P106 | code | `services/connect/src/push/apns.ts`, `services/connect/src/push/fcm.ts` | Nothing to remove. |
 | P107 | code | `services/account/src/billing/creem.ts` | Nothing to remove. |
 | P108 | code | `docs/TELEMETRY.md` | Nothing to remove. |
-| P109 | code | `services/connect/src/integrations/linear-api.ts`, `services/connect/src/integrations/slack-api.ts`, `services/connect/src/integrations/jira-api.ts`, `src/dashboard/server/services/linear-mirror-service.ts`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/jira-mirror-service.ts` | Nothing to remove. |
+| P109 | code | `services/connect/src/integrations/linear-api.ts`, `services/connect/src/integrations/slack-api.ts`, `services/connect/src/integrations/google-chat-rest.ts`, `services/connect/src/integrations/jira-api.ts`, `src/dashboard/server/services/linear-mirror-service.ts`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/jira-mirror-service.ts` | Nothing to remove. |
 | P142 | code | `src/dashboard/server/services/rally-client.ts` `addComment`, `src/lib/forge.ts` `createReviewArtifact` | Delete it there. |
 | P110 | code | `services/mcp-relay/src/gateway/mcp-forward.ts` | Nothing to remove. |
 | P111 | code | `docs/MCP-RELAY.md` `client IP`, `services/account/src/rate-limit.ts` `CF-Connecting-IP` | Nothing to remove. |
@@ -157,7 +157,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P128 | code | `services/account/src/maintenance.ts` `RETENTION.completedDeletionJobsMs`, `services/account/migrations/0001_init.sql` `deletion_jobs`, `services/account/src/mcp-hostnames.ts` `releaseHostnamesForUser`, `services/account/src/factory-teams.ts` `removeAccountFromOrgs`, `services/account/src/forget-accounts.ts` `forgetDeletedAccounts` | As the text says. |
 | P129 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine` | Deletes the connection. |
 | P130 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAllIntegrations`; [#7695](https://github.com/eltmon/overdeck/issues/7695) | The record can stay; the operator deletes it. |
-| P131 | code | `services/connect/src/integrations/install-base.ts` `allowlist` | Deletes your id and name from the allowlist. |
+| P131 | code | `services/connect/src/integrations/install-base.ts` `allowlist`, `services/connect/src/integrations/google-chat-install.ts` `chat_people` | Deletes your id and name from the allowlist; for Google Chat see P156. |
 | P132 | operator | Promise. | Nothing to remove. |
 | P133 | operator | Promise. | Nothing to remove. |
 | P134 | operator | Promise. Slack asks for it: https://docs.slack.dev/developer-policy | Nothing to remove. |
@@ -168,6 +168,26 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P139 | code | overdeck-landing:site/blog | Nothing to remove. |
 | P140 | code | `src/lib/mcp/relay/acme.ts` `LETS_ENCRYPT_DIRECTORY`, `GOOGLE_TRUST_SERVICES_DIRECTORY`, `services/account/src/mcp-hostnames.ts` `labelFromBytes` | Public certificate logs cannot be changed. |
 | P141 | code | `services/links/web/main.ts` `localStorage`, `services/links/web/open-flow.ts` | Clear the site data in your browser. |
+| P143 | code | `services/connect/src/integrations/install-base.ts` `install`, `allowlist`, `packages/contracts/src/connect.ts` `INTEGRATION_ALLOWLIST_MAX`, `services/connect/src/integrations/google-chat-install.ts` `install`, `services/connect/src/integrations/account-store.ts` `integration_installs` | `services/connect/src/integrations/google-chat-install.ts` `uninstall`, `wipe` and `services/connect/src/integrations/account-store.ts` `removeInstall` delete all of it. |
+| P144 | code | `services/connect/src/integrations/google-chat-install.ts` `noteSpace`, `chat_spaces`, `chat_people` | Deleted with the connection. |
+| P145 | code | `services/connect/src/integrations/google-chat-install.ts` `writeRoute`, `chat_routes`, `GoogleChatRouteHost`, `chat_route` | `services/connect/src/integrations/google-chat-install.ts` `clearRoutes`; what is left over: see P159. |
+| P146 | code | `services/connect/src/integrations/google-chat-api.ts` `readGooglePerson`, `services/connect/src/integrations/google-chat-install.ts` `install` (the token columns stay empty), `services/connect/src/integrations/google-chat-rest.ts` `GoogleTokenCache` | Nothing stored. |
+| P147 | code | `services/connect/src/integrations/account-store.ts` `integration_events`, `intake`, `packages/contracts/src/google-chat.ts` `googleChatForwardBody`, `googleChatThreadKey` | Deleted when the machine confirms them, or after the hold time. |
+| P148 | code | `services/connect/src/integrations/install-base.ts` `seen_deliveries`, `recordSeen`, `packages/contracts/src/google-chat.ts` `eventId` | Deleted at the next accepted event after 24 hours, or with the connection ([#7696](https://github.com/eltmon/overdeck/issues/7696)). |
+| P149 | code | `services/connect/src/integrations/google-chat-routes.ts` `googleChatEvents`, `spaceChanged`, `packages/contracts/src/google-chat.ts` `googleChatForwardBody` (it copies neither the email address nor the picture), `quotedTextOf` | The email address and the picture are never stored. |
+| P150 | code | `services/connect/src/integrations/google-chat-rest.ts` `listPeople`, `services/connect/src/integrations/google-chat-install.ts` `answerCall` | Never stored. |
+| P151 | code | `services/connect/src/integrations/google-chat-routes.ts` `deliver`, `services/connect/src/integrations/google-chat-install.ts` `event`, `answerCall`, `allowed` | Nothing to remove. |
+| P152 | operator | Promise; approved by the operator on 2026-12-28 together with every other new and changed Google Chat block (PAN-7720, answer `od-68005cd0`). Google asks for it: https://developers.google.com/workspace/workspace-api-user-data-developer-policy, "Limited use of user data" | Nothing to remove. |
+| P153 | code | `services/connect/src/integrations/account-store.ts` `intake`, `services/connect/src/seal.ts` `sealTo` | Nothing to remove. |
+| P154 | code | `services/connect/src/integrations/google-chat-install.ts` `chat`, `answerCall`, `services/connect/src/integrations/google-chat-rest.ts` `postMessage`, `updateMessage`, `services/connect/src/log.ts` `logFrame` | Never stored. |
+| P155 | code | `packages/contracts/src/connect.ts` `INTEGRATION_HOLD_MS`, `services/connect/src/integrations/account-store.ts` `expire`, `integrationAlarm` | An alarm deletes waiting messages. |
+| P156 | code | `services/connect/src/integrations/google-chat-install.ts` `event` (it refuses a person before `seenBefore`), `forgetChats`, `routeGone`, `refused`, `services/connect/src/integrations/install-base.ts` `seenBefore`, `allowlist`, `services/connect/src/integrations/account-store.ts` `INTEGRATION_STATE_TTL_MS`, `integration_states`, `purgeStates`; [#7696](https://github.com/eltmon/overdeck/issues/7696) | As the text says. |
+| P157 | code | `services/connect/src/integrations/account-store.ts` `integration-list`, `listInstalls` (every machine of the account), `integrationEvent` and `integration-chat` (the target machine only) | Nothing to remove. |
+| P158 | code | `services/connect/src/integrations/google-chat-install.ts` `uninstall`, `wipe`, `services/connect/src/integrations/account-store.ts` `removeInstall`, `docs/CONNECT-SERVICE.md` `Google Chat (PAN-7672)` | Deletes the connection, its allowlist, spaces, people, handled ids and waiting messages; for the exceptions see P159. |
+| P159 | code | `services/connect/src/integrations/account-store.ts` `removeInstall`, `services/connect/src/integrations/google-chat-install.ts` `clearRoutes`, `writeRoute`, `event`, `install`, `uninstall`, `services/connect/src/integrations/google-chat-routes.ts` `deliver`, `spaceChanged`; [#7794](https://github.com/eltmon/overdeck/issues/7794) | As the text says. A left-over id goes at the next accepted event 24 hours later, if the person connects again. |
+| P160 | code | `services/connect/src/integrations/google-chat-routes.ts` `googleChatEvents`, `services/connect/src/integrations/google-chat-install.ts` `answerCall`, `services/connect/wrangler.jsonc` `INTEGRATION_LIMIT` | Ends by itself. |
+| P161 | code | `services/connect/src/integrations/google-chat-routes.ts` `GOOGLE_CHAT_TEXT`, `answerOf`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/google-chat-relay.ts`, `src/dashboard/server/services/google-chat-asks.ts`, `src/dashboard/server/services/chat-ask-watch.ts` `startedBy`, `src/dashboard/server/services/chat-delegation.ts` `projectButtons`, `src/dashboard/server/services/factory-google-chat.ts` `googleChatPort` | Delete the messages in Google Chat. |
+| P162 | code | `src/dashboard/server/services/chat-request.ts` `envelopes`, `src/dashboard/server/services/factory-google-chat.ts` `earlierMessages` (no thread), `src/dashboard/server/services/chat-asks.ts` `deliverAnswer` | Ask the provider; Overdeck has no copy on overdeck.ai. |
 
 ## Terms of service
 
@@ -243,19 +263,19 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `meta` | Account Durable Object, `services/connect/src/directory-store.ts` | No personal data: counters and time windows. |
 | `inboxes` | Account Durable Object, `services/connect/src/inbox.ts` | P72 |
 | `inbox_events` | Account Durable Object, `services/connect/src/inbox.ts` | P25, P32 |
-| `integration_installs` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P36, P48, P62 |
-| `integration_states` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44 |
-| `integration_state_owners` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44 |
-| `integration_events` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P38, P50 |
-| `install` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P36, P48, P62 |
-| `allowlist` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P36, P48 |
-| `seen_deliveries` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P39, P51 |
+| `integration_installs` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P36, P48, P62, P143 |
+| `integration_states` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44, P156 |
+| `integration_state_owners` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44, P156 |
+| `integration_events` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P38, P50, P147 |
+| `install` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P36, P48, P62, P143 |
+| `allowlist` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P36, P48, P143 |
+| `seen_deliveries` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P39, P51, P148, P156 |
 | `slack_threads` | Install Durable Object, `services/connect/src/integrations/slack-install.ts` | P51, P57 |
 | `jira_meta` | Install Durable Object, `services/connect/src/integrations/jira-install.ts` | P62 |
-| `chat_routes` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
-| `chat_route` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
-| `chat_spaces` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
-| `chat_people` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
+| `chat_routes` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P145, P159 |
+| `chat_route` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P145, P159 |
+| `chat_spaces` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
+| `chat_people` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `room` | Room Durable Object, key `room` in `services/share/src/room.ts` (not an SQL table) | P84 |
 
 ## Findings
@@ -265,4 +285,4 @@ The code does less here than a reader would expect. The text says what the code 
 - [#7695](https://github.com/eltmon/overdeck/issues/7695): a removal that fails can leave the record of a connection, with the encrypted token.
 - [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event. For Slack threads that is only an accepted request from a channel: a direct message or a reply in an expired thread deletes nothing.
 - [#7697](https://github.com/eltmon/overdeck/issues/7697): a Linear connection that must be renewed keeps its names when Overdeck is removed inside Linear.
-- [#7672](https://github.com/eltmon/overdeck/issues/7672): Google Chat keeps the Google id and name of each connected person, their allowlist, the ids and names of their spaces, and the Google ids of people who wrote to Overdeck. The privacy policy needs a section on it, approved by the operator, before the service gets its Google secrets.
+- [#7794](https://github.com/eltmon/overdeck/issues/7794): a message, a click or a new connect at the moment of a Google Chat disconnect, or any takeover by another account, can leave a route, a handled id or the record behind.

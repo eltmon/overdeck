@@ -202,4 +202,63 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       expect(await screen.findByText('Showing only some of the people. Add anyone else with pan integrations allow <member id> --name <name>.')).toBeInTheDocument();
     });
   });
+
+  describe('on a Google Chat connection (PAN-7720)', () => {
+    const ADA: IntegrationInstallRow = { ...INSTALL, provider: 'google-chat', workspaceId: '1001', workspaceName: 'Ada Lovelace', installer: { id: '1001', name: 'Ada Lovelace' }, allowlist: [] };
+    const PEOPLE = { members: [{ id: '1001', name: 'Ada Lovelace', displayName: 'Ada Lovelace' }, { id: '1002', name: 'Bo', displayName: 'Bo' }], truncated: false };
+
+    it('allows a person with one POST to the google-chat path', async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(jsonResponse(200, String(url).endsWith('/members') ? PEOPLE : { installs: [ADA] })));
+      renderEditor(ADA);
+      expect(screen.getByText('Ada Lovelace (connected, always allowed)')).toBeInTheDocument();
+      expect(screen.getByText('0 of 200 people besides the connected person')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      await user.click(await screen.findByRole('button', { name: 'Allow Bo' }));
+
+      await waitFor(() => expect(onInstalls).toHaveBeenCalledTimes(1));
+      expect(postCalls().map(([url]) => url)).toEqual(['/api/anywhere/integrations/google-chat/1001/allowlist']);
+      expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [{ id: '1002', name: 'Bo' }], remove: [] });
+    });
+
+    it('says how to get people into an empty list, and reads it again when it opens again', async () => {
+      const user = userEvent.setup();
+      let people: unknown = { members: [], truncated: false };
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, people)));
+      renderEditor(ADA);
+      const add = screen.getByRole('button', { name: 'Add people' });
+
+      await user.click(add);
+      expect(await screen.findByText('Nobody to choose from yet. Add Overdeck to a Google Chat space and mention it there, then open this again.')).toBeInTheDocument();
+      expect(screen.queryByText('No member matches.')).toBeNull();
+      await user.click(add);
+      people = PEOPLE;
+      await user.click(add);
+      expect(await screen.findByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
+      expect(memberCalls()).toHaveLength(2);
+
+      // A list with people is kept for a minute.
+      await user.click(add);
+      await user.click(add);
+      expect(await screen.findByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
+      expect(memberCalls()).toHaveLength(2);
+      await user.type(screen.getByLabelText('Filter members'), 'zzz');
+      expect(screen.getByText('No member matches.')).toBeInTheDocument();
+    });
+
+    it('says where a cut list comes from, and names Google Chat on another machine', async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { ...PEOPLE, truncated: true })));
+      const { unmount } = renderEditor(ADA);
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      expect(await screen.findByText('Showing only some of the people, from the spaces where Overdeck was used last. For somebody else, mention Overdeck in a space with them, then open this again.')).toBeInTheDocument();
+      unmount();
+
+      renderEditor({ ...ADA, target: { thisMachine: false, label: 'laptop' } });
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      expect(screen.getByTestId('integration-members-elsewhere')).toHaveTextContent('Only laptop can read the Google Chat member list. Open Settings there to add people.');
+    });
+  });
 });
