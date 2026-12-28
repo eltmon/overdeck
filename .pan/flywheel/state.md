@@ -1487,3 +1487,8 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **A bound from the Flywheel can cost users something:** "no plain transfer" would have taken saved passwords from KDE users. Ask what a bound breaks for people who update.
 - **Numbers for the operator: proven or concluded?** I passed on "surely" for the double counted costs, only 1 percent was proven. Ask the finder for that before it goes out.
 - overdeck.ai deployed 14:53 from af0349054be; way back: account 8fa980f0-0c68-4d78-8e1c-898cf8aa46a4, connect f9b0b998-835d-46cf-84af-acad92fa8c74.
+- **0.102.2** (tag 3a3d7cdd4, 15:41; on npm 17:26): a real `npm install` prints 0 warnings. Highlights on GitHub now come from the changelog (`pan release notes --update vX.Y.Z`, #7851).
+- **Large downloads of agents go into the hourly home backup** (24 GB blocked it for hours, #7835). Touch `.nobackup` in the folder before the download.
+- **The processor of this computer reaches 90 degrees at a load of 1** (long limit already 72 W): the cooler is suspect. Few agents at once, no graphics card runs beside builds.
+- **A second dashboard read the real access file** and tried to close real tickets (#7850, merged). Test homes need their own access.
+- Sign-in codes of overdeck.ai live 15 minutes: load a fresh one at every tick while the operator is away.
