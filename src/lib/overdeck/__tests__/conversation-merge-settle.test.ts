@@ -173,6 +173,28 @@ describe('auto-settle on merge', () => {
     expect(await pass(NOW + 2 * MINUTE)).toEqual([]);
   });
 
+  it('leaves a conversation open whose snooze ended by itself after the merge, until the next PR is merged', async () => {
+    // Snoozed before the merge, and snoozed from the row that the merge had settled.
+    for (const name of ['before', 'from-settled']) merged(name);
+    snoozeConversation('before', NOW + MINUTE);
+    expect(await pass()).toEqual(['from-settled']);
+    snoozeConversation('from-settled', NOW + MINUTE);
+
+    const readTranscript = vi.fn();
+    expect((await runConversationSettlePass({ ...deps, readTranscript, now: () => NOW + 2 * MINUTE })).settled).toEqual([]);
+    expect(readTranscript).not.toHaveBeenCalled();
+
+    for (const name of ['before', 'from-settled']) link(name, 7700, NOW + 2 * MINUTE);
+    merge(7700, NOW + 3 * MINUTE);
+    expect((await pass(NOW + 4 * MINUTE)).sort()).toEqual(['before', 'from-settled']);
+  });
+
+  it('settles a conversation whose snooze had ended before the merge', async () => {
+    merged('lead');
+    snoozeConversation('lead', MERGED_AT - SECOND);
+    expect(await pass()).toEqual(['lead']);
+  });
+
   it('leaves a conversation that was opened by hand open, until the next PR is merged', async () => {
     merged('lead');
     expect(await pass()).toEqual(['lead']);
@@ -279,6 +301,7 @@ describe('what holds the settle', () => {
   it('a snooze, an opening by hand or an archive that arrives while the pass looks', async () => {
     const changes: Record<string, () => void> = {
       snoozed: () => snoozeConversation('snoozed', NOW + MINUTE),
+      'snooze-over': () => snoozeConversation('snooze-over', NOW - SECOND),
       opened: () => unsettleConversation('opened', NOW),
       archived: () => archiveConversation('archived'),
     };

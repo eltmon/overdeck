@@ -36,7 +36,7 @@ import { listPullRequestLinksForConversations } from './conversation-pull-reques
 import type { getCachedMessages } from './conversation-reads.js';
 import { autoSettlesOnMerge, listConversationTriage, listIdleClocks, type IdleClock } from './conversation-triage-store.js';
 import { settleMergedRoot, wakeSettledRoot } from './conversation-wake.js';
-import { isFinishNotice, wroteSince } from './conversation-wrote.js';
+import { isFinishNotice, wroteSince, type WroteAnswer } from './conversation-wrote.js';
 import { listConversations, type LegacyConversation } from './conversations.js';
 import { hasTypedMessageSince } from './message-origins.js';
 import { listPullRequestWatches } from './pull-request-watches.js';
@@ -50,7 +50,7 @@ interface Look {
   mtimeMs: number;
   sinceMs: number;
   ignore: ((text: string) => boolean) | undefined;
-  answer: 'person' | 'work' | null;
+  answer: WroteAnswer;
 }
 
 export type SettlePassLooks = Map<string, Look>;
@@ -110,14 +110,16 @@ function finishToSettleBy(
 ): number | null {
   const finished = finishedPullRequests(links);
   const finishedAtMs = finished?.[0]?.finishedAtMs;
-  if (finishedAtMs === undefined || (clock.idleResetAtMs !== null && clock.idleResetAtMs >= finishedAtMs) || issueNeedOf(links)) return null;
+  // The end of a snooze opens a thread, like an unsettle, but it writes nothing.
+  const openedAtMs = Math.max(clock.idleResetAtMs ?? 0, clock.snoozedUntilMs ?? 0);
+  if (finishedAtMs === undefined || openedAtMs >= finishedAtMs || issueNeedOf(links)) return null;
   return hasTypedMessageSince(members.map((member) => member.tmuxSession), finishedAtMs) ? null : finishedAtMs;
 }
 
 /** An unsettled thread that a merge may settle at all. `listConversations` leaves agents out already. */
-function mayMergeSettle(members: readonly LegacyConversation[], clock: IdleClock | undefined, nowMs: number): boolean {
+function mayMergeSettle(members: readonly LegacyConversation[], clock: IdleClock | undefined): boolean {
   const root = members[0]!;
-  return clock !== undefined && clock.settledAtMs === null && (clock.snoozedUntilMs === null || clock.snoozedUntilMs <= nowMs)
+  return clock !== undefined && clock.settledAtMs === null
     && !isFlywheelConversationName(root.name)
     && !members.some((member) => member.releasedTo || (member.forkStatus && member.forkStatus !== 'failed'));
 }
@@ -137,7 +139,7 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
 
   const clocks = listIdleClocks();
   const threads = [...groupByDisplayRoot(listConversations()).values()];
-  const open = threads.filter((members) => mayMergeSettle(members, clocks.get(members[0]!.name), now()));
+  const open = threads.filter((members) => mayMergeSettle(members, clocks.get(members[0]!.name)));
   const byMerge = threads.filter((members) => clocks.get(members[0]!.name)?.settleReason === 'merge');
   const linksByName = listPullRequestLinksForConversations([...open, ...byMerge].flatMap((members) => ownMembersOf(members).map((member) => member.name)));
   const linksOf = (members: readonly LegacyConversation[]) => ownMembersOf(members).flatMap((member) => linksByName.get(member.name) ?? []);
@@ -177,7 +179,7 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
   /** `wroteSince`, from the last look when nothing can have changed. */
   const wrote = async (
     conv: LegacyConversation, file: TranscriptFile, sinceMs: number, working: boolean, ignore?: (text: string) => boolean,
-  ): Promise<Look['answer']> => {
+  ): Promise<WroteAnswer> => {
     const last = looks.get(conv.name);
     if (!working && last && last.path === file.path && last.size === file.size && last.mtimeMs === file.mtimeMs
       && last.sinceMs === sinceMs && last.ignore === ignore) {
@@ -188,6 +190,7 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
       working, nowMs: now(), ...(ignore ? { ignore } : {}), ...(deps.readTranscript ? { read: deps.readTranscript } : {}),
     });
     looks.set(conv.name, { ...file, sinceMs, ignore, answer });
+    if (answer === 'unknown') log(`[settle-pass] ${conv.name} stays as it is: the part of its transcript that was read starts after ${new Date(sinceMs).toISOString()}`);
     return answer;
   };
 
@@ -197,7 +200,8 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
       try {
         const file = await transcriptOf(member, deps);
         if (file === null || file.mtimeMs <= settledAtMs) continue;
-        if (await wrote(member, file, settledAtMs + 1, await deps.isWorking(member, file.path)) === null) continue;
+        const answer = await wrote(member, file, settledAtMs + 1, await deps.isWorking(member, file.path));
+        if (answer === null || answer === 'unknown') continue;
       } catch (error) {
         log(`[settle-pass] ${member.name} could not be read: ${message(error)}`);
         continue;
@@ -225,6 +229,7 @@ export async function runConversationSettlePass(deps: SettlePassDeps): Promise<S
 
     for (const [member, file] of files) {
       if (file === null || file.mtimeMs < finishedAtMs) continue;
+      // 'unknown' holds the settle too.
       if (await wrote(member, file, finishedAtMs, false, isFinishNotice) !== null) return true;
     }
 

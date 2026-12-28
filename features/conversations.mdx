@@ -1677,11 +1677,11 @@ settles later. It stays open while one of these is true:
 - The issue of the merged PR needs somebody: it cannot close by itself, or its
   deployment failed. The row says which one. If the conversation is settled
   already, it comes back to Inbox.
-- It is snoozed until a later time.
+- It is snoozed, or its snooze ended after the last PR was merged or closed.
 
-A conversation you unsettle stays in Inbox until another PR of it is merged or
-closed. One that is already settled keeps its reason. Agent conversations and
-the Flywheel's own are never settled this way.
+A conversation you unsettle, or whose snooze ends, stays in Inbox until another
+PR of it is merged or closed. One that is already settled keeps its reason.
+Agent conversations and the Flywheel's own are never settled this way.
 
 Not yet shipped (tracked in [#3822](https://github.com/eltmon/overdeck/issues/3822)):
 GitLab merge request status, the Pull requests page, and search by PR number.

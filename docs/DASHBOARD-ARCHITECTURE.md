@@ -1280,8 +1280,9 @@ door that does not exist; a real record read door would be a separate change.
   - **Settle on merge:** a rule over stored facts, asked again in every pass, so a
     restart loses nothing. The questions, cheapest first; the first "no" ends it:
     the root may settle (not the Flywheel, not released, no fork in progress, not
-    settled or snoozed, `autoSettlesOnMerge`); every PR of the thread's own members
-    is finished, and the last one finished after `idle_reset_at`
+    settled, `autoSettlesOnMerge`); every PR of the thread's own members is finished,
+    and the last one finished after `idle_reset_at` and after `snoozed_until`, because
+    a snooze that ends by itself opens the thread too but writes nothing
     (`conversation-finished-prs.ts`; a PR linked after its finish does not count);
     no issue of them needs somebody; no stored message of a person since that
     finish; no member owns a PR watch; no member works, compacts or has a background

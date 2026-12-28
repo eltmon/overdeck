@@ -186,6 +186,17 @@ describe('runConversationSettlePass', () => {
     expect((await runConversationSettlePass(deps)).woken).toEqual(['broken']);
   });
 
+  it('asks a transcript whose read part starts too late once, says so once, and changes nothing', async () => {
+    create('lead');
+    settleConversation('lead', 'merge', SETTLED_AT);
+    noticeTurn('lead', 300);
+    const readTranscript = vi.fn(async () => ({ messages: [], workLog: [], historyStartOffset: 4_096 }) as never);
+    for (let i = 0; i < 2; i++) expect((await runConversationSettlePass({ ...deps, readTranscript })).woken).toEqual([]);
+    expect(readTranscript).toHaveBeenCalledTimes(1);
+    expect(deps.log).toHaveBeenCalledTimes(1);
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('starts after'));
+  });
+
   it('leaves a settle that was written while it looked', async () => {
     create('lead');
     settleConversation('lead', 'merge', SETTLED_AT);

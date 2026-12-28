@@ -136,9 +136,9 @@ describe('a transcript that cannot answer', () => {
   const window = (messages: object[], workLog: object[]) =>
     ({ working: false, nowMs: SINCE + MINUTE, read: vi.fn(async () => ({ messages, workLog, historyStartOffset: 4_096 })) as never });
 
-  it('throws when the window starts after the asked time and shows nothing', async () => {
-    await expect(wroteSince(member, SINCE, window([], [tool(SINCE + SECOND)]))).rejects.toThrow('starts after');
-    await expect(wroteSince(member, SINCE, window([], []))).rejects.toThrow('starts after');
+  it('is unknown when the window starts after the asked time and shows nothing', async () => {
+    expect(await wroteSince(member, SINCE, window([], [tool(SINCE + SECOND)]))).toBe('unknown');
+    expect(await wroteSince(member, SINCE, window([], []))).toBe('unknown');
   });
 
   it('answers when the window reaches back far enough, or shows a message', async () => {

@@ -23,6 +23,9 @@ export interface WroteMember {
   live: boolean;
 }
 
+/** 'unknown': the part of the transcript that was read starts after the asked moment. */
+export type WroteAnswer = 'person' | 'work' | 'unknown' | null;
+
 export interface WroteOptions {
   /** True while a turn of this member runs. */
   working: boolean;
@@ -41,10 +44,10 @@ export function isFinishNotice(text: string): boolean {
 
 /**
  * Who wrote since `sinceMs`, that millisecond included: a person, somebody
- * whose message started work, or nobody. Throws when the transcript cannot
- * answer; then the caller must change nothing.
+ * whose message started work, or nobody. Throws when the transcript cannot be
+ * read. Then, and for 'unknown', the caller must change nothing.
  */
-export async function wroteSince(member: WroteMember, sinceMs: number, options: WroteOptions): Promise<'person' | 'work' | null> {
+export async function wroteSince(member: WroteMember, sinceMs: number, options: WroteOptions): Promise<WroteAnswer> {
   if (hasTypedMessageSince([member.session], sinceMs)) return 'person';
   if (member.transcript === null) {
     if (member.live) throw new Error(`${member.session} is live but has no transcript`);
@@ -86,8 +89,5 @@ export async function wroteSince(member: WroteMember, sinceMs: number, options: 
   }
   if (work) return 'work';
 
-  if (historyStartOffset > 0 && !times.some((time) => time <= sinceMs)) {
-    throw new Error(`the part of ${member.transcript} that was read starts after ${new Date(sinceMs).toISOString()}`);
-  }
-  return null;
+  return historyStartOffset > 0 && !times.some((time) => time <= sinceMs) ? 'unknown' : null;
 }
