@@ -108,6 +108,7 @@ vi.mock('../../../lib/skill-packs/sources.js', () => ({
   listPacks: mocks.listPacks,
   packUpdateAvailable: mocks.packUpdateAvailable,
   packsHome: mocks.packsHome,
+  packExtractDir: (id: string, commit: string) => `/h/.overdeck/packs/${id}/${commit}`,
   readPackRegistry: mocks.readPackRegistry,
   writePackEntry: mocks.writePackEntry,
   getPack: mocks.getPack,
@@ -929,7 +930,7 @@ describe('pan skills pack', () => {
     await run('pack', 'list', '--json', '--offline');
     expect(JSON.parse(logs.join('\n'))).toEqual([{
       id: 'mattpocock', url: preview.url, ref: 'v1.2.3', commit: COMMIT, adapter: 'claude-plugin', cached: true,
-      license: 'MIT', skills: 2, notApplied: ['executables (1)', 'project-mutating skills (1)'],
+      path: `/h/.overdeck/packs/mattpocock/${COMMIT}`, license: 'MIT', skills: 2, notApplied: ['executables (1)', 'project-mutating skills (1)'],
     }]);
     expect(mocks.packUpdateAvailable).not.toHaveBeenCalled();
   });
@@ -940,7 +941,16 @@ describe('pan skills pack', () => {
     ]);
     mocks.packUpdateAvailable.mockResolvedValue('f'.repeat(40));
     await run('pack', 'list', '--json');
-    expect(JSON.parse(logs.join('\n'))[0]).toMatchObject({ cached: false, skills: 0, updateAvailable: 'f'.repeat(40) });
+    expect(JSON.parse(logs.join('\n'))[0]).toMatchObject({ cached: false, path: null, skills: 0, updateAvailable: 'f'.repeat(40) });
+  });
+
+  it('gives the directory of a cached pack in the JSON rows (PAN-7837)', async () => {
+    mocks.listPackCatalog.mockResolvedValue([
+      { id: 'stitch', url: 'https://example.com/s', ref: 'main', commit: COMMIT, adapter: 'plain', cached: true, manifest: null },
+    ]);
+    mocks.listPacks.mockResolvedValue([]);
+    await run('pack', 'list', 'stitch', '--json', '--offline');
+    expect(JSON.parse(logs.join('\n'))).toMatchObject([{ id: 'stitch', path: `/h/.overdeck/packs/stitch/${COMMIT}` }]);
   });
 
   it('prints the known packs not added and the group add command when no packs are registered (PAN-5540)', async () => {

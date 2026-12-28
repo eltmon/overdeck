@@ -609,7 +609,7 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
 /** `query` (PAN-7837) searches as the Skills page and `list_skill_packs` do: id, name, maker, alias or skill. */
 export async function skillsPackListCommand(query: string | undefined, options: PackListOptions): Promise<void> {
   const [
-    { packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels },
+    { packExtractDir, packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels },
     { listAvailablePacks, formatAvailablePackLines }, { searchAvailablePacks },
   ] = await Promise.all([
     import('../../lib/skill-packs/sources.js'),
@@ -629,6 +629,8 @@ export async function skillsPackListCommand(query: string | undefined, options: 
     commit: pack.commit,
     adapter: pack.adapter,
     cached: pack.cached,
+    // PAN-7837: where a harness that loads no packs reads the skill files.
+    path: pack.cached ? packExtractDir(pack.id, pack.commit) : null,
     license: pack.manifest?.license ?? null,
     skills: pack.manifest?.skills.length ?? 0,
     notApplied: pack.manifest ? notAppliedLabels(pack.manifest.capabilities) : [],

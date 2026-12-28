@@ -94,7 +94,7 @@ npm link   # or: node dist/cli/index.js install
 - **mkcert** - For HTTPS certificates (recommended)
 - **Linear API key** - For issue tracking integration
 - **Task commands (`pan task`)** - Read and update the xBRIEF checklist through Overdeck's built-in task state door.
-- **Google Stitch MCP** - For AI-powered UI design integration
+- **Google Stitch** - AI-powered UI design, through the `stitch` skill pack and a Stitch API key
 
 ### Platform Support
 

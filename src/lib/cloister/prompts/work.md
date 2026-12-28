@@ -149,7 +149,7 @@ The planning agent created UI designs using Google Stitch. Use these assets:
 {{STITCH_DESIGNS}}
 
 **To convert Stitch designs to React:**
-- Use `/stitch-react-components` skill with the Project/Screen IDs above
+- Use `/stitch:react-components` with the Project/Screen IDs above; when it is not loaded, start with `/stitch-setup`
 - Or check if DESIGN.md already exists for styling guidelines
 {{/STITCH_DESIGNS}}
 
