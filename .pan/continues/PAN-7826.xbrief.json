@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7826",
   "created": "2026-12-28T18:20:26.852Z",
-  "updated": "2026-12-28T18:27:03.925Z",
+  "updated": "2026-12-28T18:29:02.955Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-28T18:26:57.357Z"
     },
     "settings-landing": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7826",
-      "claimedAt": "2026-12-28T18:27:03.924Z"
+      "claimedAt": "2026-12-28T18:27:03.924Z",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "settings-landing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:29:02.955Z"
     }
   }
 }
