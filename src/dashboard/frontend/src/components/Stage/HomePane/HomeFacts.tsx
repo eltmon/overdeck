@@ -1,5 +1,5 @@
 import { countNeedsYou } from '@overdeck/contracts'
-import { keptWords, SCAN_WORDS } from '../../CommandDeck/projectScan'
+import { keptWords, SCAN_WORDS, type ProjectScanGap } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import type { GapAge } from '../../../lib/projectFreshness'
@@ -47,9 +47,9 @@ export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
   /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
-  needsYouGap?: 'waiting' | 'failed'
+  needsYouGap?: Exclude<ProjectScanGap, 'deferred'>
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
-  inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed'; keptAt?: string }
+  inReview: { count: number; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
   /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
   gap?: GapAge | null
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }

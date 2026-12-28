@@ -43,7 +43,7 @@ describe('ProjectFreshnessLine (PAN-7680)', () => {
     expect(screen.getByText('main changed 35 minutes ago')).toBeInTheDocument()
     const { title } = screen.getByTestId('project-freshness')
     expect(title).toContain('Repositories: o/a, o/b')
-    expect(title).toContain('because you starred it. Overdeck does not use this pace yet.')
+    expect(title).toContain('Details are read every 30 minutes, because you starred it. Opening the project reads them at once.')
   })
 
   it('marks what could not be checked', async () => {

@@ -325,7 +325,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
-  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`. A
+  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`; for a
+  project that is not read on purpose its text says why (PAN-7681). A
   cold snapshot whose gather failed because the forge did not answer (rate
   limit, 429/5xx, timeout, network error: reason `forge_transient`) also
   returns 503, with `Retry-After: 30`; the project's next periodic refresh
@@ -351,15 +352,18 @@ project whose repository the pulse did not confirm yet fails at first, and is sc
 confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
-parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
+parameter the body stays the plain list, for tabs opened before an update. A `waiting` project that is not read on
+purpose, because nothing is under way in it and it is not due, has `deferred: true` beside it (PAN-7681). A page
+that opens it reads it at once, so the page does not poll for it. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
-"loading" or "not known" for it, never a zero.
+"loading", "not read yet" (deferred) or "not known" for it, never a zero. The picker shows the age or "idle" for a
+deferred project instead.
 
 **The list from before the start (PAN-7251).** After every full scan of a project `keepProjectList()`
 (`services/resource-kept-list.ts`) stores its rows in `cache.db`. Until the project's first full scan after a
 start, a reader that asks with `?scan=1&kept=1` gets these rows at once, each marked `kept`, and
 `scan.projects[<key>].keptAt` has the time of that scan. The pages show them as "as of 06:12, being checked"
-(`keptWords`); the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
+(`keptWords`), or "read again when you open it" for a deferred project; the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
 A row of a live agent wins over the old one. A scan that could not read the pipeline data neither removes the old
 rows ("could not be checked") nor overwrites the stored ones. A kept row has no derived state, agent, session,
 container or conversation, so no merge, close or "needs you" can follow from it, and `pipeline-helpers.ts` never

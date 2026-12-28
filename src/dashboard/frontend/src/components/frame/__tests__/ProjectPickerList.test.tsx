@@ -167,6 +167,16 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
     expect(words).toEqual({ Busy: '1 working', Old: 'checked 5 hours ago', Never: 'never checked', Broken: 'not checked', Fresh: 'idle', Scan: 'loading' });
   });
 
+  it('shows the age or "idle" for a project that was not read on purpose (PAN-7681)', () => {
+    const asOf = Date.now();
+    const known = (key: string, gap: 'old' | null, at: number) => ({ key, repositories: [], gap, plan: null, facts: { issues: { at, failure: null } } });
+    renderList([{ ...project('Old'), scan: 'deferred' }, { ...project('Fresh'), scan: 'deferred' }], {
+      freshness: { asOf, projects: [known('old', 'old', asOf - 5 * 3_600_000), known('fresh', null, asOf)] },
+    });
+    expect(screen.getByTestId('project-status-Old')).toHaveTextContent('checked 5 hours ago');
+    expect(screen.getByTestId('project-status-Fresh')).toHaveTextContent('idle');
+  });
+
   it('renders no rows and no text for an empty project list', () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>

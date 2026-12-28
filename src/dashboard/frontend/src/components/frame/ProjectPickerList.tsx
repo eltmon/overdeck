@@ -86,9 +86,9 @@ function useProjectStatusWords(projects: readonly ProjectData[]): (project: Proj
   const byKey = new Map(freshness.projects.map((project) => [project.key, project]));
   return (project) => {
     const word = projectStatusWord(working.get(project.key) ?? 0, inReview[project.key] ?? 0);
-    // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
+    // PAN-7251: "idle" is a claim; make it only for a project that was scanned, or in which nothing is under way (PAN-7681).
     if (word !== 'idle') return word;
-    if (project.scan) return SCAN_WORDS[project.scan].short;
+    if (project.scan && project.scan !== 'deferred') return SCAN_WORDS[project.scan].short;
     // PAN-7680: nor for one that was not checked lately.
     const age = gapAge(byKey.get(project.key), freshness.nowMs);
     return age ? age.failed ? 'not checked' : age.checked : word;

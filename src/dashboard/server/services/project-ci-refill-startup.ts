@@ -1,5 +1,5 @@
 import { startProjectCiRefill } from '../../../lib/overdeck/project-ci-fill.js';
-import { detailsPlan } from './details-plan.js';
+import { detailsPlan } from './current-details-plan.js';
 import { pushedSuites } from './github-wait/commit-ring.js';
 import { lastProjectCi, readProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';

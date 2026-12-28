@@ -39,6 +39,7 @@ import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
 import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
+import type { ProjectScanGap } from '../CommandDeck/projectScan'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
 import { navigateToUsage } from '../usage/navigateToUsage'
@@ -73,7 +74,7 @@ export interface ProjectHomeProps {
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
-  scan?: 'waiting' | 'failed'
+  scan?: ProjectScanGap
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string
   api: StageApi

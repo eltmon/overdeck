@@ -10,7 +10,8 @@ import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
-import { createDetailsPlan, setDetailsPlan, type DetailsPlan } from './details-plan.js';
+import { setDetailsPlan } from './current-details-plan.js';
+import { createDetailsPlan, type DetailsPlan } from './details-plan.js';
 import { listOpenProjects, onProjectOpened } from './open-projects.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import {

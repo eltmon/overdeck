@@ -7,7 +7,8 @@ vi.mock('../repository-facts.js', () => ({
 
 import type { LocalPullRequest } from '../../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import { createDetailsPlan, detailsPlan, setDetailsPlan, type DetailsPlan, type DetailsPlanDeps } from '../details-plan.js';
+import { detailsPlan, setDetailsPlan } from '../current-details-plan.js';
+import { createDetailsPlan, type DetailsPlan, type DetailsPlanDeps } from '../details-plan.js';
 import type { RepositoryDecisions } from '../repository-facts.js';
 
 const SECOND = 1_000;

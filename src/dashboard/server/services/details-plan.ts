@@ -40,7 +40,7 @@ export interface DetailsPlan {
   /** Whether the warm-up gathers it, although no agent runs in it. */
   wantedAtStart(project: ProjectConfig): boolean;
   /** Not gathered since the start, on purpose. */
-  isDeferred(project: ProjectConfig): boolean;
+  isDeferred(project: Pick<ProjectConfig, 'path'>): boolean;
   /** Whether GitHub may be asked for the CI runs of its main branch: for a `pace` project once after each gather. */
   mayAskCi(projectKey: string): boolean;
   noteCiStored(projectKey: string): void;
@@ -184,15 +184,4 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
       return taken;
     },
   };
-}
-
-let current: DetailsPlan | null = null;
-
-/** Null while the details are not started, and in a peer dashboard. */
-export function detailsPlan(): DetailsPlan | null {
-  return current;
-}
-
-export function setDetailsPlan(plan: DetailsPlan | null): void {
-  current = plan;
 }

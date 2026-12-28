@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
-import { setDetailsPlan, type DetailsPlan } from '../details-plan.js';
+import { setDetailsPlan } from '../current-details-plan.js';
+import type { DetailsPlan } from '../details-plan.js';
 import { _resetOpenProjectsForTests, noteOpenProjects } from '../open-projects.js';
 import { keepLastProjectCi } from '../github-wait/project-ci-view.js';
 import {

@@ -32,7 +32,7 @@ vi.mock('../resource-warm-up.js', () => ({ startResourceWarmUp: h.warmUp }));
 
 import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import { detailsPlan } from '../details-plan.js';
+import { detailsPlan } from '../current-details-plan.js';
 import { _resetOpenProjectsForTests, noteOpenProjects } from '../open-projects.js';
 import { READ_LATELY_MS, startProjectDetails } from '../project-details.js';
 import { noteProjectScanEnded, resetProjectScansForTests } from '../resource-first-list.js';

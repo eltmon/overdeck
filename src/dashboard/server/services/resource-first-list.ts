@@ -28,6 +28,8 @@ export interface ProjectScan {
   scannedAt: string | null;
   /** The list has rows from this earlier scan, not checked since the start (`resource-kept-list.ts`). */
   keptAt?: string;
+  /** Only beside `waiting`: not read since the start on purpose, because nothing is under way in it (PAN-7681). */
+  deferred?: true;
 }
 
 export interface ResourceScan {
@@ -75,12 +77,13 @@ export function buildResourceScan(
   projects: readonly ProjectLike[],
   scannedAtMs: (projectPath: string) => number | null,
   keptAt: (projectPath: string) => string | null = () => null,
+  isDeferred: (projectPath: string) => boolean = () => false,
 ): ResourceScan {
   const states = projects.map(({ key, config }): [string, ProjectScan] => {
     const state = scans.get(config.path) ?? 'waiting';
     const at = state === 'ready' ? scannedAtMs(config.path) : null;
     const from = state === 'ready' ? null : keptAt(config.path);
-    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }) }];
+    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }), ...(state === 'waiting' && isDeferred(config.path) ? { deferred: true as const } : {}) }];
   });
   return { complete: states.every(([, scan]) => scan.state === 'ready'), projects: Object.fromEntries(states) };
 }
