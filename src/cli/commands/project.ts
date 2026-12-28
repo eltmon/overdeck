@@ -29,6 +29,7 @@ import {
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
+import { projectHomeCommand } from './project-home.js';
 import { projectSharePrefixCommand } from './project-share-prefix.js';
 import { projectStatusOwnerCommand, TRACKER_LABEL as STATUS_OWNER_TRACKER_LABEL } from './project-status-owner.js';
 import { projectStatusOwner, projectStatusOwnerTracker } from '../../lib/tracker/status-owner.js';
@@ -873,4 +874,13 @@ export function registerProjectCommands(command: Command): void {
     .description('Let a project use the Jira, Linear or Rally issue prefix of another project')
     .option('--switch-tracker', 'Also when the project reads its issues elsewhere today')
     .action(projectSharePrefixCommand);
+
+  command
+    .command('home [tickets...]')
+    .description('List or choose the home project of tickets whose issue prefix several projects share')
+    .option('--book <id>', 'Also the tickets of an order book that have no home project')
+    .option('--project <key>', 'The project of the order book, when it is not the one of this folder')
+    .option('--suggested', 'Save the suggested home of each ticket that has a suggestion')
+    .option('--json', 'Output as JSON')
+    .action(projectHomeCommand);
 }

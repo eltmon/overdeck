@@ -5,11 +5,12 @@
  * instead of guessing from the issue store alone.
  */
 
+import { issueHomeStatus } from '../../../lib/issue-home.js';
 import { extractPrefix } from '../../../lib/issue-id.js';
 import type { OrderIssueSources, OrderIssueTracker, OrderProjectRef } from '../../../lib/orders/issue-sources.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
-import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
+import { prefixFactsForIssue, projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { resolveGitHubIssue as liveResolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { missingIssueFailureKind as liveMissingIssueFailureKind } from './issue-title-fallback.js';
 import { projectTrackerType as liveProjectTrackerType, resolveProjectTracker as liveResolveProjectTracker } from './project-tracker.js';
@@ -24,6 +25,7 @@ export interface OrderIssueSourcesDeps {
   projectTrackerType: typeof liveProjectTrackerType;
   /** The project's `.pan/` directory (PAN-6943), used by `workPlanDirOf`. */
   projectPanDir: (config: ProjectConfig) => string;
+  homeStatus: typeof issueHomeStatus;
 }
 
 const liveDeps: OrderIssueSourcesDeps = {
@@ -34,6 +36,7 @@ const liveDeps: OrderIssueSourcesDeps = {
   missingIssueFailureKind: liveMissingIssueFailureKind,
   projectTrackerType: liveProjectTrackerType,
   projectPanDir: (config) => getProjectPanPaths(config.path).panDir,
+  homeStatus: issueHomeStatus,
 };
 
 function projectRef(key: string, config: ProjectConfig): OrderProjectRef {
@@ -115,7 +118,11 @@ export function createOrderIssueSources(
     if (book && prefix && projectIssuePrefixes(book.key, book.config).includes(prefix)) {
       return projectRef(book.key, book.config);
     }
-    return workProjectOf(issueId);
+    const work = workProjectOf(issueId);
+    if (work) return work;
+    // PAN-7807: every project of a shared prefix has the same tracker, so a ticket without a home still has one.
+    const facts = d.homeStatus(issueId).kind === 'missing' ? prefixFactsForIssue(issueId) : null;
+    return facts ? projectRef(facts.key, facts.project) : null;
   }
 
   function trackerOf(issueId: string): OrderIssueTracker {
@@ -140,6 +147,7 @@ export function createOrderIssueSources(
     ownerOf,
     workProjectOf,
     workPlanDirOf,
+    homeStatusOf: d.homeStatus,
     trackerOf,
     lookupFailure: (issueId) => d.missingIssueFailureKind(issueId),
   };

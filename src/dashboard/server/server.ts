@@ -130,6 +130,7 @@ import { archMapsRouteLayer } from './routes/arch-maps.js'
 import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
+import { issueHomesRouteLayer } from './routes/issue-homes.js'
 import { issueMembersRouteLayer } from './routes/issue-members.js'
 import { ticketWorkRouteLayer } from './routes/tickets.js'
 import { epicsRouteLayer } from './routes/epics.js'
@@ -718,6 +719,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   costsDigestRouteLayer,
   issueWorkspaceRouteLayer,
   issueMembersRouteLayer,
+  issueHomesRouteLayer,
   ticketWorkRouteLayer,
   epicsRouteLayer,
   displayCurrencyRouteLayer,

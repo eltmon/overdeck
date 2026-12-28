@@ -9,7 +9,7 @@
 import { extractPrefix } from '../../../lib/issue-id.js';
 import { isDeliberate } from '../../../lib/network/network-call.js';
 import { homeOfSharedTicket } from '../../../lib/project-tracker-type.js';
-import { resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from '../../../lib/projects.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
 
 export interface PolledProject {
@@ -35,6 +35,18 @@ export interface TrackerPoll<Row extends TrackerPollRow> {
   onFailure: (key: string, message: string) => void;
 }
 
+function rowUnder<Row extends TrackerPollRow>(source: 'jira' | 'rally', row: Row, home: ResolvedProject | null): Row {
+  const prefix = extractPrefix(String(row.identifier))!;
+  const { key, name } = home ? { key: home.projectKey, name: home.projectName } : { key: prefix, name: prefix };
+  return { ...row, project: { ...(row.project as object), id: `${source}-${key}`, name } };
+}
+
+/** The row under the home of its ticket, or under its prefix without one; unchanged when no projects share the prefix. */
+export function rowAtSharedHome<Row extends TrackerPollRow>(source: 'jira' | 'rally', row: Row): Row {
+  const home = homeOfSharedTicket(String(row.identifier));
+  return home === undefined ? row : rowUnder(source, row, home);
+}
+
 /** `leftOut`: the keys of the projects whose place was not read, because they all rest. */
 export async function pollTrackerPlaces<Row extends TrackerPollRow>(poll: TrackerPoll<Row>): Promise<{ rows: Row[]; failures: unknown[]; leftOut: string[] }> {
   const { source, known } = poll;
@@ -48,11 +60,9 @@ export async function pollTrackerPlaces<Row extends TrackerPollRow>(poll: Tracke
     /** The row under the home of its ticket; unchanged when one project has the prefix and read it. */
     const atHome = (row: Row): Row => {
       const id = String(row.identifier);
-      const shared = homeOfSharedTicket(id);
-      const own = shared === undefined && sharers.length > 1 ? resolveProjectFromIssueSync(id) : shared;
-      if (own === undefined || (own === null && shared === undefined)) return row;
-      const { key, name } = own ? { key: own.projectKey, name: own.projectName } : { key: prefixOf(row)!, name: prefixOf(row)! };
-      return { ...row, project: { ...(row.project as object), id: `${source}-${key}`, name } };
+      if (sharers.length < 2 || homeOfSharedTicket(id) !== undefined) return rowAtSharedHome(source, row);
+      const own = resolveProjectFromIssueSync(id);
+      return own ? rowUnder(source, row, own) : row;
     };
     const keep = () => {
       const ids = new Set(sharers.map(({ key }) => `${source}-${key}`));

@@ -14,18 +14,19 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { basename } from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { basename, dirname } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
 
 import { getForgeAdapter } from './forge.js';
 import { extractPrefix } from './issue-id.js';
-import { forgetStoredHome, homeWorkspacePath, listNames, missingHomeText, readStoredHome } from './issue-home-record.js';
+import { forgetStoredHome, homeWorkspacePath, issueMembersDir, listNames, missingHomeText, readStoredHome } from './issue-home-record.js';
 import { getIssueDraftPath } from './pan-dir/drafts.js';
 import { findSpecByIssue } from './pan-dir/specs.js';
 import { resolveConfiguredRepos, type ResolvedProjectRepo } from './project-repos.js';
-import { getProjectSync, listProjectsSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
+import { getIssuePrefix, getProjectSync, listProjectsSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
 import {
   IssueHomeMissingError,
   normalizeRepoPath,
@@ -78,6 +79,51 @@ export function requireIssueHome(issueId: string): ResolvedProject | null {
   const status = issueHomeStatus(issueId);
   if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
   return status.kind === 'home' ? status.project : null;
+}
+
+export interface SharedPrefixHomes {
+  /** Upper-case prefix → the projects that share it. A prefix of one project has no entry. */
+  shared: Record<string, Array<{ key: string; name: string }>>;
+  /** Upper-case ticket → the key of its home, for each ticket of those prefixes that has one. */
+  homes: Record<string, string>;
+}
+
+/** The folder's entries; none when it does not exist. */
+async function namesIn(dir: string): Promise<string[]> {
+  try {
+    return await readdir(dir);
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return [];
+    throw error;
+  }
+}
+
+/** Every shared prefix and every known home of its tickets: a stored one, or the one that a workspace gives. */
+export async function sharedPrefixHomes(): Promise<SharedPrefixHomes> {
+  const claimants = new Map<string, Claimant[]>();
+  for (const { config } of listProjectsSync()) {
+    for (const prefix of [getIssuePrefix(config), ...(config.issue_prefixes ?? [])]) {
+      if (!prefix || claimants.has(prefix.toUpperCase())) continue;
+      const sharers = projectsForPrefix(prefix);
+      if (sharers.length > 1) claimants.set(prefix.toUpperCase(), sharers);
+    }
+  }
+  const shared = Object.fromEntries([...claimants].map(([prefix, sharers]) => [prefix, sharers.map(({ key, config }) => ({ key, name: config.name }))]));
+  if (claimants.size === 0) return { shared, homes: {} };
+
+  const workspaceDirs = new Set([...claimants.values()].flat().map(({ config }) => dirname(homeWorkspacePath(config, 'x'))));
+  const [records, ...workspaces] = await Promise.all([issueMembersDir(), ...workspaceDirs].map(namesIn));
+  const tickets = new Set([
+    ...records!.flatMap((name) => (name.endsWith('.json') ? [name.slice(0, -'.json'.length)] : [])),
+    ...workspaces.flat().flatMap((name) => (name.startsWith('feature-') ? [name.slice('feature-'.length)] : [])),
+  ].map((id) => id.toUpperCase()));
+  const homes: Record<string, string> = {};
+  for (const id of tickets) {
+    if (!claimants.has(extractPrefix(id) ?? '')) continue;
+    const home = resolveProjectFromIssueSync(id);
+    if (home) homes[id] = home.projectKey;
+  }
+  return { shared, homes };
 }
 
 export type MissingIssueHome = Pick<Extract<IssueHomeStatus, { kind: 'missing' }>, 'sharers' | 'message'>;

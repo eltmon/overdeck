@@ -21,7 +21,7 @@ vi.mock('../forge.js', async (importOriginal) => ({
 
 mkdirSync(home, { recursive: true });
 const { invalidateProjectsConfigCache, resolveProjectFromIssueSync } = await import('../projects.js');
-const { IssueHomeRefusedError, issueHomeStatus, missingHomeForOutside, requireIssueHome, setIssueHome, storeWorkspaceHome, suggestIssueHome } = await import('../issue-home.js');
+const { IssueHomeRefusedError, issueHomeStatus, missingHomeForOutside, requireIssueHome, setIssueHome, sharedPrefixHomes, storeWorkspaceHome, suggestIssueHome } = await import('../issue-home.js');
 const { hasRegisteredMembers, readIssueMembersSync, reserveIssueMembers, resolveIssueHome } = await import('../workspace-manager/issue-members.js');
 
 const KEYS = ['analytics', 'assistant', 'monolith', 'shared-lib'] as const;
@@ -209,6 +209,29 @@ describe('storeWorkspaceHome', () => {
     writeProjects(['assistant']);
     await storeWorkspaceHome('ACME-3', checkout('assistant'));
     expect(() => record()).toThrow(/ENOENT/);
+  });
+});
+
+describe('sharedPrefixHomes', () => {
+  it('lists the shared prefixes with the stored homes and those that a workspace gives', async () => {
+    writeProjects(['analytics', 'monolith'], `  alone:\n    name: Alone\n    path: ${checkout('assistant')}\n    issue_prefix: SOLO\n`);
+    await setIssueHome('ACME-1', 'monolith');
+    mkdirSync(workspaceOf('analytics'), { recursive: true }); // ACME-3
+    mkdirSync(join(checkout('analytics'), 'workspaces', 'feature-pan-9'), { recursive: true });
+    mkdirSync(join(checkout('analytics'), 'workspaces', 'scratch'), { recursive: true });
+    // The home of ACME-4 left the prefix, so ACME-4 has none.
+    writeFileSync(join(home, 'issue-members', 'acme-4.json'), JSON.stringify({ version: 1, issue: 'ACME-4', home: 'shared-lib', members: [] }));
+
+    expect(await sharedPrefixHomes()).toEqual({
+      shared: { ACME: [{ key: 'analytics', name: 'analytics app' }, { key: 'monolith', name: 'monolith app' }] },
+      homes: { 'ACME-1': 'monolith', 'ACME-3': 'analytics' },
+    });
+  });
+
+  it('is empty when no prefix is shared', async () => {
+    writeProjects(['monolith']);
+    mkdirSync(workspaceOf('monolith'), { recursive: true });
+    expect(await sharedPrefixHomes()).toEqual({ shared: {}, homes: {} });
   });
 });
 

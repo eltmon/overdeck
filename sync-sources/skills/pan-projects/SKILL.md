@@ -133,6 +133,17 @@ pan project share-prefix analytics ACME --switch-tracker   # also when analytics
 
 Use this when the tickets of one Jira, Linear or Rally project belong to several repositories, each a registered project. The command copies the tracker, the Jira site or Rally project and the status owner from the project that has the prefix. Tickets that project already works on (a workspace, a draft or a spec) keep it as their home. Every other ticket needs a home before work can start. GitHub and GitLab prefixes are refused, because their issue numbers belong to one repository. `pan project add --tracker jira --linear-team ACME` does the same for a new project.
 
+### Choose the Home Project of Tickets (PAN-7807)
+
+```bash
+pan project home ACME-1 ACME-3                       # list the home, the sharing projects and a suggestion
+pan project home ACME-1=analytics ACME-3=monolith    # choose homes
+pan project home --book <book-id>                    # the tickets of an order book that have no home
+pan project home --book <book-id> --suggested        # save the suggested homes of those tickets
+```
+
+A ticket of a shared prefix runs in one project, its home. Without a home nothing starts for it. The command needs the running dashboard, never asks a question, and exits 1 when a ticket was refused. Add `--json` for one JSON document, and `--project <key>` when the order book belongs to another project than the current folder. A suggestion rests on a workspace, a branch, a draft, a spec or a label in exactly one of the projects. A home cannot be changed while the ticket has a workspace, a branch, an open pull request or attached projects in another one.
+
 ## Project Requirements
 
 For a project to work well with Overdeck:
