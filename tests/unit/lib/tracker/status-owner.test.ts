@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
+import { invalidateProjectsConfigCache, loadProjectsConfigSync, PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
 import {
+  projectStatusOwner,
   setProjectStatusOwner,
   StatusOwnerUnsupportedError,
   trackerOwnsStatus,
@@ -21,6 +22,7 @@ describe('status-owner', () => {
 
   function writeProjects(yaml: string) {
     writeFileSync(PROJECTS_CONFIG_FILE, yaml, 'utf-8');
+    invalidateProjectsConfigCache();
   }
 
   describe('trackerOwnsStatus', () => {
@@ -227,6 +229,36 @@ projects:
 
     it('throws for an unknown project key', async () => {
       await expect(setProjectStatusOwner('nope', 'tracker')).rejects.toThrow('Unknown project: nope');
+    });
+  });
+
+  // PAN-7807: the status owner is a fact of the prefix, not of one project or ticket.
+  describe('a prefix that several projects share', () => {
+    const shared = (owners: Array<'tracker' | undefined>) => writeProjects(`projects:\n${owners.map((owner, i) => `
+  app${i}:
+    name: App ${i}
+    path: /p/app${i}
+    tracker: jira
+    github_repo: acme/app${i}
+    issue_prefix: ACME
+${owner ? '    status_owner: tracker\n' : ''}`).join('')}`);
+
+    it('leaves every ticket to the tracker when one project says so, also a homeless one', () => {
+      shared([undefined, 'tracker']);
+      expect(trackerOwnsStatus('ACME-3')).toBe(true);
+      const { projects } = loadProjectsConfigSync();
+      expect(projectStatusOwner('app0', projects['app0']!)).toBe('tracker');
+      shared([undefined, undefined]);
+      expect(trackerOwnsStatus('ACME-3')).toBe(false);
+    });
+
+    it('is set and unset for all of them at once', async () => {
+      shared([undefined, undefined]);
+      await setProjectStatusOwner('app1', 'tracker');
+      expect(Object.values(loadProjectsConfigSync().projects).map((project) => project.status_owner)).toEqual(['tracker', 'tracker']);
+      await setProjectStatusOwner('app0', 'overdeck');
+      expect(Object.values(loadProjectsConfigSync().projects).map((project) => project.status_owner)).toEqual([undefined, undefined]);
+      expect(trackerOwnsStatus('ACME-3')).toBe(false);
     });
   });
 });

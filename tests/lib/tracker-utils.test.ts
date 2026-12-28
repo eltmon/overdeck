@@ -16,10 +16,12 @@ vi.mock('../../src/lib/projects.js', () => ({
   loadProjectsConfig: vi.fn(),
   loadProjectsConfigSync: vi.fn(),
   getIssuePrefix: (config: any) => config?.issue_prefix,
+  // PAN-7807: the home of a ticket of a shared prefix; each test sets it.
+  resolveProjectFromIssueSync: vi.fn(() => null),
 }));
 
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../../src/lib/tracker-utils.js';
-import { loadProjectsConfigSync } from '../../src/lib/projects.js';
+import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../src/lib/projects.js';
 
 const mockLoadProjectsConfig = vi.mocked(loadProjectsConfigSync);
 
@@ -169,5 +171,33 @@ describe('Jira routing (PAN-5152)', () => {
     expect(resolveTrackerType('PROJ-1')).toBe('jira');
     expect(resolveGitHubPullRequestRepo('PROJ-1')).toBeNull();
     expect(resolveGitHubPullRequestRepo('MIN-1')).toBeNull();
+  });
+});
+
+describe('a prefix that several projects share (PAN-7807)', () => {
+  const project = (name: string, extra: object) => ({ name, path: `/p/${name}`, issue_prefix: 'ACME', github_repo: `acme/${name}`, ...extra });
+  const home = (projectKey: string | null) => vi.mocked(resolveProjectFromIssueSync)
+    .mockReturnValue(projectKey ? { projectKey, projectName: projectKey, projectPath: `/p/${projectKey}` } : null);
+
+  it('reads the tracker from the prefix, also for a homeless ticket', () => {
+    mockLoadProjectsConfig.mockReturnValue({ projects: { web: project('web', {}), api: project('api', { tracker: 'jira' }) } } as never);
+    home(null);
+    expect(resolveTrackerType('ACME-3')).toBe('jira');
+    expect(resolveGitHubPullRequestRepo('ACME-3')).toBeNull();
+  });
+
+  it('finds the pull requests in the repository of the home', () => {
+    mockLoadProjectsConfig.mockReturnValue({ projects: { web: project('web', { tracker: 'jira' }), api: project('api', { tracker: 'jira' }) } } as never);
+    home('api');
+    expect(resolveGitHubPullRequestRepo('ACME-3')).toEqual({ owner: 'acme', repo: 'api' });
+  });
+
+  it('does not read Linear tickets as issues of the GitHub repository of one project', () => {
+    mockLoadProjectsConfig.mockReturnValue({
+      projects: { docs: { name: 'docs', path: '/p/docs', issue_prefix: 'ACME', tracker: 'linear' }, api: project('api', { tracker: 'linear' }) },
+    } as never);
+    home('api');
+    expect(resolveTrackerType('ACME-3')).toBe('linear');
+    expect(resolveGitHubIssue('ACME-3')).toEqual({ isGitHub: false });
   });
 });

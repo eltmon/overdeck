@@ -124,6 +124,15 @@ pan project status-owner myproject overdeck    # back to the default
 
 `status_owner: tracker` works only for a project whose issues live in Jira, Linear or Rally — a deploy pipeline or QA that moves the ticket through its own workflow. With it set, Overdeck never writes the ticket's status at start, `pan done`, merge handoff, close-out, reopen, reset or cancel; it still attaches pull request links on Jira and posts `pan done --comment` — except for a ticket gathered from existing PRs (PAN-6979), which gets neither, because its gathered-ticket rule skips those paths too. GitHub and GitLab projects refuse the setting, since their status is Overdeck's own labels and the closed state. `pan project show` prints `Ticket status: owned by Jira` (or Linear/Rally) when set, `written by Overdeck` otherwise.
 
+### Share One Issue Prefix (PAN-7807)
+
+```bash
+pan project share-prefix analytics ACME                    # analytics joins the Jira project ACME of another project
+pan project share-prefix analytics ACME --switch-tracker   # also when analytics reads its issues elsewhere today
+```
+
+Use this when the tickets of one Jira, Linear or Rally project belong to several repositories, each a registered project. The command copies the tracker, the Jira site or Rally project and the status owner from the project that has the prefix. Tickets that project already works on (a workspace, a draft or a spec) keep it as their home. Every other ticket needs a home before work can start. GitHub and GitLab prefixes are refused, because their issue numbers belong to one repository. `pan project add --tracker jira --linear-team ACME` does the same for a new project.
+
 ## Project Requirements
 
 For a project to work well with Overdeck:

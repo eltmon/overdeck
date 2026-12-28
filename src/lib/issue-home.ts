@@ -174,6 +174,22 @@ async function refuseWhenWorkElsewhere(id: string, key: string, claimants: reado
 }
 
 /**
+ * Store `key` as the home of a ticket that has no stored one. For a prefix that a second project is
+ * about to join: its tickets keep the project that had the prefix alone. True when it was stored.
+ */
+export async function keepIssueHome(issueId: string, key: string): Promise<boolean> {
+  const id = issueId.toUpperCase();
+  return withIssueRecordLock(id, async () => {
+    forgetStoredHome(id);
+    const stored = readStoredHome(id);
+    if (stored.kind === 'unreadable') throw new IssueHomeRefusedError(`The record ${stored.path} of ${id} cannot be read. An operator must repair that file.`);
+    if (stored.kind === 'home') return false;
+    await writeIssueRecord(id, { version: 1, issue: id, home: key, members: [] });
+    return true;
+  });
+}
+
+/**
  * Keep the project that a workspace is about to be created in as the ticket's home, so that the home
  * outlives the workspace. Only for a prefix that several projects share. Never moves a stored home.
  */

@@ -78,6 +78,7 @@ import {
   performProjectCreate,
   finishProjectSetup,
 } from '../../../../src/lib/projects/create-perform.js';
+import { readStoredHome } from '../../../../src/lib/issue-home-record.js';
 import {
   PROJECTS_CONFIG_FILE,
   invalidateProjectsConfigCache,
@@ -666,5 +667,32 @@ describe('performProjectCreate — linked worktree root (PAN-6652)', () => {
     const result = await performProjectCreate(intent);
 
     expect(result.mainWorkspaceId).toBe('ws-main');
+  });
+});
+
+describe('performProjectCreate: a Jira prefix of another project (PAN-7807)', () => {
+  it('joins the prefix with the facts of the project that has it, and keeps the homes of its tickets', async () => {
+    const alpha = join(TEST_HOME, 'alpha');
+    mkdirSync(join(alpha, 'workspaces', 'feature-acme-3'), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  alpha:\n    name: alpha\n    path: ${alpha}\n    issue_prefix: ACME\n    tracker: jira\n    status_owner: tracker\n    jira:\n      site: https://acme.atlassian.net\n`);
+    invalidateProjectsConfigCache();
+    const parent = join(TEST_HOME, 'p-share');
+    mkdirSync(parent, { recursive: true });
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+      if (args[0] === 'ls-remote') cb(null, { stdout: 'ref: refs/heads/main\tHEAD\n', stderr: '' });
+      else cb(new Error('no git in this test'));
+    });
+    const intent = await resolveProjectCreateIntent({ mode: 'clone', url: 'acme/widget', parentDir: parent, homeBoundary: false, homeDir: TEST_HOME, tracker: 'jira', issuePrefix: 'ACME' });
+    const child = armCloneChild();
+
+    const running = performProjectCreate(intent);
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
+    child.emit('close', 0);
+    await running;
+
+    expect(getProjectSync('widget')).toMatchObject({
+      github_repo: 'acme/widget', issue_prefix: 'ACME', tracker: 'jira', status_owner: 'tracker', jira: { site: 'https://acme.atlassian.net' },
+    });
+    expect(readStoredHome('ACME-3')).toEqual({ kind: 'home', home: 'alpha' });
   });
 });

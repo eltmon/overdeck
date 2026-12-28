@@ -19,6 +19,13 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
   resolveTrackerType: () => tracker.type,
 }));
 
+// PAN-7807: the owner of the status is a fact of the prefix, read from the registry.
+const registry = vi.hoisted(() => ({ projects: {} as Record<string, ProjectConfig> }));
+vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
+  loadProjectsConfigSync: () => registry,
+}));
+
 const operator: DashboardCredential = { kind: 'internal-token' };
 
 function member(key: string, isHome: boolean, adopted: boolean): ResolvedIssueMember {
@@ -87,7 +94,8 @@ describe('GET /api/issues/:id/members trackerOwnsStatus (PAN-6979)', () => {
   // footnote promises the exact close the status_owner setting forbids.
   it('is true for the early return (no membership record) when the project is status_owner: tracker', async () => {
     tracker.type = 'jira';
-    const homeConfig = { name: 'home', path: '/repos/home', status_owner: 'tracker' } as ProjectConfig;
+    const homeConfig = { name: 'home', path: '/repos/home', issue_prefix: 'SVC', status_owner: 'tracker' } as ProjectConfig;
+    registry.projects = { home: homeConfig };
     const noMembersDeps = {
       credential: () => operator,
       rejectMutation: () => null,
@@ -118,7 +126,8 @@ describe('GET /api/issues/:id/members trackerOwnsStatus (PAN-6979)', () => {
 
   it('is false for the early return when the project has no status_owner setting', async () => {
     tracker.type = 'jira';
-    const homeConfig = { name: 'home', path: '/repos/home' } as ProjectConfig;
+    const homeConfig = { name: 'home', path: '/repos/home', issue_prefix: 'SVC' } as ProjectConfig;
+    registry.projects = { home: homeConfig };
     const noMembersDeps = {
       credential: () => operator,
       rejectMutation: () => null,

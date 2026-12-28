@@ -51,6 +51,7 @@ import {
 } from './create-errors.js';
 import { inferProjectGithubRepo } from './infer-tracker.js';
 import { collectProjectCiWarnings } from './ci-warning.js';
+import { sharePrefix } from './share-prefix.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,7 +74,15 @@ function applyJiraTracker(extras: ProjectRegistrationExtras, intent: ResolvedPro
   if (intent.jiraSite) extras.jira = { site: intent.jiraSite };
 }
 
+/** What registration writes. PAN-7807: a prefix that another project has is left to `sharePrefix`, which also keeps its tickets' homes. */
 function buildExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
+  const extras = detectedExtras(intent);
+  if (!intent.sharesPrefixWith) return extras;
+  const { tracker: _tracker, issue_prefix: _prefix, jira: _jira, ...rest } = extras;
+  return rest;
+}
+
+function detectedExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
   const extras: ProjectRegistrationExtras = {};
 
   if (intent.workspaceRepos.length > 0) {
@@ -491,6 +500,9 @@ export async function performProjectCreate(
   }
 
   try {
+    if (intent.sharesPrefixWith && intent.proposedIssuePrefix) {
+      await sharePrefix(registeredKey, intent.proposedIssuePrefix, { switchTracker: true });
+    }
     const result = await finishProjectSetup({ key: registeredKey, expectedPath: intent.path });
     hooks.onProgress?.({ phase: 'done', percent: 100 });
     return result;
