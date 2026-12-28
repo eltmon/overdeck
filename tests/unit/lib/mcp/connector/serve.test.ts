@@ -9,7 +9,7 @@ import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
 import type { DirectoryMachine } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setRtcDialer } from '../../../../../src/lib/anywhere/channel/open.js';
+import { ChannelOpenError, setRtcDialer } from '../../../../../src/lib/anywhere/channel/open.js';
 import type { DashboardApi, DashboardApiMethod } from '../../../../../src/lib/mcp/dashboard-api.js';
 import type { ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
 import type { ConnectorRtc } from '../../../../../src/lib/mcp/connector/dial.js';
@@ -307,6 +307,74 @@ describe('runConnectorServe', () => {
     const io = recordingIo();
     expect(await runConnectorServe(options(0), io, serveDeps())).toBe(1);
     expect(io.lines.join('\n')).toContain("Pair first: pan mcp connector pair '<pairing string>'");
+  });
+
+  it('sends forget-client and says so once when the machine has refused the link for 5 minutes (PAN-7699)', async () => {
+    await writePairing(home, {
+      v: 1,
+      environmentId: ENV,
+      machineKeyHex: 'ab'.repeat(32),
+      machineLabel: 'studio',
+      token: `odk_${'2'.repeat(64)}`,
+      tokenId: 'tok-1',
+      scopes: ['read:state'],
+      pairedAt: '2026-11-04T00:00:00.000Z',
+    });
+    await ensureLocalToken(home);
+    let probes = 0;
+    let changed: () => void = () => undefined;
+    let shutdown: () => void = () => undefined;
+    let dropped = true;
+    const send = vi.fn((_frame: unknown) => {
+      // The first frame is lost; the second reaches the directory, which closes with 4012.
+      if (dropped) {
+        dropped = false;
+        return false;
+      }
+      directory.state = 'refused';
+      changed();
+      return true;
+    });
+    const directory = {
+      state: 'online',
+      refusal: null,
+      machines: [MACHINE],
+      relayAllowed: false,
+      start: async () => undefined,
+      stop: vi.fn(),
+      send,
+      onStateChange: (listener: () => void) => {
+        changed = listener;
+        return () => undefined;
+      },
+    };
+    const deps = {
+      ...serveDeps(),
+      createDirectory: () => directory as unknown as DirectoryWebClient,
+      openPairingChannel: async (): Promise<never> => {
+        probes += 1;
+        throw new ChannelOpenError('unknown-peer', 'unknown peer');
+      },
+      waitForShutdown: () => new Promise<void>((resolve) => { shutdown = resolve; }),
+    };
+    const io = recordingIo();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const done = runConnectorServe(options(0), io, deps);
+      await vi.waitFor(() => expect(io.lines.join('\n')).toContain('listening'));
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(send.mock.calls).toEqual([[{ type: 'forget-client' }], [{ type: 'forget-client' }]]);
+      expect(io.lines.filter((line) => line === 'studio no longer accepts this connector: it was removed there. To use it again, pair it again from Connect a bot.')).toHaveLength(1);
+      const asked = probes;
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(probes).toBe(asked);
+      shutdown();
+      expect(await done).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a port in use', async () => {
