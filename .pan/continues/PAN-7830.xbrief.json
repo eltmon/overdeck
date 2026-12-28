@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7830",
   "created": "2026-12-28T19:53:24Z",
-  "updated": "2026-12-28T20:19:05.537Z",
+  "updated": "2026-12-28T20:19:30.153Z",
   "gitState": {
     "branch": "feature/pan-7830",
     "sha": "9361d29",
@@ -88,6 +88,78 @@
     "docs": {
       "status": "completed",
       "doneAt": "2026-12-28T20:19:05.537Z"
+    },
+    "write.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "write.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "write.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "choose.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "choose.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "choose.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "makeup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "makeup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "makeup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "makeup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "makeup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:19:30.152Z"
     }
   },
   "feedback": []
