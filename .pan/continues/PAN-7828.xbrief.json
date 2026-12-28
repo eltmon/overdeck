@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7828",
   "created": "2026-12-28T18:25:36Z",
-  "updated": "2026-12-28T18:25:36Z",
+  "updated": "2026-12-28T18:27:22.112Z",
   "gitState": {
     "branch": "feature/pan-7828",
     "sha": "278d9be",
@@ -44,6 +44,87 @@
       "mitigation": "The one that is merged second (PAN-7824) brings both together: the tarball of the new step is used with Node 22.16.0 too."
     }
   ],
-  "items": {},
+  "items": {
+    "keep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    }
+  },
   "feedback": []
 }
