@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "issueId": "PAN-7770",
+  "created": "2026-12-28T10:52:16Z",
+  "updated": "2026-12-28T10:58:01.042Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead: only the files that Overdeck writes there, by name, older than a day, and only in the folder of a closed ticket; the maker clears up too.",
+      "recordedAt": "2026-12-28T10:52:16Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A build runs in the folder in that moment.",
+      "mitigation": "Its file was changed less than a day ago, and the maker removes only files of a dead process."
+    }
+  ],
+  "items": {
+    "maker": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    },
+    "maker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    },
+    "maker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    },
+    "cache": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    },
+    "cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    },
+    "cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:58:01.042Z"
+    }
+  }
+}
