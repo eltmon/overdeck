@@ -59,8 +59,8 @@ describe('who waits', () => {
     expect(waiting()).toEqual(five);
   });
 
-  it('it is looked again 10 seconds after the last look, also when the clock was set back', () => {
-    turns.looked();
+  it('it is looked again 10 seconds after the last look, also when the clock was set back', async () => {
+    await turns.look(five);
     pass(4 * SECOND);
     expect(turns.nextLookAt()).toBe(NOW + 10 * SECOND);
     pass(-MINUTE);

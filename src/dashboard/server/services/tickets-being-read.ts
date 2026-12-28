@@ -28,6 +28,11 @@ export class TicketReadProgress {
     this.#listener = listener;
   }
 
+  /** `owner/name` of each list. */
+  repositories(): string[] {
+    return this.#current().map(({ repository }) => repository);
+  }
+
   current(): TicketsBeingRead[] {
     const reading = this.#current();
     if (reading.length === 0) return [];

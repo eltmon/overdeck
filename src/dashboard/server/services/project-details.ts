@@ -11,6 +11,7 @@ import { serverGitHubBudget } from '../../../lib/github-quota/budget-link.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
 import { setDetailsPlan } from './current-details-plan.js';
 import { createDetailsPlan, type DetailsPlan } from './details-plan.js';
 import { listOpenProjects, onProjectOpened } from './open-projects.js';
@@ -24,6 +25,7 @@ import {
   whenProjectResourceRefreshIdle,
 } from './project-resource-refresh-queue.js';
 import { sharedProjectLook } from './project-freshness.js';
+import { projectRepositories } from './project-repositories.js';
 import { loadFirstResourceList } from './resource-discovery.js';
 import { projectScanEndedAtMs, projectScanTriedAtMs } from './resource-first-list.js';
 import { keptProjectList } from './resource-kept-list.js';
@@ -57,16 +59,29 @@ function planOfThisServer(): DetailsPlan {
   });
 }
 
+/** Its tickets, when they were never read (PAN-7682). */
+async function readOpenedTickets(key: string): Promise<void> {
+  try {
+    await getSharedIssueService().readCold((await projectRepositories()).get(key) ?? []);
+  } catch (error) {
+    console.warn(`[project-details] the tickets of ${key} could not be read when it opened:`, error instanceof Error ? error.message : String(error));
+  }
+}
+
 function gatherOpened(plan: DetailsPlan): (key: string, used: boolean) => void {
   return (key, used) => {
     const project = getProjectSync(key);
-    if (!project || isQueued(project.path)) return;
+    if (!project) return;
+    // Every POST counts as a person's, also the note that a page sends by itself.
+    const asOpened = used ? withDeliberateLane : asOwnWork;
+    void asOpened(() => readOpenedTickets(key));
+    // One that waits for its gather as Overdeck's own work goes ahead when a person used the project.
+    if (!used && isQueued(project.path)) return;
     // A list kept from before the start does not count: the page would wait for the rotation, which begins after 5 minutes.
     const good = projectScanEndedAtMs(project.path) === null ? null : plan.lastGoodMs(project.path);
     const age = good === null ? Infinity : Date.now() - good;
     if (age >= 0 && age < READ_LATELY_MS) return;
-    // Every POST counts as a person's, also the note that a page sends by itself.
-    (used ? withDeliberateLane : asOwnWork)(() => { enqueueProjectResourceRefresh(project, 'project-opened'); });
+    asOpened(() => { enqueueProjectResourceRefresh(project, 'project-opened'); });
   };
 }
 

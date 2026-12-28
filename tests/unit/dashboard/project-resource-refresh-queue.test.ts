@@ -9,6 +9,8 @@ import {
   shouldRefreshMembershipForResourceRefresh,
 } from '../../../src/dashboard/server/services/project-resource-refresh-queue.js';
 
+import { asOwnWork, isDeliberate, withDeliberateLane } from '../../../src/lib/network/network-call.js';
+
 const project = (name: string) => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase() });
 
 function deferred() {
@@ -175,6 +177,36 @@ describe('project resource refresh queue', () => {
     expect(refreshProjects.mock.calls[1]?.[1].reasonsByProjectPath.get(alpha.path)).toEqual(
       new Set(['agent.started', 'agent.stopped']),
     );
+    queue.stop();
+  });
+
+  it('a project that a person opens while another is gathered goes next, and as asked for, and those before it do not (PAN-7682)', async () => {
+    const first = deferred();
+    const gathered: Array<[string, boolean]> = [];
+    const refreshProjects = vi.fn(async (projects: Array<{ name: string }>) => {
+      gathered.push([projects.map(({ name }) => name).join('+'), isDeliberate()]);
+      if (gathered.length === 1) await first.promise;
+    });
+    const queue = createProjectResourceRefreshQueue({ refreshProjects: refreshProjects as never });
+    asOwnWork(() => queue.enqueueProject(project('a'), 'boot-warm'));
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    queue.enqueueProject(project('c'), 'agent.created');
+    queue.enqueueProject(project('b'), 'boot-warm');
+    withDeliberateLane(() => queue.enqueueProject(project('b'), 'project-opened'));
+    first.resolve();
+    await queue.whenIdle();
+    expect(gathered).toEqual([['a', false], ['b', true], ['c', false]]);
+
+    // The timer that a person armed does not make the others theirs, and the mark ends with the gather.
+    gathered.length = 0;
+    withDeliberateLane(() => queue.enqueueProject(project('b'), 'project-opened'));
+    queue.enqueueProject(project('c'), 'agent.created');
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+    queue.enqueueProject(project('b'), 'agent.created');
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+    expect(gathered.slice(-3)).toEqual([['b', true], ['c', false], ['b', false]]);
     queue.stop();
   });
 

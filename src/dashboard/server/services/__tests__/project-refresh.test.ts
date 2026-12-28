@@ -17,6 +17,7 @@ let answer: (repository: string) => Promise<void>;
 let trackerAt: number;
 const refresh = vi.fn((options: { repository: string }) => answer(options.repository));
 const scanDetails = vi.fn();
+const readCold = vi.fn(async (_repositories: readonly string[]) => undefined);
 const invalidateTracker = vi.fn(async () => { trackerAt = Date.now(); });
 
 function press(key = 'a', config: Partial<ProjectConfig> = { github_repo: 'o/a' }, repositories = ['o/a', 'o/b'], over: Partial<ProjectRefreshDeps> = {}) {
@@ -25,7 +26,7 @@ function press(key = 'a', config: Partial<ProjectConfig> = { github_repo: 'o/a' 
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     projectRepositories: async () => new Map([['a', repositories]]),
     localState: () => ({ defaultBranch: known, openPullRequests: known, refresh }) as never,
-    issues: () => ({ invalidateTracker, issuesChecked: () => ({ at: trackerAt, failure: null }) }),
+    issues: () => ({ readCold, invalidateTracker, issuesChecked: () => ({ at: trackerAt, failure: null }) }),
     scanDetails,
     freshness: async () => ({ asOf: Date.now(), projects: [{ key: 'a', repositories, gap: null, plan: null, facts: { pullRequests: { at: confirmed['o/a'] ?? null, failure: null } } }] }),
     ...over,
@@ -50,6 +51,16 @@ describe('refreshProject (PAN-7680)', () => {
     expect(asPerson).toEqual([true, true]);
     expect(scanDetails).toHaveBeenCalledWith(expect.objectContaining({ path: '/a' }), 'operator-refresh');
     expect(invalidateTracker).not.toHaveBeenCalled();
+  });
+
+  it('has the tickets that were never read read as a person, and nothing for a project on another tracker (PAN-7682)', async () => {
+    const asPerson: boolean[] = [];
+    readCold.mockImplementation(async () => { asPerson.push(isDeliberate()); });
+    await press();
+    expect(readCold.mock.calls).toEqual([[['o/a', 'o/b']]]);
+    expect(asPerson).toEqual([true]);
+    await press('a', { tracker: 'linear', issue_prefix: 'MIN' }, ['o/a']);
+    expect(readCold).toHaveBeenCalledTimes(1);
   });
 
   it('is not refreshed when the promises resolve but no time moved, as while offline', async () => {

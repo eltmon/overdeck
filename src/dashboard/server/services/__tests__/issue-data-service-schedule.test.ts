@@ -52,7 +52,7 @@ import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/gith
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
-import { currentNetworkLane, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
+import { asOwnWork, currentNetworkLane, isDeliberate, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { setDetailsPlan } from '../current-details-plan.js';
@@ -90,6 +90,8 @@ function memoryCache() {
 
 /** GitHub: the issues of each repository, answered with ETags. */
 class FakeGitHub {
+  /** Those that a person asked for. */
+  deliberate: string[] = [];
   requests: Array<{ repo: string; state: string; since?: string; conditional: boolean; lane: string | undefined; direction?: string }> = [];
   issues = new Map<string, Array<{ number: number; state: 'open' | 'closed'; updated_at: string }>>();
   error: (() => Error) | null = null;
@@ -108,6 +110,7 @@ class FakeGitHub {
     this.freeBefore.push(mocks.budget?.freePlaces() ?? null);
     const until = mocks.budget?.enter({ id: nextBudgetCallId(), caller: 'issue-poller', class: classOfGitHubCall('issue-poller', false, currentNetworkLane() ?? 'background', false), from: 'server' }) ?? null;
     if (until !== null) throw new NetworkPausedError('api.github.com', 'budget', until);
+    if (isDeliberate()) this.deliberate.push(params.repo);
     this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane(), ...(params.direction === 'desc' ? { direction: 'desc' } : {}) });
     if (this.error) throw this.error();
     if (this.requests.length > this.places) throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 5 * MINUTE);
@@ -531,6 +534,68 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await withDeliberateLane(() => service.invalidateTracker('github', { operator: true }));
       expect(asked().length).toBeGreaterThan(0);
       expect(asked().length).toBeLessThan(5);
+    });
+
+    describe('and a project that opens reads its own at once', () => {
+      /** 11 cold lists, of which the last ones wait. */
+      const waiting = async () => {
+        const local = use(names(11));
+        limit();
+        const service = await start();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(asked()).toEqual(names(4));
+        github.requests = [];
+        return { service, local };
+      };
+
+      it('as a person asked for it, and no other list or later poll is theirs', async () => {
+        const { service, local } = await waiting();
+        await withDeliberateLane(() => service.readCold(['O/r11']));
+        expect(github.requests.map(({ repo, lane }) => [repo, lane])).toEqual([['r11', 'foreground'], ['r11', 'foreground']]);
+        local.tell('o/r1', Date.now());
+        await vi.advanceTimersByTimeAsync(9 * MINUTE);
+        expect(asked().length).toBeGreaterThan(5);
+        expect(github.deliberate).toEqual(['r11', 'r11']);
+      });
+
+      it('also while places are used up, a long list to its end, and while it is asleep', async () => {
+        const { service } = await waiting();
+        github.issues.set('r10', Array.from({ length: 1_000 }, (_, i) => ({ number: i + 1, state: 'open' as const, updated_at: iso(START - (1_000 - i) * MINUTE) })));
+        setResting({ projects: ['r10'], repositories: ['o/r10'], linear: false }, HOUR);
+        await withDeliberateLane(() => service.readCold(['o/r10']));
+        expect(ids(service).filter((id) => id.startsWith('R10-'))).toHaveLength(1_000);
+        expect(service.ticketReads.current().map(({ prefix }) => prefix)).not.toContain('R10');
+      });
+
+      it('as a look when only a page named it, and the refused one comes at its time', async () => {
+        const { service } = await waiting();
+        await asOwnWork(() => service.readCold(['o/r11']));
+        expect([asked(), github.deliberate]).toEqual([['r11'], []]);
+        mocks.budget = { freePlaces: () => 0, enter: () => Date.now() + MINUTE };
+        await service.readCold(['o/r10']);
+        showOnPage('o/r10');
+        mocks.budget = { freePlaces: () => 0, enter: () => null };
+        await vi.advanceTimersByTimeAsync(50_000);
+        expect(asked()).toEqual(['r11']);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(asked()).toEqual(['r11', 'r10']);
+      });
+
+      it('nothing for a list that was read before, another repository, or before the cache is loaded', async () => {
+        const { service } = await waiting();
+        const polls = vi.spyOn(service as unknown as { pollGitHub: () => unknown }, 'pollGitHub');
+        await withDeliberateLane(() => service.readCold(['o/r1', 'o/other']));
+        expect(polls).not.toHaveBeenCalled();
+        const other = new IssueDataService(cache as never);
+        await withDeliberateLane(() => other.readCold(['o/r1']));
+        expect(github.requests).toEqual([]);
+      });
+
+      it('two openings at once read it once', async () => {
+        const { service } = await waiting();
+        await withDeliberateLane(() => Promise.all([service.readCold(['o/r11']), service.readCold(['o/r11'])]));
+        expect(github.requests).toHaveLength(2);
+      });
     });
 
     it('asks the check plan before the first pick, and does not wait longer than 2 seconds for it', async () => {

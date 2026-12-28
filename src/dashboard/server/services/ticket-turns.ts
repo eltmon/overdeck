@@ -5,11 +5,16 @@
  * A list is cold until it was read to its end once in this home. With more than a few cold ones, one of a project that
  * no page shows and in which no work goes on begins only while there is room (`room-for-rest.ts`).
  */
+import { serverGitHubBudget } from '../../../lib/github-quota/budget-link.js';
 import { isRepositoryResting } from '../../../lib/projects/resting.js';
+import { settleWithin } from '../../../lib/time-limit.js';
+import { detailsPlan, lookAtPlan } from './current-details-plan.js';
 import { bestFirst, FEW_COLD, hasRoom, mayBegin, type DetailsRank } from './room-for-rest.js';
 
 /** While lists wait, it is looked this often whether there is room for one. */
 export const LOOK_FOR_ROOM_MS = 10_000;
+/** Longest wait for the check plan, which says whose tickets come first. */
+const PLAN_WAIT_MS = 2_000;
 
 export interface TicketTurnsDeps {
   /** By the check plan; `rest` also without one. */
@@ -18,6 +23,14 @@ export interface TicketTurnsDeps {
   freePlaces: () => number | null;
   /** How often in a row its read failed. */
   failures: (repository: string) => number;
+  /** Has the check plan look again. By default there is none to wait for. */
+  lookAtPlan?: () => Promise<void>;
+}
+
+/** With the check plan and the limit for looks of this server. */
+export function ticketTurnsOfThisServer(failures: TicketTurnsDeps['failures']): TicketTurns {
+  // Both are read at each call: a poll may run before the plan is started.
+  return new TicketTurns({ rankOf: (repository) => detailsPlan()?.rankOf(repository) ?? 'rest', freePlaces: () => serverGitHubBudget()?.freePlaces() ?? null, failures, lookAtPlan });
 }
 
 export class TicketTurns {
@@ -38,9 +51,11 @@ export class TicketTurns {
     this.#cold = new Set(cold);
   }
 
-  /** A poll looks now which lists may begin. */
-  looked(): void {
+  /** A poll looks now which lists may begin. With many cold ones it waits a moment until the plan knows their ranks. */
+  async look(cold: readonly string[]): Promise<void> {
+    this.tell(cold);
     this.#lookedAt = Date.now();
+    if (!this.isFew()) await settleWithin(this.#deps.lookAtPlan?.() ?? Promise.resolve(), PLAN_WAIT_MS, () => new Error('the check plan did not answer')).catch(() => undefined);
   }
 
   /** The next look, for those that wait. */
@@ -84,5 +99,20 @@ export class TicketTurns {
   began(repository: string): void {
     this.#turnAt = Date.now();
     this.#turns.set(repository, (this.#turns.get(repository) ?? 0) + 1);
+  }
+
+  /**
+   * Those to read now, each picked when the one before it is read, because a page may have opened a project and places
+   * were taken meanwhile. `isOfRest`: it had to wait for this turn. `isEvery`: all of them were asked for, so none waits.
+   */
+  * inOrder(due: readonly string[], isEvery: boolean): Generator<{ repository: string; isOfRest: boolean }> {
+    for (let left = due; left.length > 0;) {
+      const repository = this.best(left);
+      left = left.filter((other) => other !== repository);
+      const isOfRest = !isEvery && this.isOfRest(repository);
+      if (isOfRest && this.waits(repository)) continue;
+      if (isOfRest) this.began(repository);
+      yield { repository, isOfRest };
+    }
   }
 }

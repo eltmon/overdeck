@@ -1,5 +1,6 @@
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { listProjectsSync } from '../../../lib/projects.js';
+import { asOwnWork, isDeliberate, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
@@ -51,6 +52,8 @@ export function createProjectResourceRefreshQueue(
   const now = deps.now ?? Date.now;
   const pending = new Map<string, ProjectConfig>();
   const reasons = new Map<string, Set<string>>();
+  /** The paths of those that a person asked for (PAN-7682). */
+  const asked = new Set<string>();
   const idleWaiters = new Set<() => void>();
   let activeProjectPaths: string[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -78,17 +81,21 @@ export function createProjectResourceRefreshQueue(
     running = true;
     try {
       while (!stopped && pending.size > 0) {
-        const projects = [...pending.values()].sort((a, b) => onlyPeriodic(a) - onlyPeriodic(b));
+        const all = [...pending.values()];
+        // Those that a person asked for go first and as asked for, and the others never: the timer has the context of whoever armed it.
+        const isAsked = all.some(({ path }) => asked.has(path));
+        const projects = all.filter(({ path }) => asked.has(path) === isAsked).sort((a, b) => onlyPeriodic(a) - onlyPeriodic(b));
         const reasonsByProjectPath = new Map<string, ReadonlySet<string>>();
         for (const project of projects) {
           reasonsByProjectPath.set(project.path, new Set(reasons.get(project.path) ?? []));
           reasons.delete(project.path);
+          pending.delete(project.path);
+          asked.delete(project.path);
         }
-        pending.clear();
         activeProjectPaths = projects.map((project) => project.path);
         lastStartedAt = now();
         try {
-          await deps.refreshProjects(projects, { reasonsByProjectPath });
+          await (isAsked ? withDeliberateLane : asOwnWork)(() => deps.refreshProjects(projects, { reasonsByProjectPath }));
           lastError = null;
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
@@ -113,6 +120,7 @@ export function createProjectResourceRefreshQueue(
   const enqueueProject = (project: ProjectConfig, reason: string) => {
     if (stopped) return;
     pending.set(project.path, project);
+    if (isDeliberate()) asked.add(project.path);
     const projectReasons = reasons.get(project.path) ?? new Set<string>();
     projectReasons.add(reason);
     reasons.set(project.path, projectReasons);
@@ -147,6 +155,7 @@ export function createProjectResourceRefreshQueue(
       timer = null;
       pending.clear();
       reasons.clear();
+      asked.clear();
       resolveIdleWaiters();
     },
   };
