@@ -401,6 +401,27 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 
 Your last look stays on this machine, like the stars. It is stored for each person, and it moves along when you rename the project.
 
+### Browse an organization
+
+You can look through the repositories of a GitHub organization before you download one. Open the project switcher and choose **Browse an organization**, or choose it in the **Add a project** dialog. The page is `/projects/browse?org=<organization>`.
+
+The list is what the GitHub account of this computer sees: the account that `gh auth status` names. To see it as another account, run `gh auth switch`, then **Refresh**. The page shows 100 repositories at a time, the newest change first. Archived repositories and forks are hidden until you turn on **Archived** or **Forks**.
+
+Nothing is downloaded, registered or checked before you choose a repository. Each row has:
+
+| Button | What it does |
+| --- | --- |
+| Star | Puts the repository at the top of this page the next time you open it. It is a star in Overdeck, not on github.com. |
+| **Look on GitHub** | Opens the repository on github.com |
+| **Work on it here** | Opens the clone form with the address filled in. Nothing happens until you press **Clone repository**. **Cancel** brings you back to the list. |
+| **Open** | In place of **Work on it here** when the repository is already a project here |
+
+The search finds each word in the name, the language and the description. It reads the parts of the list that are not here yet, and tells you how far it is. After 1,000 more repositories it stops, and **Search more** goes on. You can also paste a GitHub link to find its repository.
+
+Overdeck saves only your stars, on this machine. A saved star holds GitHub's ID of the repository and the name of its owner, never the name of the repository. When you clone a starred repository from this page, the new project gets the star. The list itself is gone when you leave the page.
+
+If GitHub does not show you the organization, the page says why and removes the list. When the organization uses single sign-on, run `gh auth refresh` and approve the organization in the browser. **Paste a link** and **Open a folder** work without the list.
+
 ### Owner groups
 
 Each row of the project switcher shows the project's machine count and a status word. When your projects have two or more owners, the switcher groups the projects that are not under **Starred** or **Used lately** by owner, and you can collapse each group. Each project's owner is the first of these that is set:

@@ -523,6 +523,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-7679: stars and use are a person's; no agent writes them.
   'POST /api/registered-projects/personal/star': 'refused',
   'POST /api/registered-projects/personal/open': 'refused',
+  // PAN-7686: a star of a repository on GitHub is a person's too.
+  'POST /api/github/organizations/star': 'refused',
   // PAN-7685: a look at a project page is a person's.
   'POST /api/registered-projects/news/seen': 'refused',
   // PAN-7680: only a person checks a project now.
