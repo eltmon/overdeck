@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7713",
+  "created": "2026-12-28T01:03:05.162Z",
+  "updated": "2026-12-28T01:03:05.162Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "dialogs": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261227-2700",
+      "claimedAt": "2026-12-28T01:03:05.162Z"
+    }
+  }
+}
