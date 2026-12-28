@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7826",
   "created": "2026-12-28T18:20:26.852Z",
-  "updated": "2026-12-28T18:29:02.955Z",
+  "updated": "2026-12-28T18:29:03.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "settings-landing.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T18:29:02.955Z"
+    },
+    "answer-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7826",
+      "claimedAt": "2026-12-28T18:29:03.446Z"
     }
   }
 }
