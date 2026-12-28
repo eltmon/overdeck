@@ -5,22 +5,21 @@
  * `readSlackRequest` splits a message into its words, its issue links and its plain text, and adds the
  * channel's default project. `chat-request.ts` says what they ask for.
  *
- * `askMessage` writes the direct message of a question or a permission request (PAN-6602): the headline
- * says what waits, the details hold the question or the command, and the buttons carry the ask's id and
- * indexes, never a label. Allow is offered only when the whole request is in the message (D-9).
+ * `askMessage` writes the direct message of a question or a permission request (PAN-6602) from the view of
+ * `chat-ask-message.ts`: the headline says what waits, and the details hold the question or the command.
  *
  * `SLACK_TEXT` holds every fixed text the handler, the relay and the asks post.
  */
 import { parseTrackerIssueUrl, type DelegationCommand } from '@overdeck/contracts';
 
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { askView, CHAT_ASK_DETAILS_MAX_CHARS, CHAT_ASK_TEXT, closedAskView, type ChatAskView } from './chat-ask-message.js';
 import * as chat from './chat-request.js';
 import type { GitHubProjectLookups } from './factory-github.js';
 import type { ProjectEntry } from './linear-project-choice.js';
-import type { PendingAsk } from './slack-ask-sources.js';
-import type { SlackAskOutcome } from './slack-ask-store.js';
-import type { SlackButton, SlackDirectMessage, SlackThread } from './slack-web-api.js';
+import type { SlackDirectMessage, SlackThread } from './slack-web-api.js';
 
+export { parseAskValue, type AskValue } from './chat-ask-message.js';
 export { parseProjectChoice } from './chat-request.js';
 export type SlackRequest = chat.ChatRequest;
 
@@ -32,21 +31,13 @@ export const SLACK_ANSWER_MAX_CHARS = 12_000;
 /** Slack's limit for the elements of one `actions` block. */
 export const SLACK_BUTTONS_MAX = 25;
 /** D-9: how much of a question or a request one direct message shows. */
-export const ASK_DETAILS_MAX_CHARS = 2_900;
+export const ASK_DETAILS_MAX_CHARS = CHAT_ASK_DETAILS_MAX_CHARS;
 
 export const SLACK_TEXT = {
   off: 'Nothing started: Slack requests are off on this machine. Overdeck recorded it.',
   ...chat.CHAT_TEXT,
-  askClosed: 'That request is already answered.',
-  askBusy: 'Overdeck is already passing on your answer.',
-  askNotYours: 'Only the person who started this work can answer.',
-  askNotAllowed: 'You are not on the Overdeck allowlist of this workspace any more.',
-  askFailed: 'Your answer did not arrive. Try again, or answer in Overdeck.',
+  ...CHAT_ASK_TEXT,
   askUseButtons: 'Use the buttons to answer a permission request.',
-  askEmpty: 'That reply has no text. Write your answer in this thread.',
-  askAgain: 'Overdeck cannot tell which question that answers. Look at the message above and answer again.',
-  asked: 'Overdeck asked the person who started this in a direct message.',
-  askUnreachable: 'Overdeck needs an answer. Open it in Overdeck.',
 } as const;
 
 export type SlackStart = Extract<DelegationCommand, { action: 'start' }>;
@@ -147,83 +138,28 @@ export function agentMessage(issueId: string, ask: SlackAsk): string {
   return chat.agentMessage(SLACK_NAME, issueId, plainAsk(ask));
 }
 
-/** What a clicked button of an ask stands for. */
-export type AskValue =
-  | { readonly kind: 'question'; readonly askId: string; readonly question: number; readonly option: number }
-  | { readonly kind: 'permission'; readonly askId: string; readonly choice: 'allow' | 'deny' | 'confirm' };
-
-/** Null for a button of another kind. The value comes from outside, so only its exact forms count. */
-export function parseAskValue(value: string): AskValue | null {
-  const asked = /^ask:([\w-]+):(\d{1,3}):(\d{1,2})$/.exec(value);
-  if (asked !== null) return { kind: 'question', askId: asked[1]!, question: Number(asked[2]), option: Number(asked[3]) };
-  const permission = /^perm:([\w-]+):(allow|deny|confirm)$/.exec(value);
-  if (permission !== null) return { kind: 'permission', askId: permission[1]!, choice: permission[2] as 'allow' | 'deny' | 'confirm' };
-  return null;
+/** The direct message that shows `view`. */
+export function askMessageOf(view: ChatAskView): SlackDirectMessage {
+  const { who } = view;
+  switch (view.kind) {
+    case 'question': {
+      const position = view.of > 1 ? ` Question ${view.question + 1} of ${view.of}.` : '';
+      const how = view.clickable ? "Click an answer, or reply in this message's thread." : "Reply in this message's thread.";
+      return { headline: `${who} has a question.${position} ${how}`, details: view.details, buttons: view.buttons };
+    }
+    case 'permission':
+      return { headline: [`${who} asks for permission: ${view.tool}.`, ...view.notes].join(' '), details: view.details, buttons: view.buttons };
+    case 'closed':
+      return { headline: `${who}: ${view.text}`, details: null, buttons: [] };
+  }
 }
 
-function whoOf(issueId: string | null): string {
-  return issueId ?? 'Your conversation';
+/** The direct message of an ask; see `askView`. */
+export function askMessage(...ask: Parameters<typeof askView>): SlackDirectMessage {
+  return askMessageOf(askView(...ask));
 }
-
-function shortened(text: string): string {
-  return text.length <= ASK_DETAILS_MAX_CHARS ? text : `${text.slice(0, ASK_DETAILS_MAX_CHARS)}…`;
-}
-
-function questionMessage(askId: string, who: string, { questions }: Extract<PendingAsk, { kind: 'question' }>, index: number): SlackDirectMessage {
-  const { question, options, multiSelect } = questions[index]!;
-  const clickable = !multiSelect && options.length > 0 && options.length <= SLACK_BUTTONS_MAX;
-  const position = questions.length > 1 ? ` Question ${index + 1} of ${questions.length}.` : '';
-  const choices = options.map(({ label, description }) => (description ? `- ${label}: ${description}` : `- ${label}`)).join('\n');
-  return {
-    headline: `${who} has a question.${position} ${clickable ? "Click an answer, or reply in this message's thread." : "Reply in this message's thread."}`,
-    details: shortened(redactSensitiveText([question, choices].filter((part) => part !== '').join('\n\n'))),
-    buttons: clickable ? options.map(({ label }, option) => ({ label, value: `ask:${askId}:${index}:${option}` })) : [],
-  };
-}
-
-function permissionMessage(askId: string, who: string, pending: Extract<PendingAsk, { kind: 'permission' }>, waitedMs: number | null): SlackDirectMessage {
-  const details = redactSensitiveText(pending.details);
-  const tooLong = pending.cut || details.length > ASK_DETAILS_MAX_CHARS;
-  const hidden = details !== pending.details;
-  const hours = waitedMs === null ? 0 : Math.max(1, Math.floor(waitedMs / 3_600_000));
-  const headline = [
-    `${who} asks for permission: ${pending.tool}.`,
-    ...(hours > 0 ? [`It has waited ${hours === 1 ? '1 hour' : `${hours} hours`}, and the files may have changed since.`] : []),
-    ...(tooLong ? ['It is too long to show here. Open it in Overdeck to allow it.'] : hidden ? ['Part of it is hidden here. Open it in Overdeck to allow it.'] : []),
-  ];
-  const allow: SlackButton =
-    hours > 0
-      ? { label: 'Allow anyway', value: `perm:${askId}:confirm`, style: 'primary' }
-      : { label: 'Allow', value: `perm:${askId}:allow`, style: 'primary' };
-  return {
-    headline: headline.join(' '),
-    details: shortened(details),
-    buttons: [...(tooLong || hidden ? [] : [allow]), { label: 'Deny', value: `perm:${askId}:deny`, style: 'danger' }],
-  };
-}
-
-/**
- * The direct message of an ask. `question` is the question of a set to show, and `waitedMs` how long a
- * permission request has waited, once the door has asked for a confirmation (D-10).
- */
-export function askMessage(
-  ask: { readonly id: string; readonly issueId: string | null },
-  pending: PendingAsk,
-  view: { readonly question: number; readonly waitedMs: number | null },
-): SlackDirectMessage {
-  const who = whoOf(ask.issueId);
-  return pending.kind === 'question' ? questionMessage(ask.id, who, pending, view.question) : permissionMessage(ask.id, who, pending, view.waitedMs);
-}
-
-const CLOSED_TEXT: Record<SlackAskOutcome, string> = {
-  answered: 'answered.',
-  allowed: 'allowed.',
-  denied: 'denied.',
-  elsewhere: 'answered in Overdeck, or no longer needed.',
-  lost: 'your answer did not reach the agent. Open it in Overdeck.',
-};
 
 /** D-13: the one line that replaces the direct message of a closed ask, its details included. */
-export function closedAskMessage(issueId: string | null, outcome: SlackAskOutcome): SlackDirectMessage {
-  return { headline: `${whoOf(issueId)}: ${CLOSED_TEXT[outcome]}`, details: null, buttons: [] };
+export function closedAskMessage(...ask: Parameters<typeof closedAskView>): SlackDirectMessage {
+  return askMessageOf(closedAskView(...ask));
 }

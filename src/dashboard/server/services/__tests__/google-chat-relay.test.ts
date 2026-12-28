@@ -11,10 +11,12 @@ import type { DerivedIssueState, DirectoryToMachineFrame, IntegrationChatCall, I
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import type { PendingAsk } from '../chat-ask-sources.js';
 import { CHAT_RELAY_TICK_MS, type ChatThreadRelay } from '../chat-thread-relay.js';
 import { emptyChatRecord } from '../chat-threads.js';
-import type { RelayMessage } from '../delegation-conversations.js';
+import { STILL_WORKING_RESPONSE, type RelayMessage } from '../delegation-conversations.js';
 import { createGoogleChatApi } from '../google-chat-api.js';
+import { createGoogleChatAsks, GoogleChatAskStore } from '../google-chat-asks.js';
 import { startGoogleChatRelay, type GoogleChatRelayDeps } from '../google-chat-relay.js';
 import { GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
@@ -41,6 +43,11 @@ let answers: IntegrationChatResult[];
 let answerText: string;
 let derived: DerivedIssueState | null;
 let logs: string[];
+let clock: number;
+/** What the conversation waits for. */
+let waiting: PendingAsk[];
+/** The turn is over, so its last message counts as the answer. */
+let turnEnded: boolean;
 
 const put = (overrides: Partial<GoogleChatThreadRecord>, key = KEY): Promise<GoogleChatThreadRecord | null> =>
   store.update(
@@ -58,15 +65,20 @@ const passes = async (count: number): Promise<void> => {
 
 function open(over: Partial<GoogleChatRelayDeps> = {}): ChatThreadRelay {
   const handlers = new Map<string, Set<(frame: never) => void>>();
+  const reply = (answer: DirectoryToMachineFrame): true => {
+    queueMicrotask(() => [...(handlers.get(answer.type) ?? [])].forEach((handler) => handler(answer as never)));
+    return true;
+  };
   const directory: IntegrationDirectoryPort = {
     isOnline: () => online,
     send(frame: MachineToDirectoryFrame) {
       const { requestId, call } = frame as Extract<MachineToDirectoryFrame, { type: 'integration-chat' }>;
+      if (call.op === 'direct') {
+        return reply({ type: 'integration-chat-result', requestId, ok: true, answer: { op: 'direct', space: 'DDDD' } });
+      }
       sent.push(call as Post);
       const result = answers.shift() ?? ({ ok: true, answer: { op: 'post', thread: 't1' } } satisfies IntegrationChatResult);
-      const answer: DirectoryToMachineFrame = { type: 'integration-chat-result', requestId, ...result };
-      queueMicrotask(() => [...(handlers.get(answer.type) ?? [])].forEach((handler) => handler(answer as never)));
-      return true;
+      return reply({ type: 'integration-chat-result', requestId, ...result });
     },
     on(type, handler) {
       const set = handlers.get(type) ?? new Set();
@@ -74,15 +86,25 @@ function open(over: Partial<GoogleChatRelayDeps> = {}): ChatThreadRelay {
       return () => set.delete(handler as (frame: never) => void);
     },
   };
+  const api = createGoogleChatApi({ directory, sleep: async () => undefined });
+  const { watch } = createGoogleChatAsks({
+    api,
+    store: new GoogleChatAskStore(() => join(dir, 'asks.json')),
+    installs: { get: async () => ({ installer: { id: '42', name: 'Alice' }, allowlist: [] }) as never },
+    sources: { read: async () => waiting, answer: async () => ({ kind: 'delivered' }) },
+    now: () => clock,
+    log: () => undefined,
+  });
   return startGoogleChatRelay({
     store,
-    api: createGoogleChatApi({ directory, sleep: async () => undefined }),
+    api,
+    asks: watch,
     isStarting: () => false,
     enabled: async () => enabled,
     derivedState: () => derived,
-    activity: async () => ({ kind: 'read', isWorking: false, turnEnded: true, lastMessageId: 'm2' }),
+    activity: async () => ({ kind: 'read', isWorking: !turnEnded, turnEnded, lastMessageId: 'm2' }),
     recentMessages: async (): Promise<RelayMessage[]> => [{ role: 'assistant', text: answerText, createdAt: new Date(SENT_AT + 30_000).toISOString() }],
-    now: () => SENT_AT + 60_000,
+    now: () => clock,
     log: (line) => logs.push(line),
     ...over,
   });
@@ -98,6 +120,9 @@ beforeEach(async () => {
   answerText = 'The build fails since the last merge.';
   derived = null;
   logs = [];
+  clock = SENT_AT + 60_000;
+  waiting = [];
+  turnEnded = true;
   relay = open();
 });
 afterEach(async () => {
@@ -161,6 +186,40 @@ describe('an answer', () => {
     const [first] = ids();
     expect(ids()).toEqual([first, `${first}-2`, first, `${first}-2`, `${first}-3`]);
     expect((await record()).conversation?.turn).toBeNull();
+  });
+});
+
+describe('a conversation that waits for a person', () => {
+  const QUESTION: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which confidential database?', header: '', multiSelect: false, options: [] }] };
+
+  it('a question is not posted as the answer', async () => {
+    await put(TALK);
+    answerText = 'Which confidential database?';
+    waiting = [QUESTION];
+    await passes(4);
+    // The card in the direct messages, and one line in the thread.
+    expect(sent.map(({ space, thread }) => `${space}@${thread ?? '-'}`)).toEqual(['DDDD@-', 'AAAA@t1']);
+    expect(texts()).toEqual(['Your conversation has a question', GOOGLE_CHAT_TEXT.asked]);
+    expect((await record()).conversation?.turn).not.toBeNull();
+  });
+
+  it('the wait does not count toward 30 minutes', async () => {
+    await put(TALK);
+    turnEnded = false;
+    waiting = [QUESTION];
+    for (let minute = 1; minute <= 40; minute += 1) {
+      clock = SENT_AT + minute * 60_000;
+      await passes(1);
+    }
+    waiting = [];
+    clock += 60_000;
+    await passes(2);
+    clock += 25 * 60_000;
+    await passes(1);
+    expect(texts()).not.toContain(STILL_WORKING_RESPONSE);
+    clock += 10 * 60_000;
+    await passes(1);
+    expect(texts().at(-1)).toBe(STILL_WORKING_RESPONSE);
   });
 });
 

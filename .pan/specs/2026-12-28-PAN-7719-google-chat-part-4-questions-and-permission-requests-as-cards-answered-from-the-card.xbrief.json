@@ -1,0 +1,511 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T05:27:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7719: Google Chat, part 4: questions and permission requests as cards, answered from the card",
+    "updated": "2026-12-28T05:31:46.563Z"
+  },
+  "plan": {
+    "id": "pan-7719",
+    "title": "Google Chat, part 4: questions and permission requests as cards, answered from the card",
+    "status": "running",
+    "uid": "bf4491bc-a6d9-4f3c-95c3-8b4921178d42",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T05:27:31Z",
+    "updated": "2026-12-28T05:31:46.563Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7719",
+        "label": "PAN-7719",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "integrations",
+      "permissions",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "Scope item 4 of the issue requires one shared core under Slack and Google Chat in the same change, so the plan touches the Slack ask files, five shared files and the Google Chat files with their tests. The core without its second user could not be checked, and the epic is already split into five parts (PAN-7672, PAN-7717, PAN-7718, PAN-7720, PAN-7721).",
+      "canonicalFilename": "2026-12-28-PAN-7719-google-chat-part-4-questions-and-permission-requests-as-cards-answered-from-the-card.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Work that Google Chat started stops at a question or a permission request that only the dashboard shows, and in a space the relay posts a conversation's question as its answer.",
+      "Proposal": "Share Slack's question and permission files behind two ports, and add a Google Chat adapter that sends each ask as a card only its starter sees and takes the answer from the card's buttons and text field.",
+      "NonGoals": "- A written reply below a card, or a mention in the space, is not read as the answer.\n- An ordinary direct message that is not a reply below a card still follows the direct-message rules of PAN-7718, also while a card is open.\n- Slack's behavior, texts, button values, record file and log lines must not change.\n- No new setting, opt-in or feature flag; with integrations.google_chat.delegation off, nothing is sent and a click gets no notice, as in PAN-7718.\n- What Slack leaves to the dashboard stays there for Google Chat too: Codex approvals, Deft questions, plan approvals, prompts of other harnesses, and asks of review and test agents.\n- No change of the wire contract in packages/contracts: no new field on the card, the call or the event.\n- No choice between Slack and Google Chat when each started the same agent: both starters are asked, and the first answer counts.\n- No fallback for a private message that Google refuses to change; #7721 checks that live.\n- No Settings page, pan integrations command or user guide page (#7720), and no deploy, app registration or live check (#7721)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "slack-ask-watch.ts and the ask texts become shared too, although the issue names three files.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "Work started in a space asks in the direct messages, else as a private message in the thread; in a direct message each card is a new top-level message.",
+        "rationale": "PRD D-2; the issue names both places."
+      },
+      {
+        "summary": "\"The newest card\" is checked by the ask id in the button's value, the space and the open state.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A click on a choice ignores the text field; only \"Send my answer\" sends what is written.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A reply or a stop below an open card gets a line that points to the card.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The Worker keeps a space on the list after a 403 to an update.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "Details stay limited to 2,900 characters and choices to 25, as in Slack; a longer command offers only Deny.",
+        "rationale": "PRD D-7."
+      }
+    ],
+    "items": [
+      {
+        "id": "ask-core",
+        "title": "Move the Slack questions and permissions into shared chat files, with Slack as an adapter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:27:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-7719",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "asks-sent",
+            "asks-answered"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/chat-ask-store.ts",
+            "src/dashboard/server/services/chat-ask-sources.ts",
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/chat-asks.ts",
+            "src/dashboard/server/services/chat-ask-watch.ts",
+            "src/dashboard/server/services/slack-ask-store.ts",
+            "src/dashboard/server/services/slack-ask-sources.ts",
+            "src/dashboard/server/services/slack-asks.ts",
+            "src/dashboard/server/services/slack-ask-watch.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-store.test.ts src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/slack-asks.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The seven named Slack test files pass without an edit",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2",
+            "NFR-3",
+            "FR-4"
+          ],
+          "parallelSafeReason": "It touches only the Slack ask files, the relay's Slack adapter and new files; card-calls touches the Google Chat client and the Worker."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7719.md: move the ask store, the sources, the texts, the answers and the watch into five chat-ask files behind two ports, and keep the Slack files as adapters with the same exports."
+        },
+        "items": [
+          {
+            "id": "ask-core.ac1",
+            "title": "When the seven Slack test files in verify_commands run without any edit to them, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-core.ac2",
+            "title": "Given a version-1 slack-asks.json written before this change, when the new store reads it and writes one record, then the file contains the same fields and values for every other record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-core.ac3",
+            "title": "When a reviewer reads the five shared chat-ask files in the diff, then none contains an import of a slack-* or google-chat-* file, and none contains a provider's name in a text or in the recorded path of an answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-core.ac4",
+            "title": "When a permission is answered from Slack, then the permission record shows the path \"Slack\", taken from the via argument of createChatAskSources",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-calls",
+        "title": "Give the Google Chat client the card, update and direct-message calls, and keep the space after a refused update",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:27:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7719",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "tests/unit/services/connect/integration-google-chat-calls.test.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts tests/unit/services/connect/integration-google-chat-calls.test.ts tests/unit/services/connect/google-chat-rest.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7719.md: add postCard, updateCard and direct to google-chat-api.ts, and make a 403 on update answer refused in the Worker without removing the space."
+        },
+        "items": [
+          {
+            "id": "card-calls.ac1",
+            "title": "When postCard and updateCard are called with the same key and what, then both frames contain the same postId, also after a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-calls.ac2",
+            "title": "When direct is called, then it returns the space id that the Worker answers, or null when the person has no direct messages with the app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-calls.ac3",
+            "title": "Given a space on the connection's list, when Google answers 403 to an update, then the Worker returns \"refused\" and the space stays on the list, and a 403 to a post without viewer still removes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-calls.ac4",
+            "title": "When the Worker gets a card with 2,900 ampersands, 26 buttons with labels of 100 three-byte characters, a title of 200 and a text field, then it sends the card to Google and does not answer \"refused\"; the text it sends contains every U+00A0 it received",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "asks-sent",
+        "title": "Send the questions and permission requests of Google Chat work as cards, and close them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:27:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7719",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "asks-answered"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/google-chat-ask-card.ts",
+            "src/dashboard/server/services/google-chat-asks.ts",
+            "src/dashboard/server/services/google-chat-text.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/google-chat-text.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its edges order it after the two items whose exports it uses; no other item that can run then touches its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7719.md: build the card, the record store and both ports for Google Chat, and give the relay the watch, so that a waiting question or permission reaches its starter and its card is closed when it ends."
+        },
+        "items": [
+          {
+            "id": "asks-sent.ac1",
+            "title": "Given work that a person started in a space, when its agent asks a question, then the card opens in that person's direct messages, or as a message in the thread with viewer set to that person when there are no direct messages or they refuse the post, and the thread receives one line without the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-sent.ac2",
+            "title": "When a permission request is sent, then the card shows the whole command with its indentation and line breaks and the buttons Allow and Deny; when the request is cut, is longer than 2,900 characters, or has a hidden secret or a control character that the Worker removes, then it shows only Deny",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-sent.ac3",
+            "title": "When a card is built, then its title contains neither the tool, the question nor the command, and the Worker's decoder chatCallOf accepts it, also with an empty or a very long choice label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-sent.ac4",
+            "title": "When an ask was answered in Overdeck, then after two passes the card shows one closing line and contains no button, question or command; when Google refuses that update, then the record still closes and later passes send nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-sent.ac5",
+            "title": "Given a conversation that waits for its question, when the relay runs, then it sends nothing to the thread, and the 30 minutes count from the end of the wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "asks-answered",
+        "title": "Take the answer from the card: a choice, a written answer, Allow or Deny",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:27:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7719",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/google-chat-asks.ts",
+            "src/dashboard/server/services/google-chat-ask-card.ts",
+            "src/dashboard/server/services/chat-asks.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts src/dashboard/server/services/__tests__/slack-asks.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass, the two Slack ones without an edit",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its edges order it after the items that share its files; asks-docs touches only documents."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7719.md: read a click on an ask's card before the project card, run the shared checks, deliver the answer once, and tell the person why when nothing was delivered."
+        },
+        "items": [
+          {
+            "id": "asks-answered.ac1",
+            "title": "When the starter clicks a choice, or writes in the text field and clicks \"Send my answer\", then the waiting question receives exactly that answer once and the card loses its buttons; a click on a choice delivers the choice and ignores the text in the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-answered.ac2",
+            "title": "When the starter clicks Allow or Deny, then the permission door receives that decision once; when the request is older than an hour, then only \"Allow anyway\" confirms it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-answered.ac3",
+            "title": "When another person clicks, or the starter clicks a second time, on the card of a closed ask, on a card in another space or after leaving the allowlist, then no door is called and the person who clicked receives the matching text, in a space with viewer set to that person",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-answered.ac4",
+            "title": "When a person writes a reply or \"stop\" in a direct message below a card that is not closed, then no work starts, stops or receives the message, and the person receives the askOnCard text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-answered.ac5",
+            "title": "When every post, record file and log line of the tests is searched, then no post without viewer in a space, no file and no log line contains the question, the command or the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "asks-docs",
+        "title": "Document the cards, the changed Worker answer and what passes through overdeck.ai",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T05:27:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7719",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/remote-access.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7719.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7719.md: add the section for Google Chat questions and permissions with one worked example, and correct the sentences that this change makes wrong."
+        },
+        "items": [
+          {
+            "id": "asks-docs.ac1",
+            "title": "When a reader opens docs/CONNECT-SERVICE.md, then the section \"Google Chat questions and permissions (PAN-7719)\" shows where a card goes, the checks before an answer, every text of the PRD table, the record file and one worked example from the question to the closed card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-docs.ac2",
+            "title": "When docs/CONNECT-SERVICE.md is searched for \"Before [PAN-7719]\", then the search returns nothing, and its table of 403 answers shows \"refused\" for update with the space staying on the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-docs.ac3",
+            "title": "When a reader opens the Google Chat connections entry of configuration/remote-access.mdx, then it says that questions, commands and answers pass through overdeck.ai and what is stored of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asks-docs.ac4",
+            "title": "changelog.d/pan-7719.md contains one entry under \"New\" that says that overdeck.ai does not offer Google Chat connections yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ask-core",
+        "to": "asks-sent",
+        "type": "blocks"
+      },
+      {
+        "from": "card-calls",
+        "to": "asks-sent",
+        "type": "blocks"
+      },
+      {
+        "from": "asks-sent",
+        "to": "asks-answered",
+        "type": "blocks"
+      },
+      {
+        "from": "ask-core",
+        "to": "asks-answered",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

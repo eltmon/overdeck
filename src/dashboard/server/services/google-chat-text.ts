@@ -7,8 +7,13 @@
  * else at a space, else between two characters, whichever comes first in its second half: a cut in the
  * first half would waste parts, and there are only five. A fenced code block that is cut is closed, and
  * opened again in the next part with its language.
+ *
+ * `labelOf` makes the label of a button, which the Worker takes only as one short line.
  */
+import { INTEGRATION_CHAT_LIMITS } from '@overdeck/contracts';
+
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { toWellFormedText } from '../../../lib/well-formed-text.js';
 import { CUT_NOTE } from './delegation-conversations.js';
 
 /** The most UTF-8 bytes one part holds. #7721 checks whether Google takes more. */
@@ -20,6 +25,14 @@ const INFO_MAX_CHARS = 100;
 /** An answer that shows no secret and notifies nobody: Google reads `<users/…>` and `<chat-…>` as mentions. */
 export function safeGoogleChatText(text: string): string {
   return redactSensitiveText(text).replace(/<(?=\/?chat-|users\/)/gi, '<\u200b');
+}
+
+/** One line of at most as many characters as the Worker takes; empty when nothing of the label is left. */
+export function labelOf(label: string): string {
+  // eslint-disable-next-line no-control-regex -- a label must not carry control characters
+  const line = label.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+  // Cut without half of a character at the end.
+  return toWellFormedText(line.slice(0, INTEGRATION_CHAT_LIMITS.labelChars).replace(/[\uD800-\uDBFF]$/, ''));
 }
 
 interface Fence {

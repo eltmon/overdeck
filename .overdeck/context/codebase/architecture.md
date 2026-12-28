@@ -57,8 +57,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (`services/connect/src/integrations/slack-*.ts`, contract reader `readSlackEvent`) and the same intake; its handler
   (PAN-6601) is `services/factory-slack.ts` with `slack-{request,threads,web-api}.ts`, and `slack-thread-relay.ts` posts
   answers, pull requests and results in the thread. Questions and permission requests go to the person who started the
-  work by direct message (PAN-6602): `slack-ask-watch.ts` sends and closes them, `slack-ask-sources.ts` reads what waits
-  and calls its door, `slack-asks.ts` takes the click or reply, and `slack-ask-store.ts` keeps `slack-asks.json`.
+  work by direct message (PAN-6602): `chat-ask-watch.ts` sends and closes them, `chat-ask-sources.ts` reads what waits
+  and calls its door, `chat-asks.ts` takes the click or reply, `chat-ask-message.ts` says what there is to show, and
+  `chat-ask-store.ts` keeps the records. These know no provider (PAN-7719); `slack-ask*.ts` adapt them to Slack.
   `src/lib/integrations/slack-settings.ts` (PAN-6603) is the only writer of its two config keys,
   `integrations.slack.delegation` and `channel_projects`. `delegation-conversations.ts` holds what the Linear, Slack
   and Google Chat relays share. The rules that Slack and Google Chat share are in `services/chat-{delegation,request,
@@ -67,7 +68,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `packages/contracts/src/google-chat.ts`), and a machine posts through it with `integration-chat` (PAN-7717:
   `google-chat-call.ts`, `google-chat-rest.ts`). On the machine (PAN-7718), `services/factory-google-chat.ts` with
   `google-chat-{request,threads,api,text}.ts` runs the work behind `integrations.google_chat.delegation`, and
-  `google-chat-relay.ts` posts back. See the same doc, "Google Chat" and "Google Chat on the machine".
+  `google-chat-relay.ts` posts back. Its questions and permission requests are cards (PAN-7719): `google-chat-asks.ts`
+  adapts the `chat-ask*` files and `google-chat-ask-card.ts` builds the card and reads a click. See the same doc,
+  "Google Chat", "Google Chat on the machine" and "Google Chat questions and permissions".
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
