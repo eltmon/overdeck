@@ -4,17 +4,17 @@
     "created": "2026-12-28T17:35:18Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7804: Dependencies 1 of 3: repair every critical and high security finding in what we ship",
-    "updated": "2026-12-28T17:35:20.333Z"
+    "updated": "2026-12-28T17:35:42.829Z"
   },
   "plan": {
     "id": "pan-7804",
     "title": "Dependencies 1 of 3: repair every critical and high security finding in what we ship",
-    "status": "proposed",
+    "status": "running",
     "uid": "e2903e89-2d8b-49f7-990d-f4dd74df25ff",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T17:35:18Z",
-    "updated": "2026-12-28T17:35:20.333Z",
+    "updated": "2026-12-28T17:35:42.829Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7804",
@@ -408,5 +408,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
