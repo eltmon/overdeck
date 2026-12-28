@@ -27,7 +27,7 @@ import {
 
 export const ANTIGRAVITY_NO_LIMITS =
   'Antigravity is using a Gemini API key or Agent Platform, which have no plan limits. ' +
-  'Sign in with Google in Settings → Google to use your Google AI plan.';
+  'Sign in with Google in Settings → Providers → Google to use your Google AI plan.';
 
 const BASE: AccountBase = { key: 'antigravity:native', label: 'Antigravity sign-in', source: 'cli' };
 

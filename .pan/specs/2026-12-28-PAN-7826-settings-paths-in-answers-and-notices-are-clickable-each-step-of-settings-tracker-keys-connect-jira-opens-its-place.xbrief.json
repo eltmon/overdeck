@@ -1,0 +1,742 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:19:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7826: Settings paths in answers and notices are clickable: each step of \"Settings → Tracker Keys → Connect Jira\" opens its place",
+    "updated": "2026-12-28T18:20:19.314Z"
+  },
+  "plan": {
+    "id": "pan-7826",
+    "title": "Settings paths in answers and notices are clickable: each step of \"Settings → Tracker Keys → Connect Jira\" opens its place",
+    "status": "running",
+    "uid": "7db3d89d-dde2-4ebf-93e0-42b066ca162a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T18:19:22Z",
+    "updated": "2026-12-28T18:20:19.314Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7826",
+        "label": "PAN-7826",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "settings",
+      "conversations",
+      "dashboard",
+      "phone",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "All parts rest on one registry and one parser, and the issue asks for them together. Most files change one line: a heading, a text or a wrong name. The check fails until every wrong name in src, apps and services is corrected, so the texts cannot ship apart from it, and shipping links without the phone and linked-machine behaviour would open the wrong machine's settings.",
+      "canonicalFilename": "2026-12-28-PAN-7826-settings-paths-in-answers-and-notices-are-clickable-each-step-of-settings-tracker-keys-connect-jira-opens-its-place.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Answers and notices tell people where a setting is as plain text, so they must find it by hand, and some of the names no longer exist.",
+      "Proposal": "Keep all setting names in one registry that the settings page renders from, link every known step of a path wherever Overdeck shows it, and fail a check on a name that does not exist.",
+      "NonGoals": "- No link presses a button, signs in or changes a setting.\n- No address of this computer in relayed answers, tickets, or pan output without a terminal.\n- No links to the settings of other products (System Settings, GitHub, Android).\n- No links inside code blocks, inline code or file previews.\n- No links in messages that are too large and render as plain text.\n- No place for every single switch; only the controls in PRD WI-1 have one, and later ones are one row each.\n- No check of the paths in the documentation pages (features, configuration, reference, docs).\n- No new option or flag to turn this on or off.\n- No forwarding page on overdeck.ai for settings addresses.\n- No memory of the scroll position when a conversation is opened without Back."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The registry of names is a typed module in contracts and the settings page renders from it",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Links are made when text is shown; relayed text stays plain",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A known start of a path is linked; a path with an unknown first name is not",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Paths of other products are recognised by the word before; rare wrong links are accepted",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Inline code stays plain text",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Toasts are linked by one wrapper at boot",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "pan prints the address only on a terminal",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "A linked machine without a known address gets a message, never the local settings",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Former section names work in answers and fail the check",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "On the phone only Appearance opens the phone's own settings",
+        "rationale": "It is the only setting name the phone and the computer share; every other place names the computer (PRD WI-5)"
+      },
+      {
+        "summary": "One issue instead of siblings",
+        "rationale": "See plan.metadata.sizeJustification"
+      }
+    ],
+    "items": [
+      {
+        "id": "places-registry",
+        "title": "One registry of setting names, used by the settings page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-7826",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "settings-landing",
+            "answer-links",
+            "page-texts-check",
+            "machine-and-phone",
+            "terminal-and-rule"
+          ],
+          "files_scope": [
+            "packages/contracts/src/settings-places.ts",
+            "packages/contracts/src/settings-places.test.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/frontend/src/components/Settings/settingsPlace.ts",
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/RolesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/*.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/*Panel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/__tests__/settingsPlaces.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/settings-places.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "settings-places.test.ts passes",
+            "settingsPlaces.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7826.md: add the registry and the path parser to contracts and make the settings page render its names from them."
+        },
+        "items": [
+          {
+            "id": "places-registry.ac1",
+            "title": "findSettingsPaths returns one step with its own range and id for each name of `Settings → Tracker Keys → Connect Jira`, written with →, ->, > or ›",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-registry.ac2",
+            "title": "findSettingsPaths returns the known start of a path and the unknown name, and returns that name with no steps when the first name is unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-registry.ac3",
+            "title": "findSettingsPaths returns no match for `System Settings → Privacy`, `Android Settings → Apps` and `GitHub > Settings > Developer settings`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-registry.ac4",
+            "title": "The settings page renders the nav labels, headings, provider names, browser sub-sections and named controls of the registry, so changing a label in settings-places.ts changes the text on the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-registry.ac5",
+            "title": "Each registry place renders on the settings page with its id as DOM id and as data-settings-place, and Connect Jira keeps its id when the button says Connect another site",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-landing",
+        "title": "A link lands on the control, focuses it and marks it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7826",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/useSettingsLanding.ts",
+            "src/dashboard/frontend/src/components/Settings/__tests__/useSettingsLanding.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/index.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/__tests__/useSettingsLanding.test.tsx"
+          ],
+          "expected_outputs": [
+            "useSettingsLanding.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7826.md: extract the scroll code into useSettingsLanding and add focus, the mark and the fallback."
+        },
+        "items": [
+          {
+            "id": "settings-landing.ac1",
+            "title": "Opening /settings#tracker-keys-connect-jira shows the Connect Jira button in view with keyboard focus, and its click handler receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-landing.ac2",
+            "title": "The landed element shows an outline that disappears after two seconds, and shows it without a fade under prefers-reduced-motion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-landing.ac3",
+            "title": "A target inside a closed details element is visible after landing, because the details element opens first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-landing.ac4",
+            "title": "When the control is not shown within five seconds, the page stays at its section and shows a toast that names the missing control and the section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-landing.ac5",
+            "title": "When the person scrolls, touches or presses a key during the landing, the page stops and preserves the position they chose",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-links",
+        "title": "Paths in answers are links, and Back returns to the same place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7826",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "page-texts-check",
+            "machine-and-phone"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/remarkSettingsPaths.ts",
+            "src/dashboard/frontend/src/components/chat/remarkSettingsPaths.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/settings-path/SettingsPathLink.tsx",
+            "src/dashboard/frontend/src/components/settings-path/SettingsPathLink.test.tsx",
+            "src/dashboard/frontend/src/components/settings-path/settingsLinkMode.ts",
+            "src/dashboard/frontend/src/lib/settingsSection.ts",
+            "src/dashboard/frontend/src/lib/transcriptReturn.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/useTranscriptReturn.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/useTranscriptReturn.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/remarkSettingsPaths.test.tsx src/dashboard/frontend/src/components/settings-path/SettingsPathLink.test.tsx src/dashboard/frontend/src/components/chat/messagesTimeline/useTranscriptReturn.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7826.md: add the remark plugin, SettingsPathLink with its modes, and the return point of the timeline."
+        },
+        "items": [
+          {
+            "id": "answer-links.ac1",
+            "title": "In both markdown renderers an answer with `Settings → Tracker Keys → Connect Jira` renders three links to /settings, /settings#tracker-keys and /settings#tracker-keys-connect-jira, for all four arrows, bold as a whole or name by name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-links.ac2",
+            "title": "The page renders an unknown name, a path in a code block and a path in inline code as plain text without a link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-links.ac3",
+            "title": "A plain left click opens the place in the same window; a click with a modifier key and any click in a pop-out window opens the address in a new tab; a shared session renders plain text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-links.ac4",
+            "title": "After Back from the settings, the conversation shows the same message at the same offset as before the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-links.ac5",
+            "title": "Opening the conversation from the list, without Back, shows the newest message as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-texts-check",
+        "title": "The dashboard's own texts use one part, wrong names are corrected, and a check guards them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7826",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/settings-path/SettingsPath.tsx",
+            "src/dashboard/frontend/src/components/settings-path/SettingsPathText.tsx",
+            "src/dashboard/frontend/src/components/settings-path/settingsPathToasts.tsx",
+            "src/dashboard/frontend/src/components/settings-path/SettingsPath.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ForkModal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/ConversationSearchBanner.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotOutput.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/LinkMachineDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx",
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/antigravityCredentialChip.tsx",
+            "src/dashboard/frontend/src/components/chat/continueOnDevice/OpenOnScreenTab.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPlaceholders.tsx",
+            "src/dashboard/frontend/src/components/chat/FirstMessageNotice.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/MemoryFailureAlert.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobilePairScreen.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/openOnDevice.ts",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx",
+            "src/dashboard/frontend/src/components/project/team/useProjectTeam.ts",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/lib/acp/antigravity.ts",
+            "src/lib/antigravity-auth.ts",
+            "src/lib/plan-usage/antigravity.ts",
+            "src/lib/agents/provider-env.ts",
+            "apps/desktop/src/autostart.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/src/machine-client.ts",
+            "apps/mobile/src/shell/PairScreen.tsx",
+            "scripts/lint-settings-paths.mjs",
+            "tests/unit/scripts/lint-settings-paths.test.ts",
+            "package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-settings-paths.test.ts src/dashboard/frontend/src/components/settings-path/SettingsPath.test.tsx",
+            "npm run lint:settings-paths"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:settings-paths exits 0 on the branch"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7826.md: add SettingsPath, SettingsPathText and the toast wrapper, replace the literals, correct the names and add the lint script."
+        },
+        "items": [
+          {
+            "id": "page-texts-check.ac1",
+            "title": "npm run lint:settings-paths exits 1 and prints the file, line and name for a path that names no place, for a former name, and for a literal path in the frontend; it is part of the npm run lint chain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-texts-check.ac2",
+            "title": "With one section renamed in the registry, the check fails on each literal text that still uses the old name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-texts-check.ac3",
+            "title": "npm run lint:settings-paths exits 0 on the branch, and the messages that said Settings → Google, → OpenRouter, → Codex Login, → Roles and → Desktop show the real names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-texts-check.ac4",
+            "title": "SettingsPath renders the registry names as links to each step, and a path in a server message shown by a toast, a failed start or the search banner renders as links",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-texts-check.ac5",
+            "title": "A path inside a button, a title attribute or a text about another machine renders as plain text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-and-phone",
+        "title": "Links open the right settings on a phone and for a linked machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7826",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/settings-path/SettingsPathLink.tsx",
+            "src/dashboard/frontend/src/components/settings-path/SettingsPathLink.linked.test.tsx",
+            "packages/contracts/src/machines.ts",
+            "src/dashboard/server/routes/fleet-settings.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileSettingsLink.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileSettingsLink.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/phoneCapabilities.ts",
+            "apps/mobile/src/shell/phoneCapabilities.ts",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/__tests__/phoneCapabilities.settings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/settings-path/SettingsPathLink.linked.test.tsx src/dashboard/frontend/src/components/mobile/__tests__/MobileSettingsLink.test.tsx"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7826.md: open the linked machine's dashboard or name the machine, and give the phone its sheets."
+        },
+        "items": [
+          {
+            "id": "machine-and-phone.ac1",
+            "title": "In a conversation of a linked machine with a tailnet address, a step opens that machine's dashboard at /settings#<id> in a new tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-and-phone.ac2",
+            "title": "In a conversation of a linked machine without a tailnet address, a click renders the text This setting is on <label> with the full path, and the local settings do not open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-and-phone.ac3",
+            "title": "On /m a tap on Settings → Appearance opens the phone's settings sheet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-and-phone.ac4",
+            "title": "On /m a tap on Tracker Keys shows a sheet that says the setting is on the computer, with the machine's label and the full path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-and-phone.ac5",
+            "title": "In the phone app, Settings → Appearance shows a sheet with Open this phone's settings, which opens the app's own settings screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "terminal-and-rule",
+        "title": "pan adds the address in a terminal, and agents get the rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7826",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/settings-links.ts",
+            "tests/unit/cli/settings-links.test.ts",
+            "src/cli/commands/doctor-report.ts",
+            "src/cli/commands/tts.ts",
+            "src/cli/commands/usage.ts",
+            "sync-sources/rules/settings-paths.md",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/settings-links.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7826.md: add withSettingsAddress for terminals and the bundled rule, and hold relays to plain text with a test."
+        },
+        "items": [
+          {
+            "id": "terminal-and-rule.ac1",
+            "title": "On a terminal, pan doctor prints the address of the place, such as http://localhost:3011/settings#tracker-keys, after a path in its text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-and-rule.ac2",
+            "title": "Without a terminal, and in JSON output, pan prints the text unchanged with no address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-and-rule.ac3",
+            "title": "An answer relayed to a chat service contains the path as the agent wrote it and no address of this computer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-and-rule.ac4",
+            "title": "sync-sources/rules/settings-paths.md contains scope universal and at most 8 lines of text that tell agents to write the full path with the real names and without code format",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures-and-docs",
+        "title": "Browser proof with pictures, and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:19:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7826",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7826-settings-paths.spec.ts",
+            "features/conversations.mdx",
+            "features/dashboard-views.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7826.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the Playwright spec passes in an isolated browser and stores four pictures"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7826.md: add the Playwright spec with the four pictures, the doc pages and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "pictures-and-docs.ac1",
+            "title": "The Playwright spec, in its own browser context against an isolated dashboard, produces pictures of the answer in light, in dark and at phone width, and of the marked Connect Jira button after the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac2",
+            "title": "The same spec clicks each of the three steps, then goes Back and records that the conversation is at the same scroll position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac3",
+            "title": "features/conversations.mdx and features/dashboard-views.mdx contain which texts become links, what the mark means and the /settings#<id> address form; configuration/phone.mdx contains what a tap does on the phone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-docs.ac4",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the steps to add and to rename a place, including formerly, and changelog.d/pan-7826.md contains one entry that links the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "places-registry",
+        "to": "settings-landing",
+        "type": "blocks"
+      },
+      {
+        "from": "places-registry",
+        "to": "answer-links",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-links",
+        "to": "page-texts-check",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-links",
+        "to": "machine-and-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "page-texts-check",
+        "to": "terminal-and-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-landing",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "page-texts-check",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-and-phone",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "terminal-and-rule",
+        "to": "pictures-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

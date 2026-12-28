@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger,
 } from '../shared/ContextMenu';
 import { TranscriptIssueLink } from './TranscriptIssueLink';
+import { ConversationNameContext } from './transcriptConversation';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { routeBrowserLink } from '../../lib/browserLinkRouting';
@@ -35,8 +36,6 @@ interface ConversationPullRequestContextValue {
 }
 
 const ConversationPullRequestContext = createContext<ConversationPullRequestContextValue | null>(null);
-/** PAN-6445: the name alone, so a pull-request link change does not re-render every ChatMarkdown. */
-const ConversationNameContext = createContext<string | null>(null);
 
 export function ConversationPullRequestProvider({ conversation, children }: {
   conversation: { name: string; pullRequest?: PullRequestLink | null };
@@ -49,12 +48,6 @@ export function ConversationPullRequestProvider({ conversation, children }: {
       </ConversationPullRequestContext.Provider>
     </ConversationNameContext.Provider>
   );
-}
-
-/** PAN-5339 D4: the viewed conversation's name, or null outside a transcript. */
-export function useTranscriptConversation(): { conversationName: string } | null {
-  const conversationName = useContext(ConversationNameContext);
-  return conversationName === null ? null : { conversationName };
 }
 
 export function TranscriptLink({ href, className, children, ownerConversation }: { href: string | undefined; className?: string; children: ReactNode; ownerConversation?: string }) {

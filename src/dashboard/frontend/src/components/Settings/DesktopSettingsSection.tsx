@@ -7,12 +7,14 @@
  *   - Auto-start: enable/disable + reset nag counter
  *
  * Settings are persisted via overdeckBridge IPC to the main process.
- * Hidden entirely when window.overdeckBridge is undefined (browser mode).
+ * In a browser (no window.overdeckBridge) it only says where these settings are.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { Monitor, Bell, ToggleLeft, ToggleRight, RefreshCw, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from './settingsPlace';
 
 // ─── Bridge types (re-exported for convenience) ───────────────────────────────
 
@@ -114,14 +116,21 @@ export function DesktopSettingsSection() {
     toast.success('Auto-start reminder will show on next launch');
   }, [updateSetting]);
 
-  // Not inside Electron — hide section entirely
-  if (!isDesktopApp()) return null;
+  // Not inside Electron: a link to these settings must not end at an empty place (PAN-7826).
+  if (!isDesktopApp()) {
+    return (
+      <>
+        <h2 className="text-foreground text-base font-semibold tracking-tight">{settingsPlaceLabel('desktop')}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">These settings are in the Overdeck desktop app. Open its settings page to change them.</p>
+      </>
+    );
+  }
 
   if (loading) {
     return (
       <section className="mb-12">
         <h2 className="text-foreground text-2xl font-bold mb-6 flex items-center gap-3">
-          Desktop App
+          {settingsPlaceLabel('desktop')}
           <div className="h-px flex-1 bg-divider-strong" />
         </h2>
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -137,7 +146,7 @@ export function DesktopSettingsSection() {
   return (
     <section className="mb-12">
       <h2 className="text-foreground text-2xl font-bold mb-6 flex items-center gap-3">
-        Desktop App
+        {settingsPlaceLabel('desktop')}
         <div className="h-px flex-1 bg-divider-strong" />
         {saving && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0" />}
       </h2>
@@ -197,12 +206,12 @@ export function DesktopSettingsSection() {
         </div>
 
         {/* Auto-start */}
-        <div className="bg-card border border-border rounded-xl p-5 shadow-sm">
+        <div {...settingsPlaceProps('desktop-auto-start')} className="scroll-mt-4 bg-card border border-border rounded-xl p-5 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <div className="size-9 rounded-lg bg-card border border-border flex items-center justify-center">
               <RefreshCw className="w-4 h-4 text-muted-foreground" />
             </div>
-            <h3 className="font-bold text-foreground">Auto-start</h3>
+            <h3 className="font-bold text-foreground">{settingsPlaceLabel('desktop-auto-start')}</h3>
           </div>
           <div className="divide-y divide-divider">
             <Toggle

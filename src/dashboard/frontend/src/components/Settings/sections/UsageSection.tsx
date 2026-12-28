@@ -12,6 +12,8 @@ import { UsageCredentialsList } from './UsageCredentialsList';
 import { loadUsageSetup } from './usageSetupApi';
 import { UsageSourcesList } from './UsageSourcesList';
 import { UsageTemplateEditor } from './UsageTemplateEditor';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface UsageSectionProps {
   formData: SettingsConfig;
@@ -163,8 +165,8 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
     onSettingsChange({ ...formData, usage: { ...formData.usage, ...patch } }, opts);
 
   return (
-    <section id="usage" className="py-6 scroll-mt-4">
-      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Usage</h2>
+    <section {...settingsPlaceProps('usage')} className="py-6 scroll-mt-4">
+      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">{settingsPlaceLabel('usage')}</h2>
       <div className="space-y-1">
         <div className={ROW}>
           <div className="min-w-0">

@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bug, ChevronDown, ClipboardCheck, Code, DraftingCompass, Infinity as InfinityIcon, ListOrdered, Loader2, Rocket, Users, Zap, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
+import { EFFORT_LEVELS, type EffortLevel, settingsPlaceLabel } from '@overdeck/contracts';
 import { PROVIDER_BRANDS } from '../shared/branding';
+import { settingsPlaceProps } from './settingsPlace';
 
 type RoleId = 'plan' | 'work' | 'review' | 'test' | 'ship' | 'flywheel' | 'strike' | 'sequencer';
 type WorkhorseSlot = 'expensive' | 'mid' | 'cheap';
@@ -448,13 +449,13 @@ export function RolesPanel() {
   const loading = settingsQuery.isLoading || availableModelsQuery.isLoading;
 
   return (
-    <div className="bg-card border border-border rounded-lg p-4 mb-6">
+    <div {...settingsPlaceProps('model-routing-roles')} className="scroll-mt-4 bg-card border border-border rounded-lg p-4 mb-6">
       <div className="flex items-start gap-3 mb-4">
         <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
           <Users className="w-5 h-5 text-primary" aria-hidden="true" />
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-foreground">Role Models</h3>
+          <h3 className="text-sm font-semibold text-foreground">{settingsPlaceLabel('model-routing-roles')}</h3>
           <p className="text-xs text-muted-foreground mt-1">
             Route plan, work, review, test, ship, and Flywheel runs through workhorse slots or explicit models.
           </p>

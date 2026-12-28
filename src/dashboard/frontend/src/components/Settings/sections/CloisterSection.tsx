@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { dashboardMutationJsonHeaders, ensureDashboardSession } from '../../../lib/wsTransport';
 import { type CloisterConfig } from '../SettingsPage.types';
 import { AUTOSAVE_DEBOUNCE_MS, type SaveStatus } from '../hooks/useAutosavePipeline';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface CloisterSectionProps {
   cloisterConfigError: unknown;
@@ -78,10 +80,10 @@ export function CloisterSection({
   };
 
   return (
-    <section id="cloister" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('cloister')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Flag className="w-4 h-4 text-muted-foreground" />
-        Cloister
+        {settingsPlaceLabel('cloister')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         Deacon dispatch limits for automatically resumed work agents and review, test, and ship specialists.

@@ -162,6 +162,13 @@ describe('an answer', () => {
     expect((await record(key)).conversation).toEqual({ name: 'otter', startedBy: '42', turn: null });
   });
 
+  it('sends a settings path as plain text (PAN-7826)', async () => {
+    answerText = 'Choose Connect Jira under Settings → Tracker Keys → Connect Jira.';
+    await put(TALK);
+    await passes(2);
+    expect(texts()).toEqual([answerText]);
+  });
+
   it('a crash after the post repeats the same postId', async () => {
     await put(TALK);
     // The write of the outcome never happens, as when the process ends right after the post.

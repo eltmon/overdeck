@@ -27,6 +27,7 @@ import { BotTasksSetup } from './BotTasksSetup';
 import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
 import formStyles from '../../shared/ModalForm.module.css';
+import { SettingsPath } from '../../settings-path/SettingsPath';
 
 /**
  * The connector name for Grok Bot's steps: a name the user typed, or Overdeck while the Name field
@@ -83,7 +84,7 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
           <p className="text-xs text-muted-foreground">{pairingExpiresInText(Date.parse(result.expiresAt))}</p>
           <CopyField label="Message" value={result.message} multiline />
           <p className="text-xs text-muted-foreground">
-            It also waits under Settings → Anywhere → Bots until the bot connects.
+            It also waits under <SettingsPath to="anywhere-bots" onNavigate={onDone} /> until the bot connects.
           </p>
           <details className="text-xs">
             <summary className="cursor-pointer text-muted-foreground">Set up by hand instead</summary>

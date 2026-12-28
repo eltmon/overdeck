@@ -36,7 +36,6 @@
 1 src/dashboard/frontend/src/components/ResumableSessionDialog.tsx
 1 src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx
 2 src/dashboard/frontend/src/components/Settings/ModelPresetsBar.tsx
-2 src/dashboard/frontend/src/components/Settings/SettingsPage.tsx
 1 src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx
 2 src/dashboard/frontend/src/components/Settings/anywhere/AddFlyMachineDialog.tsx
 2 src/dashboard/frontend/src/components/Settings/anywhere/AddSshMachineDialog.tsx

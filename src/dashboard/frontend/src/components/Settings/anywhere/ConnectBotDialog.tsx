@@ -45,6 +45,7 @@ import {
 import { connectMessageFor, connectPlatformFor, writeClipboard } from './connectMessage';
 import { ConnectBotOutput, type ConnectBotResult } from './ConnectBotOutput';
 import { requestSettingsSection } from '../../../lib/settingsSection';
+import { SettingsPath } from '../../settings-path/SettingsPath';
 
 const TICKABLE_SCOPES = BOT_SCOPE_CHOICES.filter((scope) => scope !== 'read:state');
 
@@ -279,7 +280,7 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
             ) : (
               <>
                 <p className={formStyles.hint}>
-                  Public MCP is off. Hosted bots need it: turn it on under Public MCP in Settings → Anywhere.
+                  Public MCP is off. Hosted bots need it: turn it on under Public MCP in <SettingsPath to="anywhere" onNavigate={onClose} />.
                 </p>
                 <button
                   type="button"

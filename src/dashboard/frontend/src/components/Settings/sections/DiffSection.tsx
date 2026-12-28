@@ -1,4 +1,6 @@
 import { type DiffPreferences } from '../../../hooks/useDiffPreferences';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface DiffSectionProps {
   diffPrefs: DiffPreferences;
@@ -7,8 +9,8 @@ interface DiffSectionProps {
 
 export function DiffSection({ diffPrefs, updateDiffPrefs }: DiffSectionProps) {
   return (
-    <section id="diff" className="py-6 scroll-mt-4">
-      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Diff</h2>
+    <section {...settingsPlaceProps('diff')} className="py-6 scroll-mt-4">
+      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">{settingsPlaceLabel('diff')}</h2>
       <div className="space-y-1">
         {/* diffRenderMode */}
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">

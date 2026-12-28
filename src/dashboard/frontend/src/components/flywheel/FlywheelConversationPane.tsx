@@ -17,7 +17,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Loader2, Maximize2, Pause, Play, RotateCcw, Square, StopCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { splitNeedsYouItems, type FlywheelLastTick } from '@overdeck/contracts';
+import { settingsPathText, splitNeedsYouItems, type FlywheelLastTick } from '@overdeck/contracts';
 
 import {
   claimFlywheelTranscriptCache,
@@ -336,7 +336,7 @@ export function FlywheelConversationPane({ onOpenSettings, target, onTargetHandl
         >
           <div className="mb-1 flex items-center justify-between gap-3">
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Run config</span>
-            <span className="text-[11px] text-primary">Settings → Roles → Flywheel</span>
+            <span className="text-[11px] text-primary">{settingsPathText('model-routing-roles')}</span>
           </div>
           <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs" data-testid="flywheel-run-config">
             {([

@@ -6,6 +6,8 @@ import { dashboardMutationJsonHeaders, ensureDashboardSession } from '../../../l
 import { type CloseOutSettingsView } from '../SettingsPage.types';
 import { type SaveStatus } from '../hooks/useAutosavePipeline';
 import { SettingsRow, SettingsRowStatus } from '../primitives';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface CloseOutSectionProps {
   markSaveError: () => void;
@@ -230,10 +232,10 @@ export function CloseOutSection({ markSaveError, markSaved, setSaveStatus }: Clo
   };
 
   return (
-    <section id="close-out" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('close-out')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Trash2 className="w-4 h-4 text-muted-foreground" />
-        Close-out
+        {settingsPlaceLabel('close-out')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         What <code>pan close</code>, the Close Out button and automatic close-out do after an issue&apos;s PR has merged. Saved to{' '}

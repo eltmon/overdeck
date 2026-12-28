@@ -1,0 +1,369 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:04:13Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7824: no EBADENGINE warning from Node 22.16 on"
+  },
+  "plan": {
+    "id": "pan-7824",
+    "title": "A new install prints no engine warning from Node 22.16 on, and the guard sees what is built in",
+    "status": "running",
+    "uid": "60fc819b-20e4-489e-b9e4-4e4e78966813",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T18:04:13Z",
+    "updated": "2026-12-28T18:04:13Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7824",
+        "label": "PAN-7824",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7804",
+        "label": "PAN-7804, the security findings in what ships",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "packaging"
+    ],
+    "narratives": {
+      "Problem": "On Node 22.16.0 a new install prints three EBADENGINE warnings: posthog-node (needs 22.22.0), undici 8 through @effect/platform-node (22.19.0) and ini through effect (22.22.2). We promise 22.16. The guard of PAN-7803 does not look for them. A newer effect does not help: @effect/platform-node 4.0.0 still brings undici 8, and the upgrade is a step of its own (PAN-4551).",
+      "Proposal": "The three are built into our own files, where only the used parts of them end up: no ini, no toml, no undici 8. The guard learns EBADENGINE and Node 22.16.0, audits what is built in, and starts the packed package. Tried with the files of 0.102.0 on Node 22.16.0: no warning, npm audit 0, 737 instead of 804 MB, CLI and server run.",
+      "NonGoals": "- No upgrade of effect (PAN-4551) and no other update (PAN-7804, PAN-7805).\n- No higher minimum for Node.\n- The published package @overdeck/contracts still depends on effect.\n- The page is not covered by the licence file and the audit of what is built in; the lock audit of PAN-7804 covers its packages.\n- No setting and no flag for users.\n- Not in 0.102.1, but in the version after it."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "bundle",
+        "title": "effect, its platform packages and posthog-node are built in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:04:13Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7824",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "tsdown.config.ts",
+            "src/dashboard/server/tsdown.config.ts",
+            "scripts/check-effect-versions.mjs",
+            "tests/unit/scripts/check-effect-versions.test.ts",
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "apps/desktop/scripts/package-policy.mjs",
+            "tests/unit/scripts/desktop-package-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/check-effect-versions.test.ts tests/unit/scripts/desktop-package-policy.test.ts tests/unit/scripts/lint-dist-externals.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "package.json: effect, @effect/platform-bun, @effect/platform-node, @effect/platform-node-shared and posthog-node go from dependencies to devDependencies; the four effect packages keep the exact catalog version. tsdown.config.ts: alwaysBundle takes effect, @effect/*, posthog-node and @posthog/*, but not for a .d.ts importer, as with drizzle-orm. src/dashboard/server/tsdown.config.ts: @effect/platform-bun leaves neverBundle and bun: stays outside; the chunk with it is loaded only under Bun. scripts/check-effect-versions.mjs: rule 2 turns round, effect in dependencies is refused, because npm would install it again with ini and undici 8; the exact version stays a rule. Desktop: @effect/platform-bun leaves SERVER_SKIP_PACKAGES, and the pins for effect in prepare-server-resources.mjs go, because the staged server installs no effect any more. scripts/lint-dist-externals.mjs stays as it is and refuses an import of them that is left in dist."
+        },
+        "items": [
+          {
+            "id": "bundle.ac1",
+            "title": "Given the built dist, when lint-dist-externals reads it, then no file imports effect, @effect/*, posthog-node or @posthog/*",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bundle.ac2",
+            "title": "Given a package.json with effect or an @effect package in dependencies, when check-effect-versions runs, then it exits 1 and names the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bundle.ac3",
+            "title": "Given the packed package, when it is installed with Node 22.16.0, then npm prints no EBADENGINE line, and effect, ini and undici 8 are not installed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contents",
+        "title": "The build knows what is built in and ships the licence texts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:04:13Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7824",
+          "files_scope": [
+            "scripts/bundled-packages.mjs",
+            "scripts/build-post-cli.mjs",
+            "tests/unit/scripts/bundled-packages.test.ts",
+            "apps/desktop/scripts/prepare-server-resources.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/bundled-packages.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New scripts/bundled-packages.mjs reads the '//#region …node_modules/.bun/<name>@<version>…' lines that the bundler writes into dist, and returns name, versions and folder (dist/dashboard, or the rest). It has two uses here. (1) checkCopies: each of the two folders has exactly one effect/dist/Effect.js, and no file of one folder imports a file of the other; each process loads from one folder only (the supervisor and the CLI start the server as a process of its own). (2) As the last step of scripts/build-post-cli.mjs it writes dist/THIRD-PARTY-LICENSES.txt: for each built-in package its name, version, licence and the text of its licence file from node_modules; without such a file the licence field and the author of its package.json; with neither the build fails. prepare-server-resources.mjs copies the file to server/. The page (dist/dashboard/public) is minified and has no such lines; it is not covered."
+        },
+        "items": [
+          {
+            "id": "contents.ac1",
+            "title": "Given a dist with effect in both folders, when the copies are checked, then it passes; given a second Effect.js in one folder, or an import from one folder into the other, then it is refused with the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contents.ac2",
+            "title": "Given a built-in package, when the build ends, then THIRD-PARTY-LICENSES.txt has its name, version and licence text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contents.ac3",
+            "title": "Given a built-in package without a licence file and without a licence field, when the build ends, then it fails and names the package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contents.ac4",
+            "title": "Given a dist without any region line, when it is read, then it is an error and never an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit",
+        "title": "The guard also audits what is built in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:04:13Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7824",
+          "files_scope": [
+            "scripts/bundle-audit.mjs",
+            "scripts/clean-install-check.mjs",
+            "scripts/clean-install-exceptions.json",
+            "tests/unit/clean-install-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/bundle-audit.test.ts tests/unit/clean-install-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New scripts/bundle-audit.mjs: takes the built-in packages with the exact versions the lock file gave them (item contents), asks npm's bulk advisory endpoint (/-/npm/v1/security/advisories/bulk, as npm audit does), and judges by the same rule: a critical or high finding is refused without a row. A row for it has bundled: true; only such rows count here, only they can be stale here, and the clean install ignores them. clean-install-check.mjs calls it after the install, on the dist of the installed package, in all three modes. A lockOnly row of PAN-7804 never counts here: it means that the package does not reach a user. No answer from npm is exit code 2. The four toml rows: toml of effect is not in the bundle, so they become lockOnly rows, which are true for the lock file and excuse nothing here; the audit of the packed files keeps it so. Packages that were built in before and have findings (0.102.0: ws, undici, zod, @modelcontextprotocol/sdk, sharp) get a row that names PAN-7804 if that is not merged yet. The file split is agreed with PAN-7804: the lock audit and lockOnly are there."
+        },
+        "items": [
+          {
+            "id": "audit.ac1",
+            "title": "Given a built-in package with a high finding and no row, when the guard runs, then it exits 1 and names package, version and advisory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit.ac2",
+            "title": "Given a row with bundled: true, when the finding is there, then it is listed; when it is gone, then the row is STALE; and the clean install neither uses it nor calls it stale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit.ac3",
+            "title": "Given a row with lockOnly: true for a package that is built in, when the bundle is judged, then the finding is refused all the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit.ac4",
+            "title": "Given npm's endpoint does not answer or answers something else, when the guard runs, then it exits 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit.ac5",
+            "title": "Given the packed package, when the guard runs, then toml of effect is not in the bundle, and its four rows are lockOnly rows, which neither the clean install nor the bundle reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lowest",
+        "title": "The guard refuses EBADENGINE, runs on Node 22.16.0, and starts Overdeck there",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:04:13Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7824",
+          "files_scope": [
+            "scripts/clean-install-check.mjs",
+            "tests/unit/clean-install-check.test.ts",
+            ".github/workflows/ci.yml",
+            "tests/unit/ci-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/clean-install-check.test.ts tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "judge() reads the EBADENGINE blocks of npm (package and required) and refuses each one without a row (id: engine). .github/workflows/ci.yml, job clean-install: Node 22.16.0 is fetched before Node 22, and after the check with Node 22 the check runs again with it and with --start. --start runs, from the installed package and with a temporary OVERDECK_HOME and a free port, pan --version, and the server until /api/health and / answer with the page, then ends it. It also runs the check of the copies on the installed files. Only CI passes --start: on a computer in use the server would start its patrols there. The test compares the version in ci.yml with engines.node of package.json, so that the two cannot drift apart. By hand, for the pull request: a container with node:22.16.0 and the packed tarball, with CLI, page, an outgoing request of the server, and a telemetry event to a local server."
+        },
+        "items": [
+          {
+            "id": "lowest.ac1",
+            "title": "Given npm prints an EBADENGINE block for a package, when the log is judged, then the package and the Node it needs are refused; given 0.102.0 on Node 22.16.0, then posthog-node, undici and ini are named",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lowest.ac2",
+            "title": "Given ci.yml and package.json, when the minimum of engines.node changes and ci.yml does not, then a test is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lowest.ac3",
+            "title": "Given the packed package on Node 22.16.0, when it is started with --start, then the CLI prints its version, and the server answers on /api/health and shows the page; a server that ends early is refused with the last lines of its log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documents say what is built in and who looks after it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:04:13Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7824",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "docs/BUILD.md",
+            "docs/EFFECT-BRIDGING.md",
+            "docs/WORKSPACE-DEPENDENCIES.md",
+            "changelog.d/pan-7824.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/clean-install-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/RELEASING.md, 'The clean install is refused': EBADENGINE, bundled rows, Node 22.16.0. docs/BUILD.md: what is built in, why, the licence file, and that a new built-in package needs nothing but its licence. docs/EFFECT-BRIDGING.md and docs/WORKSPACE-DEPENDENCIES.md: effect is a development dependency with an exact version. changelog.d/pan-7824.md for users."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md, when the guard refuses a built-in package or an engine, then it says what to do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/BUILD.md, when somebody wants to know why effect is not in dependencies, then it says so with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "bundle",
+        "to": "contents",
+        "type": "blocks"
+      },
+      {
+        "from": "contents",
+        "to": "audit",
+        "type": "blocks"
+      },
+      {
+        "from": "audit",
+        "to": "lowest",
+        "type": "blocks"
+      },
+      {
+        "from": "lowest",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The Flywheel asked for one pull request: what is built in must be audited, licensed and started on Node 22.16.0 in the same step that builds it in. The changes are small; the many places are package.json, the build, CI, the guard and the documents."
+    }
+  }
+}
