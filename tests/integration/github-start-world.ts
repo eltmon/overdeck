@@ -42,11 +42,12 @@ const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
 export const FIRST = 'acme/r1';
 export const WEBHOOK_SECRET = 'simulated';
-export const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+/** Those of GitHub. The first 11 are projects here, or as many as a test wants. */
+export const REPOSITORIES = Array.from({ length: 100 }, (_, i) => `acme/r${i + 1}`);
 /** The App has selected repositories, and not these. */
 const WITHOUT_APP: ReadonlySet<string> = new Set(['acme/r9', 'acme/r10', 'acme/r11']);
-/** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
-const prefixOf = (index: number) => `ST${String.fromCharCode(65 + index)}`;
+/** Letters only: an issue id with a digit in its prefix is none. `STA` to `STZ`, then `SBA` and on. */
+export const prefixOf = (index: number) => `S${'TBCD'[Math.floor(index / 26)]}${String.fromCharCode(65 + index % 26)}`;
 const branchOf = (issue: number) => `feature/sta-${issue}`;
 /** The others have no `ci.yml`. */
 const WITH_CI = new Set(REPOSITORIES.slice(0, 5));
@@ -136,8 +137,8 @@ export class StartWorld {
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
-  /** `projects`: how many of the 11 repositories of GitHub are projects here. */
-  constructor(readonly root: string, readonly projects = REPOSITORIES.length) {
+  /** `projects`: how many of the repositories of GitHub are projects here. */
+  constructor(readonly root: string, readonly projects = 11) {
     // As on a real computer: the App's folder lies in it, so its tokens are kept (PAN-7439).
     this.home = join(root, 'home', '.overdeck');
     this.repositories = join(root, 'projects');

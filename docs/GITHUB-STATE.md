@@ -135,8 +135,19 @@ A look takes one place when it goes out, more when it sent several requests, and
 | Home | What is there when |
 |---|---|
 | 1 to 3 projects | tickets, pull requests with their checks, main and the pipeline lists within 5 seconds. The CI runs of main after 2 minutes with one project, else after about 5 and a half |
-| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes, the pipeline lists and the CI runs of main within 10, pull requests linked to a conversation within 12 |
+| 11 projects, no page open | pull requests and main at once, the tickets of 2 projects at once and of the others within 7 and a half minutes, everything within 12 |
+| 11 or 100 projects, a page shows the last one from second 3 | of that project the tickets at second 4, the pipeline lists at 5 and the CI runs of main at 121, before those of any project of the rest |
+| 11 projects, a person opens the last one at second 10 | of that project everything by second 12 |
 | 1 project with 3,000 tickets | nearly half of the tickets at once, the newest open ones among them, all within 7 minutes. The pipeline lists after about 10 |
+
+**The open project comes first (PAN-7682).** A project or a list of tickets that was never read in this home is **cold**. Cold ones are read in this order: `open` (a page shows it), `work` (work goes on in it), `rest` (all others, in turn). The rules are in `room-for-rest.ts`, for the ticket poller (`ticket-turns.ts`) and for the details (`details-plan.ts`):
+
+- **The rest waits for room.** One of them begins only while at least 8 places are free: 2 for its list and 6 for a project that opens next. After 5 minutes without a turn one goes anyway. A project of the rest takes about 5 looks and 12 places come back in a minute, so 100 projects need about 45 minutes. That is worked out, not measured.
+- **A few do not wait.** With at most 3 cold ones there is room for all. Those that sleep or that GitHub does not list do not count. Without a budget, as in a peer dashboard, nobody waits.
+- **A turn is short.** A list of the rest stops after its second piece when there is no room, and goes on there at its next turn. It is read in the lane `background`, so in low-data mode it waits until the mode ends or somebody opens the project.
+- **Opening reads everything at once:** the tickets (`IssueDataService.readCold`), the pipeline lists and the CI runs of main, also while other projects are gathered. When a person did it, all of it is `deliberate`. When a page only showed the project, its reads are looks, and its CI runs come after its first gather: in the first minute 5 places can be free, its tickets and lists take 4, and its CI runs want 3.
+- **A list that waits causes no polls.** The poller looks for room every 10 seconds, and a look for room sends nothing.
+- **A list that is not complete is not ranked.** No sequencer pass runs on it ([BACKLOG-SEQUENCING.md](BACKLOG-SEQUENCING.md)).
 
 Each piece of 100 tickets is one look. A read from the beginning goes from the oldest change to the newest, because then it can stop and go on without leaving a ticket out. So after its first full piece one piece with the 100 open tickets that changed last comes in between, and one question for how many there are (PAN-7690). A list of up to 100 needs neither. GitHub counts pull requests in it, so a repository with 65 tickets and 65 pull requests is a longer one.
 
@@ -279,6 +290,8 @@ The **last good read** is the older of the last full scan and the last read of t
 - its pace is over, less 30 seconds;
 - the pulse has **news**: an open or finished pull request with a pipeline branch, not from a fork, changed after the last good read less 5 minutes. So a lost event wakes the project, also one from while Overdeck was down;
 - its last turn brought no good read and is 30 minutes old.
+
+A `pace` project that was never read has no turn while it [waits for room](#the-budget) (PAN-7682).
 
 No project gets two turns within 5 minutes, less 30 seconds. When both groups have a due project they alternate, and within a group the longest waiting goes first: a project with an agent waits for at most one other turn, also as the last of 500. Events and changed tickets gather a project at once, without a turn. A peer dashboard has no plan and gives every project its turn.
 
@@ -450,7 +463,7 @@ What was known before the stop is still true until the pulse says that something
   |---|---|
   | The state reader, `pan ci wait` for main | reads, and fills the list |
   | The watch of main | takes the list when that says green and main was not red before; after a start only one of the last 2 minutes. For a red, the end of a red and anything the list does not say, it reads |
-  | The refill of the CI state | takes the commit from the list, and all suites from events when the push came as an event, the pulse agrees and no other commit is as new (`pushedSuites`). An event can still be missing, so this is shown, and the next pass reads the runs of the commit. Else it reads them at once. For a project that is gathered only when it is due, it asks GitHub at most once after each gather, well or not, and before the first gather since the start not at all; what costs no request always runs. A project that a page opens is filled at once ([the check plan](#the-check-plan-pan-7680)) |
+  | The refill of the CI state | takes the commit from the list, and all suites from events when the push came as an event, the pulse agrees and no other commit is as new (`pushedSuites`). An event can still be missing, so this is shown, and the next pass reads the runs of the commit. Else it reads them at once. For a project that is gathered only when it is due, it asks GitHub at most once after each gather, well or not, and before the first gather since the start not at all; what costs no request always runs. A project that a page opens is filled at once, or after its first gather when it was never read and no person used it ([the check plan](#the-check-plan-pan-7680)) |
   | A `check_suite` event | the ring of commits, else it reads (`ciHeadForSuite`) |
   | A merge, a run that is started again | reads live |
 
@@ -552,5 +565,6 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | The check plan, its facts, its log | `src/lib/github-state/repository-priority.ts`, `src/dashboard/server/services/repository-facts.ts`, `check-plan-log.ts` |
 | What rests, who works it out | `src/lib/projects/resting.ts`, `resting-issue.ts`, `src/dashboard/server/services/project-sleep.ts` |
 | When a project's details are gathered; the start of all that gathers | `src/dashboard/server/services/details-plan.ts`, `project-details.ts`; the plan for those that ask it: `current-details-plan.ts` |
+| The order of what was never read, and when the rest may begin | `src/dashboard/server/services/room-for-rest.ts`, `ticket-turns.ts` |
 | Wiring, published events | `src/dashboard/server/services/github-state-service.ts` |
 | Waits from the store | `src/dashboard/server/services/github-wait/store-source.ts` |

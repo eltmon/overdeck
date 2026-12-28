@@ -59,7 +59,8 @@ export async function showLastProjectCi(append: typeof appendDomainEventAsync = 
  *
  * PAN-7681: the CI of a project that is gathered only when it is due is asked
  * for once after each gather (`details-plan.ts`), and at once when it opens.
- * Projects that a page shows go first, then those with work (PAN-7682).
+ * Projects that a page shows go first, then those with work. One that was never read, and that a page opened by itself, has
+ * its CI asked for after its first gather: a start has places for its tickets and lists, but not for all three (PAN-7682).
  */
 export async function startProjectCiRefillAfterProjectionReady(
   intervalMs: number,
@@ -83,12 +84,19 @@ export async function startProjectCiRefillAfterProjectionReady(
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });
   // As for its details: a page's own note is no person's action.
-  const stopOpened = onProjectOpened((projectKey, used) => (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey)));
+  const afterGather = new Set<string>();
+  const stopOpened = onProjectOpened((projectKey, used) => {
+    const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
+    if (!used && config && detailsPlan()?.lastGoodMs(config.path) === null) afterGather.add(projectKey);
+    else (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey));
+  });
   // The limit for looks can make the first gather come after the first pass, which passes over a project that is not gathered
   // yet. One whose CI is known waits for the next pass (PAN-7499).
   setFirstScanListener((path) => {
     const key = findProjectKeyByPath(path);
-    if (key !== null && readProjectCi(key) === null) refill.noteGathered(key);
+    if (key === null) return;
+    if (afterGather.delete(key)) asOwnWork(() => refill.fillSoon(key));
+    else if (readProjectCi(key) === null) refill.noteGathered(key);
   });
   return {
     stop: () => {
