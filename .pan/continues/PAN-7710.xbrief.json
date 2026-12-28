@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7710",
   "created": "2026-12-28T00:57:45.910Z",
-  "updated": "2026-12-28T01:13:02.069Z",
+  "updated": "2026-12-28T01:13:02.987Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "show-message.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:13:02.069Z"
+    },
+    "home-and-phone": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7710",
+      "claimedAt": "2026-12-28T01:13:02.986Z"
     }
   }
 }
