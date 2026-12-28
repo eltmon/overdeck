@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7797",
   "created": "2026-12-28T16:05:10.698Z",
-  "updated": "2026-12-28T16:24:04.420Z",
+  "updated": "2026-12-28T16:24:05.275Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "button-and-screen.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "simple-issue-tabs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:24:05.275Z"
     }
   }
 }
