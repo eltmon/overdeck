@@ -4,6 +4,7 @@
  * Valid directories (preserved):
  *   - agent-<issueId>    — work agents (always preserved)
  *   - planning-<issueId> — planning agents (always preserved)
+ *   - agent-*-worker-<n> — workers, also without an issue id (always preserved)
  *   - conv-*             — conversation directories (ALWAYS preserved: ohmypi
  *                          conversations write their only transcript to
  *                          conv-<name>/sessions/*.jsonl via --session-dir, and
@@ -34,6 +35,7 @@ import { AGENTS_DIR } from './paths.js';
 import { listSessionNames } from './tmux.js';
 import { parseIssueId } from './issue-id.js';
 import { getAgentState } from './agents.js';
+import { isWorkerId } from './agents/worker/ids.js';
 import { hasPrunableFiles, pruneAgentStateDir } from './agents/state-dir-removal.js';
 
 export const CLOSED_ISSUE_AGENT_DIR_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -64,8 +66,13 @@ export const CLOSED_ISSUE_AGENT_DIR_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
  * issue tree.
  * Planning-agent directories are durable session history and are preserved
  * after their terminal exits just like work and strike directories.
+ * Worker directories are kept under any id: a council without an issue runs its
+ * members as agent-council_<project>-worker-<n> (PAN-7669), and for Codex and Pi
+ * the directory holds the only transcript.
  */
 export function isValidAgentDirectoryName(name: string): boolean {
+  if (isWorkerId(name)) return true;
+
   const match = name.match(/^(?:agent|planning|strike)-(.+)$/);
   if (!match) return false;
 

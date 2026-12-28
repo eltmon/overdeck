@@ -37,7 +37,29 @@ export interface OrderBookFindingView {
 /** What the orders page shows for a book (PAN-5597). Derived by the server on every read, never stored. */
 export type OrderBookPhase = 'draft' | 'active' | 'queued' | 'archived';
 
+/**
+ * A book as the list shows it (PAN-7687). Both reads satisfy it: the full books of one project, and
+ * the rows of all projects, which leave out what the server does not know or would have to look up.
+ */
+export interface BookListRow {
+  id: string;
+  name: string;
+  phase: OrderBookPhase;
+  queuePosition: number | null;
+  finished: boolean;
+  items: ReadonlyArray<{ issue: string }>;
+  settings?: OrderBook['settings'];
+  progress?: OrderBookProgressView;
+  /** Absent when nobody has checked the book, which says nothing about it. */
+  validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
+  project?: string;
+  projectName?: string | null;
+}
+
 export interface OrderBookView extends OrderBook {
+  /** The registration key of the book's project, and its display name. */
+  project?: string;
+  projectName?: string | null;
   /** Server-derived: the book the Flywheel works from is `active`; never re-derive it in the frontend. */
   phase: OrderBookPhase;
   /** 1-based place among queued and active books; null for draft and archived. */

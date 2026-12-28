@@ -7944,6 +7944,39 @@ nothing walks its contents. Files over 100 MiB are skipped before sending. An
 existing name is refused with a toast and never overwritten. The files of one
 drop form one undo op.
 
+## Order books of all projects (PAN-7687)
+
+`GET /api/orders?all=1` answers with a row for every book of every registered project, from
+`src/dashboard/server/services/order-books-overview.ts`. The module keeps what it knows of each project's
+`.pan/orders/` in memory only: it is derived from files, so nothing is stored, and after a restart the first request
+fills it again in the background.
+
+**When a project is read again.** A request reads a project's books when:
+
+- it has not read the project yet, or its last read is 10 minutes old;
+- the project has books, and the time or size of `index.json` changed: the write door and the merge of plan files both
+  rewrite that file with every change;
+- the last read failed and the project has an `index.json`; or
+- this server made a book in the project since (`bookCreated`).
+
+A project known to have no books is not touched in between, so opening the page does not read the folder of every
+project. The price: the first book that the CLI or a `git pull` adds to such a project can take 10 minutes to appear.
+At most 8 projects are read at once, and a project has at most one running read.
+
+**What an answer waits for.** At most 400 ms for those reads, 400 ms for the tracker and 100 ms for merge proofs. The
+rest is there at the next request. `reading` counts the projects whose first read is not over. `failed` names the
+projects that could not be read; they never hide the others. A draft carries `validation` only when every issue in it
+has a row in the issue store, because a missing row says nothing about the issue. An archived row carries its issue IDs
+and no progress. Two registered projects that share a plan home are listed once, under the first one.
+
+**The page.** `useOrderBooks.ts` keeps `all`, `project` and `book` in the address. The open book always comes from the
+full read of its own project (`GET /api/orders?project=<key>`), and every write and side read names that project. The
+rows of the open project come from its full read, the others from `all=1`, which is asked every 15 seconds and every
+second while `reading` is above 0. An answer to a write changes the cached reads of the project it was sent to, also
+when another book is open by then. Project and ID together identify a book (`bookKey`), because an ID is a date and a
+name. `useBookLink.ts` resolves a link: a project that is not registered gets no order request, and a book without a
+project is looked for once through `GET /api/orders/<id>` when the server's own project does not have it.
+
 ## Overlays inside the issue drawer (PAN-6321)
 
 Any CSS `transform` on an ancestor, even an identity `scale-100`, makes that

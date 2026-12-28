@@ -46,6 +46,14 @@ export function workerNumber(id: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * The ledger id of a worker whose council has no issue (PAN-7669): `COUNCIL_OVERDECK` for
+ * `agent-council_overdeck-worker-1`, or null. Cost collectors that read the issue from the agent's name use it.
+ */
+export function councilIdOfWorker(id: string): string | null {
+  return /^agent-(council_[a-z0-9_]+)-worker-\d+$/.exec(id)?.[1]?.toUpperCase() ?? null;
+}
+
 function workerPrefix(issueId: string): string {
   return `agent-${issueId.toLowerCase()}-worker-`;
 }

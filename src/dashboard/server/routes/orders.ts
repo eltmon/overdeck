@@ -27,6 +27,7 @@ import {
   validateBookForStart,
 } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
+import { orderBooksOverview, wantsAllProjects } from '../services/order-books-overview.js';
 import { createFullyPolled, liveOrderIssueStates, type OrderIssueStates } from '../services/order-issue-states.js';
 import {
   addItems,
@@ -534,7 +535,9 @@ export async function postOrderPayload(
       ? await nextBookId(stateRoot, name, (deps.now ?? (() => new Date()))())
       : requireString(body['id'], 'id');
     const settings = body['settings'] === undefined ? undefined : settingsPatch(body['settings']);
-    return enrichedBook(await createBook(stateRoot, { id, name, settings }), deps, undefined, projectKey);
+    const book = await createBook(stateRoot, { id, name, settings });
+    orderBooksOverview.bookCreated(stateRoot);
+    return enrichedBook(book, deps, undefined, projectKey);
   });
 }
 
@@ -862,6 +865,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     '/api/orders',
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      if (wantsAllProjects(request)) return resultResponse(yield* Effect.promise(() => routeResult(() => orderBooksOverview.read(readScope(request, deps)))));
       return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request), readScope(request, deps))));
     })),
   );

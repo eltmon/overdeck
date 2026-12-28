@@ -79,7 +79,7 @@ const CASES: Case[] = [
       await expect(header(page).getByText('3 of 8 still to do.', { exact: false })).toBeVisible();
       await expect(header(page).getByRole('button', { name: 'Queue book' })).toBeEnabled();
       await expect(page.locator('[data-notice="problems"]')).toHaveCount(0);
-      await expect(listRow(page).getByText('Draft · 3 of 8 still to do')).toBeAttached();
+      await expect(listRow(page)).toContainText('Draft · ready to queue · 3 of 8 still to do');
     },
   },
   {
@@ -164,6 +164,8 @@ async function openDraft(page: Page, baseUrl: string, entry: Case, theme: 'light
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${baseUrl}/orders?project=${PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: entry.title })).toBeVisible({ timeout: 30_000 });
+  // PAN-7687: the panel opens with a click only.
+  await page.getByRole('button', { name: '+ Add issues' }).click();
   await expect(page.locator('[data-candidate="PAN-401"]')).toBeAttached();
 }
 

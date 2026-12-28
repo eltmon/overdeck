@@ -2,8 +2,8 @@
 name: pan-style-guide
 description: >
   Overdeck dashboard UI style guide — canonical typography, color-signal
-  semantics, badge formula, and color-restraint rules, for the Ledger
-  (legacy), Broadsheet (default) and Blueprint themes. Use whenever writing, reviewing,
+  semantics, badge formula, and color-restraint rules for all eight themes.
+  Use whenever writing, reviewing,
   or mocking up dashboard frontend UI (components, badges, colors, fonts,
   status indicators, kanban cards, tree rows). Prevents the common
   violations: Inter as a font, bold/semibold outside its weight tier, pill
@@ -30,7 +30,7 @@ allowed-tools:
 ## Sources of truth — read in this order
 
 1. **The law:** `design/style-guide/STYLE-GUIDE.md` (v2.0) — typography canon
-   for both themes, color system, surfaces, radius/spacing scales, component
+   for the dashboard, color system, surfaces, radius/spacing scales, component
    specs, forbidden patterns. Everything below is a distillation; when in
    doubt, the guide wins.
 2. **Visual reference:** `design/style-guide/mockups/system-map.html` — the
@@ -57,9 +57,9 @@ allowed-tools:
    `safelist` entries for classes not yet consumed by any `.tsx` file).
    Conformance is exercised by `tests/e2e/browser/styleguide-conformance.slow.test.ts`.
 
-## Themes: Ledger (legacy), Broadsheet (default) and Blueprint
+## Dashboard themes
 
-Overdeck ships three named design languages behind a single `ui.theme` setting
+Overdeck offers eight themes through the `ui.theme` setting
 (`~/.overdeck/config.yaml`, default `broadsheet`) and a `data-theme` attribute
 on `<html>` (independent of the `.dark` class, which carries light/dark
 color-scheme — the two axes never interact). **Ledger** is the pre-PAN-3410
@@ -132,7 +132,7 @@ them on a surface that must still render under Ledger.
 The color system is no longer identical between themes (it was, pre-PAN-3706
 — see guide §2/§4). `:root`/`.dark` in `index.css` stay the untouched Ledger
 default; Broadsheet's real values live in a later region that overrides them
-per the four-scope contract below. What's still shared: signal-color
+per the selector rules below. What's still shared: signal-color
 *semantics* (what `--destructive`/`--warning`/etc. mean) and the badge tint
 *formula* (8%/32%). What now differs: the neutral ramp (warm HSL vs cool
 gray), `--background`/`--card`/`--popover` step apart under Broadsheet
@@ -160,25 +160,14 @@ splits UI-chrome monospace (IDs, timestamps, measurements) from `--font-mono`
 stack, Broadsheet gives UI-mono a tighter system stack instead of Geist
 Mono's code-tuned metrics.
 
-**The four-scope selector contract** is what makes every one of those tokens
-resolve correctly by theme. Because `.dark` and `data-theme` both live on
-`<html>` at once, and because Settings → Appearance nests a `[data-theme]`
-scope inside the ambient document for its comparison specimens, a
-theme-varying token needs **four** blocks, placed after `:root`/`.dark` in
-source order (equal-specificity attribute selectors win on source order, not
-specificity):
+**Theme selectors.** Define each new theme-varying token in all eight light
+scopes under `src/dashboard/frontend/src/`, then override it wherever dark
+mode differs. Keep these files in the import order used by `main.tsx`.
 
-```
-[data-theme="ledger"]                                             — light, restate today's value
-[data-theme="broadsheet"]                                          — light, new value
-.dark[data-theme="ledger"], .dark [data-theme="ledger"]            — dark, restate today's value
-.dark[data-theme="broadsheet"], .dark [data-theme="broadsheet"]    — dark, new value
-```
-
-Blueprint adds the same two blocks in `themes/blueprint.css`, imported right
-after `index.css`, so the contract now has six blocks across two files: a new
-theme-varying token goes into all three light scopes, and into each dark scope
-where its value differs.
+- `index.css` covers Ledger and Broadsheet after the unscoped defaults.
+- `themes/blueprint.css` covers Blueprint.
+- `themes/studio.css` covers Graphite, Iris, Kelp, Kiln and Rosewood. Group
+  shared values and put palette differences in each theme's own selectors.
 
 Same-element (`.dark[data-theme=...]`) matches `<html>` itself; descendant
 (`.dark [data-theme=...]`) matches a nested Appearance-picker specimen —
