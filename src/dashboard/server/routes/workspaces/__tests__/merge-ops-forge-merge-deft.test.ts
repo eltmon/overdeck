@@ -7,7 +7,7 @@
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   completePendingOperation: vi.fn(),
@@ -207,7 +207,10 @@ vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
   acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
 }));
 
-import { mergeOpsRouteLayer } from '../merge-ops.js';
+const here = vi.hoisted(() => ({ issueResponsibility: vi.fn((): { ours: boolean; reason?: string } => ({ ours: true })) }));
+vi.mock('../../../../../lib/projects/responsible.js', async (importOriginal) => ({ ...await importOriginal<object>(), ...here }));
+
+import { mergeOpsRouteLayer, triggerMerge } from '../merge-ops.js';
 
 async function forgeMerge(issueId: string): Promise<{ status: number; body: any }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/issues/${issueId}/forge-merge`, { method: 'POST' }));
@@ -424,5 +427,22 @@ describe('POST /api/issues/:issueId/forge-merge on a polyrepo set (PAN-5826)', (
     expect(result.body.success).toBe(true);
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(3);
     expect(mocks.cancelAutoMerge).not.toHaveBeenCalled();
+  });
+});
+
+describe('an issue of another dashboard (PAN-7850)', () => {
+  beforeEach(() => { here.issueResponsibility.mockReturnValue({ ours: false, reason: 'This dashboard only looks at overdeck' }); });
+  afterEach(() => { here.issueResponsibility.mockReturnValue({ ours: true }); });
+
+  it('is refused by the forge-merge route before the forge is asked', async () => {
+    expect(await forgeMerge('PAN-1')).toEqual({ status: 409, body: { error: 'This dashboard only looks at overdeck', refused: true } });
+    expect(mocks.getPrFacts).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('is refused by triggerMerge', async () => {
+    expect(await triggerMerge('PAN-1')).toEqual({ success: false, statusCode: 409, error: 'This dashboard only looks at overdeck', refused: true });
+    expect(mocks.setMergeRun).not.toHaveBeenCalled();
+    expect(mocks.exec).not.toHaveBeenCalled();
   });
 });

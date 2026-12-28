@@ -34,7 +34,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { emitOnce } from './deferred-verification-patrol.js';
@@ -80,9 +80,9 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
 }
 
 export async function surfaceVerificationFailures(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
-  let workspaces: ReturnType<typeof listWorkspaces>;
+  let workspaces: ReturnType<typeof listOurWorkspaces>;
   try {
-    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listOurWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for verification-failure surfacing:', err);
     return [];

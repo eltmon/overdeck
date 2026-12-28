@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedSharedPrefix } from '../../../tests/helpers/shared-prefix.js';
 import { requireIssueProjectPath, requireIssueProjectRoot } from '../issue-home.js';
 import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
+import { userAccess } from '../user-access.js';
 
 const home = vi.hoisted(() => ({ dir: '' }));
 vi.mock('node:os', async (importOriginal) => {
@@ -34,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   home.dir = '';
+  rmSync(userAccess().envFile, { force: true });
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -69,14 +71,14 @@ describe('issueProjectPath', () => {
   });
 
   it('keeps the checkout of a GITHUB_REPOS repository whose prefix no project claims', () => {
-    writeFileSync(join(root, '.overdeck.env'), 'GITHUB_REPOS=acme-org/widgets-cli:WID\n');
+    writeFileSync(userAccess().envFile, 'GITHUB_REPOS=acme-org/widgets-cli:WID\n');
     expect(issueProjectPath('WID-4')).toBeNull();
     mkdirSync(join(root, 'Projects', 'widgets'));
     expect(issueProjectPath('WID-4')).toBe(join(root, 'Projects', 'widgets'));
   });
 
   it('never gives a ticket without a home the checkout of a GITHUB_REPOS repository', () => {
-    writeFileSync(join(root, '.overdeck.env'), 'GITHUB_REPOS=acme-org/widgets:ACME\n');
+    writeFileSync(userAccess().envFile, 'GITHUB_REPOS=acme-org/widgets:ACME\n');
     mkdirSync(join(root, 'Projects', 'widgets'));
     expect(issueProjectPath('ACME-9')).toBeNull();
   });

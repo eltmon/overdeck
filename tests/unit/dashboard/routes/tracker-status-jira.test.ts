@@ -27,6 +27,7 @@ import { type DirectoryClient, setDirectoryClient } from '../../../../src/dashbo
 import { IntegrationInstalls, setIntegrationInstalls } from '../../../../src/dashboard/server/services/integration-installs.js';
 import { type JiraCallOutcome, type JiraOAuthClient, setJiraOAuthClient } from '../../../../src/dashboard/server/services/jira-oauth.js';
 import { clearJiraBindingsSnapshot, jiraBindingsPath, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
+import { NO_SIGN_IN } from '../../../../src/lib/user-access.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
@@ -197,4 +198,15 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
     expect(status.sites).toEqual({ [A]: 'unavailable' });
     expect(status.rows[0]?.message).toContain('jira-sites.json');
   });
+});
+
+it('reports no GitLab key for the stand-in of a missing sign-in (PAN-7850)', async () => {
+  mocks.loadPanConfig.mockReturnValue({ trackers: { primary: 'gitlab' } });
+  mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: {} } });
+  mocks.listProjectsSync.mockReturnValue([{ key: 'lab', config: { name: 'Lab', path: '/p', gitlab_repo: 'g/lab' } }]);
+  const gitlab = async () => (await request('GET', '/api/tracker-status')).body.configured;
+  vi.stubEnv('GITLAB_TOKEN', NO_SIGN_IN);
+  expect(await gitlab()).toEqual([expect.objectContaining({ type: 'gitlab', hasKey: false })]);
+  vi.stubEnv('GITLAB_TOKEN', fakeToken);
+  expect(await gitlab()).toEqual([expect.objectContaining({ type: 'gitlab', hasKey: true })]);
 });

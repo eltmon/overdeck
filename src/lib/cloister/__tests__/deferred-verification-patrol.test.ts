@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
@@ -284,4 +285,18 @@ describe('surfaceVerificationDeferrals', () => {
     expect(messages()).toEqual(['Verification deferred for MIN-1163: api-build could not run']);
     expect([...activity.rows.values()][0].details).toContain('The merge stops here.');
   });
+});
+
+it("says nothing about the verification of another dashboard's issue (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  deferredRound(2);
+  const restore = usersHomeInUse();
+  try {
+    expect(await surfaceVerificationDeferrals(NOW)).toEqual([]);
+    expect(messages()).toEqual([]);
+  } finally {
+    restore();
+  }
+  await surfaceVerificationDeferrals(NOW);
+  expect(messages()).toHaveLength(1);
 });

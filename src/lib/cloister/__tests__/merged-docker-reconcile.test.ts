@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 /**
  * PAN-3917 FR-11: reclaiming a merged issue's leftover `_devnet` bridge network
@@ -160,4 +161,17 @@ describe('reconcileMergedIssueDocker', () => {
 
     expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-2'], ['PAN-1']);
   });
+});
+
+it('leaves the network of an issue of another dashboard alone, and asks nothing about it (PAN-7850)', async () => {
+  vi.clearAllMocks();
+  dockerNetworks('overdeck-feature-pan-5559_devnet\n');
+  const restore = usersHomeInUse();
+  try {
+    await reconcileMergedIssueDocker();
+    expect(mocks.getPrFacts).not.toHaveBeenCalled();
+    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith([], []);
+  } finally {
+    restore();
+  }
 });

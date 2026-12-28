@@ -43,7 +43,7 @@ import { SPRITE_MACHINE_ERROR_STATUS, SpriteMachineError } from '../../../lib/an
 import { SshMachineError } from '../../../lib/anywhere/ssh/target.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { loadConfig } from '../../../lib/config.js';
-import { displayPath } from '../../../lib/remote-enabled.js';
+import { displayPath } from '../../../lib/projects/path-containment.js';
 import { CONFIG_FILE } from '../../../lib/paths.js';
 import { closeChannelsForPeer } from '../channel-listener.js';
 import { channelOfRequest } from '../channel-peer.js';

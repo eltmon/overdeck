@@ -2,10 +2,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { invalidateProjectsConfigCache, loadProjectsConfigSync, PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 import {
   projectStatusOwner,
   setProjectStatusOwner,
   StatusOwnerUnsupportedError,
+  ticketStatusKeptReason,
   trackerOwnsStatus,
 } from '../../../../src/lib/tracker/status-owner.js';
 
@@ -261,4 +263,19 @@ ${owner ? '    status_owner: tracker\n' : ''}`).join('')}`);
       expect(trackerOwnsStatus('ACME-3')).toBe(false);
     });
   });
+});
+
+it.each(['github', 'gitlab', 'jira', 'linear', 'rally'])('keeps a %s ticket of another dashboard, with the reason (PAN-7850)', (tracker) => {
+  const project = { name: 'App', path: '/p/app', issue_prefix: 'APP', tracker, github_repo: 'acme/app' };
+  mkdirSync(OVERDECK_HOME, { recursive: true });
+  writeFileSync(PROJECTS_CONFIG_FILE, JSON.stringify({ projects: { app: project } }));
+  expect(trackerOwnsStatus('APP-1')).toBe(false);
+  const restore = usersHomeInUse(JSON.stringify({ projects: { real: { path: '/p/real', github_repo: 'acme/app' } } }));
+  try {
+    expect(trackerOwnsStatus('APP-1')).toBe(true);
+    expect(ticketStatusKeptReason('APP-1')).toContain('only looks at app');
+  } finally {
+    restore();
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+  }
 });

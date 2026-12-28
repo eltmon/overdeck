@@ -30,6 +30,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaBucket, type GitHubQuotaCaller, type GitHubQuotaPool } from '@overdeck/contracts';
 import { backgroundExecFile } from '../background-exec.js';
@@ -37,6 +38,8 @@ import { isCertificateFailure, isConnectionFailure, isServerAnswer } from '../ne
 import { NetworkPausedError } from '../network/network-call.js';
 import { addToWireTally } from '../network/wire-count.js';
 import { execFileRead } from '../spawn-helper/client.js';
+import { displayPath } from '../projects/path-containment.js';
+import { NO_SIGN_IN, userAccess } from '../user-access.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { asksAnotherHost, familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
@@ -252,8 +255,17 @@ function mayRunAgain(args: readonly string[], error: unknown): boolean {
   return isGhRead(args) || (typeof cause === 'object' && cause !== null && requestsOfFailed.get(cause) === 1);
 }
 
+/** PAN-7850: an other home without a sign-in of its own. `gh` would send the stand-in token and get a 401. */
+function assertSignedIn(args: readonly string[], env: RunGhOptions['env']): void {
+  const effective = { ...process.env, ...env };
+  if (effective.GH_TOKEN !== NO_SIGN_IN || asksAnotherHost(args, effective.GH_HOST)) return;
+  const { envFile, home } = userAccess();
+  throw new Error(`gh is not signed in for this Overdeck home. Put GITHUB_TOKEN into ${displayPath(envFile)}, or add gh to user_access in ${displayPath(join(home, 'config.yaml'))}.`);
+}
+
 /** Exec `gh` through the quota meter and pause gate. */
-export function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
+export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
+  assertSignedIn(args, opts.env);
   return withOnceMore(
     { caller: opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller, write: !isGhRead(args), mayRepeat: (error) => mayRunAgain(args, error) },
     (patience) => runGhOnce(args, opts, patience),

@@ -1,0 +1,690 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T21:11:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7850: A second dashboard with its own OVERDECK_HOME reads ~/.overdeck.env and tries to close out the real issues",
+    "updated": "2026-12-28T21:11:36.993Z"
+  },
+  "plan": {
+    "id": "pan-7850",
+    "title": "A second dashboard with its own OVERDECK_HOME reads ~/.overdeck.env and tries to close out the real issues",
+    "status": "running",
+    "uid": "799544a5-7768-4b00-b7fb-dde2330a2b23",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T21:11:03Z",
+    "updated": "2026-12-28T21:11:36.993Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7850",
+        "label": "PAN-7850",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "configuration",
+      "deacon",
+      "trackers",
+      "isolation",
+      "live-checks"
+    ],
+    "metadata": {
+      "sizeJustification": "The five wanted points are one change. A second dashboard that no longer has the user's access but may still act on a registered project can close, merge or reap it; one that is not responsible but still has the access reads real issues with the user's token. The start log, the doctor row and the live-check steps describe both together. Almost half of the files are tests and documents, and most production files change by one to five lines, because they ask one of two new functions.",
+      "canonicalFilename": "2026-12-28-PAN-7850-a-second-dashboard-with-its-own-overdeck-home-reads-overdeck-env-and-tries-to-close-out-the-real-issues.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A dashboard with its own OVERDECK_HOME takes ~/.overdeck.env, the shell's tokens, the GitHub App and the gh and glab sign-ins of the user. Nothing asks which dashboard is responsible for a project, so its patrols list real issues for close-out, and on 2026-12-14 one of them started an agent in a real workspace.",
+      "Proposal": "One function (user-access.ts) decides which access a process has; an other home has only its own, unless its config.yaml names more. One predicate (responsible.ts) decides whose project it is; starts, close-out, merge, reaper, tracker writes, patrols and replies ask it. The start log, pan doctor and one notice say both.",
+      "NonGoals": "- No command, flag or environment variable to take over a project; removing it from the other projects.yaml moves it.\n- No automatic write of user_access into an existing home, and no silent fallback to ~/.overdeck.env.\n- No change for the user's own home, and none for a peer dashboard (OVERDECK_DISABLE_DEACON=1).\n- No change to what OVERDECK_ISOLATED does for sandboxed agents.\n- No gate on conversations that a person starts, and none on git pushes over SSH keys.\n- No change to machine-wide sweeps that name no issue (BuildKit cache, Playwright browsers).\n- No coordination between dashboards on different machines.\n- No repair of the two unreferenced commits of 2026-12-14, and no change to any log.\n- No change to general setup guides, skills or settings-page texts that name ~/.overdeck.env: it stays the file of a normal installation.\n- No raise of a file-size allowance."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The other home's file is <OVERDECK_HOME>/.overdeck.env, and config.yaml names what is taken from the user in user_access.",
+        "rationale": "The issue asks for a file of its own in its home and for a way to name the user's file in its own configuration."
+      },
+      {
+        "summary": "Homes that exist already lose the user's access after the update and are told in the start log, pan doctor and one notice.",
+        "rationale": "The issue forbids taking it away without a word. A fallback would keep the incident possible in exactly the homes that caused it."
+      },
+      {
+        "summary": "The user's home is responsible first, then the other home that was registered earliest; a home counts only if its dashboard ran in the last 30 days.",
+        "rationale": "It is worked out from files that exist, needs no takeover command, and does not block a person who moved their only home."
+      },
+      {
+        "summary": "A person's click in the second dashboard is refused as well as a patrol.",
+        "rationale": "The issue says that a second dashboard only looks and says so."
+      },
+      {
+        "summary": "OVERDECK_ISOLATED stays the mark of a sandboxed agent and is one answer of the same function.",
+        "rationale": "It never separated dashboards. Giving it that meaning too would make one variable say two things."
+      }
+    ],
+    "items": [
+      {
+        "id": "user-access",
+        "title": "A home of its own reads its own key file and drops the shell's tracker variables",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7850",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/user-access.ts",
+            "src/lib/__tests__/user-access.test.ts",
+            "src/lib/env-loader.ts",
+            "src/cli/index.ts",
+            "src/dashboard/server/path-env.ts",
+            "src/dashboard/server/services/tracker-config.ts",
+            "src/lib/tracker-utils.ts",
+            "src/lib/shadow-utils.ts",
+            "src/lib/lifecycle/types.ts",
+            "src/lib/hume.ts",
+            "src/cli/commands/admin/tracker-handler.ts",
+            "src/cli/commands/reopen.ts",
+            "src/lib/tracker/factory.ts",
+            "src/lib/tracker/jira-config.ts",
+            "src/lib/agent-isolation/policy.ts",
+            "src/lib/config-yaml/schema.ts",
+            "tests/dashboard/tracker-config.test.ts",
+            "tests/unit/lib/hume-api-key.test.ts",
+            "tests/cli/commands/work/linear-states.test.ts",
+            "src/lib/agent-isolation/__tests__/launch-isolation.test.ts",
+            "src/lib/agent-isolation/__tests__/policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/user-access.test.ts tests/dashboard/tracker-config.test.ts tests/unit/lib/hume-api-key.test.ts tests/cli/commands/work/linear-states.test.ts src/lib/agent-isolation/__tests__/launch-isolation.test.ts src/lib/agent-isolation/__tests__/policy.test.ts"
+          ],
+          "expected_outputs": [
+            "user-access.test.ts passes with one case per source, a linked home, `[]`, an unreadable config and an isolated agent"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "own-sign-ins",
+            "home-report"
+          ],
+          "parallelSafeReason": "It shares no file with responsible or log-answer, which are ready at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7850.md: add user-access.ts and applyUserAccess, and move every reader of ~/.overdeck.env to it."
+        },
+        "items": [
+          {
+            "id": "user-access.ac1",
+            "title": "Given an other home with its own .overdeck.env and a different ~/.overdeck.env, when applyUserAccess runs, then the environment contains only the values of the home's own file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-access.ac2",
+            "title": "Given GITHUB_TOKEN, LINEAR_API_KEY and GITHUB_REPOS in the shell, applyUserAccess in an other home deletes them and returns their names; with `shell` in user_access it preserves them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-access.ac3",
+            "title": "Given `user_access: [env-file]` in the home's config.yaml, userAccess().envFile returns ~/.overdeck.env; an unreadable config.yaml returns the home's own file and takes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-access.ac4",
+            "title": "In the user's home, also when it is reached through a link, and with OVERDECK_ISOLATED=1, applyUserAccess deletes nothing; an isolated process loads a readable file and prints no warning about an unreadable one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-access.ac5",
+            "title": "Saving settings preserves the user_access key, and the sandbox policy contains a read deny for `<OVERDECK_HOME>/.overdeck.env`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-sign-ins",
+        "title": "The GitHub App, gh and glab follow the home, also in agent panes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/user-access.ts",
+            "src/lib/__tests__/user-access.test.ts",
+            "src/lib/env-loader.ts",
+            "src/lib/github-app-auth.ts",
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/lib/smee.ts",
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/system-health.ts",
+            "src/lib/launcher-generator.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "src/lib/agent-isolation/policy.ts",
+            "src/lib/github-quota/user-token.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/overdeck/gitlab-http-client.ts",
+            "src/lib/github-quota/__tests__/user-token.test.ts",
+            "tests/unit/lib/github-quota/run-gh.test.ts",
+            "src/lib/overdeck/__tests__/gitlab-http-client.test.ts",
+            "tests/unit/dashboard/server/routes/webhook-secret-reload.test.ts",
+            "src/lib/__tests__/github-app-token-store.test.ts",
+            "tests/integration/github-start-world.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/user-access.test.ts src/lib/__tests__/launcher-generator.test.ts src/lib/github-quota/__tests__/user-token.test.ts tests/unit/lib/github-quota/run-gh.test.ts src/lib/overdeck/__tests__/gitlab-http-client.test.ts tests/unit/dashboard/server/routes/webhook-secret-reload.test.ts src/lib/__tests__/github-app-token-store.test.ts tests/integration/github-start-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "The eight test files pass, with the refusal of runGh proven without starting gh"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "parallelSafeReason": "It starts after user-access, whose files it extends, and shares none with patrols."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7850.md: move the GitHub App folder, the gh and glab sign-ins and the launcher lines to the home."
+        },
+        "items": [
+          {
+            "id": "own-sign-ins.ac1",
+            "title": "Given an other home without a token or gh sign-in, runGh throws the text of WI-2 before it spawns gh, and getGhUserToken returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-sign-ins.ac2",
+            "title": "Given an other home, the launcher script contains the unset of the tracker variables, both config folders and the stand-in GH_TOKEN `overdeck-no-sign-in`, and contains no token value; in the user's home it contains none of these lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-sign-ins.ac3",
+            "title": "Given `gh`, `glab` and `github-app` in user_access, GH_CONFIG_DIR and GLAB_CONFIG_DIR stay unset and APP_DIR resolves to ~/.overdeck/github-app.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-sign-ins.ac4",
+            "title": "Given an other home without that entry, the App key, webhook secret and smee files resolve below `<OVERDECK_HOME>/github-app`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-sign-ins.ac5",
+            "title": "Given a GITHUB_TOKEN in the home's own file, applyUserAccess leaves GH_TOKEN unset and getGhUserToken returns that token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "responsible",
+        "title": "One predicate says whose project it is, and every door asks it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7850",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/responsible.ts",
+            "src/lib/projects/__tests__/responsible.test.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "src/lib/agents/spawn.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/tracker/status-owner.ts",
+            "src/lib/tracker/github-issue-write.ts",
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/cloister/uat-promote.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/services/explorer/edit-workspace-pr.ts",
+            "tests/unit/lib/agents/spawn-admission.test.ts",
+            "src/lib/planning/__tests__/spawn-planning-session.test.ts",
+            "tests/unit/lib/lifecycle/workflows-status-owner.test.ts",
+            "tests/unit/lib/lifecycle/close-issue-status-owner.test.ts",
+            "tests/unit/lib/tracker/status-owner.test.ts",
+            "tests/unit/lib/tracker/github-issue-write.test.ts",
+            "src/lib/cloister/__tests__/issue-closed.test.ts",
+            "tests/unit/lib/cloister/uat-promote.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-forge-merge-deft.test.ts",
+            "src/dashboard/server/services/explorer/__tests__/edit-workspace-pr.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/responsible.test.ts tests/unit/lib/agents/spawn-admission.test.ts src/lib/planning/__tests__/spawn-planning-session.test.ts tests/unit/lib/lifecycle/workflows-status-owner.test.ts tests/unit/lib/lifecycle/close-issue-status-owner.test.ts",
+            "npx vitest run tests/unit/lib/tracker/status-owner.test.ts tests/unit/lib/tracker/github-issue-write.test.ts src/lib/cloister/__tests__/issue-closed.test.ts tests/unit/lib/cloister/uat-promote.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-forge-merge-deft.test.ts src/dashboard/server/services/explorer/__tests__/edit-workspace-pr.test.ts"
+          ],
+          "expected_outputs": [
+            "responsible.test.ts passes for rank, 30 days, link, unreadable registry, not registered and only home; each door's file passes with one refusal case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "patrols",
+            "home-report"
+          ],
+          "parallelSafeReason": "It shares no file with user-access or log-answer, which are ready at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7850.md: add responsible.ts and ask it at the doors in the table."
+        },
+        "items": [
+          {
+            "id": "responsible.ac1",
+            "title": "Given the user's home in use and registering the same repository, projectResponsibility in an other home returns ours: false with the name of the responsible home; with a dashboard.log older than 30 days it returns ours: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "responsible.ac2",
+            "title": "Given two other homes with the same project, the one with the earlier `since` returns ours: true and the later one ours: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "responsible.ac3",
+            "title": "Given an issue that is not ours, starting an agent or a planning session throws the reason, and closeOut returns the failed step `close-out:responsible` before any other step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "responsible.ac4",
+            "title": "Given an issue that is not ours, triggerMerge, the forge-merge route and the edit-workspace merge refuse with 409, and promoteUatGeneration refuses, without a call to a forge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "responsible.ac5",
+            "title": "Given an issue that is not ours, githubIssueWrite returns kind `elsewhere` without a request, closeOut and ticketHolder treat it like `unknown`, and trackerOwnsStatus returns true for a ticket of any tracker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrols",
+        "title": "Patrols and tracker replies skip what is not ours",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/idle-stack-reaper.ts",
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/strike-workspace-reaper.ts",
+            "src/dashboard/server/services/stack-idle-stop-service.ts",
+            "src/lib/backlog/backlog-auto-trigger.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/lib/cloister/__tests__/conflict-repair.test.ts",
+            "src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts",
+            "src/lib/cloister/__tests__/merged-docker-reconcile.test.ts",
+            "src/lib/cloister/__tests__/strike-workspace-reaper.test.ts",
+            "tests/unit/lib/cloister/idle-stack-reaper.test.ts",
+            "src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts",
+            "src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/conflict-repair.test.ts src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts src/lib/cloister/__tests__/merged-docker-reconcile.test.ts src/lib/cloister/__tests__/strike-workspace-reaper.test.ts tests/unit/lib/cloister/idle-stack-reaper.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts src/lib/backlog/__tests__/backlog-auto-trigger.test.ts src/lib/backlog/__tests__/sequencer-agent.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "expected_outputs": [
+            "All fifteen test files pass, each with a case where two homes are in use"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "parallelSafeReason": "It starts after responsible and shares no file with own-sign-ins."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7850.md: ask isIssueOurs or pathResponsibility in each listed patrol and tracker service."
+        },
+        "items": [
+          {
+            "id": "patrols.ac1",
+            "title": "Given an issue of the user's home, the close-out patrol of an other home lists no candidate for it and sends no request to a tracker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrols.ac2",
+            "title": "Given a closed issue of the user's home, the reaper, the idle-stack sweep and the devnet sweep of an other home stop no session or container and delete no workspace or network.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrols.ac3",
+            "title": "Given a project that is not ours, automaticPassRoot returns no root and spawnSequencerAgent refuses, so no sequencer starts in its workspaces.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrols.ac4",
+            "title": "Given a delegation or a comment on an issue that is not ours, each of the five tracker services posts nothing, starts nothing, and records the event as handled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrols.ac5",
+            "title": "Two patrol ticks over three issues of one project that is not ours: the process logs the reason exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-report",
+        "title": "The start log, pan doctor and one notice say which access and which projects are used",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/home-report.ts",
+            "src/dashboard/server/services/__tests__/home-report.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/cli/commands/doctor-home.ts",
+            "src/cli/commands/__tests__/doctor-home.test.ts",
+            "src/cli/commands/doctor.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/home-report.test.ts src/cli/commands/__tests__/doctor-home.test.ts"
+          ],
+          "expected_outputs": [
+            "home-report.test.ts and doctor-home.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7850.md: add home-report.ts and doctor-home.ts."
+        },
+        "items": [
+          {
+            "id": "home-report.ac1",
+            "title": "Given an other home without user_access and an existing ~/.overdeck.env, the start prints the path that is read, the names that are not taken, and the config file to change, and emits one notice; a second start emits none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-report.ac2",
+            "title": "Given `user_access: []`, the start prints the same log line and emits no notice, and the doctor row `Access` shows ok.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-report.ac3",
+            "title": "Given a project of another home, the start log and the doctor row `Responsible projects` name the project and the responsible home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-report.ac4",
+            "title": "Given a token in ~/.overdeck.env and in the shell, neither the start log, the notice nor the doctor output contains its value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documents describe a second dashboard with its own home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONFIGURATION.md",
+            "docs/LINEAR-AGENT-LIVE-CHECK.md",
+            "docs/FACTORY-LIVE-CHECK.md",
+            "docs/JIRA-SIGN-IN-LIVE-CHECK.md",
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            "configuration/issue-trackers.mdx",
+            "cli/core-commands.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-7850.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7850.md: write the section in docs/CONFIGURATION.md and change the live checks and the pages that name ~/.overdeck.env."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/CONFIGURATION.md contains the section \"A second dashboard with its own home\" with the file, the five user_access names, the dropped variables, the rule for who is responsible, how to move a project, and the gh sign-in command for agents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Each of the three live-check documents contains `<home>/.overdeck.env` as the place for test keys, no step that hides or empties ~/.overdeck.env and no key in a wrapper.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/LINEAR-AGENT-LIVE-CHECK.md shows a GitLab repository of its own for machine B, and docs/FACTORY-LIVE-CHECK.md says that machine S only looks and that F starts first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7850.md contains a `#### Fixed` entry with the user_access line that people with a second home add to keep their access.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "log-answer",
+        "title": "The answer about the logs is a comment on the issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T21:11:03Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "research",
+          "issueLabel": "pan-7850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7850 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "The URL of the comment on issue 7850"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7850.md: post the findings section as a comment on #7850."
+        },
+        "items": [
+          {
+            "id": "log-answer.ac1",
+            "title": "Issue 7850 shows a comment that contains the finding of 2026-12-14 with both commit ids, the candidates of 2026-12-28, and what is not established.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "log-answer.ac2",
+            "title": "The comment contains no token, no user name and no absolute home path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "user-access",
+        "to": "own-sign-ins",
+        "type": "blocks"
+      },
+      {
+        "from": "own-sign-ins",
+        "to": "home-report",
+        "type": "blocks"
+      },
+      {
+        "from": "responsible",
+        "to": "home-report",
+        "type": "blocks"
+      },
+      {
+        "from": "responsible",
+        "to": "patrols",
+        "type": "blocks"
+      },
+      {
+        "from": "home-report",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

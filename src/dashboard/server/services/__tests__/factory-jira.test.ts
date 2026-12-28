@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
@@ -690,4 +691,19 @@ describe('Jira delivery and boot (PAN-6508 WI-9)', () => {
     expect(currentJiraDelegation()).toBeNull();
     expect(currentJiraDelegations()).toBeNull();
   });
+});
+
+it('leaves a label and a comment on an issue of another dashboard to that dashboard, unread (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  // Any read or write of Jira would throw here.
+  const site: JiraSite = { ...world.siteA, tracker: null as never };
+  try {
+    await expect(world.deliver(site, label('WEB-1'))).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    await expect(world.deliver(site, comment('WEB-1', '10042'))).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    expect(world.launches).toEqual([]);
+    expect(world.message).not.toHaveBeenCalled();
+    expect(await world.record(SITE_A)).toBeNull();
+  } finally {
+    restore();
+  }
 });

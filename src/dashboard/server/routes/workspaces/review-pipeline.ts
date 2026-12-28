@@ -33,6 +33,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { requireIssueHome, requireIssueProjectPath } from '../../../../lib/issue-home.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { issueResponsibility } from '../../../../lib/projects/responsible.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
@@ -193,7 +194,8 @@ export async function reReviewGuardError(
  * gets reviewed whoever opened it. `requestReviewPipeline` coalesces, so two
  * callers for the same issue cost one run.
  *
- * It resolves the workspace, refuses a dirty tree (a boot-adoption `resume`
+ * It refuses an issue of another dashboard's project (PAN-7850) before anything
+ * else, resolves the workspace, refuses a dirty tree (a boot-adoption `resume`
  * checks it at dispatch instead, PAN-4622), and hands the verification
  * continuation to the host-side pipeline; the already-approved branches stay
  * with the HTTP route, which owns agent re-request semantics. Both callers
@@ -204,6 +206,8 @@ export async function startRequestReviewPipeline(
   options: RequestReviewStartOptions = {},
 ): Promise<StartRequestReviewOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
+  const here = issueResponsibility(issueId);
+  if (!here.ours) return { started: false, reason: 'other-home', error: here.reason };
   const workspaceInfo = reviewWorkspaceInfo(issueId);
   const branchName = workspaceInfo.externalBranch ?? `feature/${canonicalIssueId.toLowerCase()}`;
 
@@ -401,6 +405,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       (body as { force?: unknown })?.force === true;
 
     const projectPath = requireIssueProjectPath(issueId);
+    const here = issueResponsibility(issueId);
+    if (!here.ours) return guardedReviewResponse(issueId, { kind: 'other-home', error: here.reason });
     const issueLower = issueId.toLowerCase();
     const numericSuffix = issueLower.replace(/^[a-z]+-/, '');
     // Use numeric-suffix form (feature/1034) as canonical branch name
@@ -667,6 +673,8 @@ export async function requestReviewGuarded(
   },
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
+  const here = issueResponsibility(issueId);
+  if (!here.ours) return { kind: 'other-home', error: here.reason };
   const derived = options.derived ?? await getIssueStateForDecision(canonicalIssueId);
   if (derived.prUnknown) return { kind: 'pull-request-unreadable', error: pullRequestUnknownMessage(canonicalIssueId) };
 
@@ -721,7 +729,7 @@ export async function requestReviewGuarded(
   });
 
   if (!outcome.started) {
-    if (outcome.reason === 'external-worktree') return { kind: 'external-worktree', error: outcome.error };
+    if (outcome.reason === 'external-worktree' || outcome.reason === 'other-home') return { kind: outcome.reason, error: outcome.error };
     if (outcome.reason === 'dirty-workspace') return { kind: 'dirty-workspace', error: outcome.error };
     if (outcome.reason === 'awaiting-push') return { kind: 'awaiting-push', error: outcome.error };
     if (outcome.reason === 'not-converging') return { kind: 'not-converging', error: outcome.error };
@@ -753,6 +761,8 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
     requireIssueHome(issueId);
+    const here = issueResponsibility(issueId);
+    if (!here.ours) return guardedReviewResponse(issueId, { kind: 'other-home', error: here.reason });
     const canonicalIssueId = issueId.toUpperCase();
     const request = yield* HttpServerRequest.HttpServerRequest;
     const body = yield* readJsonBody;

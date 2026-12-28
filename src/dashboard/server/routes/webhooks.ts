@@ -20,10 +20,10 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { sharedSignedReplayGuard, signedDeliveryKey, type SignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
+import { APP_DIR } from '../../../lib/github-app-auth.js';
 import { noteGitHubWebhook } from '../../../lib/github-state/active.js';
 import type { EventIssue } from '../../../lib/github-state/issue-events.js';
 import { isIssueGone } from '../../../lib/github-state/reducers.js';
@@ -44,7 +44,7 @@ import {
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { countWebhookEvent } from '../services/webhook-event-counter.js';
 
-const WEBHOOK_SECRET_PATH = join(homedir(), '.overdeck', 'github-app', 'webhook-secret');
+const WEBHOOK_SECRET_PATH = join(APP_DIR, 'webhook-secret');
 
 // ─── Lazy async secret loading (defers to first request so tests can mock fs) ─
 

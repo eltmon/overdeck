@@ -34,7 +34,7 @@ import { deliverAgentMessage } from '../agents/delivery.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import type { AuthorConversation } from '../overdeck/issue-author-conversation.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { REVIEW_NOT_CONVERGING_PREFIX } from './feedback-delivery-record.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
@@ -77,7 +77,7 @@ export interface UndeliveredCase {
 type PrRead = Pick<PrFacts, 'exists' | 'draft' | 'merged' | 'closed' | 'approved' | 'headSha' | 'number' | 'checks'>;
 
 export interface UndeliveredFeedbackDeps {
-  listWorkspaces: () => ReturnType<typeof listWorkspaces>;
+  listWorkspaces: () => ReturnType<typeof listOurWorkspaces>;
   /** Whether the issue has one repository, so that one pull request speaks for all of it. */
   hasOneRepository: (issueId: string, workspacePath: string) => Promise<boolean>;
   /** Null when the forge could not be read. */
@@ -236,7 +236,7 @@ export async function readPrLocally(issueId: string): Promise<PrRead | null> {
 }
 
 const defaultDeps: UndeliveredFeedbackDeps = {
-  listWorkspaces,
+  listWorkspaces: listOurWorkspaces,
   hasOneRepository: async (issueId, workspacePath) => {
     const [{ resolveWorkspaceRepoRoots }, { layoutOfRoot }] = await Promise.all([
       import('../project-repos.js'),

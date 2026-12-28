@@ -16,6 +16,7 @@ import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
 import { issuesStoredAsMerged } from './stored-merge.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
+import { isIssueOurs } from '../projects/responsible.js';
 
 const execAsync = promisify(exec);
 
@@ -48,7 +49,8 @@ export async function listFeatureDevnetIssueIds(): Promise<string[] | null> {
  * PAN-7396: found in the local GitHub state; the worker asks GitHub before it removes anything.
  */
 export async function reconcileMergedIssueDocker(): Promise<string[]> {
-  const devnetIssueIds = await listFeatureDevnetIssueIds();
+  // PAN-7850: Docker lists the networks of the whole machine, also those of another dashboard.
+  const devnetIssueIds = (await listFeatureDevnetIssueIds())?.filter(isIssueOurs);
   if (!devnetIssueIds) return [];
 
   let mergedIssueIds: string[];

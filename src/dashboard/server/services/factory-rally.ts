@@ -31,6 +31,7 @@
 import { decodeDelegation, delegationKey, type DelegationEffect, type DelegationLedger } from '@overdeck/contracts';
 
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../lib/tracker/rally-discussion.js';
 import { issueIdFromWorkspacePath } from '../../../lib/xbrief/io.js';
@@ -317,6 +318,11 @@ export async function receiveRallyPost(
       return 'retry';
     }
     const artifact = resolution.artifact;
+    // PAN-7850: the dashboard that is responsible for the issue answers it.
+    if (!isIssueOurs(artifact.formattedId)) {
+      log('elsewhere');
+      return 'handled';
+    }
     const allowed = (await deps.allowedUsers()).includes(userId);
 
     // 4. Envelope v2, decoded and claimed in the shared ledger.

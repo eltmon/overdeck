@@ -3,17 +3,12 @@
  * `remote:` section holds resiliency_tier and max_concurrent_agents only.
  */
 import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { parse } from 'yaml';
 import { parse as parseToml } from '@iarna/toml';
 import { CONFIG_FILE } from './paths.js';
 import { getGlobalConfigPath } from './config-yaml/load.js';
 import { writeFileAtomic } from './model-presets/state.js';
-
-export function displayPath(path: string): string {
-  const home = homedir();
-  return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
-}
+import { displayPath } from './projects/path-containment.js';
 
 /** "add `enabled = true` under `[remote]` in ~/.overdeck/config.toml" */
 export function remoteEnabledHint(path: string = CONFIG_FILE): string {

@@ -16,6 +16,7 @@
 import { Effect } from 'effect';
 
 import { findSpecByIssue } from '../pan-dir/specs.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { listFeatureWorkspaces } from './deacon-workspaces.js';
 import { runSwarmGitCommand } from './deacon-swarm-gc.js';
@@ -36,6 +37,7 @@ export async function sweepOrphanedSwarmSlots(): Promise<string[]> {
   const actions: string[] = [];
   for (const workspace of listFeatureWorkspaces({ includeSlotWorkspaces: false })) {
     const issueId = workspace.issueId.toUpperCase();
+    if (!isIssueOurs(issueId)) continue; // PAN-7850
     try {
       const spec = await Effect.runPromise(findSpecByIssue(workspace.projectPath, issueId));
       if (!spec) continue;

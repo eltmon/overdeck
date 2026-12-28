@@ -151,7 +151,9 @@ writable paths.
   token there is out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to
   its target, so a link in the workspace does not get past these rules.
 - **Hidden settings file.** `~/.overdeck.env` and any copy beside it (`~/.overdeck.env*`), because it holds provider
-  keys and tracker tokens. The `pan` CLI inside the sandbox gets four settings from it by name and nothing else:
+  keys and tracker tokens. A dashboard with its own `OVERDECK_HOME` has such a file and a `glab` folder in that home,
+  and both are hidden too. Isolation and a second home are two things: Overdeck marks a sandboxed agent with
+  `OVERDECK_ISOLATED=1`, and you never set that yourself. The `pan` CLI inside the sandbox gets four settings from it by name and nothing else:
   `GITHUB_REPOS`, `SHADOW_MODE`, `OVERDECK_DASHBOARD_URL` and `DASHBOARD_URL`. Hooks and forwarded commands run
   outside the sandbox and still read the file.
 - **Hidden conversations.** Every directory in `~/.claude/projects` except the agent's own, `~/.claude/history.jsonl`

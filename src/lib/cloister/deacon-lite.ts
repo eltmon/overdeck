@@ -43,7 +43,7 @@ import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
@@ -507,9 +507,9 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
   if (inventory === null) return actions;
   const livePaneIds = inventory.panes.map((pane) => pane.agentId);
 
-  let workspaces: ReturnType<typeof listWorkspaces>;
+  let workspaces: ReturnType<typeof listOurWorkspaces>;
   try {
-    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listOurWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for stalled-review recovery:', err);
     return actions;

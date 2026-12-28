@@ -42,9 +42,11 @@ Two extra dashboards run on the same computer, each with its own home. They are 
 | Port, tmux socket, wrapper | 3413, `overdeck-fc`, `fc` | 3414, `overdeck-fcb`, `fcb` |
 | Project | `odf`, Jira key `ODF`, `~/Projects/overdeck-factory-check` | a second clone, `~/Projects/overdeck-factory-check-b` |
 | Code | private GitLab repository `eltmon/overdeck-factory-check` | the same |
+| Test keys | `~/.overdeck-factory-check/.overdeck.env` | none |
 
+- Start F before S the first time. Both register one repository, so the home that was started first is responsible for it, and S only looks: S answers, shares and writes notes, but starts nothing ([A second dashboard with its own home](CONFIGURATION.md#a-second-dashboard-with-its-own-home)).
 - Start each server from its project's directory. Leave the deacon on: `OVERDECK_DISABLE_DEACON` makes a peer dashboard, and a peer refuses Jira delegation and team requests.
-- The test `config.yaml` is a copy of the main one with `tracker_keys` and `integrations` taken out and `traefik.enabled: false`. Never copy `environment-id.json`, `account.json` or key files.
+- The test `config.yaml` is a copy of the main one with `tracker_keys` and `integrations` taken out, `traefik.enabled: false` and `user_access: [glab]`. A test key goes into the machine's own `<home>/.overdeck.env` (mode 0600), never into the wrapper: the dashboard drops the tracker variables of its shell at start. Never copy `environment-id.json`, `account.json` or key files.
 - `projects.yaml` holds only the test project, with `quality_gates` that run `true`.
 - Stop a server by the pid that listens on its port.
 - GitHub Issues and Jira Cloud run on the main dashboard instead. GitHub events reach only that dashboard, and the overdeck.ai inbox needs a machine place in the directory.
@@ -72,7 +74,7 @@ This part needs nobody else. Prepare machine F first, because the test license r
 
 2. Open `http://127.0.0.1:8095`. Database: PostgreSQL, host `odf-jira-db`, port 5432, name, user and password `jira`, schema `public`. Creating the tables takes about two minutes. If Jira answers 503 or an error page afterwards, run `docker restart odf-jira`.
 3. Paste Atlassian's [10 user Jira Software Data Center license, expires in 3 hours](https://developer.atlassian.com/platform/marketplace/timebomb-licenses-for-testing-server-apps/). Never commit it. Create project `ODF` and two users; the second stays off the list.
-4. Create a personal access token. Put it and `http://127.0.0.1:8095` in F's `config.yaml` as `tracker_keys.jira` and `tracker_keys.jira_base_url`, not in `~/.overdeck.env`, which every dashboard reads. Restart F.
+4. Create a personal access token. Put it into F's own `<home>/.overdeck.env` as `JIRA_API_TOKEN`, with `JIRA_BASE_URL=http://127.0.0.1:8095`. Restart F.
 5. Give the test repository a CI job. Without a green pipeline Overdeck never posts "ready to merge".
 6. Run `fc pan triggers add odf --jira-project odf --allow me` and build the two rules as [the user docs](../configuration/issue-trackers.mdx) say, with the host replaced by `host.docker.internal:3413`. Add `http://host.docker.internal:3413/*` to Jira's allowlist. An agent can make both rules and the allowlist entry through Jira's REST interfaces (`/rest/cb-automation/latest/project/<id>/rule`, `/rest/whitelist/latest/`).
 7. Run: the second user adds the label (nothing starts); the first user adds it (a run starts); `/overdeck stop` on another issue; answer the question with `/overdeck 2`; merge with `glab mr merge` after the "ready to merge" comment; the status comment says "merged". Overdeck posts one result comment per run, so a "done" comment arrives only when no "ready to merge" comment came first. Automatic planning may choose the default without a question. If it does, comment `/overdeck` with the request to ask first.
@@ -112,7 +114,7 @@ Runs on the main dashboard with an inbox trigger, because Jira Cloud's events co
 
 Needs a Rally that belongs to no employer or customer. Rally has no free access, and its sandbox has no API keys.
 
-1. Get the API key through a protected field and use it only in machine F's wrapper, never in `~/.overdeck.env`.
+1. Get the API key through a protected field and put it into F's own `<home>/.overdeck.env` as `RALLY_API_KEY`, with `RALLY_WORKSPACE`. Restart F.
 2. Do the four read checks in "Implementation checkpoint" of the draft plan `.pan/drafts/pan-6509.md`.
 3. In a throwaway project, write `@overdeck start` in the discussion of the test work item and follow one run to its end.
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../../../tests/helpers/users-home.js';
 import type { ProjectConfig } from '../../../../../lib/projects.js';
 import type { WorkspaceRow } from '../../../../../lib/workspaces/types.js';
 import type { GhRunner } from '../edit-workspace-gh.js';
@@ -316,3 +317,14 @@ describe('CodeRabbit fixes on PR #5226', () => {
     expect(events).toEqual(['merge start', 'merge end', 'merge remove', 'commit'])
   })
 })
+
+it('does not merge in a project of another dashboard, and asks GitHub nothing (PAN-7850)', async () => {
+  const gh = vi.fn(openCleanGh);
+  const restore = usersHomeInUse();
+  try {
+    await expect(mergeEditWorkspace('w1', deps({ github_repo: 'o/r' }, gh))).rejects.toMatchObject({ code: 'NOT_RESPONSIBLE', status: 409, message: expect.stringContaining('only looks at /p') });
+    expect(gh).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+});

@@ -450,6 +450,8 @@ export function buildPlanningSessionEnv(startedBy: string): Record<string, strin
  * is sent. It updates agent state to 'running' on success or 'failed' on error.
  */
 export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
+  const { assertIssueOurs } = await import('../projects/responsible.js');
+  assertIssueOurs(opts.issue.identifier, 'plan');
   // PAN-6068: hold the start claim for the whole launch, so the deacon's
   // stuck-launch settle (dead-agent-settle.ts) sees a planning launch that is
   // slow (workspace, stack) as in flight while this process lives. Best-effort:

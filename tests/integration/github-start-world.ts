@@ -787,8 +787,8 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
       mkdirSync(join(workspace, '.overdeck'), { recursive: true });
       writeFileSync(join(workspace, '.overdeck', 'pipeline.jsonl'), '');
     }
-    // The App's files are always below the person's own home.
-    const app = join(this.root, 'home', '.overdeck', 'github-app');
+    // The App of this home (PAN-7850).
+    const app = join(this.home, 'github-app');
     mkdirSync(app, { recursive: true });
     writeFileSync(join(app, 'app-id'), '1');
     writeFileSync(join(app, 'installation-id'), '1');
@@ -802,7 +802,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     vi.stubEnv('HOME', join(this.root, 'home'));
     // As on a computer where the dashboard runs, and not an agent in a workspace: a process in a workspace is no primary dashboard.
     for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'OVERDECK_SESSION_TYPE', 'OVERDECK_DISABLE_DEACON']) vi.stubEnv(name, undefined);
-    // `pan` loads the person's keys from ~/.overdeck.env before it runs a gate. With a key the services would ask that tracker too.
+    // `pan` loads the keys of the home from .overdeck.env before it runs a gate. With a key the services would ask that tracker too.
     for (const name of Object.keys(process.env)) if (/(?:KEY|TOKEN|SECRET|PASSWORD)$|^GITHUB_|^GITLAB_|_PROXY$/i.test(name)) vi.stubEnv(name, undefined);
     const before = process.cwd();
     process.chdir(this.root);

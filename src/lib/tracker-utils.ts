@@ -6,12 +6,11 @@
  */
 
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { homedir } from 'os';
 import { readOverdeckEnvText } from './env-loader.js';
 import { loadProjectsConfigSync, getIssuePrefix, resolveProjectFromIssueSync } from './projects.js';
 import { extractPrefix, extractNumber } from './issue-id.js';
 import { namedWorkflowTracker, prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
+import { userAccess } from './user-access.js';
 
 export interface GitHubRepoConfig {
   owner: string;
@@ -42,8 +41,7 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
   const repos: GitHubRepoConfig[] = [];
 
   // 1. Check GITHUB_REPOS env var
-  const envFile = join(homedir(), '.overdeck.env');
-  if (existsSync(envFile)) {
+  if (existsSync(userAccess().envFile)) {
     // PAN-7023: an isolated agent's sandbox denies the file; Overdeck passes this value by name instead.
     const content = readOverdeckEnvText() ?? `GITHUB_REPOS=${process.env.GITHUB_REPOS ?? ''}`;
     const reposMatch = content.match(/GITHUB_REPOS=(.+)/);

@@ -43,6 +43,7 @@ import { isConnectionFailure } from '../network/failure.js';
 import { NetworkPausedError } from '../network/network-call.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { withRequestLimit } from '../time-limit.js';
+import { NO_SIGN_IN } from '../user-access.js';
 
 export const REQUEST_TIMEOUT_MS = 20_000;
 const TRANSPORT_BACKOFF_MS = 60_000;
@@ -162,7 +163,7 @@ export function resolveGitLabAuth(host: string): { baseUrl: string; token: strin
   // glab sends an env token to every host; this client sends it only to the env host, so leave the rest to glab.
   if (envToken && target !== envHost) return null;
   const token = envToken ?? entry?.token ?? null;
-  if (!token) return null;
+  if (!token || token === NO_SIGN_IN) return null;
   return { baseUrl: `https://${target}/api/v4/`, token };
 }
 

@@ -8,6 +8,7 @@ import { TrackerAuthError } from '../../../src/lib/tracker/interface.js';
 import { JiraTracker } from '../../../src/lib/tracker/jira.js';
 import { loadConfigSync } from '../../../src/lib/config-yaml.js';
 import { loadProjectsConfigSync } from '../../../src/lib/projects.js';
+import { NO_SIGN_IN } from '../../../src/lib/user-access.js';
 
 // Mock config-yaml to prevent filesystem reads
 vi.mock('../../../src/lib/config-yaml.js', () => ({
@@ -187,6 +188,13 @@ describe('createTracker', () => {
       expect(requested.length).toBeGreaterThan(0);
       expect(requested.every(url => url.startsWith('https://p.example/'))).toBe(true);
     });
+  });
+
+  it('takes the stand-in for a missing sign-in as no token (PAN-7850)', () => {
+    process.env.GITLAB_TOKEN = NO_SIGN_IN;
+    expect(() => createTracker({ type: 'gitlab', projectId: '7' })).toThrow(TrackerAuthError);
+    process.env.GH_TOKEN = NO_SIGN_IN;
+    expect(() => createTracker({ type: 'github', owner: 'o', repo: 'r', tokenEnv: 'GH_TOKEN' })).toThrow(TrackerAuthError);
   });
 
   describe('Unknown tracker', () => {
