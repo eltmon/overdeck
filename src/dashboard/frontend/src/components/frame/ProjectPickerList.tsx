@@ -266,7 +266,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
         onToggle: () => toggleStar(project.key, !stars.has(project.key)),
         role: starRole,
       } : undefined}
-      news={showNews && <ProjectNewsLinks parts={newsOf(project.key)} className="-mt-1 pb-1.5 pl-[34px] pr-2" />}
+      news={showNews && <ProjectNewsLinks parts={newsOf(project.key)} className="pb-1.5 pl-[34px] pr-2" />}
     />
   );
 
