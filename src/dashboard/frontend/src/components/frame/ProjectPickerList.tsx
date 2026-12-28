@@ -27,9 +27,12 @@ import { arrangeProjects, PROJECT_FILTER_THRESHOLD, SECTION_TITLES, STARRED_LIMI
 import { searchProjects } from '../../lib/projectSearch';
 import { useSteadyOrder } from '../../lib/useSteadyOrder';
 import { gapAge, useProjectsFreshness } from '../../lib/projectFreshness';
+import { useListNews } from '../../lib/projectNews';
 import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPersonal';
 import { ProjectMark } from './ProjectMark';
+import { ProjectNewsLinks } from './ProjectNewsLinks';
 import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
+import { useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {
@@ -76,19 +79,24 @@ export function projectStatusWord(working: number, inReview: number): string {
 }
 
 /** The status word of each project, read once for the whole list. */
-function useProjectStatusWords(projects: readonly ProjectData[]): (project: ProjectData) => string {
+function useProjectStatusWords(projects: readonly ProjectData[], asleep: Readonly<Record<string, number>>): (project: ProjectData) => string {
   const working = new Map<string, number>();
   for (const { projectKey } of useAgentsWorking().rows) {
     if (projectKey) working.set(projectKey, (working.get(projectKey) ?? 0) + 1);
   }
   const inReview = useDashboardStore(useShallow((state) => Object.fromEntries(projects.map((project) => [project.key, countInReview(state, project)]))));
   const freshness = useProjectsFreshness(projects.length > 0);
+  const reading = useTicketsBeingRead();
   const byKey = new Map(freshness.projects.map((project) => [project.key, project]));
   return (project) => {
-    const word = projectStatusWord(working.get(project.key) ?? 0, inReview[project.key] ?? 0);
-    // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
+    const runs = working.get(project.key) ?? 0;
+    if (runs === 0 && asleep[project.key] !== undefined) return 'asleep';
+    const word = projectStatusWord(runs, inReview[project.key] ?? 0);
+    // PAN-7251: "idle" is a claim; make it only for a project that was scanned, or in which nothing is under way (PAN-7681).
     if (word !== 'idle') return word;
-    if (project.scan) return SCAN_WORDS[project.scan].short;
+    if (project.scan && project.scan !== 'deferred') return SCAN_WORDS[project.scan].short;
+    // PAN-7690: nor for one whose tickets are still being read.
+    if (reading.some(({ projectKeys }) => projectKeys.includes(project.key))) return 'reading tickets';
     // PAN-7680: nor for one that was not checked lately.
     const age = gapAge(byKey.get(project.key), freshness.nowMs);
     return age ? age.failed ? 'not checked' : age.checked : word;
@@ -100,7 +108,7 @@ export const PROJECT_ROW_CLASS = 'list-row flex w-full items-center gap-2 rounde
 
 export interface ProjectPickerRowProps {
   project: ProjectData;
-  /** "2 working", "1 in review", "idle", "checked 5 hours ago". */
+  /** "2 working", "asleep", "1 in review", "idle", "checked 5 hours ago". */
   status: string;
   /** How many machines hold the repository, this one counted. */
   machines?: number;
@@ -114,32 +122,37 @@ export interface ProjectPickerRowProps {
   onPick: (project: ProjectData) => void;
   /** Absent: this project cannot be starred, and the row has no star. */
   star?: Pick<ProjectStarButtonProps, 'starred' | 'onToggle' | 'role'>;
+  /** What changed there (PAN-7685), below the row: its links cannot be inside the row's button. */
+  news?: ReactNode;
 }
 
-export function ProjectPickerRow({ project, status, machines, why, selected, showCheck, testId, title, onPick, star }: ProjectPickerRowProps) {
+export function ProjectPickerRow({ project, status, machines, why, selected, showCheck, testId, title, onPick, star, news }: ProjectPickerRowProps) {
   return (
-    <div role="none" className="list-row flex w-full items-center rounded-md">
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => onPick(project)}
-        title={title}
-        data-testid={testId}
-        aria-current={selected ? 'true' : undefined}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
-      >
-        <ProjectMark size="sm" name={project.name} projectKey={project.key} />
-        <span className="min-w-0">
-          <span className="block truncate">{project.name}</span>
-          {why && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
-        </span>
-        {machines && (
-          <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`project-machine-count-${project.key}`}>· {machines} machines</span>
-        )}
-        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" data-testid={`project-status-${project.name}`}>{status}</span>
-        {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
-      </button>
-      {star && <ProjectStarButton name={project.name} testId={`project-star-${project.key}`} {...star} />}
+    <div role="none">
+      <div role="none" className="list-row flex w-full items-center rounded-md">
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => onPick(project)}
+          title={title}
+          data-testid={testId}
+          aria-current={selected ? 'true' : undefined}
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${selected ? 'text-foreground' : 'text-body-foreground'}`}
+        >
+          <ProjectMark size="sm" name={project.name} projectKey={project.key} />
+          <span className="min-w-0">
+            <span className="block truncate">{project.name}</span>
+            {why && <span className="block truncate text-[11px] text-muted-foreground">{why}</span>}
+          </span>
+          {machines && (
+            <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`project-machine-count-${project.key}`}>· {machines} machines</span>
+          )}
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" data-testid={`project-status-${project.name}`}>{status}</span>
+          {showCheck && selected && <Check aria-hidden size={14} className="shrink-0" />}
+        </button>
+        {star && <ProjectStarButton name={project.name} testId={`project-star-${project.key}`} {...star} />}
+      </div>
+      {news}
     </div>
   );
 }
@@ -156,6 +169,8 @@ export interface ProjectPickerListProps {
   starRole?: ProjectStarButtonProps['role'];
   /** Rendered between the filter input and the project rows (e.g. the switcher's All projects row). */
   header?: ReactNode;
+  /** Says under each row what changed there since the person looked (PAN-7685). */
+  showNews?: boolean;
 }
 
 const sectionKey = (section: ProjectSection<ProjectData>) => `${section.id}:${section.owner ?? ''}`;
@@ -202,33 +217,36 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
 const HEADING_CLASS = 'mt-2 mb-0.5 px-3 text-[10px] font-medium uppercase tracking-widest text-muted-foreground';
 
 /**
- * The search (above PROJECT_FILTER_THRESHOLD projects), then Starred,
+ * The search (above PROJECT_FILTER_THRESHOLD projects, or when one sleeps), then Starred,
  * Used lately and the owner groups. The order is taken when the list mounts
  * (a menu mounts it when it opens) and holds until it unmounts. An empty
  * `projects` renders no rows and no text: callers own their own empty state.
  */
-export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, starRole, header }: ProjectPickerListProps) {
+export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, starRole, header, showNews = false }: ProjectPickerListProps) {
   const [filter, setFilter] = useState('');
   const [collapsedOwners, toggleOwner] = useCollapsedOwners();
   const [collapsedAtStart] = useState(collapsedOwners);
   /** Section → rows added by its "more" button. */
   const [added, setAdded] = useState<Readonly<Record<string, number>>>({});
   const listRef = useRef<HTMLDivElement>(null);
-  const { stars, lastUsed, settled, canStar } = useProjectPersonal(projects.length > 0);
+  const { stars, lastUsed, tags, asleep, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
+  const newsOf = useListNews(showNews && projects.length > 0);
   const machines = projectMachineCounts(useFleetProjects());
 
-  const showFilter = projects.length > PROJECT_FILTER_THRESHOLD;
+  // A sleeping project without a star is only in the search (PAN-7684), so the search is there whenever one is.
+  const listed = projects.filter(({ key }) => stars.has(key) || asleep[key] === undefined);
+  const showFilter = projects.length > PROJECT_FILTER_THRESHOLD || listed.length < projects.length;
   const text = showFilter ? filter.trim() : '';
 
-  const sections = useSteadyOrder(arrangeProjects(projects, { stars, lastUsed }), { held: settled, resetKey: String(settled) });
+  const sections = useSteadyOrder(arrangeProjects(listed, { stars, lastUsed }), { held: settled, resetKey: String(settled) });
   const byOwner = sections.filter((section) => section.id === 'owner').length > 1;
   const isCollapsed = (section: ProjectSection<ProjectData>, owners: string[]) => (
     byOwner && section.id === 'owner' && owners.includes(section.owner ?? OTHER_OWNER_KEY)
   );
   const first = firstRows(sections, (section) => isCollapsed(section, collapsedAtStart));
   // Its own order, so that the sections come back as they were when the field is empty again.
-  const results = searchProjects(projects, text, { stars, lastUsed }).map((result) => ({ key: result.project.key, ...result }));
+  const results = searchProjects(projects, text, { stars, lastUsed, tags }).map((result) => ({ key: result.project.key, ...result }));
   const found = useSteadyOrder(results.length > 0 ? [{ id: 'owner', owner: null, projects: results }] : [], { held: settled, resetKey: `${settled} ${text}` })
     .flatMap((section) => section.projects);
   const shownFound = settled ? found.slice(0, FOUND_LIMIT) : [];
@@ -237,7 +255,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
     const count = first.get(sectionKey(section))! + (added[sectionKey(section)] ?? 0);
     return { section, collapsed, rows: collapsed ? [] : section.projects.slice(0, count) };
   });
-  const statusOf = useProjectStatusWords(text ? shownFound.map(({ project }) => project) : shown.flatMap(({ rows }) => rows));
+  const statusOf = useProjectStatusWords(text ? shownFound.map(({ project }) => project) : shown.flatMap(({ rows }) => rows), asleep);
 
   const showMore = (section: ProjectSection<ProjectData>, firstNew: ProjectData) => {
     const key = sectionKey(section);
@@ -263,6 +281,7 @@ export function ProjectPickerList({ projects, isSelected, onPick, rowTestId, fil
         onToggle: () => toggleStar(project.key, !stars.has(project.key)),
         role: starRole,
       } : undefined}
+      news={showNews && <ProjectNewsLinks parts={newsOf(project.key)} className="pb-1.5 pl-[34px] pr-2" />}
     />
   );
 

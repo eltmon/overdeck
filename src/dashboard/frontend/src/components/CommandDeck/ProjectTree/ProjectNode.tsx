@@ -15,7 +15,9 @@ import { derivedForIssue } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../../lib/store';
 import { listRowStanding } from '../pipeline-helpers';
-import { SCAN_WORDS } from '../projectScan';
+import { SCAN_WORDS, type ProjectScanGap } from '../projectScan';
+import { NextTry } from '../NextTry';
+import { NoTickets } from '../../tickets-being-read/TicketsBeingRead';
 import { FeatureItem, sessionMatchesFilter, type TreeSessionFilter } from './FeatureItem';
 import { FoldedLine } from './FoldedLine';
 import type { Harness } from '../../shared/ModelPicker';
@@ -33,6 +35,8 @@ export type {
 
 interface ProjectNodeProps {
   name: string;
+  /** For "No open issues", which is not true while its tickets are read. */
+  projectKey?: string;
   features: ProjectFeature[];
   selectedFeature: string | null;
   onSelectFeature: (issueId: string) => void;
@@ -61,9 +65,11 @@ interface ProjectNodeProps {
   agentsPending?: boolean;
   containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
-  scan?: 'waiting' | 'failed';
+  scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string;
+  /** With `scan`: when the server asks GitHub again. */
+  nextTryAt?: string;
   /** What follows the merged ones: the Workspaces group. Hidden, like them, by "Needs you" and "Working". */
   children?: ReactNode;
 }
@@ -92,7 +98,7 @@ function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder
 const NONE_FOUND = { 'needs-you': 'No issue needs you', working: 'No agent works on an issue' } as const;
 
 export function ProjectNode({
-  name, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, children, ...row
+  name, projectKey, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
 }: ProjectNodeProps) {
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
@@ -132,7 +138,7 @@ export function ProjectNode({
     <div className={styles.projectNode} data-component="project-node" data-project-name={name}>
       {matching.length === 0 && (
         <p className={columnStyles.empty} data-testid="issues-empty">
-          {features.length === 0 && scan && !keptAt ? SCAN_WORDS[scan].line : none}
+          {features.length === 0 && scan && !keptAt ? (nextTryAt ? <NextTry at={nextTryAt} sentence /> : SCAN_WORDS[scan].line) : <NoTickets projectKey={projectKey}>{none}</NoTickets>}
         </p>
       )}
       {listed.map(item)}

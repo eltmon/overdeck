@@ -13,6 +13,7 @@ import { NeedsYouRow } from '../sheet/NeedsYouRow';
 import { TableHead } from '../sheet/TableRow';
 import { agentLabel } from './homeLinks';
 import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
+import { GapLine } from '../../needsYou/GapLine';
 
 export function AdvancedNeedsYouSection({
   cards,
@@ -27,7 +28,7 @@ export function AdvancedNeedsYouSection({
   const gapLine = needsYouGapLine(gaps);
   return (
     <HomeSection id="home-needs" title="Needs you" count={needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps)}>
-      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}
+      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
       {cards.length === 0 ? (
         <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>
       ) : (

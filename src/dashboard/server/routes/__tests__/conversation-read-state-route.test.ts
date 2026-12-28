@@ -19,6 +19,7 @@ vi.mock('../../services/dashboard-db-task.js', () => ({
 }));
 
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
+const { listDoneQuestions } = await import('../../../../lib/overdeck/conversation-done-questions.js');
 const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
 const { resolveSessionFile } = await import('../../../../lib/overdeck/conversation-reads.js');
 const { AGENT_TOKEN_SCOPES } = await import('../../../../lib/mcp/agent-token.js');
@@ -114,6 +115,33 @@ describe('POST /api/conversations/:name/read-state', () => {
 
     it.each([['a word', 'some'], ['an empty id', ['']], ['a number', [7]], ['201 ids', Array.from({ length: 201 }, (_, index) => `m${index}`)], ['null', null]])('refuses %s', async (_name, answers) => {
       expect(await report({ action: 'seen', answers })).toEqual({ status: 400, body: { error: 'answers must be "all" or at most 200 message ids' } });
+    });
+  });
+
+  describe('done (PAN-7734)', () => {
+    const report = (body: object) => post('a b', JSON.stringify(body));
+    const waiting = async () => (await readConversationQuestions(getConversationByName('a b')!)).rows.flatMap((row) => (row.waits ? [row.waits.messageId] : []));
+
+    it.each([['an empty list', []], ['201 ids', Array.from({ length: 201 }, (_, index) => `m${index}`)], ['an empty id', ['m1', '']], ['a word', 'all'], ['null', null]])('refuses %s and stores nothing', async (_name, done) => {
+      expect(await report({ action: 'seen', done })).toEqual({ status: 400, body: { error: 'done must be 1 to 200 message ids' } });
+      expect(listDoneQuestions('a b').size).toBe(0);
+    });
+
+    it('ends the waiting, also after Mark as read and in an archived conversation', async () => {
+      const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+      appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'uq', timestamp: at(61_000), message: { role: 'user', content: 'Is the cellar dry?' } })}\n${
+        JSON.stringify({ type: 'assistant', uuid: 'aq', timestamp: at(62_000), message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'It is dry. Shall I paint the walls of the cellar?' }] } })}\n`);
+      expect(await waiting()).toEqual(['aq']);
+      getOverdeckDatabase().prepare("UPDATE conversations SET archived_at = ? WHERE name = 'a b'").run(Date.now());
+      expect((await report({ action: 'seen', done: ['aq'] })).status).toBe(200);
+      getOverdeckDatabase().prepare("UPDATE conversations SET archived_at = NULL WHERE name = 'a b'").run();
+      expect(await waiting()).toEqual([]);
+      expect((await report({ action: 'read', answers: 'all' })).status).toBe(200);
+      expect(await waiting()).toEqual([]);
+    });
+
+    it('needs a conversation', async () => {
+      expect((await post('nobody', '{"action":"seen","done":["m1"]}')).status).toBe(404);
     });
   });
 

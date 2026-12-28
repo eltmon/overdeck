@@ -14,6 +14,7 @@ import type { Issue } from '../../types';
 import { ADD_ISSUE_DRAG_TYPE } from './BookIssueList';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
 import type { OrderBookView } from './types';
+import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 interface BacklogCandidate {
   issue: string;
@@ -177,7 +178,7 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
           );
         })}
         {rows.length === 0 && (
-          <p className="py-2 text-muted-foreground">{needle ? 'No open issues match.' : nothingToAdd}</p>
+          <p className="py-2 text-muted-foreground">{backlog?.loading && !needle ? nothingToAdd : <NoTickets projectKey={project}>{needle ? 'No open issues match.' : nothingToAdd}</NoTickets>}</p>
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">Adding an issue only changes the list. Work starts when the book is active.</p>

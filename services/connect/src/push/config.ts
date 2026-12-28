@@ -8,6 +8,8 @@
 import type { ApsEnvironment, PhonePlatform, PushUrgency } from '../../../../packages/contracts/src/connect.ts';
 import type { Env } from '../env.ts';
 import { present } from '../env.ts';
+import type { ServiceAccount } from './service-account.ts';
+import { parseServiceAccount } from './service-account.ts';
 
 /** A phone's push token and, for iOS, which APNs host it belongs to (null on Android). */
 export interface PushRegistration {
@@ -40,11 +42,8 @@ export interface ApnsConfig {
   readonly teamId: string;
 }
 
-export interface FcmConfig {
+export interface FcmConfig extends ServiceAccount {
   readonly projectId: string;
-  readonly clientEmail: string;
-  /** PEM text of the service account's PKCS#8 RSA key. */
-  readonly privateKey: string;
 }
 
 export interface PushConfig {
@@ -65,18 +64,8 @@ function parseApns(env: Env): ApnsConfig | null {
 }
 
 function parseFcm(env: Env): FcmConfig | null {
-  if (!present(env.FCM_SERVICE_ACCOUNT_JSON) || !present(env.FCM_PROJECT_ID)) return null;
-  let account: unknown;
-  try {
-    account = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
-  } catch {
-    return null;
-  }
-  if (typeof account !== 'object' || account === null) return null;
-  const { client_email: clientEmail, private_key: privateKey } = account as Record<string, unknown>;
-  if (typeof clientEmail !== 'string' || !present(clientEmail)) return null;
-  if (typeof privateKey !== 'string' || !present(privateKey)) return null;
-  return { projectId: env.FCM_PROJECT_ID.trim(), clientEmail: clientEmail.trim(), privateKey: privateKey.trim() };
+  const account = parseServiceAccount(env.FCM_SERVICE_ACCOUNT_JSON);
+  return account === null || !present(env.FCM_PROJECT_ID) ? null : { projectId: env.FCM_PROJECT_ID.trim(), ...account };
 }
 
 export function parsePushConfig(env: Env): PushConfig {

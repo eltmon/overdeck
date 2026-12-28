@@ -113,6 +113,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       agentDataPending={!sessionTreesLoaded}
       scan={selectedProjectData?.scan}
       keptAt={selectedProjectData?.keptAt}
+      nextTryAt={selectedProjectData?.nextTryAt}
       api={api}
     />
   )

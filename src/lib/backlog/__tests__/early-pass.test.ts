@@ -5,10 +5,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), issues: vi.fn() }));
+const mocks = vi.hoisted(() => ({ load: vi.fn(), issues: vi.fn(), isBeingRead: vi.fn() }));
 vi.mock('../pickup-input.js', () => ({ loadStartSelectionInput: mocks.load }));
 vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ getIssues: mocks.issues }),
+  getSharedIssueService: () => ({ getIssues: mocks.issues, ticketReads: { isBeingRead: mocks.isBeingRead } }),
 }));
 vi.mock('../../projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../projects.js')>()),
@@ -61,6 +61,7 @@ const reason = () => earlyPassReason('overdeck', '/srv/overdeck');
 beforeEach(() => {
   resetEarlyPassForTests();
   mocks.load.mockReset();
+  mocks.isBeingRead.mockReset().mockReturnValue(false);
   mocks.issues.mockReset().mockReturnValue([]);
 });
 
@@ -208,6 +209,15 @@ describe('the list ran out', () => {
     empty();
     expect(await reason()).toBe('nothing-to-start');
   });
+});
+
+it('gives no reason while the tickets of the project are being read (PAN-7682)', async () => {
+  facts({ ranked: ['PAN-1'], labels: { 'PAN-1': STARTABLE } });
+  tracker({ identifier: 'PAN-9', priority: 1 });
+  mocks.isBeingRead.mockImplementation((key: string) => key === 'overdeck');
+  expect(await reason()).toBeNull();
+  mocks.isBeingRead.mockReturnValue(false);
+  expect(await reason()).toBe('urgent-issue');
 });
 
 describe('without a readable sequence', () => {

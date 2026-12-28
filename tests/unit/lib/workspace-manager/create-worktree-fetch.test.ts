@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createWorktree } from '../../../../src/lib/workspace-manager/worktree-ops.js';
+import { holdRefLock } from '../../../helpers/held-ref-lock.js';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -76,6 +77,38 @@ describe('createWorktree fetches the feature branch (PAN-4605)', () => {
     expect(git(ws, 'rev-parse', 'HEAD')).toBe(featureSha);
     expect(git(ws, 'config', '--get-all', 'branch.feature/pan-1.remote')).toBe('origin');
     expect(git(ws, 'config', '--get-all', 'branch.feature/pan-1.merge')).toBe('refs/heads/feature/pan-1');
+  });
+
+  it('starts at the main of the remote although another fetch holds its lock (PAN-7775)', async () => {
+    git(cloneA, 'checkout', 'main');
+    git(cloneA, 'commit', '--allow-empty', '-m', 'newer');
+    git(cloneA, 'push', 'origin', 'main');
+    const ws = join(tempDir, 'ws-locked');
+
+    const lock = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/main');
+    try {
+      await createWorktree(cloneB, ws, 'feature/pan-3', 'main');
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
+
+    expect(git(ws, 'rev-parse', 'HEAD')).toBe(git(cloneA, 'rev-parse', 'main'));
+    expect(git(cloneB, 'rev-parse', 'main')).not.toBe(git(cloneA, 'rev-parse', 'main'));
+  });
+
+  it('checks out the branch of the remote although another fetch holds its lock, and does not cut it anew (PAN-7775)', async () => {
+    const ws = join(tempDir, 'ws-locked');
+
+    const lock = holdRefLock(join(cloneB, '.git'), 'refs/remotes/origin/feature/pan-1');
+    try {
+      await createWorktree(cloneB, ws, 'feature/pan-1', 'main');
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
+
+    expect(git(ws, 'rev-parse', 'HEAD')).toBe(git(cloneA, 'rev-parse', 'feature/pan-1'));
   });
 
   it('cuts a branch absent on origin from origin/main and swallows the failed fetch', async () => {

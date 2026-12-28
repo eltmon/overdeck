@@ -30,7 +30,7 @@ describe('playwright.config.ts worker cap (PAN-7024)', () => {
     })
     const config = await loadConfig()
     expect(config.workers).toBe(4)
-    expect(config.globalSetup).toBe('../../../tests/playwright-gate-admission.ts')
+    expect(config.globalSetup).toBe('../../../tests/playwright-global-setup.ts')
   })
 
   it("never exceeds Playwright's own default on a small host", async () => {
@@ -49,11 +49,11 @@ describe('playwright.config.ts worker cap (PAN-7024)', () => {
     expect((await loadConfig()).workers).toBe(1)
   })
 
-  it('leaves workers and globalSetup unset in CI', async () => {
+  it('leaves workers unset in CI, and looks for left-over tmux servers there too', async () => {
     vi.stubEnv('CI', 'true')
     const config = await loadConfig()
     expect(config.workers).toBeUndefined()
-    expect(config.globalSetup).toBeUndefined()
+    expect(config.globalSetup).toBe('../../../tests/playwright-global-setup.ts')
   })
 
   it('a real local run waits for a slot and says why', async () => {

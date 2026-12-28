@@ -89,7 +89,7 @@
 1 src/dashboard/server/services/explorer/__tests__/edit-workspace-pr.test.ts
 1 src/dashboard/server/services/explorer/__tests__/watch-batch.test.ts
 1 src/dashboard/server/services/shutdown/__tests__/drain-service.test.ts
-12 src/lib/__tests__/deliver-agent-message.test.ts
+8 src/lib/__tests__/deliver-agent-message.test.ts
 1 src/lib/__tests__/disk-floor.test.ts
 1 src/lib/__tests__/ollama.test.ts
 1 src/lib/__tests__/tmux-dedup.test.ts

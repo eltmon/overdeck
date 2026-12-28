@@ -20,6 +20,7 @@ import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
+import { GapLine } from '../needsYou/GapLine';
 import { hasRowActions, NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 
@@ -123,7 +124,7 @@ export function NeedsYouIndicator() {
         >
           <div className="eyebrow px-2 pb-1 pt-1.5">Needs you · all projects</div>
           {gapLine && (
-            <div className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="needs-you-pending">{gapLine}</div>
+            <div className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="needs-you-pending"><GapLine gaps={gaps} itemRole="menuitem" onOpen={() => setOpen(false)} /></div>
           )}
           {count === 0 ? (
             <div className="px-3 py-1.5 text-xs text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>

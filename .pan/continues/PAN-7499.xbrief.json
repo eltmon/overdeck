@@ -1,0 +1,100 @@
+{
+  "version": "1",
+  "issueId": "PAN-7499",
+  "created": "2026-12-27T23:05:22Z",
+  "updated": "2026-12-28T05:52:28.407Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:33Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T04:33:01.329Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T04:58Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-28T04:58:03.539Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T05:52Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-28T05:52:28.407Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "No exception for a start that knows nothing: the lead decided it after the advice in ticket 7677.",
+      "recordedAt": "2026-12-27T23:05:22Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The limit hurts in a way that no test shows.",
+      "mitigation": "The hours and the starts are counted with names as before, Settings turns amber over 60 seconds, and the release before is the way back."
+    }
+  ],
+  "items": {
+    "new-user": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "new-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "new-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "new-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "on": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "on.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    },
+    "on.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:14:16.993Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T04:33:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7499\n\n# Review — PAN-7499\n## Verdict: CHANGES REQUESTED — the new first-start test with 11 projects fails in about 2 of 7 runs, because the pipeline lists can take longer than the 8 minutes that test and docs name\n## Context\n- Run ID: agent-pan-7499-review-9978914f\n- Manifest: .pan/review/agent-pan-7499-review-9978914f/context.json\n- Branch / workspace: feature/pan-7499, workspaces/feature-pan-7499 (PR #7689)\n- HEAD reviewed: 9978914fbc720fcb68c190faf923fa6ea617406e\n- Base / prior cycle SHA: merge base with origin/main / 3b5affdd07c0fd2956a3f32b2146e4632aa8b330 (approved)\n- Author replies: none\n\n## Blocking Findings\n### [requirements] The 11-project test is not stable, and its bound is not one that the code keeps — `tests/integration/github-start-new-user.test.ts:111`\n- Severity: !\n- Classification / requirement scope: validation gap with a wrong stated number; in_pr_scope. The plan's verify command for item `new-user` is this file, with \"all tests pass\" as the expected output.\n- Trigger and changed-code connection: the assertion `pipelineLists <= 480` is new in this commit. When a list comes depends on the random delay of up to 5 seconds that `secondTryAt` adds to each try (`second-try.ts:33`), and 11 projects now go through several of them (`untilThere`).\n- Expected / observed / impact: expected at most 480 s. Observed 485 s and 487 s in 2 of 7 normal runs at this HEAD. With the randomness held low (0 to 0.1) it was 488 s; held high (0.9 to 1) the file passed. CI repeats a failed test once, so by this small sample roughly one in twelve runs of a required CI shard would go red, for every pull request after the merge. `docs/GITHUB-STATE.md:134` also promises \"the pipeline lists within 8\".\n- Evidence: one run beside three other test groups, then six runs of this test alone (run 4 failed). Fake clock, so machine load is not the cause. The two pinned runs used a scratch config outside the worktree.\n- Fix: choose a bound that holds for every random value (the highest seen is 488 s; 9 minutes leaves room), and use the same number in `docs/GITHUB-STATE.md` and in the PR text. Or pin the randomness in this test and still correct the text. Check the file with low and high values.\n- Why not found before: the assertion, and the code that it measures, came with this commit.\n\n## Non-blocking Findings\n### [correctness] Two reads of the same repository can share one cut-off read — `src/lib/pipeline-membership-question.ts:204`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope, new\n- Trigger: a read was cut off. While it goes on, a second question for the same repository leaves, which the batch allows when the repository's mark changed (`pipeline-membership-batch.ts`, `coming?.mark === mark`). Both get the same `Reading` object and move the same page pointer.\n- Observed: in a probe with 450 issues, two reads at once gave \"450 issues\" and the error \"GitHub did not say where the next page starts\". That is no refusal, so a first start could call the project failed until the next read. No wrong or shortened list was seen, and the read after it was right.\n- Evidence limit: the overlap was made by calling `askMembership` twice. The batch path is a static trace.\n- Fix: take the read out of `cutOff` when it is resumed, and put it back only when it is refused again.\n\n### [correctness] The thread notice can name an age for a number that was never read — `src/lib/cloister/unresolved-threads.ts:173`\n- Severity: ~. Carried over; the file did not change. Use `before.at` only when `before` is not `isLost`.\n\n### [correctness] A promise that nobody took delays the next caller to the end of the start — `src/lib/github-quota/budget.ts:299`\n- Severity: ~. Carried over; the file did not change. Leave out told times that have passed.\n\n### [performance] The countdown renders the whole issue list each second\n- Severity: ?. `useNextTry` sits in `ProjectNode`, `ProjectOverview` and `PipelineSection`, so each renders once a second while a project waits. It ends with the wait. Not measured.\n\n### [correctness] Smaller carried-over notes\n- Severity: ?. An approval taken back still lets looks through for that commit (`pr-events.ts:87`). After a second refusal the thread notice goes away while the number is still old (`unresolved-threads.ts:121`).\n\n## Coverage\nChanged since the prior cycle (all reviewed):\n| Files | Result |\n|---|---|\n| pipeline-membership-question.ts, pipeline-membership-local.ts, open-issue-list.ts | resume, merge of late changes and the switch to all open tickets traced; second finding |\n| second-try.ts, project-ci-fill.ts, services/pipeline-membership.ts | `untilThere` ends once the data is there; a refused try sends nothing |\n| first-start.ts, auto-close-out-patrol.ts, repository-facts.ts | holds two background parts for 5 minutes at most, only without `kept-membership.json`; no exception from the limit |\n| resource-discovery.ts, resource-first-list.ts, project-details.ts, project-ci-refill-startup.ts | refused stays `waiting`; listeners are set and removed with their service |\n| PipelineSection, ProjectOverview, ProjectNode, CommandDeck/index, projectScan, projectsData, useNextTry, ProjectHome, PaneWindowDeckBody, IssuesSection | `nextTryAt` reaches every place; a waiting project is read again every 5 seconds, so a new time shows |\n| merge-train-board.ts | only a change from main since the last cycle |\n| network.mdx, GITHUB-STATE.md | match the code, except the 8 minutes above |\n| start-new-user, start-causes, start-details, start-world and the changed unit and frontend tests | reviewed and run |\n\nUnchanged since the prior cycle, reviewed there: budget.ts, budget-link.ts, unresolved-threads.ts, pr-facts-preview.ts, reducers.ts, pr-events.ts, doctor-github-quota.ts, network-status.ts, the four changelog entries, the plan artifacts and their tests.\n\n- Security: no new input, route or secret. `nextTryAt` is only a time.\n- Performance: a refused look sends nothing, and a long read no longer starts over.\n\n| Criterion | Result | Evidence |\n|---|---|---|\n| 1. One project, none refused | met | `github-start-new-user.test.ts` |\n| 2. 2 or 3 projects complete after the named time | met; the later parts are now tested too | same file |\n| 3. 11 projects, 3000 tickets | the criterion itself is met (tickets at 336 s, none goes away); its test file is not stable | blocking finding |\n| 4. Everyday starts with the limit on | met | `github-start-open-tabs`, `github-start-budget` |\n| 5. Day off and a merge in minute 1 | met | `github-start-open-tabs` |\n| 6. Settings wording | met | `NetworkSection.test.tsx` |\n| 7. No \"only counts\" or \"only reports\" about the limit | met | search of docs, configuration, features, reference and changelog.d |\n\nNon-goals hold: no setting, 20 and 12 unchanged, no Needs you entry.\n\n## Verification\n- Integration, 5 files: 50 passed, 1 failed (the blocking finding). Repeated alone 6 times: 5 passed, 1 failed.\n- Unit, 16 files, 474 tests: pass. Frontend, 3 files, 39 tests: pass.\n- `npm run lint:effect-diagnostics`: pass, none new. ESLint on the changed source files of `src/lib` and `src/dashboard/server`: no findings.\n- Overdeck verification at this HEAD: install and typecheck passed.\n- CI, last look: build, lint, frontend and browser jobs passed; all four `test-shard` jobs were pending: unverified.\n- CodeRabbit and Semgrep: no findings in the manifest.\n- Full test suite: not run, by role rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7499/.pan/review/agent-pan-7499-review-9978914f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7499 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T04:58:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7499\n\nPull request: https://github.com/eltmon/overdeck/pull/7689 (head `d6ffec8b`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161503988130/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52226141240/job/161503988130  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: more than half at once, all within 7 minutes, every part within 15, and none goes away meanwhile\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/github-start-new-user.test.ts\u001b[2m > \u001b[22mthe first start of a new user\u001b[2m > \u001b[22mwith 3000 tickets in one project: more than half at once, all within 7 minutes, every part within 15, and none goes away meanwhile\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 60000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/integration/github-start-new-user.test.ts:\u001b[2m119:3\u001b[22m\u001b[39m\n    \u001b[90m117|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m118|\u001b[39m\n    \u001b[90m119|\u001b[39m   it('with 3000 tickets in one project: more than half at once, all wi…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m120|\u001b[39m     \u001b[35mconst\u001b[39m { there\u001b[33m,\u001b[39m said\u001b[33m,\u001b[39m shown } \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mfirstStart\u001b[39m(\u001b[34m1\u001b[39m\u001b[33m,\u001b[39m \u001b[34m15\u001b[39m\u001b[33m,\u001b[39m \u001b[34m3_000\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m121|\u001b[39m     \u001b[35mconst\u001b[39m all \u001b[33m=\u001b[39m shown\u001b[33m.\u001b[39m\u001b[34mat\u001b[39m(\u001b[33m-\u001b[39m\u001b[34m1\u001b[39m)\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1203 passed\u001b[39m\u001b[22m\u001b[90m (1204)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T05:52:28Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7499\n\n# Review — PAN-7499\n## Verdict: CHANGES REQUESTED — acceptance criterion 7 fails again: `docs/GITHUB-STATE.md:160` still says \"While the limit only counts\", a sentence that came with the merge of main\n## Context\n- Run ID: agent-pan-7499-review-8ecaa4f0\n- Manifest: .pan/review/agent-pan-7499-review-8ecaa4f0/context.json\n- Branch / workspace: feature/pan-7499, workspaces/feature-pan-7499 (PR #7689)\n- HEAD reviewed: 8ecaa4f03d953d02d7a30616b53ad8a67107b194\n- Base / prior cycle SHA: f8c62208162a8936ad9cf49f10b1ed761e25f42b / d6ffec8b56f5739af9ad2bec764de50e32e3b7c7 (approved)\n- Author replies: none\n\n## Blocking Findings\n### [requirements] The docs say again that the limit only counts — `docs/GITHUB-STATE.md:160`\n- Severity: !\n- Classification / requirement scope: implementation defect in the merge; in_pr_scope. Criterion 7: \"Given a search for the words only counts and only reports, when docs and pages are read, then none of them is about the limit.\"\n- Trigger and changed-code connection: PAN-7743 on main added a sentence to the `longestGapMs` row. The merge `a284ce5b07a` took it over as it was. The branch had removed all such sentences, and at the last reviewed commit the search found none.\n- Expected / observed / impact: no text about the limit with these words. The row says \"While the limit only counts: until a place was free for it, whichever comes first (PAN-7743)\". With this pull request the limit acts, so the reader learns a rule that no running Overdeck follows. Line 162 already says it right: the old way holds only for records from before PAN-7499.\n- Evidence: search of configuration, features, docs, reference and changelog.d. This is the only hit about the limit.\n- Fix: remove that sentence from the row, or move it to line 162 as the rule for old records, without the words \"only counts\". No code change is needed.\n- Why not found before: it was not in the branch before this merge.\n\n## Non-blocking Findings\n### [correctness] A cut-off read is lost when another repository's request is refused — `src/lib/pipeline-membership-question.ts:284`\n- Severity: ~. Carried over; the file did not change. `askMembership` takes the cut-off reads out before it sends the first pages of the other repositories. If that request is refused, the long read starts at page one again. No harm was seen in whole first starts, measured in the last cycle. Fix: send the others first, or put the reads back when `send` throws.\n\n## Coverage\nChanged since the prior cycle, without what main brought by itself:\n| Files | Result |\n|---|---|\n| services/pipeline-membership.ts | a refused project that sleeps by then is not asked again and names no time; after it wakes it gets its normal turn. Projects without `github_repo` are asked as before |\n| services/resource-first-list.ts | one of asleep, next try or deferred, in that order; the page shows the same |\n| projectsData.ts | `asleep` and `nextTryAt` are both passed on |\n| budget.ts, unresolved-threads.ts, project-details.ts, repository-facts.ts, projectScan.ts | only main's changes, combined with this branch's. The repeated tries of PAN-7743 run only for a budget that does not act |\n| budget.test.ts | the new 295 seconds follow from the time that the limit names now: 15 seconds after the start |\n| github-start-new-user.test.ts | the long test is two now; what it proves is still proven, and the second also shows that the read never begins again |\n| github-start-open-tabs.test.ts, pipeline-membership-service.test.ts, resource-discovery.test.ts | reviewed and run |\n| docs/GITHUB-STATE.md | blocking finding |\n\nThe other files of the manifest carry the same changes of this branch as in the prior cycle.\n\n- Correctness: no new defect found in the code.\n- Security: no new route, secret or input that reaches a sensitive operation.\n- Performance: a sleeping project now costs no second try.\n- Requirements and UX:\n\n| Criterion | Result | Evidence |\n|---|---|---|\n| 1. One project, none refused | met | `github-start-new-user.test.ts` |\n| 2. 2 or 3 projects complete after the named time | met | same file |\n| 3. 11 projects, 3,000 tickets | met | same file, also with low and high random delay |\n| 4. Everyday starts with the limit on | met | `github-start-open-tabs`, `github-start-budget` |\n| 5. Day off and a merge in minute 1 | met | `github-start-open-tabs` |\n| 6. Settings wording | met | `NetworkSection.test.tsx` |\n| 7. No \"only counts\" or \"only reports\" about the limit | **unmet** | `docs/GITHUB-STATE.md:160` |\n\nNon-goals hold: no setting, 20 and 12 unchanged, no Needs you entry, no exception from the limit for a first start.\n\n## Verification\n- Integration, 5 files, 54 tests: pass. `github-start-new-user` twice more, with the random delay held low and high: pass.\n- The CI failure of the last commit was the 60-second timeout of the test with 3,000 tickets. Its two successors took 13 and 9 seconds here, and the test with 11 projects 16.\n- Unit, 16 files, 489 tests: pass. Frontend, 3 files, 41 tests: pass.\n- ESLint on 7 source files of the server and `src/lib`: no findings.\n- `npm run lint:effect-diagnostics`: ✓ Effect diagnostics guard passed (217 known findings; none new) exit 0\n- Overdeck verification at this HEAD: install and typecheck passed.\n- CI, one look: dist, integrations, mobile-android and overdeck/test passed; build, lint, test shards, browser and end-to-end jobs were pending: unverified.\n- CodeRabbit: no findings in the manifest. Semgrep: absent.\n- Full test suite: not run, by role rule.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7499/.pan/review/agent-pan-7499-review-8ecaa4f0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7499 -m \"Fixed review issues\"`"
+    }
+  ]
+}

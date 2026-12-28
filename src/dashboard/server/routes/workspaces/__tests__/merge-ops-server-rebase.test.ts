@@ -100,6 +100,7 @@ vi.mock('../../../../../lib/github-app-installations.js', () => ({
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
   getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
+  getPullRequestHead: async (...args: unknown[]) => (await mocks.getPullRequestState(...args)).headSha,
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),

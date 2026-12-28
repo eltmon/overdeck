@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   execFile: vi.fn<[string, string[], any?], Promise<{ stdout: string; stderr: string }>>(),
   getPullRequestState: vi.fn(),
+  /** Before the marks (PAN-7523). The same GitHub, unless a test says otherwise. */
+  getPullRequestHead: vi.fn(async (...args: unknown[]): Promise<string> => (await mocks.getPullRequestState(...args)).headSha),
   mergeReviewArtifact: vi.fn(),
   postMergeLifecycle: vi.fn(),
   derivedState: 'ready' as IssueState,
@@ -118,6 +120,7 @@ vi.mock('../../../../../lib/cloister/merge-approval-carry.js', () => ({
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
   getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
+  getPullRequestHead: (...args: unknown[]) => mocks.getPullRequestHead(...args),
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),
@@ -191,6 +194,8 @@ vi.mock('../../workspaces.js', () => ({
 vi.mock('../../../../../lib/cloister/merge-gate.js', () => ({
   evaluateIssueMergeGate: (...args: unknown[]) => mocks.mergeGate(...args),
 }));
+// It reads the membership of the issue from disk, and there is none here.
+vi.mock('../../../../../lib/workspace-manager/issue-members.js', async (importOriginal) => ({ ...(await importOriginal<object>()), externalMergeRefusal: () => null }));
 vi.mock('../../../../../lib/agents/agent-state.js', () => ({
   clearYieldForResume: vi.fn(),
   decideResumeGate: vi.fn(() => ({ decision: 'proceed' })),
@@ -1003,6 +1008,74 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
     }));
     expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('reads the head alone before the marks, without its statuses and check runs (PAN-7523)', async () => {
+    await triggerMerge('PAN-3110');
+    expect(mocks.getPullRequestHead).toHaveBeenCalledOnce();
+    // The one before: whether it is open, green and without a conflict. The one of the merge itself is in `forge.ts`.
+    expect(mocks.getPullRequestState.mock.calls.length - mocks.getPullRequestHead.mock.calls.length).toBe(1);
+    expect(stamps()).toHaveLength(2);
+  });
+
+  it.each([['another head', MOVED, false], ['no head', '', true]])('GitHub names %s right before the marks: no mark (PAN-7523)', async (_what, head, isMerged) => {
+    mocks.getPullRequestHead.mockResolvedValueOnce(head);
+    expect(await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA })).toMatchObject({ success: isMerged });
+    expect(stamps()).toEqual([]);
+    expect(mocks.mergeReviewArtifact.mock.calls.map(([input]) => input.matchHeadCommit)).toEqual(isMerged ? [HEAD_SHA] : []);
+  });
+
+  // The first look of the automatic merge passed. What happens on GitHub after it has to stop the merge at the last one.
+  describe('between the first look and the last one (PAN-7523)', () => {
+    const bot = (state: string, id: number, oid = HEAD_SHA) => ({ id: `R${id}`, fullDatabaseId: String(id), state, submittedAt: '2026-12-28T10:00:00Z', authorAssociation: 'CONTRIBUTOR', author: { __typename: 'Bot', login: 'overdeck-agent' }, commit: { oid } });
+    let github: { head: string; checks: string; reviews: object[]; total?: number };
+    const look = async () => {
+      const { evaluateIssueMergeGate } = await vi.importActual<typeof import('../../../../../lib/cloister/merge-gate.js')>('../../../../../lib/cloister/merge-gate.js');
+      const { emptyPrFacts } = await import('../../../../../lib/cloister/pr-facts.js');
+      return (issueId: string, _deps: unknown, options: object) => evaluateIssueMergeGate(issueId, {
+        getFacts: async () => ({
+          ...emptyPrFacts(issueId), forge: 'github', url: PR_URL, number: 3102, exists: true, open: true, headBranch: 'feature/pan-3110', headSha: github.head,
+          checks: github.checks as 'green', testChecks: github.checks as 'green', mergeable: true,
+        }),
+        overdeckLogins: async () => ['overdeck-agent[bot]'], ciTestsRequired: () => false, isDeftPipeline: async () => false, repoGuards: async () => ({ ok: true }),
+        acceptanceEvidence: async () => ({ mode: 'disabled' }) as never,
+      }, options);
+    };
+    const automatic = { kind: 'normal' as const, expectedHeadSha: HEAD_SHA };
+
+    beforeEach(async () => {
+      github = { head: HEAD_SHA, checks: 'green', reviews: [bot('APPROVED', 1)] };
+      const gate = await look();
+      mocks.mergeGate.mockImplementation(gate);
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState({ headSha: github.head, checksFailed: github.checks === 'red' }));
+      const others = mocks.execFile.getMockImplementation()!;
+      mocks.execFile.mockImplementation(async (file, args, options) => {
+        if (file !== 'gh' || args[1] !== 'graphql') return others(file, args, options);
+        const reviews = { totalCount: github.total ?? github.reviews.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: github.reviews };
+        return { stdout: JSON.stringify({ data: { repository: { pullRequest: { headRefOid: github.head, reviews } } } }), stderr: '' };
+      });
+      expect(await gate('PAN-3110', {}, {})).toMatchObject({ ready: true });
+    });
+
+    it('nothing happens: the approved head is merged, by its name in the merge itself', async () => {
+      expect(await triggerMerge('PAN-3110', automatic)).toMatchObject({ success: true, outcome: 'merged' });
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+    });
+
+    it.each<[string, () => void]>([
+      ['a push', () => { github.head = MOVED; }],
+      ['a push that the same review approves', () => { github.head = MOVED; github.reviews.push(bot('APPROVED', 2, MOVED)); }],
+      ['a check that turns red', () => { github.checks = 'red'; }],
+      ['a dismissed approval', () => { github.reviews = [bot('DISMISSED', 1)]; }],
+      ['changes requested', () => { github.reviews.push(bot('CHANGES_REQUESTED', 2)); }],
+      ['an answer that is cut off', () => { github.total = 2; }],
+      ['the approval of a stranger alone', () => { github.reviews = [{ ...bot('APPROVED', 2), author: { __typename: 'User', login: 'overdeck-agent' } }]; }],
+    ])('%s stops the merge', async (_what, happens) => {
+      happens();
+      expect(await triggerMerge('PAN-3110', automatic)).toMatchObject({ success: false });
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    });
   });
 
   it('writes no stamp but still merges pinned to the verified SHA when the live PR head cannot be read', async () => {

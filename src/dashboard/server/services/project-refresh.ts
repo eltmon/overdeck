@@ -9,10 +9,11 @@ import type { ProjectFreshness } from '@overdeck/contracts';
 
 import { gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { withDeliberateLane } from '../../../lib/network/network-call.js';
+import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
-import { issueTrackerOf, readProjectFreshness } from './project-freshness.js';
+import { readProjectFreshness } from './project-freshness.js';
 import { projectRepositories } from './project-repositories.js';
 import { enqueueProjectResourceRefresh } from './project-resource-refresh-queue.js';
 
@@ -29,7 +30,7 @@ const defaultDeps = {
   listProjects: listProjectsAsync,
   projectRepositories,
   localState: gitHubLocalStateForDisplay,
-  issues: () => getSharedIssueService() as Pick<ReturnType<typeof getSharedIssueService>, 'invalidateTracker' | 'issuesChecked'>,
+  issues: () => getSharedIssueService() as Pick<ReturnType<typeof getSharedIssueService>, 'invalidateTracker' | 'issuesChecked' | 'readCold'>,
   scanDetails: enqueueProjectResourceRefresh,
   freshness: () => readProjectFreshness(Date.now(), { fresh: true }),
 };
@@ -44,13 +45,15 @@ async function refresh(key: string, deps: ProjectRefreshDeps): Promise<ProjectRe
   const checkedAt = (): Array<number | null> => (repositories.length > 0
     // An empty repository has no branch.
     ? repositories.map((repository) => (local?.defaultBranch(repository) ?? local?.openPullRequests(repository))?.confirmedAt ?? null)
-    : tracker === null ? [] : [deps.issues().issuesChecked(tracker).at]);
+    : tracker === null ? [] : [deps.issues().issuesChecked(tracker, key).at]);
 
   const before = checkedAt();
   const asked = withDeliberateLane(() => {
     deps.scanDetails(config, 'operator-refresh');
     return Promise.allSettled([
       ...repositories.map((repository) => local?.refresh({ repository, changed: true })),
+      // Its tickets, when they were never read: the poller would leave them to their turn, or to its waking (PAN-7682).
+      ...(tracker === 'github' ? [deps.issues().readCold(repositories)] : []),
       ...(tracker !== null && tracker !== 'github' ? [deps.issues().invalidateTracker(tracker, { operator: true })] : []),
     ]);
   });

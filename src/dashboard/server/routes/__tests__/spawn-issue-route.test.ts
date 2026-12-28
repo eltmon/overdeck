@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => ({
   dockerProject: { value: false },
   diskHold: { value: null as string | null },
   rebuild: vi.fn(async (_issueId: string): Promise<void> => { throw new Error('stack rebuild failed'); }),
+  resolveStartGateGit: vi.fn(async (): Promise<unknown> => null),
+  hideStartGateSyncOutput: vi.fn(async (): Promise<unknown> => null),
+  readStartGateStatus: vi.fn(async (_workspacePath: string, _git: unknown) => ''),
 }));
 
 vi.mock('../../../../lib/activity-logger.js', async (importOriginal) => ({
@@ -111,8 +114,9 @@ vi.mock('../../../../lib/agents/spawn-prep.js', async (importOriginal) => ({
   assertWorkspaceStackHealthyForSpawn: mocks.rebuild,
 }));
 vi.mock('../../../../lib/workspaces/start-gate-git.js', () => ({
-  resolveStartGateGit: async () => null,
-  readStartGateStatus: async () => '',
+  resolveStartGateGit: mocks.resolveStartGateGit,
+  hideStartGateSyncOutput: mocks.hideStartGateSyncOutput,
+  readStartGateStatus: mocks.readStartGateStatus,
   readStartGateDiffStat: async () => '',
 }));
 vi.mock('../../../../lib/tmux.js', async (importOriginal) => {
@@ -178,6 +182,9 @@ describe('spawnIssueAgentForRoute', () => {
     mocks.stackHealthy.value = true;
     mocks.hostOverride.mockReset().mockResolvedValue(false);
     mocks.spawnPanCommandDetached.mockReset().mockResolvedValue('activity-1');
+    mocks.resolveStartGateGit.mockReset();
+    mocks.hideStartGateSyncOutput.mockReset();
+    mocks.readStartGateStatus.mockReset();
   });
 
   afterEach(() => {
@@ -231,6 +238,33 @@ describe('spawnIssueAgentForRoute', () => {
 
     expect(response.status).toBe(200);
     expect(spawnedArgs()).toContain('--host');
+  });
+
+  it('starts on the first request when the hide rule was just written (PAN-7728)', async () => {
+    mkdirSync(join(mocks.projectPath.value, 'workspaces', 'feature-pan-777'), { recursive: true });
+    const beforeHide = { trusted: true, env: { PHASE: 'before' } };
+    const afterHide = { trusted: true, env: { PHASE: 'after' } };
+    mocks.resolveStartGateGit.mockResolvedValue(beforeHide);
+    mocks.hideStartGateSyncOutput.mockResolvedValue({ git: afterHide, syncExclude: { status: 'written' } });
+    mocks.readStartGateStatus.mockImplementation(async (_path, git) => (git === afterHide ? '' : '?? .claude/settings.json\n'));
+
+    const response = await Effect.runPromise(route({}, false));
+
+    expect(response.status).toBe(200);
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses another untracked file after the hide (PAN-7728)', async () => {
+    mkdirSync(join(mocks.projectPath.value, 'workspaces', 'feature-pan-777'), { recursive: true });
+    mocks.resolveStartGateGit.mockResolvedValue({ trusted: true });
+    mocks.hideStartGateSyncOutput.mockResolvedValue({ git: { trusted: true }, syncExclude: { status: 'written' } });
+    mocks.readStartGateStatus.mockResolvedValue('?? notes.txt\n');
+
+    const response = await Effect.runPromise(route({}, false));
+
+    expect(response.status).toBe(409);
+    expect(readJson(response)).toMatchObject({ code: 'WORKSPACE_DIRTY' });
+    expect(mocks.spawnPanCommandDetached).not.toHaveBeenCalled();
   });
 
   it('keeps the in-flight claim through an interrupted request until the child exits, then accepts a new start', async () => {

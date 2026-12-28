@@ -23,6 +23,7 @@ import {
   delegateJira,
   deliverJira,
   JiraDelegationRuntime,
+  jiraDelegationDeps,
   parseJiraDelivery,
   startJiraDelegation,
   stopJiraDelegation,
@@ -33,6 +34,7 @@ import {
 } from '../factory-jira.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import { currentJiraDelegations, JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
+import type { JiraMirrorDeps } from '../jira-mirror-service.js';
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const SITE_A = 'https://a.atlassian.net';
@@ -584,6 +586,25 @@ describe('Jira delivery and boot (PAN-6508 WI-9)', () => {
     vi.useRealTimers();
     const gone = { status: 410, body: { error: 'target gone' } };
     expect(await deliverJira(world.siteA.target, body({ v: 1, event: 'label', issue: 'WEB-1' }), world.deps(), async () => gone)).toBe(gone);
+  });
+
+  it('tells the mirror whether a start it launched still runs (PAN-7729)', async () => {
+    const startMirror = vi.fn((_deps: JiraMirrorDeps) => ({ reconcileNow: vi.fn(async () => undefined), stop: vi.fn() }));
+    startJiraDelegation({ store: world.store, startMirror });
+    const { startInFlight } = startMirror.mock.calls[0]![0];
+    const { runtime } = jiraDelegationDeps({ issueLink: () => '', refresh: () => undefined });
+    let exit!: () => void;
+    try {
+      expect(startInFlight!('WEB-7729')).toBe(false);
+      const entry = runtime.inflight.track('WEB-7729', new Promise<void>((resolve) => { exit = resolve; }));
+      expect(startInFlight!('WEB-7729')).toBe(true);
+      exit();
+      await entry.settled;
+      await Promise.resolve();
+      expect(startInFlight!('WEB-7729')).toBe(false);
+    } finally {
+      stopJiraDelegation();
+    }
   });
 
   it('starts and stops the store, the mirror and the port together', async () => {

@@ -16,7 +16,7 @@ import { isStartHeld } from '../network/start-hold.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { earlyPassReason, noteAutomaticPassStarted } from './early-pass.js';
 import { examinedManifestPathFor, sequenceMdPath } from './sequence-io.js';
-import { EmptyBacklogError, getSequencerStartFailure, spawnSequencerAgent } from './sequencer-agent.js';
+import { EmptyBacklogError, getSequencerStartFailure, spawnSequencerAgent, TicketsNotReadError } from './sequencer-agent.js';
 
 /**
  * PAN-2396: --no-resume is the operator's full-quiescence escape hatch —
@@ -58,6 +58,8 @@ export const MIN_AUTO_PASS_INTERVAL_MS = 4 * 60 * 60_000;
 const EARLY_PASS_INTERVAL_MS = 30 * 60_000;
 /** PAN-7396: how soon a pass that waits for a normal link looks again. */
 const LINK_RETRY_MS = 30 * 60_000;
+/** PAN-7682: how soon a pass that waits for the project's tickets looks again. */
+const TICKETS_RETRY_MS = 5 * 60_000;
 
 /**
  * PAN-7460: when this project's last pass ran, read from disk so a restart
@@ -107,6 +109,10 @@ function fire(projectKey: string): void {
   // PAN-7396: a pass runs a model by itself, so it waits for a normal link.
   if (isLowData() || isStartHeld()) return schedule(projectKey, LINK_RETRY_MS);
   void startAutomaticPass(projectKey).catch((err: unknown) => {
+    if (err instanceof TicketsNotReadError) {
+      console.log(`[backlog-auto-trigger] ${err.message} The pass waits for them.`);
+      return holdUnlessNewer(projectKey, TICKETS_RETRY_MS);
+    }
     // D-7: an empty project backlog is normal, not a fault.
     if (err instanceof EmptyBacklogError) console.log(`[backlog-auto-trigger] ${err.message}`);
     else console.warn(`[backlog-auto-trigger] incremental pass for ${projectKey} failed:`, err);

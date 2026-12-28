@@ -1,0 +1,85 @@
+{
+  "version": "1",
+  "issueId": "PAN-7775",
+  "created": "2026-12-28T11:26:38Z",
+  "updated": "2026-12-28T11:40:09.139Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T11:40Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-28T11:40:09.139Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Found by a question of the lead: whether the race that made a test red happens in real life.",
+      "recordedAt": "2026-12-28T11:26:38Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The refusal is known by its text, because git ends with the same exit code for every failure of a fetch. Another language of git is not known, and is reported at once as today.",
+      "recordedAt": "2026-12-28T11:26:38Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A merge waits longer when a lock was left by a process that died.",
+      "mitigation": "At most 1.5 seconds, and then the same error as today."
+    }
+  ],
+  "items": {
+    "again": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "start": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "merge": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    },
+    "merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T11:27:16.268Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-28T11:40:09Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7775 (PR #7777)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5073467089 · docs/MERGE-WORKFLOW.md:1560 [Minor]: Retry the approval route’s pre-merge fetch.\n  https://github.com/eltmon/overdeck/pull/7777#discussion_r5073467089\n- Thread 5073467099 · src/lib/git/__tests__/fetch-again.test.ts:41 [Minor]: Remove the fixed lock window from the default test suite.\n  https://github.com/eltmon/overdeck/pull/7777#discussion_r5073467099\n- Thread 5073467103 · src/lib/git/fetch-again.ts:10 [Minor]: Allow apostrophes inside Git’s quoted paths and ref names.\n  https://github.com/eltmon/overdeck/pull/7777#discussion_r5073467103\n\n## What to do\n\nPR #7777 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7777/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-7775 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

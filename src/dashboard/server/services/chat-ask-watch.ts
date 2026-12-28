@@ -1,0 +1,310 @@
+/**
+ * The questions and permission requests of the work that a chat provider started (PAN-6602 WI-4, FR-1 to
+ * FR-3, FR-6; shared since PAN-7719 WI-1).
+ *
+ * The thread relay calls `pass` before it looks at the threads. One pass:
+ *
+ * 1. opens an ask again that is `answering` while this process does not work on it: a restart cut it off;
+ * 2. reads every subject once: those of the asks that are not closed, and those of the live threads whose
+ *    starter is known. An ask that two reads in a row did not find is closed as answered elsewhere
+ *    (D-8); a failed read counts as nothing. What waits and has no ask gets one, in the state `sending`;
+ * 3. sends the asks in `sending`, posts the thread lines, and makes the last changes of closed messages.
+ *
+ * The person who started the subject gets the message, once overdeck.ai says that they are still allowed.
+ * A person who is not, or whose message the provider refuses, gets nothing, and the thread says that
+ * Overdeck needs an answer. Only the first ask of a thread and subject posts a line there (D-5), and
+ * never in a direct message, where the person already is (D-4).
+ *
+ * A question and a channel request have ids of their own, so one ask is made for each, ever. A prompt has
+ * only its text, and the same command can be asked again: a closed ask counts for it only while the
+ * read may be older than the answer, or while the prompt that could not be sent is still on screen.
+ *
+ * A record is written before the message (D-7), so a crash between the two sends one message again.
+ * Failures that may pass are tried 20 times; the provider not being reached is no failure and ends the
+ * pass. The D numbers are those of PAN-6602. Log lines are `[<log tag>] <ask id> <outcome>`.
+ */
+import type { IntegrationProvider } from '@overdeck/contracts';
+
+import { askView, type ChatAskTexts, type ChatAskView } from './chat-ask-message.js';
+import type { ChatAskSources, PendingAsk } from './chat-ask-sources.js';
+import type { ChatAskRecord, ChatAskShared, ChatAskStore, ChatAskSubject } from './chat-ask-store.js';
+import { isPersonAllowed, type ChatAskEvent, type ChatAsks } from './chat-asks.js';
+import { ChatNotReached, type ChatAskWait, type ChatRelayAsks } from './chat-thread-relay.js';
+import type { ChatThreadRecord } from './chat-threads.js';
+import type { IntegrationInstalls } from './integration-installs.js';
+
+export const CHAT_ASK_MAX_ATTEMPTS = 20;
+
+/** What sending the asks needs of a provider. `R` is its ask record and `T` its thread record. */
+export interface ChatAskSendPort<R extends ChatAskRecord, T extends ChatThreadRecord> {
+  readonly provider: IntegrationProvider;
+  /** Opens every log line. */
+  readonly logTag: string;
+  readonly texts: ChatAskTexts;
+  /** The record of a new ask of the work in `thread`; its `dm` is null. */
+  newRecord(shared: ChatAskShared, thread: T): R;
+  /** The work started in a direct message, where the person already is, so no line is posted there. */
+  inDirect(ask: R): boolean;
+  /** Sends the message to the person of the ask, and says where it is. */
+  send(ask: R, view: ChatAskView): Promise<NonNullable<R['dm']>>;
+  /** Posts a line that everybody may read in the thread of the work. */
+  postLine(ask: R, text: string): Promise<void>;
+  /** A failure that a later try may not meet. */
+  isTransient(error: unknown): boolean;
+  /** The provider, or overdeck.ai on the way to it, gave no answer: no failure is counted. */
+  notReached(error: unknown): boolean;
+}
+
+export interface ChatAskWatchDeps<R extends ChatAskRecord, T extends ChatThreadRecord> {
+  readonly store: Pick<ChatAskStore<R>, 'all' | 'update'>;
+  readonly asks: Pick<ChatAsks<ChatAskEvent, R>, 'isWorking' | 'close' | 'finishEdit' | 'shown'>;
+  readonly port: ChatAskSendPort<R, T>;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
+  readonly sources: Pick<ChatAskSources, 'read'>;
+  now(): number;
+  newId(): string;
+  log(line: string): void;
+}
+
+/** A subject that a thread started: who gets its asks, and the thread that gets the line. */
+interface Start<T> {
+  readonly subject: ChatAskSubject;
+  readonly person: string;
+  readonly at: number;
+  readonly record: T;
+}
+
+function keyOf({ kind, name }: ChatAskSubject): string {
+  return `${kind}:${name}`;
+}
+
+/** D-3: the subjects with a known starter; of two threads that started one agent, the newest start. */
+function startsOf<T extends ChatThreadRecord>(records: readonly T[]): Map<string, Start<T>> {
+  const starts = new Map<string, Start<T>>();
+  const add = (start: Start<T>): void => {
+    const key = keyOf(start.subject);
+    if ((starts.get(key)?.at ?? -Infinity) < start.at) starts.set(key, start);
+  };
+  for (const record of records) {
+    const { issue, conversation } = record;
+    if (issue?.startedBy) {
+      const { issueId, startedBy } = issue;
+      for (const role of ['agent', 'planning']) {
+        add({ subject: { kind: 'agent', name: `${role}-${issueId.toLowerCase()}`, issueId }, person: startedBy.user, at: startedBy.at, record });
+      }
+    }
+    if (conversation?.startedBy) {
+      add({ subject: { kind: 'conversation', name: conversation.name, issueId: null }, person: conversation.startedBy, at: record.createdAt, record });
+    }
+  }
+  return starts;
+}
+
+function openQuestions(asks: readonly ChatAskRecord[]): string[] {
+  return asks.filter((ask) => ask.state !== 'closed' && ask.kind === 'question').map((ask) => ask.ref);
+}
+
+export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> implements ChatRelayAsks<T> {
+  /** How many reads in a row did not find an ask. */
+  private readonly misses = new Map<string, number>();
+  /** The failed sends and thread lines of an ask. */
+  private readonly attempts = new Map<string, number>();
+  /** The refs that the last read of a subject found. */
+  private lastRefs = new Map<string, ReadonlySet<string>>();
+
+  constructor(private readonly deps: ChatAskWatchDeps<R, T>) {}
+
+  /** Throws `ChatNotReached` when the rest must wait for the next tick. */
+  async pass(records: readonly T[]): Promise<void> {
+    const waiting = await this.readSubjects(startsOf(records));
+    for (const ask of await this.deps.store.all()) {
+      if (ask.state !== 'sending') continue;
+      const pending = waiting.get(keyOf(ask.subject))?.find(({ kind, ref }) => kind === ask.kind && ref === ask.ref);
+      if (pending !== undefined) await this.send(ask, pending);
+    }
+    for (const ask of await this.deps.store.all()) {
+      if (ask.line !== null) await this.postLine(ask, ask.line);
+      if (ask.edit !== null && !this.deps.asks.isWorking(ask.id)) await this.retryEdit(ask, ask.edit);
+    }
+  }
+
+  async waitOf(conversation: string): Promise<ChatAskWait> {
+    const asks = await this.asksOf(conversation);
+    let pending: readonly PendingAsk[] | null;
+    try {
+      pending = await this.deps.sources.read({ kind: 'conversation', name: conversation, issueId: null }, openQuestions(asks));
+    } catch {
+      pending = null;
+    }
+    if (pending !== null && pending.length > 0) return 'pending';
+    if (asks.some((ask) => ask.state !== 'closed')) return 'open';
+    return pending === null ? 'unread' : 'clear';
+  }
+
+  async lastClosedAt(conversation: string): Promise<number | null> {
+    const times = (await this.asksOf(conversation)).flatMap(({ closedAt }) => (closedAt === null ? [] : [closedAt]));
+    return times.length === 0 ? null : Math.max(...times);
+  }
+
+  private async asksOf(conversation: string): Promise<R[]> {
+    return (await this.deps.store.all()).filter(({ subject }) => subject.kind === 'conversation' && subject.name === conversation);
+  }
+
+  // ---- steps 1 and 2: nothing here calls the provider ----
+
+  private async readSubjects(starts: ReadonlyMap<string, Start<T>>): Promise<Map<string, readonly PendingAsk[]>> {
+    const { deps } = this;
+    const subjects = new Map<string, ChatAskSubject>();
+    for (const ask of await deps.store.all()) {
+      if (ask.state === 'closed') continue;
+      if (ask.state === 'answering') {
+        await deps.store.update(ask.id, (current) => (current?.state === 'answering' && !deps.asks.isWorking(ask.id) ? { ...current, state: 'open' } : null), deps.now());
+      }
+      subjects.set(keyOf(ask.subject), ask.subject);
+    }
+    for (const [key, { subject }] of starts) subjects.set(key, subject);
+
+    const waiting = new Map<string, readonly PendingAsk[]>();
+    const refs = new Map<string, ReadonlySet<string>>();
+    for (const [key, subject] of subjects) {
+      const readAt = deps.now();
+      const asks = (await deps.store.all()).filter((ask) => keyOf(ask.subject) === key);
+      let pending: readonly PendingAsk[];
+      try {
+        pending = await deps.sources.read(subject, openQuestions(asks));
+      } catch {
+        const before = this.lastRefs.get(key);
+        if (before) refs.set(key, before);
+        continue;
+      }
+      waiting.set(key, pending);
+      refs.set(key, new Set(pending.map(({ ref }) => ref)));
+      await this.closeMissing(asks, pending);
+      const start = starts.get(key);
+      if (start) await this.create(start, pending, readAt);
+    }
+    this.lastRefs = refs;
+    return waiting;
+  }
+
+  /** D-8. */
+  private async closeMissing(asks: readonly R[], pending: readonly PendingAsk[]): Promise<void> {
+    for (const { id, kind, ref, state } of asks) {
+      if (state === 'closed' || this.deps.asks.isWorking(id)) continue;
+      const found = pending.some((ask) => ask.kind === kind && ask.ref === ref);
+      const misses = found ? 0 : (this.misses.get(id) ?? 0) + 1;
+      if (misses < 2) {
+        this.misses.set(id, misses);
+        continue;
+      }
+      this.misses.delete(id);
+      await this.deps.asks.close(id, state === 'sending' ? 'sending' : 'open', 'elsewhere');
+    }
+  }
+
+  private async create({ subject, person, record }: Start<T>, pending: readonly PendingAsk[], readAt: number): Promise<void> {
+    const { deps } = this;
+    const key = keyOf(subject);
+    const asks = (await deps.store.all()).filter((ask) => keyOf(ask.subject) === key);
+    for (const { kind, ref } of pending) {
+      const isPrompt = kind === 'permission' && ref.startsWith('sha256:');
+      const stillThere = this.lastRefs.get(key)?.has(ref) ?? true;
+      const known = asks.some(
+        (ask) =>
+          ask.kind === kind &&
+          ask.ref === ref &&
+          (!isPrompt || ask.closedAt === null || ask.closedAt >= readAt || (ask.dm === null && stillThere)),
+      );
+      if (known) continue;
+      const id = deps.newId();
+      const shared: ChatAskShared = {
+        id, installationId: record.installationId, person, subject, kind, ref,
+        state: 'sending', confirmSince: null, line: null, edit: null, createdAt: deps.now(), closedAt: null,
+      };
+      await deps.store.update(id, () => deps.port.newRecord(shared, record), deps.now());
+    }
+  }
+
+  // ---- step 3 ----
+
+  private async send(ask: R, pending: PendingAsk): Promise<void> {
+    const { deps } = this;
+    const { id, installationId, person, subject } = ask;
+    let allowed: boolean;
+    try {
+      allowed = await isPersonAllowed(deps.installs, deps.port.provider, installationId, person);
+    } catch {
+      return this.log(id, 'allowlist_unread');
+    }
+    if (!allowed) return this.giveUp(ask, 'not_allowed');
+    let dm: R['dm'];
+    try {
+      dm = await deps.port.send(ask, askView({ id, issueId: subject.issueId }, pending, { question: 0, waitedMs: null }));
+    } catch (error) {
+      if (this.mayRetry(id, error)) return this.log(id, 'send_waits');
+      return this.giveUp(ask, 'send_refused');
+    }
+    this.attempts.delete(id);
+    const line = await this.lineOf(ask, 'asked');
+    await this.change(id, { state: 'open', dm, line });
+    if (pending.kind === 'question') deps.asks.shown(id, 0);
+    this.log(id, 'sent');
+  }
+
+  /** The person cannot be asked in the provider. */
+  private async giveUp(ask: R, outcome: string): Promise<void> {
+    this.attempts.delete(ask.id);
+    const line = await this.lineOf(ask, 'unreachable');
+    await this.change(ask.id, { state: 'closed', closedAt: this.deps.now(), line });
+    this.log(ask.id, outcome);
+  }
+
+  /** D-4, D-5: the thread hears of the first ask of a subject only. */
+  private async lineOf(ask: R, line: 'asked' | 'unreachable'): Promise<ChatAskRecord['line']> {
+    if (this.deps.port.inDirect(ask)) return null;
+    const earlier = (await this.deps.store.all()).some(
+      (other) => other.id !== ask.id && other.state !== 'sending' && other.thread.key === ask.thread.key && keyOf(other.subject) === keyOf(ask.subject),
+    );
+    return earlier ? null : line;
+  }
+
+  private async postLine(ask: R, line: 'asked' | 'unreachable'): Promise<void> {
+    const { id } = ask;
+    const { port } = this.deps;
+    try {
+      await port.postLine(ask, line === 'asked' ? port.texts.asked : port.texts.askUnreachable);
+    } catch (error) {
+      if (this.mayRetry(id, error)) return this.log(id, 'line_waits');
+      this.log(id, 'line_refused');
+    }
+    this.attempts.delete(id);
+    await this.change(id, { line: null });
+  }
+
+  private async retryEdit(ask: R, edit: NonNullable<ChatAskRecord['edit']>): Promise<void> {
+    try {
+      await this.deps.asks.finishEdit(ask);
+    } catch (error) {
+      if (this.deps.port.notReached(error)) throw new ChatNotReached();
+      const attempts = edit.attempts + 1;
+      this.log(ask.id, attempts < CHAT_ASK_MAX_ATTEMPTS ? 'edit_waits' : 'edit_given_up');
+      await this.change(ask.id, { edit: attempts < CHAT_ASK_MAX_ATTEMPTS ? { ...edit, attempts } : null });
+    }
+  }
+
+  /** Counts a failure that may pass. Throws `ChatNotReached` for one that is none. */
+  private mayRetry(askId: string, error: unknown): boolean {
+    if (this.deps.port.notReached(error)) throw new ChatNotReached();
+    const attempts = (this.attempts.get(askId) ?? 0) + 1;
+    this.attempts.set(askId, attempts);
+    return this.deps.port.isTransient(error) && attempts < CHAT_ASK_MAX_ATTEMPTS;
+  }
+
+  private async change(askId: string, change: Partial<ChatAskRecord>): Promise<void> {
+    await this.deps.store.update(askId, (current) => current && { ...current, ...change }, this.deps.now());
+  }
+
+  private log(askId: string, outcome: string): void {
+    this.deps.log(`[${this.deps.port.logTag}] ${askId} ${outcome}`);
+  }
+}

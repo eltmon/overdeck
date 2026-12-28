@@ -49,7 +49,45 @@ export async function getGhUserToken(read: ReadGhToken = execGhAuthToken): Promi
   return token;
 }
 
-/** Forget the token: after GitHub answered 401 to it, and between tests. */
+/** The last token that GitHub answered with 401. `gh` gives the same one again until somebody signs in anew. */
+let refused: string | null = null;
+
+/** GitHub answered 401 to this token of the `gh` user: the next read asks `gh` for one. */
+export function noteGhTokenRefused(token: string): void {
+  refused = token;
+  forgetGhUserToken();
+}
+
+/** Whether `gh` has a token that GitHub did not refuse, without a request (PAN-7755). One that was revoked and not used since still counts. */
+export async function isGhTokenGood(): Promise<boolean> {
+  const token = await getGhUserToken();
+  return token !== null && token !== refused;
+}
+
+export type GitProtocol = 'ssh' | 'https';
+
+let cachedProtocol: { protocol: Promise<GitProtocol>; at: number } | null = null;
+
+async function readGitProtocol(): Promise<GitProtocol> {
+  try {
+    // git-config-write-ok: reads a setting of gh, not a repository's git config.
+    const { stdout } = await execFileAsync('gh', ['config', 'get', 'git_protocol', '--host', 'github.com'], {
+      encoding: 'utf-8', timeout: 10_000, env: { ...process.env, OVERDECK_GH_METERED: '1' },
+    });
+    return stdout.trim() === 'ssh' ? 'ssh' : 'https';
+  } catch {
+    return 'https';
+  }
+}
+
+/** PAN-7686: how `gh` clones from github.com. It reads a local file, so it spends no limit. */
+export function ghGitProtocol(): Promise<GitProtocol> {
+  if (!cachedProtocol || Date.now() - cachedProtocol.at >= USER_TOKEN_TTL_MS) cachedProtocol = { protocol: readGitProtocol(), at: Date.now() };
+  return cachedProtocol.protocol;
+}
+
+/** Forget the token: when a person asks anew, and between tests. After a 401 it is `noteGhTokenRefused()`. A new login can change the protocol too. */
 export function forgetGhUserToken(): void {
   cached = null;
+  cachedProtocol = null;
 }

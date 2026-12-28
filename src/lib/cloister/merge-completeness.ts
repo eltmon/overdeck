@@ -10,6 +10,7 @@ import {
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { reviewedHeadsForMerge } from './reviewed-heads-record.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execAsync = promisify(exec);
 
@@ -72,17 +73,17 @@ function isMissingSourceBranch(error: unknown, sourceBranch: string): boolean {
 
 async function fetchBranches(repo: RepoToAssess): Promise<boolean> {
   try {
-    await execAsync(
+    await fetchAgain(() => execAsync(
       `git fetch origin ${shellQuote(repo.sourceBranch)} ${shellQuote(repo.targetBranch)}`,
       { cwd: repo.repoPath, encoding: 'utf-8', timeout: 30000 },
-    );
+    ));
     return true;
   } catch (error) {
     if (!isMissingSourceBranch(error, repo.sourceBranch)) throw error;
-    await execAsync(
+    await fetchAgain(() => execAsync(
       `git fetch origin ${shellQuote(repo.targetBranch)}`,
       { cwd: repo.repoPath, encoding: 'utf-8', timeout: 30000 },
-    );
+    ));
     return false;
   }
 }
@@ -157,7 +158,7 @@ async function reviewedHeadInMergedArtifact(
     // The branch is gone, so its commits may never have been fetched here: ask origin for the merged head once.
   }
   try {
-    await execAsync(`git fetch origin ${mergedHead}`, { cwd: repo.repoPath, encoding: 'utf-8', timeout: 30000 });
+    await fetchAgain(() => execAsync(`git fetch origin ${mergedHead}`, { cwd: repo.repoPath, encoding: 'utf-8', timeout: 30000 }));
     return { covered: await isAncestor(repo.repoPath, reviewedHead, mergedHead), reviewedHead };
   } catch (error) {
     throw new Error(`cannot tell whether ${artifact} (head ${mergedHead.slice(0, 12)}) holds the reviewed head ${reviewedHead.slice(0, 12)}: ${errorMessage(error)}`);

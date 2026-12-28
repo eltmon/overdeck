@@ -39,7 +39,8 @@ import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merg
 import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { MORE_THAN_ONE_PAGE } from './close-out-facts.js';
-import { completedCloseOut, FACTS_FRESH_MS, gateDepsOf, lastLookOf, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
+import { completedCloseOut, FACTS_FRESH_MS, gateDepsOf, lastLookOf, mergedPullRequestIn, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
+import { noteClosedOut } from './closed-out-lately.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
 import {
@@ -515,6 +516,9 @@ export function closeOut(
     yield* Effect.promise(() => recordFeatureRegistryLifecycle({ issueId: ctx.issueId, status: 'archived' }));
 
     const result = buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+    // The clean-up of what is left comes a minute later, and need not ask for this again (PAN-7527).
+    const merged = result.success && facts && !kept ? yield* Effect.promise(() => mergedPullRequestIn(facts, ctx.issueId)) : null;
+    if (merged) noteClosedOut(ctx.issueId, merged);
     if (result.success && !markTerminal.skipped) capturePipelineStage('closed_out', telemetryContext);
     return result;
   });

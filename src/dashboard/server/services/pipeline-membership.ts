@@ -9,9 +9,12 @@ import {
 } from '../../../lib/pipeline-membership-gather.js';
 import { recordMembershipTrackerSkip } from '../../../lib/github-quota/skipped-projects.js';
 import { askOnceMore, limitRefusedUntil } from '../../../lib/github-quota/second-try.js';
+import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { isDeliberate } from '../../../lib/network/network-call.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { resolvePipelineMembership, type IssueLensSignals, type PipelineMembership } from '../../../lib/pipeline-membership.js';
+import { detailsPlan } from './current-details-plan.js';
+import { bestFirst } from './room-for-rest.js';
 
 export const PIPELINE_MEMBERSHIP_TTL_MS = 30_000;
 export const PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS = 5 * 60_000;
@@ -83,13 +86,27 @@ interface MembershipSnapshot {
 
 const membershipSnapshots = new Map<string, MembershipSnapshot>();
 /** Those that the limit refused, for one second try of them all. */
-const refused = new Map<string, () => Promise<void>>();
+const refused = new Map<string, { repository: string | undefined; refresh: () => Promise<void> }>();
+/** Told when a project has its first lists after the limit had refused them (PAN-7499). */
+let onFirstLists: ((projectPath: string) => void) | null = null;
+export function setFirstListsListener(listener: ((projectPath: string) => void) | null): void { onFirstLists = listener; }
+
+/** When a project that has no lists yet is asked about again (ms); null when it has them, or when it was not the limit that refused. */
+export function firstListsTryAt(projectPath: string): number | null {
+  const snapshot = membershipSnapshots.get(projectPath);
+  return !snapshot || snapshot.refreshedAt ? null : snapshot.notBefore ?? null;
+}
 const scheduleMembershipRefresh = createPromiseConcurrencyLimiter(PIPELINE_PROJECT_CONCURRENCY);
 
 async function refreshRefused(): Promise<void> {
-  const refreshes = [...refused.values()];
+  const all = bestFirst([...refused], ([path]) => detailsPlan()?.rankOfProject({ path }) ?? 'rest');
   refused.clear();
-  await Promise.all(refreshes.map((refresh) => refresh()));
+  await Promise.all(all.map(async ([path, { repository, refresh }]) => {
+    // Put to sleep meanwhile: its next turn after it wakes asks (PAN-7684).
+    if (!repository || !isRepositoryResting(repository)) return refresh();
+    const snapshot = membershipSnapshots.get(path);
+    if (snapshot) snapshot.notBefore = null;
+  }));
 }
 
 const isHeld = (snapshot: MembershipSnapshot | undefined, now: number): boolean => now < (snapshot?.notBefore ?? 0) && !isDeliberate();
@@ -112,12 +129,14 @@ function refreshMembershipSnapshot(
     return Promise.resolve();
   }
   snapshot.refresh = scheduleMembershipRefresh(() => getMembership(project)).then((value) => {
+    const isFirst = !snapshot.refreshedAt && snapshot.notBefore != null;
     snapshot.value = value;
     snapshot.refreshedAt = now();
     snapshot.lastError = undefined;
     snapshot.lastErrorReason = undefined;
     snapshot.lastErrorAt = undefined;
     snapshot.notBefore = null;
+    if (isFirst) onFirstLists?.(project.path);
   }).catch((error: unknown) => {
     // Keep the last successful snapshot; a cold caller remains unavailable.
     // Record and log the failure — a swallowed boot-warm failure previously
@@ -127,8 +146,8 @@ function refreshMembershipSnapshot(
       ? error.reason
       : 'gather_failed';
     snapshot.lastErrorAt = now();
-    const again = askOnceMore('the pipeline lists', error, refreshRefused);
-    if (again !== null) refused.set(project.path, () => refreshMembershipSnapshot(project, snapshot, getMembership, now));
+    const again = askOnceMore('the pipeline lists', error, refreshRefused, { untilThere: !snapshot.refreshedAt });
+    if (again !== null) refused.set(project.path, { repository: project.github_repo, refresh: () => refreshMembershipSnapshot(project, snapshot, getMembership, now) });
     snapshot.notBefore = again ?? limitRefusedUntil(error);
     console.warn(
       `[pipeline-membership] refresh failed for ${project.name ?? project.path}; keeping last-good snapshot:`,

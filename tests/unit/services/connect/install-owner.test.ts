@@ -28,6 +28,7 @@ const SECRETS = {
   SLACK_CLIENT_ID: 'slack-client', SLACK_CLIENT_SECRET: 'slack-secret', SLACK_SIGNING_SECRET: 'slack-signing',
   JIRA_CLIENT_ID: 'jira-client', JIRA_CLIENT_SECRET: 'jira-secret',
   GOOGLE_CHAT_PROJECT_NUMBER: '123', GOOGLE_CHAT_CLIENT_ID: 'google-client', GOOGLE_CHAT_CLIENT_SECRET: 'google-secret',
+  GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: 'google-chat-key' }),
   INTEGRATION_TOKEN_KEYS: TOKEN_KEYS,
   ACCOUNT_BASE_URL: ACCOUNT_BASE,
 };

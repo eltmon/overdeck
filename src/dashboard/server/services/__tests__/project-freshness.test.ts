@@ -27,9 +27,14 @@ interface World {
   repositories?: string[];
   linear?: boolean;
   readerOff?: boolean;
+  sleeping?: ReturnType<ProjectFreshnessDeps['sleeping']>;
+  lacksRepository?: boolean;
+  /** How often each repository is checked (PAN-7683). */
+  everyMs?: Record<string, number>;
+  deferred?: string[];
 }
 
-async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false }: World) {
+async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
     openPullRequests: (name: string) => (known(name) ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
@@ -45,8 +50,12 @@ async function project({ pulse = {}, issues = {}, status = {}, config = { github
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     localState: () => (readerOff ? null : local) as never,
     readerStatus: () => (readerOff || status === null ? null : { lastPulseAt: NOW - MINUTE, nextPulseAt: null, failure: null, repositories: {}, ...status }),
-    issuesChecked: (tracker, name) => issues[name?.toLowerCase() ?? tracker] ?? { at: null, failure: null },
+    issuesChecked: (tracker, of) => issues[of.toLowerCase()] ?? issues[tracker] ?? { at: null, failure: null },
     issueSources: () => ({ github: ['o/a', 'o/b'], linear, rally: false }),
+    sleeping: () => sleeping,
+    planOf: (name) => (everyMs[name.toLowerCase()] === undefined ? 'not-known' : { ...plan, everyMs: everyMs[name.toLowerCase()]! }),
+    isDeferred: (name) => deferred.includes(name.toLowerCase()),
+    lacksGitHubRepository: async () => lacksRepository,
   };
   return (await lookAtProjects(NOW, deps)).projects[0]!;
 }
@@ -56,13 +65,18 @@ const fresh: World = { pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - 35 *
 describe('how old the facts of a project are (PAN-7680)', () => {
   it('gives each fact the time of its last success, the date of the newest commit and the plan', async () => {
     expect(await project(fresh)).toEqual({
-      key: 'a', repositories: ['O/A'], gap: null, plan,
+      key: 'a', repositories: ['O/A'], gap: null, plan, sleep: null,
       facts: {
         issues: { at: NOW - 2 * MINUTE, failure: null },
         pullRequests: { at: NOW - MINUTE, failure: null },
         main: { at: NOW - MINUTE, failure: null, branch: 'main', changedAt: NOW - 35 * MINUTE },
       },
     });
+  });
+
+  it('asks a tracker other than GitHub about the project, whose polls can have left it out (PAN-7684)', async () => {
+    const world: World = { repositories: [], config: { tracker: 'jira' } as never, issues: { a: { at: NOW - 5 * HOUR, failure: OK }, jira: { at: NOW - MINUTE, failure: OK } } };
+    expect((await project(world)).facts.issues).toEqual({ at: NOW - 5 * HOUR, failure: OK });
   });
 
   it('of two repositories takes the oldest time, any failure and the newest commit', async () => {
@@ -73,7 +87,7 @@ describe('how old the facts of a project are (PAN-7680)', () => {
       issues: { 'o/a': { at: NOW - 20 * MINUTE, failure }, 'o/b': { at: NOW - MINUTE, failure: OK } },
     });
     expect(facts).toEqual({
-      issues: { at: NOW - 20 * MINUTE, failure },
+      issues: { at: NOW - 20 * MINUTE, failure: { ...failure, repository: 'o/a' } },
       pullRequests: { at: NOW - 9 * MINUTE, failure: null },
       main: { at: NOW - 9 * MINUTE, failure: null, branch: 'dev', changedAt: NOW - HOUR },
     });
@@ -100,6 +114,27 @@ describe('how old the facts of a project are (PAN-7680)', () => {
     const at = (age: number): World => ({ ...fresh, issues: { 'o/a': { at: NOW - age, failure: OK } } });
     expect((await project(at(HOUR))).gap).toBeNull();
     expect((await project(at(HOUR + 1))).gap).toBe('old');
+  });
+
+  describe('by the pace of its repository (PAN-7683)', () => {
+    const at = (age: number, over: World = {}): World => ({ pulse: { 'o/a': { at: NOW - age, changedAt: NOW - 9 * HOUR } }, issues: { 'o/a': { at: NOW - age, failure: OK } }, everyMs: { 'o/a': 6 * HOUR }, ...over });
+
+    it('a quiet one is old after 7 hours', async () => {
+      expect((await project(at(6 * HOUR))).gap).toBeNull();
+      expect((await project(at(7 * HOUR))).gap).toBeNull();
+      expect((await project(at(7 * HOUR + MINUTE))).gap).toBe('old');
+    });
+
+    it('of two repositories each has its own', async () => {
+      const two: World = { repositories: ['O/A', 'O/B'], everyMs: { 'o/a': 6 * HOUR, 'o/b': 30 * MINUTE }, issues: { 'o/a': { at: NOW, failure: OK }, 'o/b': { at: NOW, failure: OK } } };
+      expect((await project({ ...two, pulse: { 'o/a': { at: NOW - 6 * HOUR }, 'o/b': { at: NOW - HOUR } } })).gap).toBeNull();
+      expect((await project({ ...two, pulse: { 'o/a': { at: NOW - HOUR }, 'o/b': { at: NOW - 6 * HOUR } } })).gap).toBe('old');
+    });
+
+    it('one that is known from before the start stands until its turn, and one that was never read does not', async () => {
+      expect((await project(at(20 * HOUR, { deferred: ['o/a'] }))).gap).toBeNull();
+      expect((await project(at(20 * HOUR, { deferred: ['o/a'], pulse: {} }))).gap).toBe('old');
+    });
   });
 
   it('a failure makes an old fact failed, also when the first pulse never came, and leaves a fresh one alone', async () => {
@@ -133,6 +168,74 @@ describe('how old the facts of a project are (PAN-7680)', () => {
     const world: World = { config: { tracker: 'linear', issue_prefix: 'MIN' }, repositories: [], issues: { linear: { at: NOW - HOUR, failure: OK } } };
     expect((await project({ ...world, linear: true })).facts).toEqual({ issues: { at: NOW - HOUR, failure: null } });
     expect((await project(world)).facts).toEqual({});
+  });
+});
+
+describe('why a project cannot be checked (PAN-7746)', () => {
+  const never: World = { issues: { 'o/a': { at: NOW - MINUTE, failure: OK } } };
+  const failing = (reason: string, name = 'o/a') => ({ [name]: { confirmedAt: null, failure: { reason, since: NOW - HOUR } } });
+  const too = 'more than 1000 open pull requests; not tracked';
+
+  it.each([
+    ['REST 401', 'signed-out'],
+    ['the pulse got no data: Resource protected by organization SAML enforcement', 'sso'],
+    ['Could not resolve to a Repository with the name \'o/a\'.', 'not-found'],
+    ['Resource not accessible by integration', 'no-access'],
+    ['HTTP 403: API rate limit exceeded', 'other'],
+    [too, 'too-many-pull-requests'],
+  ])('names the repository and the kind of "%s": %s', async (reason, kind) => {
+    const answer = await project({ ...never, status: { repositories: failing(reason) } });
+    expect(answer).toMatchObject({ gap: 'failed', problem: { kind, reason, about: 'O/A' } });
+  });
+
+  it('a failure of all repositories concerns no one of them', async () => {
+    const answer = await project({ ...never, status: { failure: { reason: 'no gh login', since: NOW - HOUR } } });
+    expect(answer.problem).toEqual({ kind: 'signed-out', reason: 'no gh login' });
+  });
+
+  it('of two repositories names the one that fails', async () => {
+    const answer = await project({
+      repositories: ['o/a', 'o/b'], pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - HOUR } },
+      issues: { 'o/a': { at: NOW - MINUTE, failure: OK }, 'o/b': { at: NOW - MINUTE, failure: OK } },
+      status: { repositories: failing(too, 'o/b') },
+    });
+    expect(answer.problem).toEqual({ kind: 'too-many-pull-requests', reason: too, about: 'o/b' });
+  });
+
+  it('takes the fault that says what is wrong before one that does not', async () => {
+    const answer = await project({ issues: { 'o/a': { at: null, failure: { reason: 'Bad gateway', since: null } } }, status: { repositories: failing(too) } });
+    expect(answer.problem?.kind).toBe('too-many-pull-requests');
+  });
+
+  it('says that the tracker refused, and names it', async () => {
+    const answer = await project({
+      config: { tracker: 'linear', issue_prefix: 'MIN' }, repositories: [], linear: true,
+      issues: { linear: { at: NOW - 5 * HOUR, failure: { reason: 'Linear API error: 401 Unauthorized', since: null } } },
+    });
+    expect(answer.problem).toEqual({ kind: 'tracker-refused', reason: 'Linear API error: 401 Unauthorized', about: 'Linear' });
+  });
+
+  it('has neither gap nor problem once the check works again', async () => {
+    const answer = await project({ ...never, status: { repositories: failing(too) } });
+    expect(answer.gap).toBe('failed');
+    const after = await project(fresh);
+    expect(after.gap).toBeNull();
+    expect(after).not.toHaveProperty('problem');
+  });
+
+  it('a project that names GitHub as its tracker and has no repository is a fault', async () => {
+    const answer = await project({ config: { tracker: 'github' }, repositories: [] });
+    expect(answer).toMatchObject({ gap: 'failed', problem: { kind: 'no-repository', reason: 'no GitHub repository' }, facts: {} });
+  });
+
+  it.each([
+    ['only an issue prefix', { config: { issue_prefix: 'ABC' }, repositories: [] }],
+    ['another tracker', { config: { tracker: 'jira' }, repositories: [] }],
+    ['GitHub as its tracker, and git failed for a moment', { config: { tracker: 'github' }, repositories: [], lacksRepository: false }],
+  ] as Array<[string, World]>)('is no fault without a repository with %s', async (_name, world) => {
+    const answer = await project({ ...world, issues: { jira: { at: NOW - MINUTE, failure: OK } } });
+    expect(answer.gap).toBeNull();
+    expect(answer).not.toHaveProperty('problem');
   });
 });
 

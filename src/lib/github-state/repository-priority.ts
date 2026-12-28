@@ -2,13 +2,23 @@
  * PAN-7680: how often a repository should be checked, and why. Pure: the facts
  * come from the server (`services/repository-facts.ts`).
  *
- * Nothing is skipped because of it yet. The dashboard logs each hour what would
- * be left out (`services/check-plan-log.ts`).
+ * The details of a project and the CI runs of its main branch follow it
+ * (`services/details-plan.ts`, PAN-7681), and so does the pulse (`pulse-plan.ts`,
+ * PAN-7683). The dashboard logs each hour what was asked
+ * (`services/check-plan-log.ts`).
  */
 import type { CheckPlan, KindReason, RepositoryKind } from '@overdeck/contracts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+
+/** No read is exactly on time. */
+const EARLY_MS = 30_000;
+
+/** Whether a read is due that ran last at `lastMs`. Also when that lies in the future, because the clock was set back. */
+export function isPaceOver(lastMs: number, nowMs: number, everyMs: number): boolean {
+  return lastMs > nowMs || nowMs - lastMs >= everyMs - EARLY_MS;
+}
 
 /** A project counts as used for this long after its last use. */
 export const USED_LATELY_MS = 7 * 24 * HOUR;

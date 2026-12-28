@@ -6,8 +6,17 @@
  * local state does not know the repository, it is read every 15 minutes, with
  * ETags. Whether a list is complete is not decided here (`github-issue-lists.ts`). A change that an event brought is in the rows at once, and the
  * read behind it can wait 15 minutes (`issue-events.ts`). Pure bookkeeping: no requests and no timers.
+ *
+ * PAN-7684: a repository that rests is read only when an event says that something changed. Its rows stay.
+ *
+ * PAN-7683: nor is one whose first turn in the local state has not come: that it is not known there is no reason to read
+ * it. One that was never read still has its turn here.
+ *
+ * PAN-7682: one that was never read can wait for its turn (`ticket-turns.ts`), also when an event names it.
  */
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
+import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { noAnswerBackoffMs } from '../../../lib/tracker/missing-answer.js';
 
 /** Reads of a repository whose changes nobody announces. Also the least time between reads in low-data mode. */
@@ -40,14 +49,19 @@ export type ForceRead = 'unknown' | 'all';
 
 const keyOf = (repository: string) => repository.toLowerCase();
 
+const isLeftAlone = (repository: string, { noted, polledAt }: RepositoryPoll): boolean =>
+  !noted && (isRepositoryResting(repository) || (polledAt !== null && isRepositoryDeferred(repository)));
+
 export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();
 
   /**
    * `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574).
+   * `waitsUntil`: when it is looked again whether a repository that was never read may begin; null when it does not wait.
    */
   constructor(
     private readonly checkDueAt: (repository: string, mark: string, since: number) => number | null = () => null,
+    private readonly waitsUntil: (repository: string) => number | null = () => null,
   ) {}
 
   private entry(repository: string): RepositoryPoll {
@@ -72,6 +86,15 @@ export class GitHubIssueSchedule {
     return Object.fromEntries([...this.polls].flatMap(([key, { polledAt, changedAt }]) => (polledAt === null ? [] : [[key, { polledAt, changedAt }]])));
   }
 
+  /** It was never read to its end. */
+  isCold(repository: string): boolean {
+    return this.entry(repository).polledAt === null;
+  }
+
+  failuresOf(repository: string): number {
+    return this.entry(repository).failures;
+  }
+
   noteChanged(repository: string): void {
     this.entry(repository).noted = true;
   }
@@ -86,7 +109,8 @@ export class GitHubIssueSchedule {
 
   /** When the repository is to be read next (ms). Infinity: not until its issues change. */
   private dueAt(repository: string, entry: RepositoryPoll, answer: LocalAnswer<string> | null, lowData: boolean): number {
-    if (entry.polledAt === null) return entry.notBefore;
+    if (isLeftAlone(repository, entry)) return Infinity;
+    if (entry.polledAt === null) return Math.max(entry.notBefore, this.waitsUntil(repository) ?? 0);
     if (this.changed(entry, answer)) {
       // The rows are right already, but an event may have got lost before the newest one: so only later, not never.
       const checkAt = entry.noted || answer === null ? null : this.checkDueAt(repository, answer.value, entry.polledAt);
@@ -104,7 +128,9 @@ export class GitHubIssueSchedule {
     return repositories.filter((repository) => {
       if (options.force === 'all') return true;
       const entry = this.entry(repository);
+      if (entry.polledAt === null && this.waitsUntil(repository) !== null) return false;
       const answer = answers(repository);
+      if (options.force === 'unknown' && isLeftAlone(repository, entry)) return false;
       if (options.force === 'unknown') return answer === null || this.changed(entry, answer);
       return this.dueAt(repository, entry, answer, options.lowData) <= options.now;
     });
@@ -133,10 +159,14 @@ export class GitHubIssueSchedule {
     };
   }
 
-  /** The moment up to which the rows of every repository are known to be right (ms), or null when one was never read. */
+  /**
+   * The moment up to which the rows of every repository are known to be right (ms), or null when one was never read.
+   * Resting ones do not count, unless there are no others.
+   */
   asOf(repositories: readonly string[], answers: ChangeAnswer): number | null {
     let oldest = Infinity;
-    for (const repository of repositories) {
+    const awake = repositories.filter((repository) => !isRepositoryResting(repository));
+    for (const repository of awake.length > 0 ? awake : repositories) {
       const entry = this.entry(repository);
       if (entry.polledAt === null) return null;
       const answer = answers(repository);

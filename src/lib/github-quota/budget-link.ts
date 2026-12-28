@@ -2,9 +2,8 @@
  * PAN-7438: the dashboard server and its Deacon share one GitHub budget.
  *
  * The server owns it, because it lives longer: a new Deacon finds the old count. The Deacon asks and reports
- * over the IPC channel to its parent. While the budget only reports, the Deacon tells and does not wait. When it
- * is enforced, a look of the Deacon waits up to 5 seconds, and is refused without an answer. Everything else goes out
- * without waiting.
+ * over the IPC channel to its parent. A look of the Deacon waits up to 5 seconds for the answer, and is refused without
+ * one. Everything else goes out without waiting.
  */
 import { GITHUB_QUOTA_CALLERS, type GitHubLooks, type GitHubStartReport } from '@overdeck/contracts';
 

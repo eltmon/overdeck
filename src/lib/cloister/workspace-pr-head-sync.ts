@@ -50,6 +50,7 @@ import { execFileRead } from '../spawn-helper/client.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -200,7 +201,7 @@ export async function syncWorkspaceToPrHead(
     const current = await git(dir, ['branch', '--show-current']);
     if (current !== source) return { kind: 'not-on-branch', current };
     try {
-      await git(dir, ['fetch', 'origin', target, `+refs/heads/${source}:refs/remotes/origin/${source}`]);
+      await fetchAgain(() => git(dir, ['fetch', 'origin', target, `+refs/heads/${source}:refs/remotes/origin/${source}`]));
     } catch (err) {
       const listed = await git(dir, ['ls-remote', '--heads', 'origin', source]).catch(() => null);
       if (listed === '') return { kind: 'no-pr-branch' };

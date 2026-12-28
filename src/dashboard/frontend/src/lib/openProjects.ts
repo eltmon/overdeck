@@ -88,6 +88,11 @@ export function forgetInput(): void {
   lastInputAt = Number.NEGATIVE_INFINITY;
 }
 
+/** Whether a person pressed, typed or scrolled at most 5 s before `nowMs`. */
+export function hadRecentInput(nowMs: number): boolean {
+  return nowMs - lastInputAt <= INPUT_BEFORE_OPEN_MS;
+}
+
 export interface OpenReporter {
   /** What the page names now. A hidden page names nothing. */
   update(projects: readonly string[], visible: boolean): void;
@@ -120,7 +125,7 @@ export function createOpenReporter({ send, now }: { send(body: OpenBody): void; 
       const next = visible ? projects : [];
       if (stopped || (next.length === open.length && next.every((key) => open.includes(key)))) return;
       const opened = next.filter((key) => !open.includes(key));
-      const opening = now() - lastInputAt <= INPUT_BEFORE_OPEN_MS ? opened : [];
+      const opening = hadRecentInput(now()) ? opened : [];
       used = new Set([...used].filter((key) => next.includes(key)).concat(opening));
       usedSinceOpen = new Set([...usedSinceOpen].filter((key) => next.includes(key)).concat(opening));
       open = next;

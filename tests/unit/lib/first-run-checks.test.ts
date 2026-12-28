@@ -16,6 +16,9 @@ vi.mock('../../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
   runGh: (...args: unknown[]) => mockRunGh(...args),
 }));
 
+const mockIsGhTokenGood = vi.fn();
+vi.mock('../../../src/lib/github-quota/user-token.js', () => ({ isGhTokenGood: () => mockIsGhTokenGood() }));
+
 const mockGetClaudeAuthStatus = vi.fn();
 
 vi.mock('../../../src/lib/claude-auth.js', () => ({
@@ -67,6 +70,7 @@ describe('first-run-checks', () => {
   beforeEach(() => {
     resetFirstRunCheckMemo();
     mockRunGh.mockReset();
+    mockIsGhTokenGood.mockReset().mockResolvedValue(false);
     mockGetClaudeAuthStatus.mockReset();
     mockHostTerminalBackendName.mockReset();
     mockProbeHerdrAvailability.mockReset();
@@ -84,6 +88,19 @@ describe('first-run-checks', () => {
       expect(result).toEqual({ installed: true, ok: true });
       // Caller `cli` is essential: a quota pause never stops this probe.
       expect(mockRunGh).toHaveBeenCalledWith(['auth', 'status'], { caller: 'cli', timeout: 5000 });
+    });
+
+    it('says yes without a request while gh has a token that GitHub did not refuse (PAN-7755)', async () => {
+      mockIsGhTokenGood.mockResolvedValue(true);
+      expect(await checkGhLogin()).toEqual({ installed: true, ok: true });
+      expect(mockRunGh).not.toHaveBeenCalled();
+    });
+
+    it('asks GitHub when a person asks for a new check, whatever the token says (PAN-7755)', async () => {
+      mockIsGhTokenGood.mockResolvedValue(true);
+      mockRunGh.mockRejectedValue(Object.assign(new Error('exit 1'), { code: 1 }));
+      expect(await checkGhLogin({ force: true })).toEqual({ installed: true, ok: false });
+      expect(mockRunGh).toHaveBeenCalledTimes(1);
     });
 
     it('reports installed but not ok on a non-zero exit', async () => {

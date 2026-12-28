@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => ({
   rally: vi.fn((): { apiKey: string } | null => null),
   rallyIssues: vi.fn(),
   jiraProjects: vi.fn(async (): Promise<unknown[]> => []),
-  jiraPoll: vi.fn(async () => ({ rows: [] as unknown[], failures: [] as unknown[] })),
+  jiraPoll: vi.fn(async () => ({ rows: [] as unknown[], failures: [] as unknown[], leftOut: [] as string[] })),
+  budget: null as Pick<GitHubBudget, 'freePlaces' | 'enter'> | null,
 }));
 
 vi.mock('@octokit/rest', () => ({
@@ -36,6 +37,7 @@ vi.mock('../tracker-config.js', async (importOriginal) => ({
 }));
 vi.mock('../github-issue-counts.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../github-issue-counts.js')>()), askIssueCounts: mocks.counts }));
 vi.mock('../../../../lib/github-quota/rest-meter.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../../lib/github-quota/rest-meter.js')>()), patRestPauseDelayMs: mocks.pauseMs }));
+vi.mock('../../../../lib/github-quota/budget-link.js', async (importOriginal) => ({ ...(await importOriginal<object>()), serverGitHubBudget: () => mocks.budget }));
 vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: mocks.jiraPoll }));
 vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/tracker/tracker-projects.js')>()),
@@ -44,13 +46,18 @@ vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) =>
 }));
 vi.mock('../../../../lib/tracker/rally.js', () => ({ RallyTracker: class { listIssues = () => Effect.promise(async () => mocks.rallyIssues()); } }));
 
+import { classOfGitHubCall, GitHubBudget, nextBudgetCallId } from '../../../../lib/github-quota/budget.js';
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
-import { currentNetworkLane, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { asOwnWork, currentNetworkLane, isDeliberate, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
+import { setDetailsPlan } from '../current-details-plan.js';
+import type { DetailsPlan } from '../details-plan.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { KeptIssueRows } from '../kept-issue-rows.js';
 import { issueRowsInMemory, putOldEntry } from './issue-rows-fixture.js';
@@ -84,21 +91,41 @@ function memoryCache() {
 
 /** GitHub: the issues of each repository, answered with ETags. */
 class FakeGitHub {
-  requests: Array<{ repo: string; state: string; since?: string; conditional: boolean; lane: string | undefined }> = [];
+  /** Those that a person asked for. */
+  deliberate: string[] = [];
+  requests: Array<{ repo: string; state: string; since?: string; conditional: boolean; lane: string | undefined; direction?: string }> = [];
   issues = new Map<string, Array<{ number: number; state: 'open' | 'closed'; updated_at: string }>>();
   error: (() => Error) | null = null;
   broken = new Set<string>();
+  /** GitHub does not know these. */
+  gone = new Set<string>();
+  denied = new Set<string>();
+  /** The number of the one request that GitHub answers with a server error. */
+  errorAt = 0;
+  /** The free places before each request, also before one that the limit refused. */
+  freeBefore: Array<number | null> = [];
+  /** So many requests go out, and the limit for looks refuses the others. */
+  places = Infinity;
 
   paginate = async (_method: unknown, params: any, map: (response: unknown, done?: () => void) => unknown[]) => {
-    this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane() });
+    this.freeBefore.push(mocks.budget?.freePlaces() ?? null);
+    const until = mocks.budget?.enter({ id: nextBudgetCallId(), caller: 'issue-poller', class: classOfGitHubCall('issue-poller', false, currentNetworkLane() ?? 'background', false), from: 'server' }) ?? null;
+    if (until !== null) throw new NetworkPausedError('api.github.com', 'budget', until);
+    if (isDeliberate()) this.deliberate.push(params.repo);
+    this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane(), ...(params.direction === 'desc' ? { direction: 'desc' } : {}) });
     if (this.error) throw this.error();
-    if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
-    const data = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || Date.parse(issue.updated_at) >= Date.parse(params.since)))
-      .sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.number - b.number).slice(((params.page ?? 1) - 1) * 100, (params.page ?? 1) * 100)
+    if (this.requests.length > this.places) throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 5 * MINUTE);
+    if (this.gone.has(params.repo)) throw Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } });
+    if (this.denied.has(params.repo)) throw Object.assign(new Error('Forbidden'), { status: 403, response: { headers: {} } });
+    if (this.broken.has(params.repo) || this.requests.length === this.errorAt) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
+    const all = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || Date.parse(issue.updated_at) >= Date.parse(params.since)))
+      .sort((a, b) => (params.direction === 'desc' ? -1 : 1) * (a.updated_at.localeCompare(b.updated_at) || a.number - b.number));
+    const data = all.slice(((params.page ?? 1) - 1) * 100, (params.page ?? 1) * 100)
       .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
     const etag = JSON.stringify([params.since ?? '', data]);
     if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
-    return map({ headers: { etag, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data }, () => {});
+    const link = all.length > (params.page ?? 1) * 100 ? { link: '<https://api.github.com/next>; rel="next"' } : {};
+    return map({ headers: { etag, ...link, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data }, () => {});
   };
 
   /** Each call is one question for the numbers of these repositories. */
@@ -162,7 +189,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
     mocks.rally.mockReturnValue(null);
     mocks.rallyIssues.mockReset().mockReturnValue([]);
     mocks.jiraProjects.mockResolvedValue([]);
-    mocks.jiraPoll.mockReset().mockResolvedValue({ rows: [], failures: [] });
+    mocks.jiraPoll.mockReset().mockResolvedValue({ rows: [], failures: [], leftOut: [] });
     cache = memoryCache();
     useRepos('a', 'b');
     github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }]);
@@ -171,6 +198,9 @@ describe('IssueDataService polling (PAN-7396)', () => {
 
   afterEach(async () => {
     for (const service of services.splice(0)) service.stop();
+    setResting(NOTHING_RESTS, 0);
+    mocks.budget = null;
+    setDetailsPlan(null);
     setGitHubLocalState(null as never);
     resetDataModeForTests();
     resetNetworkCallsForTests();
@@ -182,6 +212,431 @@ describe('IssueDataService polling (PAN-7396)', () => {
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it('waits at the start for what is not known, but not for a repository whose turn has not come (PAN-7683)', async () => {
+    try {
+      const { refresh, tell } = localState(new Map());
+      tell('o/a', START - HOUR);
+      setDeferred(['o/b'], HOUR);
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refresh).not.toHaveBeenCalled();
+      setDeferred([], 0);
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      setDeferred([], 0);
+    }
+  });
+
+  describe('which lists are not read to their end (PAN-7690)', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ number: i + 1, state: 'open' as const, updated_at: iso(START - (count - i) * MINUTE) }));
+    /** What the pages were told, one text for each time. */
+    const listen = (service: IssueDataService) => {
+      const told: string[] = [];
+      service.ticketReads.onChange((reading) => { told.push(reading.map(({ prefix, read, total }) => `${prefix} ${read}/${total ?? '?'}`).join(', ') || 'all'); });
+      return told;
+    };
+
+    it('says how many of how many are there, has the newest among them, and nothing any more when all are there', async () => {
+      github.issues.set('a', many(450));
+      github.places = 4;
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      const told = listen(service);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(github.counted).toEqual([['o/a']]);
+      expect(told).toEqual(['A 398/450, B 0/?']);
+      expect(service.ticketReads.current()).toEqual([{ repository: 'o/a', prefix: 'A', projectKeys: [], read: 398, total: 450 }, { repository: 'o/b', prefix: 'B', projectKeys: [], read: 0, total: null }]);
+      expect(ids(service)).toEqual(expect.arrayContaining(['A-1', 'A-450', 'A-351']));
+      expect(ids(service)).not.toContain('A-340');
+
+      github.places = Infinity;
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(told.at(-1)).toBe('all');
+      expect(ids(service)).toHaveLength(451);
+      expect(github.counted).toHaveLength(1);
+    });
+
+    it('goes on after a restart, and says it from the first moment', async () => {
+      github.issues.set('a', many(450));
+      github.places = 3;
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      services.pop()!.stop();
+      const service = await start();
+      expect(service.ticketReads.current()).toMatchObject([{ prefix: 'A', read: 299 }, { prefix: 'B', read: 0 }]);
+      github.places = Infinity;
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(service.ticketReads.current()).toEqual([]);
+      expect(ids(service)).toHaveLength(451);
+      expect(github.requests.filter((request) => request.direction === 'desc')).toHaveLength(1);
+    });
+
+    it.each([99, 100])('asks nothing more for a list of %s', async (count) => {
+      github.issues.set('a', many(count));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect([github.requests.filter(({ direction }) => direction === 'desc').length, github.counted.length]).toEqual([0, 0]);
+    });
+
+    it('asks nothing more for short lists, and says no number when GitHub did not say it', async () => {
+      github.issues.set('a', many(100).slice(1));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      const told = listen(service);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect([github.requests.length, github.counted.length]).toEqual([4, 0]);
+      expect(told.at(-1)).toBe('all');
+
+      cache = memoryCache();
+      github.issues.set('a', many(450));
+      github.requests = [];
+      github.places = 4;
+      mocks.counts.mockRejectedValue(offline());
+      const other = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(other.ticketReads.current()[0]).toMatchObject({ read: 398, total: null });
+    });
+
+    it('a server error in the middle of a read changes nothing: it goes on saying how many are there', async () => {
+      github.issues.set('a', many(1_450));
+      github.errorAt = 5;
+      github.places = 7;
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      const told = listen(service);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(service.ticketReads.current()[0]).toMatchObject({ prefix: 'A', read: 398, total: 1_450 });
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(service.ticketReads.current()[0]!.read).toBeLessThan(1_450);
+      github.places = Infinity;
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      expect(ids(service)).toHaveLength(1_451);
+      expect(told.indexOf('all')).toBe(told.length - 1);
+    });
+
+    it('says that the tickets are not read yet when the very first answer is a server error', async () => {
+      github.broken.add('a');
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(service.ticketReads.current()).toMatchObject([{ prefix: 'A', read: 0, total: null }]);
+    });
+
+    it('says it again as soon as a piece is read of a repository that GitHub did not show before', async () => {
+      github.issues.set('a', many(450));
+      github.gone.add('a');
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(service.ticketReads.current()).toEqual([]);
+      github.gone.clear();
+      github.places = github.requests.length + 1;
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(service.ticketReads.current()).toMatchObject([{ prefix: 'A', read: 100 }]);
+    });
+
+    it('a person has a known list read again and it stops: all its tickets are there, so nobody waits', async () => {
+      github.issues.set('a', many(450));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(ids(service)).toHaveLength(451);
+      const told = listen(service);
+      github.places = github.requests.length + 3;
+      await service.clearCacheAndRefresh();
+      expect(ids(service)).toHaveLength(451);
+      expect(told).toEqual([]);
+    });
+
+    it('after longer than the shown time away, says how many it has read again, not how many old rows there are', async () => {
+      github.issues.set('a', many(450));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      services.pop()!.stop();
+      vi.setSystemTime(START + 60 * 24 * HOUR);
+      localState(new Map([['o/a', iso(START + 59 * 24 * HOUR)], ['o/b', iso(START - HOUR)]]));
+      github.places = github.requests.length + 1;
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(ids(service)).toHaveLength(451);
+      expect(service.ticketReads.current()[0]).toMatchObject({ prefix: 'A', read: 100 });
+    });
+
+    it('nobody waits for a repository that GitHub does not show, and a home that knows its tickets hears nothing', async () => {
+      github.gone.add('a');
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(service.ticketReads.current()).toEqual([]);
+
+      github.gone.clear();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      const again = await start();
+      const told = listen(again);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(told).toEqual([]);
+    });
+  });
+
+  describe('lists that were never read wait for their turn (PAN-7682)', () => {
+    const names = (count: number) => Array.from({ length: count }, (_, index) => `r${index + 1}`);
+    const known = (repos: string[]) => localState(new Map(repos.map((name) => [`o/${name}`, iso(START - HOUR)])));
+    /** The limit with so many free places, whatever is asked. */
+    const freePlaces = (free: () => number) => { mocks.budget = { freePlaces: free, enter: () => null }; };
+    const limit = () => { mocks.budget = new GitHubBudget({ startedAt: START, log: () => undefined }); };
+    const showOnPage = (...open: string[]) => setDetailsPlan({ rankOf: (repository: string) => (open.includes(repository) ? 'open' : 'rest') } as unknown as DetailsPlan);
+    const asked = () => [...new Set(github.requests.map(({ repo }) => repo))];
+    const use = (repos: string[]) => {
+      useRepos(...repos);
+      for (const [index, repo] of repos.entries()) github.issues.set(repo, [{ number: index + 1, state: 'open', updated_at: iso(START - HOUR) }]);
+      return known(repos);
+    };
+
+    it('the open one of 11 first, and another begins only while 8 places are free', async () => {
+      use(names(11));
+      limit();
+      showOnPage('o/r11');
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE - 1_000);
+
+      expect(github.requests.slice(0, 2).map(({ repo }) => repo)).toEqual(['r11', 'r11']);
+      expect(asked()).toEqual(['r11', 'r1', 'r2', 'r3']);
+      const begins = github.requests.flatMap(({ repo }, index) => (repo !== 'r11' && github.requests.findIndex((other) => other.repo === repo) === index ? [github.freeBefore[index]!] : []));
+      expect(begins).toHaveLength(3);
+      expect(Math.min(...begins)).toBeGreaterThanOrEqual(8);
+      expect(new Set(github.requests.map(({ repo, lane }) => `${repo === 'r11' ? 'open' : 'rest'} ${lane}`))).toEqual(new Set(['open pulse', 'rest background']));
+    });
+
+    it('up to 3 are read at once, as before, however few places are free', async () => {
+      use(names(3));
+      freePlaces(() => 0);
+      await start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked()).toEqual(names(3));
+      expect(new Set(github.requests.map(({ lane }) => lane))).toEqual(new Set(['pulse']));
+    });
+
+    it('100 of them without a free place for 10 minutes: at most 61 polls and 2 lists', async () => {
+      use(names(100));
+      freePlaces(() => 0);
+      const service = await start();
+      const polls = vi.spyOn(service as unknown as { pollGitHubRepos: () => unknown }, 'pollGitHubRepos');
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(polls.mock.calls.length).toBeGreaterThan(50);
+      expect(polls.mock.calls.length).toBeLessThanOrEqual(61);
+      expect(asked()).toEqual(['r1', 'r2']);
+    });
+
+    it('one begins within 12 seconds after there is room again', async () => {
+      use(names(5));
+      let free = 7;
+      freePlaces(() => free);
+      await start();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(github.requests).toEqual([]);
+      free = 8;
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(asked()).toEqual(names(5));
+    });
+
+    it('a list of 3000 tickets stops after two pieces, stays shown as being read, and goes on at its next turn, also after a restart', async () => {
+      const repos = names(5);
+      use(repos);
+      github.issues.set('r1', Array.from({ length: 3_000 }, (_, i) => ({ number: i + 1, state: 'open' as const, updated_at: iso(START - (3_000 - i) * MINUTE) })));
+      freePlaces(() => 7);
+      let service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE + 10_000);
+      expect(github.requests.map(({ repo, state, direction }) => [repo, state, direction])).toEqual([['r1', 'open', undefined], ['r1', 'open', 'desc']]);
+      const reading = { repository: 'o/r1', read: 200, total: 3_000 };
+      expect(service.ticketReads.current()[0]).toMatchObject(reading);
+      expect(ids(service)).toHaveLength(200);
+
+      services.pop()!.stop();
+      github.requests = [];
+      known(repos);
+      service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE - 10_000);
+      expect(github.requests).toEqual([]);
+      expect(service.ticketReads.current()[0]).toMatchObject({ ...reading, total: null });
+      expect(ids(service)).toHaveLength(200);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(github.requests).toHaveLength(2);
+      // Where the first piece ended, less a second.
+      expect(github.requests[0]).toMatchObject({ repo: 'r1', since: iso(START - 2_901 * MINUTE - 1_000) });
+      // The others have their turns before its next one.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(asked()).toEqual(['r1', 'r2']);
+    });
+
+    it('rows without a kept poll time stay, also of a repository that answers 404 or 403 or is asleep, and the others are read', async () => {
+      const kept = ['kept', 'gone', 'denied', 'asleep'];
+      use(kept);
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      services.pop()!.stop();
+      for (const key of ['issue-list-polls', 'issue-cursors']) cache.rows.delete(`github|${key}`);
+      github.requests = [];
+      const all = [...kept, ...names(5)];
+      const local = use(all);
+      github.gone.add('gone');
+      github.denied.add('denied');
+      setResting({ projects: ['asleep'], repositories: ['o/asleep'], linear: false }, 24 * HOUR);
+      limit();
+      const service = await start();
+      for (const name of kept) local.tell(`o/${name}`, Date.now());
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+
+      expect(ids(service)).toEqual(all.map((name, index) => `${name.toUpperCase()}-${index + 1}`).sort());
+      expect(asked()).toEqual(expect.arrayContaining(['gone', 'denied', ...names(5)]));
+      expect(service.ticketReads.current()).toEqual([]);
+    });
+
+    it('a repository that never had a list stops no other one, and the daily count does not name it', async () => {
+      use(['gone', 'denied', 'asleep', ...names(5)]);
+      github.gone.add('gone');
+      github.denied.add('denied');
+      setResting({ projects: ['asleep'], repositories: ['o/asleep'], linear: false }, 48 * HOUR);
+      limit();
+      await start();
+      await vi.advanceTimersByTimeAsync(26 * HOUR);
+
+      expect(asked()).not.toContain('asleep');
+      expect(new Set(github.counted.flat())).toEqual(new Set(names(5).map((name) => `o/${name}`)));
+    });
+
+    it('a change of a known list is read within a minute, and one of a waiting list asks for nothing', async () => {
+      use(['known']);
+      await start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      services.pop()!.stop();
+      const local = use(['known', ...names(5)]);
+      freePlaces(() => 7);
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      local.tell('o/known', Date.now());
+      local.tell('o/r2', Date.now());
+      service.resetPollCadence('github', 'o/r3');
+      service.takeIssueEvent('o/r4', { number: 9, state: 'open', updated_at: iso(Date.now()), title: 'new', labels: [] } as never);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(asked()).toEqual(['known']);
+    });
+
+    it('a refresh of all trackers leaves the waiting ones to their turn, and "read everything" reads them', async () => {
+      use(names(30));
+      limit();
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked()).toEqual(names(4));
+      await withDeliberateLane(() => service.invalidateTracker('github', { operator: true }));
+      expect(asked()).toEqual(names(4));
+      await withDeliberateLane(() => service.clearCacheAndRefresh());
+      expect(asked()).toEqual(names(30));
+    });
+
+    it('a refresh of all trackers right at the start takes places for them, so it does not read all', async () => {
+      use(names(30));
+      limit();
+      github.error = offline;
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(100);
+      github.error = null;
+      github.requests = [];
+      await withDeliberateLane(() => service.invalidateTracker('github', { operator: true }));
+      expect(asked().length).toBeGreaterThan(0);
+      expect(asked().length).toBeLessThan(5);
+    });
+
+    describe('and a project that opens reads its own at once', () => {
+      /** 11 cold lists, of which the last ones wait. */
+      const waiting = async () => {
+        const local = use(names(11));
+        limit();
+        const service = await start();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(asked()).toEqual(names(4));
+        github.requests = [];
+        return { service, local };
+      };
+
+      it('as a person asked for it, and no other list or later poll is theirs', async () => {
+        const { service, local } = await waiting();
+        await withDeliberateLane(() => service.readCold(['O/r11']));
+        expect(github.requests.map(({ repo, lane }) => [repo, lane])).toEqual([['r11', 'foreground'], ['r11', 'foreground']]);
+        local.tell('o/r1', Date.now());
+        await vi.advanceTimersByTimeAsync(9 * MINUTE);
+        expect(asked().length).toBeGreaterThan(5);
+        expect(github.deliberate).toEqual(['r11', 'r11']);
+      });
+
+      it('also while places are used up, a long list to its end, and while it is asleep', async () => {
+        const { service } = await waiting();
+        github.issues.set('r10', Array.from({ length: 1_000 }, (_, i) => ({ number: i + 1, state: 'open' as const, updated_at: iso(START - (1_000 - i) * MINUTE) })));
+        setResting({ projects: ['r10'], repositories: ['o/r10'], linear: false }, HOUR);
+        await withDeliberateLane(() => service.readCold(['o/r10']));
+        expect(ids(service).filter((id) => id.startsWith('R10-'))).toHaveLength(1_000);
+        expect(service.ticketReads.current().map(({ prefix }) => prefix)).not.toContain('R10');
+      });
+
+      it('as a look when only a page named it, and the refused one comes at its time', async () => {
+        const { service } = await waiting();
+        await asOwnWork(() => service.readCold(['o/r11']));
+        expect([asked(), github.deliberate]).toEqual([['r11'], []]);
+        mocks.budget = { freePlaces: () => 0, enter: () => Date.now() + MINUTE };
+        await service.readCold(['o/r10']);
+        showOnPage('o/r10');
+        mocks.budget = { freePlaces: () => 0, enter: () => null };
+        await vi.advanceTimersByTimeAsync(50_000);
+        expect(asked()).toEqual(['r11']);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(asked()).toEqual(['r11', 'r10']);
+      });
+
+      it('nothing for a list that was read before, another repository, or before the cache is loaded', async () => {
+        const { service } = await waiting();
+        const polls = vi.spyOn(service as unknown as { pollGitHub: () => unknown }, 'pollGitHub');
+        await withDeliberateLane(() => service.readCold(['o/r1', 'o/other']));
+        expect(polls).not.toHaveBeenCalled();
+        const other = new IssueDataService(cache as never);
+        await withDeliberateLane(() => other.readCold(['o/r1']));
+        expect(github.requests).toEqual([]);
+      });
+
+      it('two openings at once read it once', async () => {
+        const { service } = await waiting();
+        await withDeliberateLane(() => Promise.all([service.readCold(['o/r11']), service.readCold(['o/r11'])]));
+        expect(github.requests).toHaveLength(2);
+      });
+    });
+
+    it('asks the check plan before the first pick, and does not wait longer than 2 seconds for it', async () => {
+      use(names(5));
+      limit();
+      let open = '';
+      const plan = { rankOf: (repository: string) => (repository === open ? 'open' : 'rest') } as unknown as DetailsPlan;
+      setDetailsPlan(plan, async () => { open = 'o/r5'; });
+      await start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked()[0]).toBe('r5');
+
+      services.pop()!.stop();
+      cache = memoryCache();
+      github.requests = [];
+      setDetailsPlan(plan, () => new Promise(() => undefined));
+      limit();
+      await start();
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(github.requests).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(asked()[0]).toBe('r5');
+    });
   });
 
   describe('with a local GitHub state', () => {
@@ -620,6 +1075,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
         service = await start();
         await vi.advanceTimersByTimeAsync(MINUTE);
         github.requests = [];
+        github.counted = [];
       };
       const without = (repo: string, number: number) => github.issues.set(repo, github.issues.get(repo)!.filter((issue) => issue.number !== number));
 
@@ -783,9 +1239,9 @@ describe('IssueDataService polling (PAN-7396)', () => {
         expect(ids(service).length).toBeGreaterThan(400);
         await vi.advanceTimersByTimeAsync(3 * MINUTE);
         expect(ids(service)).toHaveLength(1_000);
-        // Ten full pieces, the end of the open ones and the closed ones: none is asked twice. Then what changed meanwhile.
-        expect(github.requests).toHaveLength(13);
-        expect(new Set(github.requests.map(({ state, since }) => `${state} ${since}`)).size).toBe(13);
+        // Ten full pieces, the newest, the end of the open ones and the closed ones: none is asked twice. Then what changed meanwhile.
+        expect(github.requests).toHaveLength(14);
+        expect(new Set(github.requests.map(({ state, since, direction }) => `${state} ${since} ${direction}`)).size).toBe(14);
       });
 
       it('goes on with a new repository at once after a restart', async () => {
@@ -805,7 +1261,8 @@ describe('IssueDataService polling (PAN-7396)', () => {
         service = await start();
         await vi.advanceTimersByTimeAsync(10_000);
         expect(ids(service)).toHaveLength(350);
-        expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'closed', 'all']);
+        // The newest were there before the restart.
+        expect(github.requests.map(({ state, direction }) => direction ?? state)).toEqual(['open', 'open', 'open', 'closed', 'all']);
       });
 
       describe('when a read is cut off (PAN-7659)', () => {
@@ -829,8 +1286,9 @@ describe('IssueDataService polling (PAN-7396)', () => {
           expect(github.requests).toHaveLength(1);
           open();
           await vi.advanceTimersByTimeAsync(30 * MINUTE);
-          expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'open', 'closed', 'all']);
+          expect(github.requests.map(({ state, direction }) => direction ?? state)).toEqual(['open', 'desc', 'open', 'open', 'closed', 'all']);
           github.requests = [];
+          github.counted = [];
           await vi.advanceTimersByTimeAsync(DAY);
           expect(github.counted).toHaveLength(1);
           expect(github.requests).toEqual([]);
@@ -1166,6 +1624,75 @@ describe('IssueDataService polling (PAN-7396)', () => {
     });
   });
 
+  describe('repositories that rest (PAN-7684)', () => {
+    const rest = (repositories: string[], linear = false) => setResting({ projects: [], repositories, linear }, 100 * HOUR);
+    const asked = (repo: string) => github.requests.filter((request) => request.repo === repo).length;
+
+    it('are not read when nobody knows of a change, keep their rows, and are read once after an event', async () => {
+      localState(new Map());
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      rest(['o/a']);
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(asked('a')).toBe(0);
+      expect(asked('b')).toBeGreaterThan(0);
+      expect(ids(service)).toEqual(['A-1', 'B-2']);
+
+      github.issues.get('a')!.push({ number: 3, state: 'open', updated_at: iso(Date.now()) });
+      service.resetPollCadence('github', 'o/a'); // as a webhook does
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'A-3', 'B-2']);
+      const once = asked('a');
+      expect(once).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(asked('a')).toBe(once);
+      // The page shows how old they are, and the age of the others does not wait for them.
+      expect(service.issuesChecked('github', 'o/a').at).toBeLessThan(Date.now() - HOUR);
+      expect(Date.parse(service.getDiagnostics().github.lastFetched)).toBeGreaterThan(Date.now() - HOUR);
+    });
+
+    it('all of them resting, the timer fires at most every 15 minutes and asks nothing, also not for the numbers', async () => {
+      localState(new Map());
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      rest(['o/a', 'o/b']);
+      const poll = vi.spyOn(service as unknown as { pollGitHub: () => unknown }, 'pollGitHub');
+      github.requests = [];
+      github.counted = [];
+      await vi.advanceTimersByTimeAsync(26 * HOUR);
+      expect(poll.mock.calls.length).toBeLessThanOrEqual(26 * 4 + 1);
+      expect([github.requests, github.counted]).toEqual([[], []]);
+    });
+
+    it('are not in the daily question for the numbers that an awake one starts', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      state.tell('o/a', START - HOUR);
+      rest(['o/a']);
+      await vi.advanceTimersByTimeAsync(26 * HOUR);
+      expect(github.counted.length).toBeGreaterThan(0);
+      expect(github.counted.flat()).not.toContain('o/a');
+    });
+
+    it('Linear is not asked while all its projects rest, and is when a person wants to know', async () => {
+      useRepos();
+      mocks.linearKey.mockReturnValue('key');
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } })));
+      vi.stubGlobal('fetch', fetchMock);
+      rest([], true);
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await withDeliberateLane(() => service.invalidateTracker('linear', { operator: true }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      rest([], false);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    });
+  });
+
   describe('over a restart (PAN-7440)', () => {
     const linearIssue = { id: '1', identifier: 'LIN-1', title: 'x', updatedAt: iso(START), state: { name: 'Todo', type: 'unstarted' } };
     let nodes: unknown[];
@@ -1180,7 +1707,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       linearError = null;
       polledAt = { linear: [], rally: [], jira: [] };
       mocks.rallyIssues.mockImplementation(() => { polledAt.rally.push(Date.now()); return []; });
-      mocks.jiraPoll.mockImplementation(async () => { polledAt.jira.push(Date.now()); return { rows: [], failures: [] }; });
+      mocks.jiraPoll.mockImplementation(async () => { polledAt.jira.push(Date.now()); return { rows: [], failures: [], leftOut: [] }; });
       mocks.linearKey.mockReturnValue('key');
       vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init: { body: string }) => {
         polledAt.linear.push(Date.now());

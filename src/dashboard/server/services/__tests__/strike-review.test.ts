@@ -10,6 +10,7 @@ vi.mock('../../../../lib/agents/liveness.js', () => ({ isAlive: async () => ({ a
 import type { PipelineJournalEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../../lib/overdeck/pr-listing.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import {
   dispatchStrikeReviews,
   runStrikeReviewTick,
@@ -316,4 +317,16 @@ describe('runStrikeReviewTick', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await third;
   });
+});
+
+it('a project that rests gets no strike review, and an awake one is listed (PAN-7684)', async () => {
+  setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+  try {
+    const listPullRequests = vi.fn(async () => []);
+    const listProjects = () => ['resting', 'awake'].map((key) => ({ key, config: { name: key, path: `/repos/${key}` } }));
+    await dispatchStrikeReviews({ listProjects, forgeOf: () => 'github', listPullRequests, start: vi.fn(), env: {}, log: () => {} });
+    expect(listPullRequests.mock.calls).toEqual([['/repos/awake']]);
+  } finally {
+    setResting(NOTHING_RESTS, 0);
+  }
 });

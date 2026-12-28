@@ -24,7 +24,7 @@ A change applies without a restart. The setting is for the whole machine; a proj
 
 While Overdeck saves data:
 
-- it asks GitHub every 15 minutes, or every 2 minutes about a repository that something is waiting for;
+- it asks GitHub at most every 15 minutes about the projects in which work goes on or that you have open, and less often about the others. About a repository that something is waiting for it asks every 2 minutes;
 - other background requests to GitHub and your issue tracker are not made;
 - if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
 - the automatic backlog sequencer waits until the connection is normal.
@@ -41,7 +41,7 @@ The top bar shows one item when something is not normal, and nothing otherwise:
 |---|---|
 | `Offline since 14:05` | GitHub cannot be reached since then. After a day it names the day instead, and its tooltip has both. Overdeck tries again by itself, at least about every 2 minutes. |
 | `Low data: iPhone hotspot` | Overdeck saves data, and why |
-| `GitHub data 42 min old` | What you see about pull requests and CI is this old |
+| `GitHub data 42 min old` | Overdeck's last question to GitHub is this long ago, and the next one is late |
 
 In a narrow window the item is shortened; its tooltip and the health menu say all of it. On a phone and in a window below 900 px, a small cloud at the health dot stands for it, and a tap on the dot opens the health menu. The phone view and the phone app say it in one line below the header.
 
@@ -59,19 +59,25 @@ Open **By part of Overdeck** to see which part sent them. In a terminal, `pan do
 
 ### Whether a look had to wait
 
-Overdeck has a limit for its own looks, so that a start or a busy hour does not send many at once. **So far the limit only counts.** Every look goes out, and the numbers say what the limit would have done.
+Overdeck has a limit for its own looks, so that a start or a busy hour does not send many at once: 20 in the first 5 minutes, and then 12 a minute. A look over the limit waits for its turn, and the page shows what was known last until then.
 
 Under the last start and under the last hour, Settings says it in a sentence:
 
-- "None would have to wait for the limit." Nothing to see.
-- "2 would have had to wait for the limit, which only counts so far, 12 seconds at most." The page would have shown something 12 seconds later.
-- In amber: "The state of CI would have been missing for 2 minutes." More than a minute is worth knowing.
+- "None had to wait." Nothing to see.
+- "2 had to wait, 12 seconds at most." The page showed something 12 seconds later.
+- In amber: "The state of CI was missing for 2 minutes." More than a minute is worth knowing.
 
-You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. `pan doctor github-quota` lists the same by part of Overdeck.
+You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. The automatic merge of an approved pull request does not wait for it either. `pan doctor github-quota` lists the same by part of Overdeck.
 
 **Connections** are all that Overdeck opened to GitHub in those 5 minutes, one after the other. At most two are open at the same time, plus one for each change that Overdeck makes with `gh`. GitHub closes a connection that is quiet for half a minute, and the next request opens a new one, so the number is higher than two. The reads of your agents use the same connections.
 
-The goal is a goal: Overdeck counts, and does not hold back a request because of it.
+### The first start
+
+The first start has the most to ask. With up to three projects the tickets, pull requests and the state of the main branch are there after some seconds, and the CI runs of the main branch after 2 to 6 minutes.
+
+With many projects Overdeck reads them in this order: the project that you have open, then those in which work goes on, then the others in turn. The open project has its tickets and its pipeline within about 5 seconds, also with 100 projects, and its CI runs after 2 minutes. When you click a project that was not read yet, all of it is there about 2 seconds later. With 11 projects everything is there within 12 minutes; with 100 it takes about three quarters of an hour. In low-data mode the others wait until you open them or the mode ends.
+
+With hundreds of open tickets in one project the rest of them comes within about 10 minutes. The open tickets that changed last are there first, and until all are there every list, count and search says so: "1,684 of 3,000 tickets read". Until then a project says that it is waiting for GitHub and when Overdeck asks again.
 
 ## After a restart
 

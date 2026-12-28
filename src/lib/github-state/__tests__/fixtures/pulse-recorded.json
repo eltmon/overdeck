@@ -1,0 +1,710 @@
+{
+ "about": "Real answers of api.github.com/graphql to the text of pulseQuery(), recorded 2026-12-28 (PAN-7683). Lists are cut to 3 rows; titles, logins and branch names of pull requests are replaced. \"large\" was asked about 60 repositories, and 3 are kept.",
+ "repositories": [
+  "octocat/Hello-World",
+  "nodejs/node",
+  "vitejs/vite"
+ ],
+ "whole": {
+  "data": {
+   "rateLimit": {
+    "cost": 1,
+    "remaining": 4659,
+    "resetAt": "2026-12-28T11:05:21Z",
+    "limit": 5000
+   },
+   "r0": {
+    "nameWithOwner": "octocat/Hello-World",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-26T22:05:50Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "master",
+     "target": {
+      "oid": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+      "statusCheckRollup": null,
+      "committedDate": "2012-03-06T23:06:50Z"
+     }
+    },
+    "workflows": null,
+    "open": {
+     "totalCount": 1455,
+     "nodes": [
+      {
+       "number": 12052,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:39:25Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "b9e975f43da33526efb1e34a627523dbbdff19e0",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": null,
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "b9e975f43da33526efb1e34a627523dbbdff19e0",
+         "statusCheckRollup": null
+        }
+       }
+      },
+      {
+       "number": 12053,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T09:45:11Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "09708d37bbd2c18cbeca5494cd880801221c6cd6",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": null,
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "09708d37bbd2c18cbeca5494cd880801221c6cd6",
+         "statusCheckRollup": null
+        }
+       }
+      },
+      {
+       "number": 12051,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-27T12:47:17Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "fa98121255eb4f1ab3d6c50b29e7ba08aaa3b639",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": null,
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "fa98121255eb4f1ab3d6c50b29e7ba08aaa3b639",
+         "statusCheckRollup": null
+        }
+       }
+      }
+     ]
+    },
+    "finished": {
+     "nodes": [
+      {
+       "number": 11023,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-26T15:56:30Z",
+       "mergedAt": null,
+       "closedAt": "2026-08-27T17:00:35Z",
+       "headRefName": "a-branch",
+       "headRefOid": "c9e20629bdbe4af69d7001cf85dadddfa827c416",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      },
+      {
+       "number": 12045,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-25T21:49:44Z",
+       "mergedAt": null,
+       "closedAt": "2026-12-25T21:49:44Z",
+       "headRefName": "a-branch",
+       "headRefOid": "92c9960c963366aa8e62d4c1b9d2027066e6e99d",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      },
+      {
+       "number": 11894,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-24T10:13:14Z",
+       "mergedAt": null,
+       "closedAt": "2026-12-24T10:13:14Z",
+       "headRefName": "a-branch",
+       "headRefOid": "4f1f8646fb44d07a5acba7127a6a61fbe7ab66a8",
+       "baseRefName": "master",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      }
+     ]
+    }
+   },
+   "r1": {
+    "nameWithOwner": "nodejs/node",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-28T09:43:17Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "main",
+     "target": {
+      "oid": "4a4b266bc37fb16c8a910feac6650472a3e0ea9a",
+      "statusCheckRollup": {
+       "state": "SUCCESS"
+      },
+      "committedDate": "2026-12-28T09:53:21Z"
+     }
+    },
+    "workflows": {
+     "oid": "065e6d927914bd16ed635da5b08398b2039f2ce9"
+    },
+    "open": {
+     "totalCount": 729,
+     "nodes": [
+      {
+       "number": 68657,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T11:00:02Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "a8ea803641586250cf9472c443fc734b1027358d",
+       "baseRefName": "v24.x",
+       "isCrossRepository": false,
+       "author": {
+        "__typename": "Bot",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": null,
+       "reviewRequests": {
+        "totalCount": 1
+       },
+       "headRef": {
+        "target": {
+         "oid": "a8ea803641586250cf9472c443fc734b1027358d",
+         "statusCheckRollup": {
+          "state": "PENDING"
+         }
+        }
+       }
+      },
+      {
+       "number": 68645,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:42:33Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "1d3768e4bfe41105774d1af7a2beb773afab4f0f",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": "APPROVED",
+       "reviewRequests": {
+        "totalCount": 1
+       },
+       "headRef": {
+        "target": {
+         "oid": "1d3768e4bfe41105774d1af7a2beb773afab4f0f",
+         "statusCheckRollup": null
+        }
+       }
+      },
+      {
+       "number": 68655,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:21:03Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "10add05835e63e3047d1f750bc183d929663ebd5",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": "APPROVED",
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "10add05835e63e3047d1f750bc183d929663ebd5",
+         "statusCheckRollup": null
+        }
+       }
+      }
+     ]
+    },
+    "finished": {
+     "nodes": [
+      {
+       "number": 68152,
+       "state": "MERGED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:52:19Z",
+       "mergedAt": "2026-12-12T16:23:40Z",
+       "closedAt": "2026-12-12T16:23:40Z",
+       "headRefName": "a-branch",
+       "headRefOid": "a8ac462dc0b992f0a5196dde295b90f148fe3241",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": {
+        "oid": "21450ed705651f7f55c0fea188ceecebd1d49883"
+       }
+      },
+      {
+       "number": 68133,
+       "state": "MERGED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:52:12Z",
+       "mergedAt": "2026-12-09T19:37:15Z",
+       "closedAt": "2026-12-09T19:37:15Z",
+       "headRefName": "a-branch",
+       "headRefOid": "af5462dadbc371a5feb3359e1d166da045b411e0",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": {
+        "oid": "ad642ad4089046e5bfc89a343c83dc5b19c7ad14"
+       }
+      },
+      {
+       "number": 68239,
+       "state": "MERGED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T10:52:03Z",
+       "mergedAt": "2026-12-15T01:05:04Z",
+       "closedAt": "2026-12-15T01:05:04Z",
+       "headRefName": "a-branch",
+       "headRefOid": "a3ef2a72e5ebd2523d9587eebc7921e3e060ef15",
+       "baseRefName": "main",
+       "isCrossRepository": false,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": {
+        "oid": "4b6882a72543641b5e9f99b83faa3f2c9af5268c"
+       }
+      }
+     ]
+    }
+   },
+   "r2": {
+    "nameWithOwner": "vitejs/vite",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-28T05:48:55Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "main",
+     "target": {
+      "oid": "744c1c3c6a98234674b51a081467c4c17e16337f",
+      "statusCheckRollup": {
+       "state": "SUCCESS"
+      },
+      "committedDate": "2026-12-25T03:02:32Z"
+     }
+    },
+    "workflows": {
+     "oid": "47eee593eefc61d72d4347ee2090392525899543"
+    },
+    "open": {
+     "totalCount": 385,
+     "nodes": [
+      {
+       "number": 24644,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": true,
+       "updatedAt": "2026-12-28T10:30:16Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "146e1bc51250db79cc61a09560ef886ea84e0aed",
+       "baseRefName": "main",
+       "isCrossRepository": false,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": "REVIEW_REQUIRED",
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "146e1bc51250db79cc61a09560ef886ea84e0aed",
+         "statusCheckRollup": {
+          "state": "FAILURE"
+         }
+        }
+       }
+      },
+      {
+       "number": 24643,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T08:14:57Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "9743eb96235b5f3bcfbc9885c03bfc346846d282",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": "REVIEW_REQUIRED",
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "9743eb96235b5f3bcfbc9885c03bfc346846d282",
+         "statusCheckRollup": null
+        }
+       }
+      },
+      {
+       "number": 24631,
+       "state": "OPEN",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-28T07:27:35Z",
+       "mergedAt": null,
+       "closedAt": null,
+       "headRefName": "a-branch",
+       "headRefOid": "986f28202ef806ba1d3e3b18d927211334fcd0b2",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null,
+       "mergeable": "MERGEABLE",
+       "reviewDecision": "REVIEW_REQUIRED",
+       "reviewRequests": {
+        "totalCount": 0
+       },
+       "headRef": {
+        "target": {
+         "oid": "986f28202ef806ba1d3e3b18d927211334fcd0b2",
+         "statusCheckRollup": null
+        }
+       }
+      }
+     ]
+    },
+    "finished": {
+     "nodes": [
+      {
+       "number": 24632,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-27T16:42:45Z",
+       "mergedAt": null,
+       "closedAt": "2026-12-27T15:46:32Z",
+       "headRefName": "a-branch",
+       "headRefOid": "21ae0d00c6f882a806169c5522e374ca185e91cc",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      },
+      {
+       "number": 24485,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-27T08:57:00Z",
+       "mergedAt": null,
+       "closedAt": "2026-12-16T21:09:12Z",
+       "headRefName": "a-branch",
+       "headRefOid": "6b57fb615e683b07badeff99b7718dbe2c797cb6",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      },
+      {
+       "number": 24176,
+       "state": "CLOSED",
+       "title": "A title",
+       "isDraft": false,
+       "updatedAt": "2026-12-27T04:23:21Z",
+       "mergedAt": null,
+       "closedAt": "2026-12-27T04:23:09Z",
+       "headRefName": "a-branch",
+       "headRefOid": "c498540c79390f7642de88465308144fdb9e175d",
+       "baseRefName": "main",
+       "isCrossRepository": true,
+       "author": {
+        "__typename": "User",
+        "login": "somebody"
+       },
+       "mergeCommit": null
+      }
+     ]
+    }
+   }
+  },
+  "errors": []
+ },
+ "short": {
+  "data": {
+   "rateLimit": {
+    "cost": 1,
+    "remaining": 4660,
+    "resetAt": "2026-12-28T11:05:21Z",
+    "limit": 5000
+   },
+   "r0": {
+    "nameWithOwner": "octocat/Hello-World",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-26T22:05:50Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "master",
+     "target": {
+      "oid": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+      "statusCheckRollup": null,
+      "committedDate": "2012-03-06T23:06:50Z"
+     }
+    },
+    "workflows": null,
+    "newest": {
+     "nodes": [
+      {
+       "number": 12052,
+       "updatedAt": "2026-12-28T10:39:25Z"
+      }
+     ]
+    },
+    "open": {
+     "totalCount": 1455
+    }
+   },
+   "r1": {
+    "nameWithOwner": "nodejs/node",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-28T09:43:17Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "main",
+     "target": {
+      "oid": "4a4b266bc37fb16c8a910feac6650472a3e0ea9a",
+      "statusCheckRollup": {
+       "state": "SUCCESS"
+      },
+      "committedDate": "2026-12-28T09:53:21Z"
+     }
+    },
+    "workflows": {
+     "oid": "065e6d927914bd16ed635da5b08398b2039f2ce9"
+    },
+    "newest": {
+     "nodes": [
+      {
+       "number": 68657,
+       "updatedAt": "2026-12-28T11:00:02Z"
+      }
+     ]
+    },
+    "open": {
+     "totalCount": 729
+    }
+   },
+   "r2": {
+    "nameWithOwner": "vitejs/vite",
+    "issues": {
+     "nodes": [
+      {
+       "updatedAt": "2026-12-28T05:48:55Z"
+      }
+     ]
+    },
+    "branch": {
+     "name": "main",
+     "target": {
+      "oid": "744c1c3c6a98234674b51a081467c4c17e16337f",
+      "statusCheckRollup": {
+       "state": "SUCCESS"
+      },
+      "committedDate": "2026-12-25T03:02:32Z"
+     }
+    },
+    "workflows": {
+     "oid": "47eee593eefc61d72d4347ee2090392525899543"
+    },
+    "newest": {
+     "nodes": [
+      {
+       "number": 24644,
+       "updatedAt": "2026-12-28T10:30:16Z"
+      }
+     ]
+    },
+    "open": {
+     "totalCount": 385
+    }
+   }
+  },
+  "errors": []
+ },
+ "large": {
+  "data": {
+   "rateLimit": {
+    "cost": 20,
+    "remaining": 4639,
+    "resetAt": "2026-12-28T11:05:21Z",
+    "limit": 5000
+   },
+   "r0": null,
+   "r1": null,
+   "r2": null
+  },
+  "errors": [
+   {
+    "type": "RESOURCE_LIMITS_EXCEEDED",
+    "path": [
+     "r0",
+     "nameWithOwner"
+    ],
+    "locations": [
+     {
+      "line": 64,
+      "column": 26
+     }
+    ],
+    "message": "Resource limits for this query exceeded."
+   },
+   {
+    "type": "RESOURCE_LIMITS_EXCEEDED",
+    "path": [
+     "r1",
+     "nameWithOwner"
+    ],
+    "locations": [
+     {
+      "line": 64,
+      "column": 26
+     }
+    ],
+    "message": "Resource limits for this query exceeded."
+   },
+   {
+    "type": "RESOURCE_LIMITS_EXCEEDED",
+    "path": [
+     "r2",
+     "nameWithOwner"
+    ],
+    "locations": [
+     {
+      "line": 64,
+      "column": 26
+     }
+    ],
+    "message": "Resource limits for this query exceeded."
+   }
+  ]
+ }
+}

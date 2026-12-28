@@ -14,7 +14,14 @@ import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from
 import { gh, graphql, newHub, type Hub } from './close-out-world.js';
 
 const execFileAsync = promisify(execFile);
-const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[] }));
+/** As `github-door.ts` asks it, with the lane of the Deacon. */
+async function classNow(): Promise<string> {
+  const [{ classOfGitHubCall }, { currentGitHubEvent }, { currentGitHubCaller }, { currentNetworkLane }] = await Promise.all([
+    import('../../src/lib/github-quota/budget.js'), import('../../src/lib/github-quota/event.js'), import('../../src/lib/github-quota/caller-context.js'), import('../../src/lib/network/network-call.js'),
+  ]);
+  return classOfGitHubCall(currentGitHubCaller(), false, currentNetworkLane() ?? 'background', currentGitHubEvent() !== null);
+}
+const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[], /** What the dashboard calls the issues, for the clean-up. */ known: 'closed', /** Live sessions, and what was told and stopped. */ sessions: new Set<string>(), told: [] as string[], stopped: [] as string[], /** What the budget calls each question of `gh`. */ classes: [] as string[], docker: null as object | null }));
 const hubOf = (number: number | string): Hub => state.hubs.get(String(number))!;
 /** Which issue a request is about: its number, or its name in a branch or a text. */
 const numberIn = (text: string): string => [...state.hubs.keys()].find((number) => new RegExp(`(?:"number":|web-|/issues/|issue (?:view|close|edit) )${number}\\b`, 'i').test(text)) ?? [...state.hubs.keys()][0]!;
@@ -30,7 +37,7 @@ vi.mock('../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()), resolveTrackerType: () => 'github', resolveGitHubPullRequestRepo: () => ({ owner: 'acme', repo: 'web' }),
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'acme', repo: 'web', number: Number(id.split('-')[1]) }),
 }));
-vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => { const line = args.join(' '); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args, options?.pick) }; } }));
+vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => { const line = args.join(' '); state.classes.push(await classNow()); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args, options?.pick) }; } }));
 vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'token', forgetGhUserToken: () => {} }));
 vi.mock('../../src/lib/github-app-installations.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCoversRepo: async () => false }));
 vi.mock('../../src/lib/tmux.js', async (importOriginal) => {
@@ -46,6 +53,17 @@ vi.mock('../../src/lib/workspace-manager/docker.js', async (importOriginal) => (
 vi.mock('../../src/lib/cloister/advisory-followup-patrol.js', () => ({ flushAdvisoryFollowupsBeforeReap: async () => {} }));
 vi.mock('../../src/lib/lifecycle/dod-deploy-probe.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readHealthWithRetry: async () => ({ repoRoot: '/somewhere/else', buildCommit: 'a'.repeat(40) }) }));
 vi.mock('../../src/lib/lifecycle/handoff-successors.js', () => ({ unfinishedHandoffSuccessors: async () => [], archiveIssueHandoffSuccessors: async () => ({ steps: [], archived: [] }) }));
+// The clean-up looks at this computer for what is left: agents, their panes, Docker. A test sees none of the real ones.
+vi.mock('../../src/lib/terminal-backends/inventory.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listLiveAgentIds: async () => new Set(state.sessions), listLiveAgentPanes: async () => [] }));
+vi.mock('../../src/lib/agents/delivery.js', () => ({ deliverAgentMessage: async (session: string) => { state.told.push(session); return { ok: true }; } }));
+vi.mock('../../src/lib/agents/liveness.js', async (importOriginal) => ({ ...(await importOriginal<object>()), idleAgeMs: () => 0 }));
+vi.mock('../../src/lib/agents.js', async (importOriginal) => {
+  const { Effect } = await import('effect');
+  return { ...(await importOriginal<object>()), stopAgent: (id: string) => Effect.sync(() => { state.stopped.push(id); state.sessions.delete(id); }) };
+});
+vi.mock('../../src/lib/cloister/merged-docker-reconcile.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listFeatureDevnetIssueIds: async () => [] }));
+vi.mock('../../src/lib/cloister/closed-issue-residue.js', async (importOriginal) => ({ ...(await importOriginal<object>()), collectClosedIssueResidueSnapshot: async () => ({ docker: state.docker, sessionNames: new Set<string>() }) }));
+vi.mock('../../src/lib/cloister/issue-state-index.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readIssueStates: async (ids: string[]) => new Map(ids.filter(Boolean).map((id) => [id, state.known])) }));
 vi.mock('../../src/lib/telemetry/pipeline.js', () => ({ capturePipelineStage: () => {}, resolvePipelineTelemetryContext: async () => null }));
 
 const { Effect } = await import('effect');
@@ -54,6 +72,10 @@ const { flushLedgerWrites } = await import('../../src/lib/github-quota/ledger.js
 const { closeOutWarnings, holdsInOneQuestion } = await import('../../src/lib/lifecycle/close-out-warnings.js');
 const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto-close-out-deps.js');
 const { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues } = await import('../../src/lib/cloister/auto-close-out-patrol.js');
+
+const { clearReapedResidueMemo, reconcileClosedIssueAgents } = await import('../../src/lib/cloister/closed-issue-reaper.js');
+const { _resetClosedIssueStopForTests } = await import('../../src/lib/cloister/closed-issue-stop.js');
+const { closedOutLately, forgetClosedOut } = await import('../../src/lib/lifecycle/closed-out-lately.js');
 
 let root: string;
 let odb: OverdeckTestDb;
@@ -88,6 +110,10 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   state.hubs.clear();
   state.order = [];
+  Object.assign(state, { known: 'closed', sessions: new Set<string>(), told: [], stopped: [], classes: [], docker: null });
+  for (const number of [7, 8, 9]) forgetClosedOut(`WEB-${number}`);
+  clearReapedResidueMemo();
+  _resetClosedIssueStopForTests();
   state.path = join(root, 'web');
   mkdirSync(join(root, 'web.git'));
   await git(join(root, 'web.git'), 'init', '--bare', '-q', '-b', 'main');
@@ -284,6 +310,140 @@ describe('an issue that a merge closed (PAN-7611)', () => {
     expect(await patrol([7], { delayMinutes: 0, kept: nothingKept, closed: CLOSED })).toEqual(['auto-close-out: WEB-7 waits: GitHub does not confirm that a merge closed it']);
     expect(entries).toEqual([]);
     expect(hub.issue).toMatchObject({ state: 'CLOSED', comments: [], labels: ['merged', 'verifying-on-main', 'performance'] });
+  }, 60_000);
+});
+
+describe('the clean-up after a close-out (PAN-7527)', () => {
+  /** Closes the issue out. Then its folder is there again, as when something held it, and nothing was asked yet. */
+  async function closedOutWithResidue(number = 7): Promise<Hub> {
+    const hub = await addIssue(number);
+    const head = hub.prs[0]!.head;
+    expect((await close(number)).success).toBe(true);
+    await git(state.path, 'worktree', 'prune');
+    await git(state.path, 'worktree', 'add', '-q', '-B', `feature/web-${number}`, worktree(number), head);
+    state.order = [];
+    return hub;
+  }
+
+  it('asks twice whether the issue is closed, before it stops and before it removes anything, and not for the pull request', async () => {
+    await closedOutWithResidue();
+    expect(closedOutLately('WEB-7')?.pr).toMatchObject({ number: 107, state: 'MERGED' });
+    await reconcileClosedIssueAgents();
+    expect(names()).toEqual(['gh issue view', 'gh issue view']);
+    expect(existsSync(worktree(7))).toBe(false);
+    expect(closedOutLately('WEB-7')).toBeNull();
+
+    await closedOutWithResidue(8);
+    forgetClosedOut('WEB-8');
+    await reconcileClosedIssueAgents();
+    expect(names().filter((name) => name === 'gh issue view')).toHaveLength(2);
+    expect(names().length).toBeGreaterThanOrEqual(4);
+    expect(existsSync(worktree(8))).toBe(false);
+  }, 60_000);
+
+  it('later looks at the folder first: files that git ignores keep it, and GitHub is not asked; without them one look a day starts it (PAN-7767)', async () => {
+    const HOUR = 60 * 60_000;
+    await closedOutWithResidue();
+    await execFileAsync('sh', ['-c', 'echo .tmp/ >> .git/info/exclude'], { cwd: state.path });
+    mkdirSync(join(worktree(7), '.tmp'));
+    writeFileSync(join(worktree(7), '.tmp', 'screen.png'), 'x');
+    state.docker = { containers: [], networks: [], volumeProjects: [] };
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }); // wall-clock-ok: starts the faked clock
+    const passAfter = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms); // wall-clock-ok: the faked clock
+      Object.assign(state, { order: [], classes: [] });
+      await reconcileClosedIssueAgents();
+    };
+    try {
+      await passAfter(0);
+      expect(names()).toEqual(['gh issue view']);
+      expect(state.classes).toEqual(['work']);
+      for (const hours of [7, 7, 7, 7]) {
+        await passAfter(hours * HOUR);
+        expect(names()).toEqual([]);
+      }
+      expect(existsSync(worktree(7))).toBe(true);
+
+      rmSync(join(worktree(7), '.tmp'), { recursive: true });
+      await passAfter(7 * HOUR);
+      // The look, three about the merged pull request, and the live question before the removal.
+      expect(names()[0]).toBe('gh issue view');
+      expect(names().at(-1)).toBe('gh issue view');
+      expect(state.classes[0]).toBe('background');
+      expect(new Set(state.classes.slice(1))).toEqual(new Set(['work']));
+      expect(existsSync(worktree(7))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 60_000);
+
+  it('stops and removes nothing when the issue was opened again, whether the dashboard knows it or not', async () => {
+    const hub = await closedOutWithResidue();
+    Object.assign(hub.issue, { state: 'OPEN', closedAt: null });
+    state.known = 'open';
+    await reconcileClosedIssueAgents();
+    expect(names()).toEqual([]);
+    state.known = 'closed';
+    await reconcileClosedIssueAgents();
+    expect(names()).toEqual(['gh issue view']);
+    expect(existsSync(worktree(7))).toBe(true);
+    expect(await git(state.path, 'branch', '--list', 'feature/web-7')).toContain('feature/web-7');
+  }, 60_000);
+
+  it.each([['pushed', true], ['not pushed', false]])('keeps folder and branch with a commit from after the merge: %s', async (_what, isPushed) => {
+    await closedOutWithResidue();
+    writeFileSync(join(worktree(7), 'late.txt'), 'late');
+    await git(worktree(7), 'add', '.');
+    await git(worktree(7), 'commit', '-q', '-m', 'late');
+    if (isPushed) await git(worktree(7), 'push', '-q', 'origin', 'feature/web-7');
+    await reconcileClosedIssueAgents();
+    expect(existsSync(join(worktree(7), 'late.txt'))).toBe(true);
+    expect(await git(state.path, 'branch', '--list', 'feature/web-7')).toContain('feature/web-7');
+    expect(names()).toEqual(['gh issue view']);
+  }, 60_000);
+
+  it.each([['opened again', true], ['still closed', false]])('an agent was told that it is stopped in 2 minutes, and then the issue is %s while the dashboard is behind', async (_what, isReopened) => {
+    const hub = await closedOutWithResidue();
+    state.sessions = new Set(['strike-web-7']);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }); // wall-clock-ok: starts the faked clock
+    try {
+      await reconcileClosedIssueAgents();
+      expect(state.told).toContain('strike-web-7');
+      expect([state.stopped, existsSync(worktree(7))]).toEqual([[], true]);
+
+      if (isReopened) Object.assign(hub.issue, { state: 'OPEN', closedAt: null });
+      for (let pass = 0; pass < 4; pass += 1) {
+        vi.setSystemTime(Date.now() + 60_000); // wall-clock-ok: the faked clock
+        await reconcileClosedIssueAgents();
+      }
+      expect(state.stopped).toEqual(isReopened ? [] : ['strike-web-7']);
+      expect(existsSync(worktree(7))).toBe(isReopened);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 60_000);
+
+  it('removes nothing when the issue is opened again between the two questions', async () => {
+    const hub = await closedOutWithResidue();
+    hub.after['gh issue view'] = () => { Object.assign(hub.issue, { state: 'OPEN', closedAt: null }); };
+    await reconcileClosedIssueAgents();
+    expect(names()).toEqual(['gh issue view', 'gh issue view']);
+    expect(existsSync(worktree(7))).toBe(true);
+  }, 60_000);
+
+  it('gets no note from a close-out that found no merged pull request on the branches of the issue', async () => {
+    const hub = await addIssue(7);
+    hub.prs[0]!.branch = 'feature/web-6';
+    const pr = hub.prs[0]!;
+    await Effect.runPromise(closeOut({ ...context(7), finishingMerge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! }, closedBy: pr.number }, { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+    expect(closedOutLately('WEB-7')).toBeNull();
+  }, 60_000);
+
+  it('gets no note from a close-out that failed', async () => {
+    const hub = await addIssue(7);
+    hub.after.CloseOut = () => { hub.issue.labels.push('parked'); };
+    expect((await close(7)).success).toBe(false);
+    expect(closedOutLately('WEB-7')).toBeNull();
   }, 60_000);
 });
 

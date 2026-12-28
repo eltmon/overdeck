@@ -101,9 +101,12 @@ describe('parseJiraCommand (PAN-6508 D-5)', () => {
     for (const state of RUN_STATES) {
       for (const note of [null, ...NOTES]) {
         for (const facts of [
-          { derived: null, planning: false, questions: [] },
-          { derived: derived('in-review', PR, 'stuck'), planning: false, questions },
-          { derived: derived('working', null), planning: true, questions: [] },
+          { derived: null, planning: false, questions: [], notice: null },
+          { derived: derived('in-review', PR, 'stuck'), planning: false, questions, notice: null },
+          { derived: derived('working', null), planning: true, questions: [], notice: null },
+          ...(['starting', 'waiting', 'held', 'not-started'] as const).map((notice) => (
+            { derived: derived('working', null), planning: false, questions: [], notice }
+          )),
         ]) {
           texts.push(renderStatus(run({ state, note }), facts, LINK));
         }
@@ -120,7 +123,7 @@ describe('parseJiraCommand (PAN-6508 D-5)', () => {
 
 describe('Jira comment templates (PAN-6508 WI-5)', () => {
   it('renders the status of a running issue with its pull request, last request, link and marker', () => {
-    const text = renderStatus(run({ note: 'answer_sent' }), { derived: derived('in-review'), planning: false, questions: [] }, LINK);
+    const text = renderStatus(run({ note: 'answer_sent' }), { derived: derived('in-review'), planning: false, questions: [], notice: null }, LINK);
 
     expect(text).toBe([
       '**[Overdeck]** is working on ACME-12: in review.',
@@ -135,7 +138,7 @@ describe('Jira comment templates (PAN-6508 WI-5)', () => {
   });
 
   it('shows only the note sentence and the link for a run that is not started', () => {
-    const text = renderStatus(run({ state: 'refused', note: 'not_allowed', requestedBy: { id: 'acc-lee', name: 'Lee Park' } }), { derived: derived('working'), planning: false, questions: [] }, LINK);
+    const text = renderStatus(run({ state: 'refused', note: 'not_allowed', requestedBy: { id: 'acc-lee', name: 'Lee Park' } }), { derived: derived('working'), planning: false, questions: [], notice: null }, LINK);
 
     expect(text.split('\n')[0]).toBe('**[Overdeck]** ACME-12: Lee Park is not on the list of Jira users who may act on this project, so nothing ran.');
     expect(text).not.toContain('Pull request');
@@ -198,5 +201,49 @@ describe('answerableFromTracker (PAN-6508 D-16)', () => {
     expect(sets.map(answerableFromTracker)).toEqual([false, false, false, false, true]);
     expect(sets.map(githubAnswerable)).toEqual(sets.map(answerableFromTracker));
     expect(githubAnswerable).toBe(answerableFromTracker);
+  });
+});
+
+describe('Jira status of a run whose agent does not run (PAN-7729)', () => {
+  const facts = (notice: 'starting' | 'waiting' | 'held' | 'not-started') => (
+    { derived: derived('working', null), planning: false, questions: [], notice }
+  );
+  const footer = [
+    '',
+    `[Open ACME-12 in Overdeck](${LINK}). Stop with \`/overdeck stop\`, or write to the agent with \`/overdeck <message>\`.`,
+    '',
+    '`Overdeck status 3b1f0c1d-0000-4000-8000-000000000001`',
+  ];
+
+  it.each([
+    ['not-started', 'The agent did not start after planning.', 'Comment `/overdeck start` to try again. The Overdeck dashboard shows why it did not start.'],
+    ['waiting', 'Planning is done, and the agent is waiting to start.', 'Overdeck tries again by itself. Comment `/overdeck start` to start it now.'],
+    ['held', 'Planning is done, and the agent is waiting to start.', 'Automatic starts are paused in Overdeck. Comment `/overdeck start` to start it now.'],
+  ] as const)('says %s and how to start the agent', (notice, headline, bullet) => {
+    expect(renderStatus(run({ note: 'starting' }), facts(notice), LINK)).toBe([
+      `**[Overdeck]** ACME-12: ${headline}`,
+      '',
+      `- ${bullet}`,
+      ...footer,
+    ].join('\n'));
+  });
+
+  it('keeps today\'s first line with the state starting while a start is on its way', () => {
+    expect(renderStatus(run({ note: 'starting' }), facts('starting'), LINK)).toBe([
+      '**[Overdeck]** is working on ACME-12: starting.',
+      '',
+      '- Last request (Dana Kim): starting the agent.',
+      ...footer,
+    ].join('\n'));
+  });
+
+  it.each(['waiting', 'held', 'not-started'] as const)('with %s leaves out only a request line that says a start happened', (notice) => {
+    for (const note of ['starting', 'resuming', 'already_running'] as const) {
+      expect(renderStatus(run({ note }), facts(notice), LINK)).not.toContain('Last request');
+    }
+    for (const note of NOTES.filter((value) => !['starting', 'resuming', 'already_running'].includes(value))) {
+      expect(renderStatus(run({ note }), facts(notice), LINK)).toContain('Last request');
+    }
+    expect(renderStatus(run({ note: 'message_failed' }), facts(notice), LINK)).toContain('the message did not reach the agent');
   });
 });

@@ -18,7 +18,7 @@ import { isCertificateFailure } from '../network/failure.js';
 import { withRequestLimit } from '../time-limit.js';
 import type { CallLimit, Patience } from './burst-pause.js';
 import { GITHUB_API_HOST, gitHubFetch, gitHubNetworkCall } from './github-door.js';
-import { forgetGhUserToken, getGhUserToken } from './user-token.js';
+import { noteGhTokenRefused, getGhUserToken } from './user-token.js';
 
 const ORIGIN = 'https://api.github.com';
 const PAGES_MAX = 100;
@@ -178,7 +178,7 @@ async function send(request: GhApiRequest, token: string, limits: GhReadOptions,
     limits.maxBuffer -= page.bytes;
     limits.timeout -= page.tookMs;
     if (!response.ok) {
-      if (response.status === 401) forgetGhUserToken();
+      if (response.status === 401) noteGhTokenRefused(token);
       throw request.command
         ? ghFailure(`HTTP ${response.status}: ${messageOf(text)} (${url})\n`, '')
         : ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);

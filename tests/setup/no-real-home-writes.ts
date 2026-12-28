@@ -3,6 +3,8 @@ import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { vi } from 'vitest';
 
+import { RUNNING_WRITES } from './running-writes.js';
+
 // tests/setup/overdeck-home.ts points HOME at a temp dir and records the
 // real one here first, so the guard still knows which home to protect.
 const realHome = process.env.OVERDECK_TEST_REAL_HOME ?? homedir();
@@ -51,6 +53,42 @@ function allowRealOverdeckHomeWriteForTest(path: string): void {
   allowRealOverdeckHomeWriteForTest?: typeof allowRealOverdeckHomeWriteForTest;
 }).allowRealOverdeckHomeWriteForTest = allowRealOverdeckHomeWriteForTest;
 
+/** The writes that are under way, by path. The runner waits for them before a test clears up (`tests/setup/runner.ts`). */
+const running = new Map<Promise<unknown>, string>();
+(globalThis as Record<symbol, unknown>)[RUNNING_WRITES] = running;
+/** `OVERDECK_TEST_SLOW_WRITES=<ms>` makes every write that late, as on a loaded machine: to look for tests that do not wait. */
+const slowMs = Number(process.env.OVERDECK_TEST_SLOW_WRITES ?? 0);
+const later = setTimeout;
+
+function track<T>(path: unknown, write: () => Promise<T>): Promise<T> {
+  const done = slowMs > 0 ? new Promise<void>((go) => { later(go, slowMs); }).then(write) : write();
+  const target = pathString(path);
+  if (target === null) return done;
+  running.set(done, resolve(target));
+  const over = () => { running.delete(done); };
+  done.then(over, over);
+  // A promise of its own: `over` handles the failure of `done`, and a write that nobody waits for has to stay an unhandled one.
+  return done.then((value) => value);
+}
+
+/** Whether a test or a helper of the tests called, and not the code under test: that may remove and try again on purpose. */
+function isCalledByTest(): boolean {
+  const caller = (new Error().stack ?? '').split('\n').slice(1).find((line) => !line.includes('no-real-home-writes'));
+  return caller !== undefined && /\.test\.ts|\/tests\/|\/__tests__\//.test(caller);
+}
+
+/** A test that removes a folder in which something is still written fails by chance (ENOTEMPTY), so here it always does. */
+function assertNobodyWritesIn(target: unknown): void {
+  const folder = pathString(target);
+  if (folder === null) return;
+  const root = resolve(folder);
+  for (const path of running.values()) {
+    if (path !== root && !path.startsWith(`${root}${sep}`)) continue;
+    if (!isCalledByTest()) return;
+    throw new Error(`[test-guard] ${path} is still being written while the test removes ${root}. Either the clean-up itself started that write: \`await writesHaveEnded()\` (tests/helpers/writes-have-ended.ts) before the removal. Or the test ran into its time limit, and its body goes on.`);
+  }
+}
+
 function guarded<T extends (...args: never[]) => unknown>(
   original: T,
   pathArgIndexes: number[],
@@ -71,8 +109,23 @@ function guardedPromise<T extends (...args: never[]) => Promise<unknown>>(
     } catch (error) {
       return Promise.reject(error);
     }
+    return track(args[pathArgIndexes.at(-1)!], () => Reflect.apply(original, this, args) as Promise<unknown>);
+  } as T;
+}
+
+function guardedRemoval<T extends (...args: never[]) => unknown>(original: T): T {
+  return function guardedFsRemoval(this: unknown, ...args: unknown[]) {
+    assertNotRealOverdeckHome([args[0]]);
+    assertNobodyWritesIn(args[0]);
     return Reflect.apply(original, this, args);
   } as T;
+}
+
+function guardedPromiseRemoval<T extends (...args: never[]) => Promise<unknown>>(original: T): T {
+  const remove = guardedRemoval(original);
+  return async function guardedPromiseFsRemoval(this: unknown, ...args: unknown[]) {
+    return Reflect.apply(remove, this, args);
+  } as unknown as T;
 }
 
 const OPEN_WRITE_BITS = ['O_WRONLY', 'O_RDWR', 'O_CREAT', 'O_APPEND', 'O_TRUNC'];
@@ -119,7 +172,7 @@ function withGuardedSyncFs(actual: Record<string, unknown>): Record<string, unkn
     writeFileSync: guarded(actual.writeFileSync as never, [0]),
     appendFileSync: guarded(actual.appendFileSync as never, [0]),
     mkdirSync: guarded(actual.mkdirSync as never, [0]),
-    rmSync: guarded(actual.rmSync as never, [0]),
+    rmSync: guardedRemoval(actual.rmSync as never),
     rmdirSync: guarded(actual.rmdirSync as never, [0]),
     unlinkSync: guarded(actual.unlinkSync as never, [0]),
     renameSync: guarded(actual.renameSync as never, [0, 1]),
@@ -147,7 +200,7 @@ function withGuardedPromiseFs(
     writeFile: guardedPromise(actual.writeFile as never, [0]),
     appendFile: guardedPromise(actual.appendFile as never, [0]),
     mkdir: guardedPromise(actual.mkdir as never, [0]),
-    rm: guardedPromise(actual.rm as never, [0]),
+    rm: guardedPromiseRemoval(actual.rm as never),
     rmdir: guardedPromise(actual.rmdir as never, [0]),
     unlink: guardedPromise(actual.unlink as never, [0]),
     rename: guardedPromise(actual.rename as never, [0, 1]),

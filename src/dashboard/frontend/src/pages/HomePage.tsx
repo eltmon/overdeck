@@ -100,7 +100,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
   const statusItems: StatusLineItem[] = [
     { id: 'needs-you', count: needsYouCount(countNeedsYou(needsItems), needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
     { id: 'not-checked', count: needsYouGaps.old.length, label: `${needsYouGaps.old.length === 1 ? 'project' : 'projects'} not checked lately` },
-    { id: 'not-readable', count: needsYouGaps.unreadable.length, label: `${needsYouGaps.unreadable.length === 1 ? 'project' : 'projects'} could not be checked` },
+    { id: 'not-readable', count: needsYouGaps.unreadable.length, label: `${needsYouGaps.unreadable.length === 1 ? 'project' : 'projects'} could not be checked`, target: 'home-needs' },
     { id: 'working', count: agentsWorking.count, label: 'agents working', target: 'home-working', tone: 'live' },
     { id: 'paused', count: pauses.length, label: 'paused', target: 'home-working' },
     { id: 'ready', count: buckets.ready.length, label: 'ready to merge', target: 'home-ready' },
@@ -117,6 +117,8 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
     && agentsWorking.count === 0
     && secondary.trouble.length === 0
     && pauses.length === 0
+    // PAN-7746: their names stand in the Needs you section.
+    && needsYouGaps.unreadable.length === 0
     && buckets.finished.length === 0
     // "Other workspace status" rows are sheet rows too (D-7).
     && ![...rollups.values()].some(hasRollupContent);

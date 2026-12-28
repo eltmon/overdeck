@@ -1,5 +1,5 @@
 /**
- * The Google Chat intake on real workerd (PAN-7672 WI-6).
+ * The Google Chat intake on real workerd (PAN-7672 WI-6), and the posts of a machine (PAN-7717 WI-4).
  *
  * Bundles the Worker with wrangler's `--dry-run` deploy, as miniflare-slack.test.ts does, and runs it in
  * Miniflare with both Durable Object classes, the Google Chat values and an outbound stub for Google. The
@@ -46,6 +46,10 @@ const CODE = ['google', 'code', 'stub'].join('-');
 const ACCESS_TOKEN = ['google', 'access', 'stub'].join('-');
 /** The tokens Google can put into an event body (D-6). */
 const EVENT_TOKEN = ['google', 'event', 'stub'].join('-');
+/** What the Worker posts with (PAN-7717); the key is made at run time too. */
+const CHAT_TOKEN = ['google', 'chat', 'stub'].join('-');
+const POSTED = 'the login page is fixed';
+let chatKey = '';
 const ADA = '1001';
 const STRANGER = '1009';
 /** Free-plan devices of one account, 'u-google'. */
@@ -85,21 +89,32 @@ const KEYS = { [TARGET]: keyPair(0x41), [OBSERVER]: keyPair(0x42) } as const;
 let signer: CryptoKeyPair;
 let certs: { keys: unknown[] };
 const googleCalls: string[] = [];
+/** The messages Google Chat holds, by `requestId`: a repeated one returns the message that is there. */
+const posted = new Map<string, { messageId: string | null; text: string; thread: { name: string } }>();
 const unexpectedOutbound: string[] = [];
 const logs: string[] = [];
 
-/** Google's key set, token endpoint and People API. The fourth address, the consent page, is only a redirect. */
+/** Google's key set, token endpoint, People API and the messages of one space. The consent page is only a redirect. */
 async function google(request: Request): Promise<Response> {
   const url = request.url.split('?')[0]!;
   googleCalls.push(url);
   if (url === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json(certs, { headers: { 'Cache-Control': 'public, max-age=3600' } });
   if (url === 'https://oauth2.googleapis.com/token') {
     const form = new URLSearchParams(await request.text());
+    if (form.get('grant_type') === 'urn:ietf:params:oauth:grant-type:jwt-bearer') return Response.json({ access_token: CHAT_TOKEN, token_type: 'Bearer', expires_in: 3599 });
     const good = form.get('code') === CODE && form.get('client_secret') === CLIENT_SECRET && form.get('redirect_uri') === `${BASE}/i/google-chat/callback`;
     return good ? Response.json({ access_token: ACCESS_TOKEN, token_type: 'Bearer', expires_in: 3599 }) : Response.json({ error: 'invalid_grant' }, { status: 400 });
   }
   if (url === 'https://people.googleapis.com/v1/people/me' && request.headers.get('authorization') === `Bearer ${ACCESS_TOKEN}`) {
     return Response.json({ resourceName: `people/${ADA}`, names: [{ displayName: 'Ada' }] });
+  }
+  if (url === 'https://chat.googleapis.com/v1/spaces/AAAA/messages' && request.method === 'POST' && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
+    const query = new URL(request.url).searchParams;
+    const requestId = query.get('requestId') ?? '';
+    const { text, thread } = (await request.json()) as { text: string; thread: { name: string } };
+    const message = posted.get(requestId) ?? { messageId: query.get('messageId'), text, thread };
+    posted.set(requestId, message);
+    return Response.json({ name: 'spaces/AAAA/messages/x.y', thread: message.thread });
   }
   unexpectedOutbound.push(`${request.method} ${request.url}`);
   return new Response('unexpected outbound request', { status: 599 });
@@ -113,6 +128,10 @@ beforeAll(async () => {
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
   )) as CryptoKeyPair;
   certs = { keys: [{ ...(await crypto.subtle.exportKey('jwk', signer.publicKey)), kid: 'k1', use: 'sig' }] };
+  const chat = (await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
+  )) as CryptoKeyPair;
+  chatKey = Buffer.from((await crypto.subtle.exportKey('pkcs8', chat.privateKey)) as ArrayBuffer).toString('base64');
   tmp = await mkdtemp(join(tmpdir(), 'overdeck-connect-google-chat-mf-'));
   const wrangler = join(SERVICE_DIR, 'node_modules/wrangler/bin/wrangler.js');
   await execFileAsync(wrangler, ['deploy', '--dry-run', '--outdir', tmp], {
@@ -141,6 +160,7 @@ beforeAll(async () => {
             GOOGLE_CHAT_PROJECT_NUMBER: { type: 'text', value: '123' },
             GOOGLE_CHAT_CLIENT_ID: { type: 'text', value: 'google-client-id-test' },
             GOOGLE_CHAT_CLIENT_SECRET: { type: 'text', value: CLIENT_SECRET },
+            GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: { type: 'text', value: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: chatKey }) },
           },
           exports: {
             AccountDirectory: { type: 'durable-object', storage: 'sqlite' },
@@ -217,6 +237,9 @@ class Peer {
 
 const isType = (type: string) => (f: Frame) => f['type'] === type;
 
+/** Every socket of the run, so that the last scenario can scan each frame. */
+const peers: Peer[] = [];
+
 /** Registers machine `n` on a fresh socket and waits for its welcome. */
 async function register(n: 1 | 2): Promise<Peer> {
   const res = (await req('/v1/directory', { headers: { Upgrade: 'websocket', Authorization: `Bearer ${machineToken(n)}` } })) as Response & {
@@ -224,6 +247,7 @@ async function register(n: 1 | 2): Promise<Peer> {
   };
   expect(res.status).toBe(101);
   const peer = new Peer(res.webSocket as WebSocket);
+  peers.push(peer);
   peer.send({
     type: 'hello', protocol: 1, environmentId: envId(n), label: n === TARGET ? 'Studio' : 'Observer',
     publicKeyHex: KEYS[n].publicKey.toString('hex'), serverVersion: '0.93.0', linkProtocol: 1, endpoints: [],
@@ -366,7 +390,21 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(target.frames.filter(isType('integration-event'))).toHaveLength(1);
   }, SLOW);
 
-  it('(e) removes the connection and its routes', async () => {
+  it('(e) posts for the target machine once per postId, and only in a space of the connection (PAN-7717)', async () => {
+    const chatCall = async (peer: Peer, requestId: string, space = 'AAAA'): Promise<Frame> => {
+      const call = { op: 'post', postId: 'answer-1', space, thread: 't1', viewer: null, message: { kind: 'text', text: POSTED } };
+      peer.send({ type: 'integration-chat', requestId, provider: 'google-chat', workspaceId: ADA, call });
+      return peer.waitFor((f) => f['requestId'] === requestId);
+    };
+    const answered = { type: 'integration-chat-result', ok: true, answer: { op: 'post', thread: 't1' } };
+    expect(await chatCall(target, 'chat-1')).toEqual({ ...answered, requestId: 'chat-1' });
+    expect(await chatCall(target, 'chat-2')).toEqual({ ...answered, requestId: 'chat-2' });
+    expect([...posted.entries()]).toEqual([[expect.stringMatching(/^[0-9a-f]{32}$/), { messageId: `client-${[...posted.keys()][0]}`, text: POSTED, thread: { name: 'spaces/AAAA/threads/t1' } }]]);
+    expect(await chatCall(observer, 'chat-3')).toMatchObject({ type: 'error', code: 'not_target_machine' });
+    expect(await chatCall(target, 'chat-4', 'BBBB')).toEqual({ type: 'integration-chat-result', requestId: 'chat-4', ok: false, error: 'unknown_space', retryAfterSeconds: null });
+  }, SLOW);
+
+  it('(f) removes the connection and its routes', async () => {
     const from = target.frames.length;
     target.send({ type: 'integration-uninstall', requestId: 'remove-1', provider: 'google-chat', workspaceId: ADA });
     await target.waitFor(isType('integration-changed'), from);
@@ -374,11 +412,13 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(await chat(mention(ADA, 'm4.m4', 'still there?'))).toBe('Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again.');
   }, SLOW);
 
-  it('(f) left no token of Google in a box, in storage or in a log line, and no message text outside a box', async () => {
-    const tokens = [CODE, ACCESS_TOKEN, EVENT_TOKEN, CLIENT_SECRET, ...bearers];
-    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything'];
+  it('(g) left no token or key of Google in a frame, in storage or in a log line, and no message text outside a box', async () => {
+    const tokens = [CODE, ACCESS_TOKEN, EVENT_TOKEN, CLIENT_SECRET, CHAT_TOKEN, chatKey, ...bearers];
+    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything', POSTED];
     expect(boxes).toHaveLength(2);
     for (const box of boxes) for (const token of tokens) expect(box).not.toContain(token);
+    const frames = JSON.stringify(peers.map((peer) => peer.frames));
+    for (const token of tokens) expect(frames).not.toContain(token);
     const files = await filesUnder(join(tmp, 'state'));
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
@@ -388,7 +428,10 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(logs.length).toBeGreaterThan(0);
     for (const line of logs) for (const needle of [...tokens, ...texts]) expect(line).not.toContain(needle);
     expect(unexpectedOutbound).toEqual([]);
-    // One key set for every event, and two calls for the one sign-in.
-    expect(googleCalls).toEqual(['https://oauth2.googleapis.com/token', 'https://people.googleapis.com/v1/people/me', 'https://www.googleapis.com/oauth2/v3/certs']);
+    // Two calls for the one sign-in, one key set for every event, one token for both posts.
+    expect(googleCalls).toEqual([
+      'https://oauth2.googleapis.com/token', 'https://people.googleapis.com/v1/people/me', 'https://www.googleapis.com/oauth2/v3/certs',
+      'https://oauth2.googleapis.com/token', 'https://chat.googleapis.com/v1/spaces/AAAA/messages', 'https://chat.googleapis.com/v1/spaces/AAAA/messages',
+    ]);
   }, SLOW);
 });

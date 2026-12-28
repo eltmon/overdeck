@@ -233,6 +233,18 @@ describe('OrderBookPage', () => {
       expect(screen.getByRole('button', { name: '▸ 4 books, 2 drafts' })).toBeInTheDocument();
     });
 
+    it('counts a finished draft as a book and not as a draft (PAN-7734)', async () => {
+      fakeServer([
+        { id: 'landed', name: 'Landed', status: 'draft', finished: true },
+        { id: 'open', name: 'Open', status: 'draft' },
+      ]);
+      render(<OrderBookPage />);
+      // The finished one is first in the answer and opens last.
+      await waitFor(() => expect(bookRow('open')).toHaveAttribute('aria-current', 'true'));
+      openPanel();
+      expect(screen.getByRole('button', { name: '▸ 2 books, 1 draft' })).toBeInTheDocument();
+    });
+
     it('leaves drafts out of the line when there are none', async () => {
       fakeServer([{ id: 'active', name: 'Active book', status: 'ready' }]);
       render(<OrderBookPage />);
