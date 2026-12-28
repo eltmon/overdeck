@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7698",
   "created": "2026-12-28T00:57:19.727Z",
-  "updated": "2026-12-28T00:59:30.673Z",
+  "updated": "2026-12-28T00:59:34.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "forget-account-rows.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T00:59:30.673Z"
+    },
+    "overdue-deletion-alert": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T00:59:34.481Z"
     }
   }
 }
