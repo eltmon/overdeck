@@ -1,0 +1,654 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:59:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7712: A message wakes a settled conversation, and a merge settles only one that is really finished",
+    "updated": "2026-12-28T01:05:44.963Z"
+  },
+  "plan": {
+    "id": "pan-7712",
+    "title": "A message wakes a settled conversation, and a merge settles only one that is really finished",
+    "status": "proposed",
+    "uid": "d480a0d9-c1de-4dca-976b-aa9b69be61c3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T00:59:57Z",
+    "updated": "2026-12-28T01:05:44.963Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7712",
+        "label": "PAN-7712",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "triage",
+      "pull-requests",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator report about one rule: what settles a conversation and what wakes it. The wake, the pass, the merge rule and the row all read and write the same triage state and the same pass module, so sibling issues would edit the same files at the same time, and shipping the merge rule without the wake would hide working conversations again. More than half of the files are tests, and docs, features, changelog and codebase map each count as a subsystem.",
+      "canonicalFilename": "2026-12-28-PAN-7712-a-message-wakes-a-settled-conversation-and-a-merge-settles-only-one-that-is-really-finished.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A conversation settled by a merge or by hand stays under Settled when the operator writes in it, and the settle on merge does not look whether the conversation is really finished.",
+      "Proposal": "A message wakes any settled thread, the merge settle becomes a rule over stored facts that is asked again every minute, and the row says when and why it was settled.",
+      "NonGoals": "- No new setting, flag or environment variable, and the idle time stays 3 days.\n- No new column, table or stored settle status.\n- No new request to GitHub and no new polling of it.\n- No code taken over from T3 Code; only its rules.\n- No pin for conversations: T3's 'pinned' has no counterpart here, and a favorite does not hold a settle.\n- No change to snooze: a message to a snoozed conversation does not end the snooze.\n- No change to which pull requests are linked, by whom or how.\n- No settling or waking of agent conversations by the merge rule.\n- No change to the close-out itself, its delay or its reasons.\n- No stop, archive or interruption of a session: settling stays display only.\n- No hold of the row under keyboard focus or touch.\n- No wake for a composer command such as /compact."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An agent's or Overdeck's message wakes after its turn has run 2 minutes, not after the first tool call.",
+        "rationale": "Measured on 85 real turns; PRD D-1."
+      },
+      {
+        "summary": "An idle settle follows the same rule as the others, so a notice no longer ends it.",
+        "rationale": "The issue asks for one rule whatever settled it; PRD D-2."
+      },
+      {
+        "summary": "A delivered schedule keeps waking at delivery.",
+        "rationale": "It always starts a turn, and the docs promise it; PRD D-5."
+      },
+      {
+        "summary": "A pull request linked after it finished never counts, whatever linked it.",
+        "rationale": "The issue names the T3 rule without an exception; PRD D-8."
+      },
+      {
+        "summary": "A message in the same second as the merge counts as written after it.",
+        "rationale": "It is safer to leave a conversation open; PRD D-9."
+      },
+      {
+        "summary": "An open pull request watch of any repository holds the settle.",
+        "rationale": "The issue says a watched pull request that is open; the watch of the merged one ends by itself; PRD D-11."
+      },
+      {
+        "summary": "The Flywheel's own conversation is never settled by the merge rule.",
+        "rationale": "It works on every issue, so a merge says nothing about it, and a rule asked every minute would hide it between ticks."
+      },
+      {
+        "summary": "A deployment needs somebody when its deploy shows failed while the issue is not live.",
+        "rationale": "Not live alone is the normal wait for a restart; PRD D-15."
+      },
+      {
+        "summary": "The phone gets the text through the shared row component; its list has no Settled section today and gets none.",
+        "rationale": "The issue asks for the row text and for the wake on the phone, not for a new section."
+      }
+    ],
+    "items": [
+      {
+        "id": "message-wakes",
+        "title": "A person's message wakes the settled thread at delivery",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7712",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-groups.ts",
+            "src/lib/overdeck/conversation-wake.ts",
+            "src/lib/overdeck/conversation-triage-store.ts",
+            "src/lib/overdeck/conversation-idle-settle.ts",
+            "src/lib/agents/message-origin.ts",
+            "src/dashboard/server/services/conversation-message-door.ts",
+            "src/dashboard/server/services/conversation-idle-resurface.ts",
+            "src/dashboard/server/services/conversation-sweeps.ts",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/services/restart-recovery/shutdown-stopped.ts",
+            "src/dashboard/server/services/__tests__/conversation-idle-resurface.test.ts",
+            "src/lib/overdeck/__tests__/conversation-wake.test.ts",
+            "src/lib/overdeck/__tests__/conversation-triage-store.test.ts",
+            "src/lib/overdeck/__tests__/conversation-idle-settle.test.ts",
+            "src/lib/agents/__tests__/message-origin.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts",
+            "src/dashboard/server/__tests__/conversation-message-origin.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-message.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-wake.test.ts src/lib/overdeck/__tests__/conversation-triage-store.test.ts src/lib/overdeck/__tests__/conversation-idle-settle.test.ts src/lib/agents/__tests__/message-origin.test.ts src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts src/dashboard/server/__tests__/conversation-message-origin.test.ts src/dashboard/server/__tests__/ws-rpc-message.test.ts src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors",
+            "no new import cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "readinessReason": "Its blocks edges cover every file it shares with another item, so it never runs beside one that edits the same file.",
+          "foundationFor": [
+            "work-wakes",
+            "merge-asks-first"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7712.md: wake the messaged row and its root from withMessageOrigin, for every settle reason, and remove the old idle-only path."
+        },
+        "items": [
+          {
+            "id": "message-wakes.ac1",
+            "title": "Given a conversation that a merge settled at 18:46, when a message with the origin typed is delivered at 19:44, then settled_at and settle_reason are cleared and idle_reset_at is set in the same call; the same holds for the reasons manual and idle.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-wakes.ac2",
+            "title": "Given a conversation that a merge settled, a message sent over the socket of the phone app or over the POST route takes it out of Settled before the send is answered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-wakes.ac3",
+            "title": "Given a settled root whose handoff successor receives a typed message, the root leaves Settled too, and the server emits conversation.schedules_changed for each row that changed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-wakes.ac4",
+            "title": "Given a delivery with the origin agent or system, or a typed delivery that was refused, withMessageOrigin does not wake anything; a wake that throws leaves the delivery result unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-wakes.ac5",
+            "title": "Given a delivered schedule on a successor, the successor and its settled root both leave Settled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-wakes",
+        "title": "A minute pass wakes a thread when a message starts work there",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7712",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-wrote.ts",
+            "src/lib/overdeck/conversation-settle-pass.ts",
+            "src/lib/overdeck/message-origins.ts",
+            "src/lib/overdeck/conversation-idle-settle.ts",
+            "src/dashboard/server/services/conversation-settle-service.ts",
+            "src/dashboard/server/services/conversation-idle-settle-service.ts",
+            "src/dashboard/server/services/conversation-sweeps.ts",
+            "src/lib/overdeck/__tests__/conversation-wrote.test.ts",
+            "src/lib/overdeck/__tests__/conversation-settle-pass.test.ts",
+            "src/lib/overdeck/__tests__/message-origins.test.ts",
+            "src/lib/overdeck/__tests__/conversation-idle-settle.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-settle-service.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-idle-settle-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-wrote.test.ts src/lib/overdeck/__tests__/conversation-settle-pass.test.ts src/lib/overdeck/__tests__/message-origins.test.ts src/lib/overdeck/__tests__/conversation-idle-settle.test.ts src/dashboard/server/services/__tests__/conversation-settle-service.test.ts src/dashboard/server/services/__tests__/conversation-idle-settle-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "readinessReason": "Its blocks edges cover every file it shares with another item, so it never runs beside one that edits the same file.",
+          "foundationFor": [
+            "merge-asks-first",
+            "needs-somebody"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7712.md: answer 'did somebody write here' in one module and run the new 60 s pass that wakes by it."
+        },
+        "items": [
+          {
+            "id": "work-wakes.ac1",
+            "title": "Given a settled conversation that receives the pull request watch notice of a merge, when the turn ends after 119 s, then it stays settled; when the turn lasts 120 s, then the next pass clears the settle of its root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-wakes.ac2",
+            "title": "Given text typed into the terminal, which has no stored origin, the next pass wakes the conversation; a task notification that Claude Code wrote itself does not wake it, whatever its turn does.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-wakes.ac3",
+            "title": "Given a conversation settled by hand while a turn runs, when that turn goes on for 10 minutes without a new message, then it stays settled; a message sent before the settle does not wake it either.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-wakes.ac4",
+            "title": "Given the same database and transcripts, a pass after a restart returns the same names as a pass before it; when liveness is unknown or a transcript read throws, the pass changes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-wakes.ac5",
+            "title": "The service runs the first pass after 45 s and then every 60 s without overlap, and a second pass over unchanged transcripts opens none of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-asks-first",
+        "title": "The settle on merge asks first and asks again every minute",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7712",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-finished-prs.ts",
+            "src/lib/overdeck/conversation-working.ts",
+            "src/lib/overdeck/conversation-settle-pass.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/conversation-triage-store.ts",
+            "src/dashboard/server/services/conversation-settle-service.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/lib/overdeck/__tests__/conversation-merge-settle.test.ts",
+            "src/lib/overdeck/__tests__/conversation-settle-pass.test.ts",
+            "src/lib/overdeck/__tests__/conversation-triage-store.test.ts",
+            "src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-merge-settle.test.ts src/lib/overdeck/__tests__/conversation-settle-pass.test.ts src/lib/overdeck/__tests__/conversation-triage-store.test.ts src/lib/overdeck/__tests__/conversation-list-triage.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "readinessReason": "Its blocks edges cover every file it shares with another item, so it never runs beside one that edits the same file.",
+          "foundationFor": [
+            "needs-somebody",
+            "row-says-why"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7712.md: replace the settle on the open-to-finished change with a rule over stored facts in the pass."
+        },
+        "items": [
+          {
+            "id": "merge-asks-first.ac1",
+            "title": "Given all counted pull requests of a thread are merged or closed and nothing holds it, the pass settles the root with the reason merge and emits a list change; with one linked pull request still open, or only one that was linked after it was merged, it settles nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-asks-first.ac2",
+            "title": "Given a merge while a member works, compacts, has a background task or a live worker without a report, the pass settles nothing; after that ends, a later pass settles the root, also after a restart in between.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-asks-first.ac3",
+            "title": "Given an open question, a permission prompt, a plan approval or a pull request watch of any member, the pass settles nothing until it is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-asks-first.ac4",
+            "title": "Given a typed message in the same second as the merge or later, or an agent's message after it that started 2 minutes of work, the pass settles nothing; the watch notice of the finished pull request does not hold the settle after its turn has ended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-asks-first.ac5",
+            "title": "Given a conversation that was opened again after its merge, it stays open in every later pass until another counted pull request finishes; the merge of a handoff successor's pull request settles the root, and that of a lane does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-somebody",
+        "title": "A merge settle ends when the close-out or the deployment needs somebody",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7712",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-needs-somebody.ts",
+            "src/dashboard/server/services/deploy-progress.ts",
+            "src/dashboard/server/services/conversation-settle-service.ts",
+            "src/lib/overdeck/conversation-settle-pass.ts",
+            "src/lib/overdeck/conversation-issue-need.ts",
+            "src/lib/overdeck/worked-issues.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/server/services/__tests__/issue-needs-somebody.test.ts",
+            "src/lib/overdeck/__tests__/conversation-merge-settle.test.ts",
+            "src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-needs-somebody.test.ts src/lib/overdeck/__tests__/conversation-merge-settle.test.ts src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7712.md: derive the need of an issue once on the server, wake by it in the pass and show it on the row."
+        },
+        "items": [
+          {
+            "id": "needs-somebody.ac1",
+            "title": "Given a root settled by a merge whose issue's close-out reports needsYou, the next pass clears the settle, and the row renders 'PAN-7693 does not close by itself: <reason>.' with the details as hover text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-somebody.ac2",
+            "title": "Given an issue whose merge is not live and whose project shows a failed deploy, the row wakes and renders 'PAN-7693 is merged, but its deployment failed.'; not live without a failed deploy changes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-somebody.ac3",
+            "title": "Given the same need in the next pass or after a restart, the conversation is neither settled by the merge rule nor woken again; settled by hand, it stays settled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-somebody.ac4",
+            "title": "Given an issue service without derived state for the issue, issueNeed returns null; with it, issueNeed returns the text and the details without a request to GitHub.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-says-why",
+        "title": "A settled row says when and why, and stays under the mouse",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7712",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-list.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-triage.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-triage.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversationThreads.test.tsx",
+            "src/lib/overdeck/__tests__/conversation-list-triage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/conversation-triage.test.ts src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/mobile/__tests__/MobileConversationThreads.test.tsx"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7712.md: add settledPullRequest to the row, draw the settle text in the list and on the phone, and hold a waking row under the mouse."
+        },
+        "items": [
+          {
+            "id": "row-says-why.ac1",
+            "title": "Given a conversation that the merge of #7693 settled today at 18:46, its row renders 'Settled 18:46, #7693 merged', with #7693 as a link to the pull request and without a second badge for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-says-why.ac2",
+            "title": "Rows settled by hand, by idle time, by a closed pull request, yesterday, on an older day and in another year render the texts of the table in WI-5; the pull request named is the newest that finished at or before the settle, also when it belongs to a successor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-says-why.ac3",
+            "title": "Given the phone list, the settled row renders the same text without a link; after the conversation wakes, the row renders its relative time again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-says-why.ac4",
+            "title": "Given the mouse rests on a row under Settled, when that conversation wakes, then the row keeps its place until the mouse leaves it, and then renders in Inbox; a touch does not hold a row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-says-why.ac5",
+            "title": "Given the mouse rests on a settled row, when the user clicks Unsettle or Snooze there, then the row moves at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settle-docs",
+        "title": "The docs describe what wakes and what settles a conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T00:59:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7712",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7712.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7712.md: correct the four passages that describe the old rules and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "settle-docs.ac1",
+            "title": "features/conversations.mdx states that a message from the user wakes any settled conversation, that an agent's message does so after 2 minutes of work, every condition that holds the settle on merge, and the row texts; it no longer contains 'It happens once, at that change'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the wake module, the pass, its order of questions, its interval and its host, and a search in it for resurfaceIdleSettleAfterMessage or resurfaceActiveIdleSettles returns nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-docs.ac3",
+            "title": "The triage section of .overdeck/context/codebase/architecture.md contains the new rule, a search in it for 'settles never do' returns nothing, and npm run lint:last-verified exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-docs.ac4",
+            "title": "changelog.d/pan-7712.md contains one Improved and one Fixed entry that link issue 7712, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "message-wakes",
+        "to": "work-wakes",
+        "type": "blocks"
+      },
+      {
+        "from": "work-wakes",
+        "to": "merge-asks-first",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-asks-first",
+        "to": "needs-somebody",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-somebody",
+        "to": "row-says-why",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-asks-first",
+        "to": "row-says-why",
+        "type": "blocks"
+      },
+      {
+        "from": "message-wakes",
+        "to": "merge-asks-first",
+        "type": "blocks"
+      },
+      {
+        "from": "work-wakes",
+        "to": "needs-somebody",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
