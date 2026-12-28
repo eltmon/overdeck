@@ -74,12 +74,18 @@ describe('relay hostnames are released when devices are revoked (PAN-5490 W-7)',
 
   it('deleting the account on the account page releases every hostname of the account', async () => {
     const { env, deps, rc, alice, alice2, bob } = await setup();
+    // The deletion job replaces the ids on the released rows (PAN-7698), so look them up by label.
+    const labelOf = (deviceId: string) => rc.env.DB.prepare('SELECT label FROM mcp_hostnames WHERE device_id = ?').bind(deviceId).first<string>('label');
+    const released = (label: string | null) => rc.env.DB.prepare('SELECT released_at FROM mcp_hostnames WHERE label = ?').bind(label).first<number | null>('released_at');
+    const [first, second, other] = [await labelOf(alice.deviceId), await labelOf(alice2.deviceId), await labelOf(bob.deviceId)];
     // PAN-5888: deletion runs only from the account page's web session.
     const client = await makeAccountClient(env, deps, 'u-alice', { githubId: 100, login: 'alice' });
-    const res = await client.post('/account/delete/confirm', { confirm: 'alice' }, { ctx: fakeCtx() });
+    const ctx = fakeCtx();
+    const res = await client.post('/account/delete/confirm', { confirm: 'alice' }, { ctx });
     expect(res.status).toBe(200);
-    expect(await releasedAt(rc, alice.deviceId)).toBe(deps.now());
-    expect(await releasedAt(rc, alice2.deviceId)).toBe(deps.now());
-    expect(await releasedAt(rc, bob.deviceId)).toBeNull();
+    await ctx.drain();
+    expect(await released(first)).toBe(deps.now());
+    expect(await released(second)).toBe(deps.now());
+    expect(await released(other)).toBeNull();
   });
 });

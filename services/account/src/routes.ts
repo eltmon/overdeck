@@ -64,6 +64,8 @@ function healthz(env: Env): Response {
 
 const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
+  // No bucket: a bucket writes a row per call, and the outside check only reads (PAN-7698 D-7).
+  { method: 'GET', pattern: '/healthz/deletions', handler: async (_req, rc) => json({ ok: true, overdue: await deletion.hasOverdueDeletion(rc) }) },
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
   { method: 'POST', pattern: '/auth/confirm', handler: pkce.confirmSignIn, bucket: 'auth-confirm' },
   { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
