@@ -156,8 +156,20 @@
       "planAtPickup": true,
       "addedAt": "2026-12-28T01:18:29.978Z",
       "addedBy": "planning-pan-7672"
+    },
+    {
+      "issue": "PAN-7719",
+      "lane": "A",
+      "order": 14,
+      "prereqs": [
+        "PAN-7718"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:36.445Z",
+      "addedBy": "planning-pan-7672"
     }
   ],
   "createdAt": "2026-12-27T22:36:45.048Z",
-  "updatedAt": "2026-12-28T01:18:29.978Z"
+  "updatedAt": "2026-12-28T01:18:36.445Z"
 }
