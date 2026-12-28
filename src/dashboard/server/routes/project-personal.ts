@@ -1,20 +1,30 @@
 /**
- * PAN-7679: the operator's stars and last use of the registered projects, and which projects visible pages name.
+ * PAN-7679, PAN-7684: the operator's stars, last use, tags and sleep of the registered projects, their saved filters,
+ * and which projects visible pages name.
  *
  * - `GET /api/registered-projects/personal` (`read:state`)
  * - `POST /api/registered-projects/personal/star` (`approve`), body `{ key, starred }`; 404 for a key that is not registered.
  * - `POST /api/registered-projects/personal/open` (`approve`), body `{ page, seq, projects, used }`: a page's note of the
  *   projects it names, and of those a person used since its note before. Keys that are not registered are dropped.
+ * - `POST /api/registered-projects/personal/change` (`approve`), body `{ keys, change }`: one change to several projects.
+ *   Keys that are not registered are dropped. The answer also has `changed`, the keys that differ now.
+ * - `POST /api/registered-projects/personal/filters` (`approve`), body `{ save }` or `{ remove: id }`.
  *
- * All answer `{ stars, lastUsed, open }`, by registry key and for registered projects only. A conversation agent's
+ * All answer a `ProjectPersonalBody`, by registry key and for registered projects only. A conversation agent's
  * token holds `approve` too, so a write also asks for a person's credential: a dashboard session, a paired device or a
  * paired phone. No route here asks another host for anything, and none counts as a page opening (`page-open.ts`),
  * which would wake the GitHub reader.
  */
+import {
+  MAX_FILTER_NAME_LENGTH, PROJECT_FILTER_CONDITIONS, type ProjectChange, type ProjectFilterCondition, type SavedProjectFilter,
+} from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
-import { listProjectPersonal, noteProjectsUsed, setProjectStar } from '../../../lib/overdeck/project-personal.js';
+import {
+  changeProjects, listProjectFilters, listProjectPersonal, listProjectTags, noteProjectsUsed, projectTagOf, removeProjectFilter,
+  saveProjectFilter, setProjectStar,
+} from '../../../lib/overdeck/project-personal.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
@@ -30,6 +40,11 @@ export interface ProjectPersonalBody {
   lastUsed: Record<string, number>;
   /** Registry keys of the projects that a visible page names. */
   open: string[];
+  /** Registry key → server time since when it is asleep, in ms. */
+  asleep: Record<string, number>;
+  /** Registry key → its tags. */
+  tags: Record<string, string[]>;
+  filters: SavedProjectFilter[];
 }
 
 function registeredKeys(): Set<string> {
@@ -42,6 +57,9 @@ function personalBody(registered: ReadonlySet<string>): ProjectPersonalBody {
     stars: rows.filter((row) => row.starredAtMs !== null).map((row) => row.key),
     lastUsed: Object.fromEntries(rows.flatMap((row) => (row.lastUsedAtMs === null ? [] : [[row.key, row.lastUsedAtMs]]))),
     open: listOpenProjects(Date.now()).map((project) => project.key).filter((key) => registered.has(key)),
+    asleep: Object.fromEntries(rows.flatMap((row) => (row.asleepAtMs === null ? [] : [[row.key, row.asleepAtMs]]))),
+    tags: Object.fromEntries([...listProjectTags()].filter(([key]) => registered.has(key))),
+    filters: listProjectFilters(),
   };
 }
 
@@ -64,6 +82,31 @@ export function parseObject(text: string): Record<string, unknown> {
 
 const MAX_PAGE_ID_LENGTH = 64;
 const MAX_OPEN_PROJECTS = 20;
+const MAX_CHANGED_PROJECTS = 1000;
+const MAX_FILTER_TAGS = 20;
+const MAX_FILTER_TEXT_LENGTH = 200;
+
+function changeOf(value: unknown): ProjectChange | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { kind, tag: rawTag } = value as Record<string, unknown>;
+  if (kind === 'star' || kind === 'unstar' || kind === 'sleep' || kind === 'wake') return { kind };
+  if (kind !== 'tag' && kind !== 'untag') return null;
+  const tag = projectTagOf(rawTag);
+  return tag === null ? null : { kind, tag };
+}
+
+function filterOf(value: unknown): Omit<SavedProjectFilter, 'id'> | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { name: rawName, condition, tags: rawTags, text } = value as Record<string, unknown>;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  if (name.length < 1 || name.length > MAX_FILTER_NAME_LENGTH) return null;
+  if (condition !== null && !PROJECT_FILTER_CONDITIONS.includes(condition as ProjectFilterCondition)) return null;
+  if (!Array.isArray(rawTags) || rawTags.length > MAX_FILTER_TAGS) return null;
+  const tags = rawTags.flatMap((tag) => projectTagOf(tag) ?? []);
+  if (tags.length < rawTags.length) return null;
+  if (typeof text !== 'string' || text.length > MAX_FILTER_TEXT_LENGTH) return null;
+  return { name, condition: condition as ProjectFilterCondition | null, tags, text };
+}
 
 interface OpenBody {
   page: string;
@@ -125,4 +168,45 @@ const openRoute = HttpRouter.add(
   })),
 );
 
-export const projectPersonalRouteLayer = Layer.mergeAll(readRoute, starRoute, openRoute);
+const changeRoute = HttpRouter.add(
+  'POST',
+  '/api/registered-projects/personal/change',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refusal = refuseUnlessPerson(request);
+    if (refusal) return refusal;
+    const { keys, change: rawChange } = parseObject(yield* request.text);
+    const change = changeOf(rawChange);
+    if (!change || !Array.isArray(keys) || keys.length < 1 || keys.length > MAX_CHANGED_PROJECTS) {
+      return jsonResponse({ error: 'The change needs keys (1 to 1000) and a change; a tag has 1 to 40 characters and no comma' }, { status: 400 });
+    }
+    const registered = registeredKeys();
+    const known = keys.filter((key): key is string => typeof key === 'string' && registered.has(key));
+    if (known.length === 0) return jsonResponse({ error: 'None of these projects is registered' }, { status: 400 });
+    const changed = changeProjects(known, change, Date.now());
+    return jsonResponse({ ...personalBody(registered), changed });
+  })),
+);
+
+const filtersRoute = HttpRouter.add(
+  'POST',
+  '/api/registered-projects/personal/filters',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refusal = refuseUnlessPerson(request);
+    if (refusal) return refusal;
+    const { save, remove } = parseObject(yield* request.text);
+    if (typeof remove === 'string' && save === undefined) {
+      removeProjectFilter(remove);
+      return jsonResponse(personalBody(registeredKeys()));
+    }
+    const filter = filterOf(save);
+    if (!filter || remove !== undefined) {
+      return jsonResponse({ error: 'A saved filter needs a name (1 to 60 characters), a condition, tags and text' }, { status: 400 });
+    }
+    if (!saveProjectFilter(filter, Date.now())) return jsonResponse({ error: 'Remove a saved filter first' }, { status: 400 });
+    return jsonResponse(personalBody(registeredKeys()));
+  })),
+);
+
+export const projectPersonalRouteLayer = Layer.mergeAll(readRoute, starRoute, openRoute, changeRoute, filtersRoute);

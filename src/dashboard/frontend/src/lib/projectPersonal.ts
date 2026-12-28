@@ -1,8 +1,10 @@
 /**
- * PAN-7679: the operator's starred and last used projects, by registry key
+ * PAN-7679, PAN-7684: the operator's starred, last used, tagged and sleeping
+ * projects, by registry key, and their saved filters
  * (`GET /api/registered-projects/personal`). Another tab's change shows when
  * this page is shown again and when a list opens; nothing polls.
  */
+import type { SavedProjectFilter } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -15,12 +17,16 @@ export interface ProjectPersonalBody {
   lastUsed: Record<string, number>;
   /** Projects that a visible page names. */
   open: string[];
+  /** Registry key → server time since when it is asleep, in ms. */
+  asleep: Record<string, number>;
+  tags: Record<string, string[]>;
+  filters: SavedProjectFilter[];
 }
 
 export const PROJECT_PERSONAL_QUERY_KEY = ['project-personal'] as const;
 const STAR_MUTATION_KEY = ['project-star'] as const;
 
-const NOTHING: ProjectPersonalBody = { stars: [], lastUsed: {}, open: [] };
+const NOTHING: ProjectPersonalBody = { stars: [], lastUsed: {}, open: [], asleep: {}, tags: {}, filters: [] };
 
 export class ProjectPersonalError extends Error {
   constructor(readonly status: number) {
@@ -38,7 +44,15 @@ export async function readProjectPersonalBody(res: Response): Promise<ProjectPer
   if (!res.ok) throw new ProjectPersonalError(res.status);
   const body = await res.json() as Partial<ProjectPersonalBody> | null;
   if (!Array.isArray(body?.stars) || !body.lastUsed || !Array.isArray(body.open)) throw new Error('Invalid stars and last use response');
-  return { stars: body.stars, lastUsed: body.lastUsed, open: body.open };
+  return {
+    stars: body.stars,
+    lastUsed: body.lastUsed,
+    open: body.open,
+    // A phone app can be newer than its server, which then answers without these.
+    asleep: body.asleep ?? {},
+    tags: body.tags ?? {},
+    filters: body.filters ?? [],
+  };
 }
 
 function starsBeingSaved(queryClient: QueryClient): number {
@@ -59,6 +73,9 @@ export function applyProjectPersonal(queryClient: QueryClient, body: ProjectPers
 export interface ProjectPersonal {
   stars: ReadonlySet<string>;
   lastUsed: Readonly<Record<string, number>>;
+  asleep: Readonly<Record<string, number>>;
+  tags: Readonly<Record<string, readonly string[]>>;
+  filters: readonly SavedProjectFilter[];
   /** The first read answered or failed. */
   settled: boolean;
   /** False for a row that is not a registered project, and for every row when the server refuses this page. */
@@ -82,12 +99,15 @@ export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
     networkMode: 'always',
   });
   const { data: registered } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
-  const { stars, lastUsed } = data ?? NOTHING;
+  const { stars, lastUsed, asleep, tags, filters } = data ?? NOTHING;
   const registeredKeys = new Set((registered ?? []).map((project) => project.key));
   const available = !isPending && !isPersonalRefusal(error);
   return {
     stars: new Set(stars),
     lastUsed,
+    asleep,
+    tags,
+    filters,
     settled: !isPending,
     canStar: (key) => available && registeredKeys.has(key),
   };
