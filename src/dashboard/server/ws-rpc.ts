@@ -20,7 +20,7 @@ import { EventStoreService } from './services/domain-services.js';
 import { ReadModelService } from './read-model.js';
 import { TerminalService } from './services/terminal-service.js';
 import { streamAgentOutput } from './services/agent-output-stream.js';
-import { validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
+import { issueBelongsToProject, validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
 import type { LegacyConversation } from '../../lib/overdeck/conversations.js';
 import type { ParseResult } from './services/conversation-service.js';
 import {
