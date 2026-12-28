@@ -10,7 +10,10 @@ import {
   OVERDECK_MCP_INSTRUCTIONS,
   overdeckInstructionsBlock,
 } from '../../../../src/lib/mcp/agent-instructions.js';
+import { HUMAN_CONTROL_MESSAGE } from '../../../../src/lib/browser/agent-sessions.js';
+import { BrowserControlBusyError } from '../../../../src/lib/browser/tab-control.js';
 import { ALL_TOOLS } from '../../../../src/lib/mcp/server.js';
+import { SIGN_IN_TOOLS } from '../../../../src/lib/mcp/tools-sign-in.js';
 
 const CLI_COMMANDS = [
   'pan worker run',
@@ -25,6 +28,7 @@ const CLI_COMMANDS = [
   'pan lane start',
   'pan lane wait',
   'pan conversations link-pr',
+  'pan browser sign-in',
   'pan skills list',
   'pan skills add self --pack',
 ];
@@ -72,6 +76,24 @@ describe('agent-instructions (PAN-4935 W-1)', () => {
     expect(OVERDECK_CLI_INSTRUCTIONS).toContain('`pan skills list`');
     expect(OVERDECK_CLI_INSTRUCTIONS).toContain('`pan skills add self --pack <id>`');
     expect(INSTRUCTION_TOOL_NAMES).toEqual(expect.arrayContaining(['list_skill_packs', 'add_skills']));
+  });
+
+  it('both blocks, the browser refusals and the pan-browser skill lead to the sign-in request (PAN-7797)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const skill = readFileSync(join(process.cwd(), 'sync-sources/skills/pan-browser/SKILL.md'), 'utf8');
+    const texts: Array<[string, string]> = [
+      [OVERDECK_MCP_INSTRUCTIONS, 'request_sign_in'],
+      [OVERDECK_CLI_INSTRUCTIONS, 'pan browser sign-in'],
+      [skill, 'pan browser sign-in'],
+      [HUMAN_CONTROL_MESSAGE, 'request_sign_in'],
+      [new BrowserControlBusyError({ tabId: 't' }).message, 'request_sign_in'],
+      [SIGN_IN_TOOLS.map((tool) => tool.description).join(' '), 'request_sign_in'],
+    ];
+    for (const [text, way] of texts) {
+      expect(text).toContain(way);
+      expect(text).not.toMatch(/take control\b(?! of it)|\bpress Web\b|\bclick Web\b|\*\*Web\*\*/i);
+    }
   });
 
   it('overdeckInstructionsBlock picks the block by the overdeckMcp flag', () => {

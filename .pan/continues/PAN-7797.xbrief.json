@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-7797",
+  "created": "2026-12-28T16:05:10.698Z",
+  "updated": "2026-12-28T16:37:54.388Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sign-in-request": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:05:10.698Z",
+      "doneAt": "2026-12-28T16:07:40.800Z"
+    },
+    "sign-in-request.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:07:40.800Z"
+    },
+    "sign-in-request.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:07:40.800Z"
+    },
+    "sign-in-request.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:07:40.800Z"
+    },
+    "sign-in-request.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:07:40.800Z"
+    },
+    "sign-in-watch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:07:41.380Z",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "sign-in-watch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "sign-in-watch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "sign-in-watch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "sign-in-watch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "sign-in-watch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:14:09.240Z"
+    },
+    "agent-side": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:14:10.337Z",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "agent-side.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "agent-side.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "agent-side.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "agent-side.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "agent-side.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:19:09.004Z"
+    },
+    "button-and-screen": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:19:10.417Z",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "button-and-screen.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "button-and-screen.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "button-and-screen.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "button-and-screen.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "button-and-screen.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:24:04.419Z"
+    },
+    "simple-issue-tabs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:24:05.275Z",
+      "doneAt": "2026-12-28T16:25:01.978Z"
+    },
+    "simple-issue-tabs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:25:01.978Z"
+    },
+    "simple-issue-tabs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:25:01.978Z"
+    },
+    "simple-issue-tabs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:25:01.978Z"
+    },
+    "real-browser-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7797",
+      "claimedAt": "2026-12-28T16:25:02.495Z",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    },
+    "real-browser-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    },
+    "real-browser-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    },
+    "real-browser-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    },
+    "real-browser-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    },
+    "real-browser-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:37:54.387Z"
+    }
+  }
+}

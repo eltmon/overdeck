@@ -47,6 +47,7 @@ import { PR_LINK_TOOLS, PR_WAIT_TOOLS, PR_WATCH_TOOLS } from './tools-pr.js';
 import { READ_TOOLS } from './tools-read.js';
 import { SCHEDULE_TOOLS } from './tools-schedule.js';
 import { SELF_TOOLS } from './tools-self.js';
+import { SIGN_IN_TOOLS } from './tools-sign-in.js';
 import { SKILL_PACK_TOOLS } from './tools-skill-packs.js';
 import { WRITE_TOOLS } from './tools-write.js';
 
@@ -61,7 +62,7 @@ const MCP_SERVER_VERSION = '0.0.0';
 export const MCP_DEFAULT_SCOPES = ['read:state', 'read:conversations', 'operate'] as const;
 
 /** Every tool, in tools/list order. Exported so tests compare against it. */
-export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...BOT_TASK_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SELF_TOOLS, ...PR_WATCH_TOOLS, ...PR_WAIT_TOOLS, ...DELEGATE_TOOLS, ...LANE_TOOLS, ...ORDER_TOOLS, ...SKILL_PACK_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...BROWSER_EXTENSION_TOOLS];
+export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...BOT_TASK_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SELF_TOOLS, ...PR_WATCH_TOOLS, ...PR_WAIT_TOOLS, ...DELEGATE_TOOLS, ...LANE_TOOLS, ...ORDER_TOOLS, ...SKILL_PACK_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...BROWSER_EXTENSION_TOOLS, ...SIGN_IN_TOOLS];
 
 /**
  * The tools a caller may list and call: its scopes cover the tool's scope, agent-only tools need

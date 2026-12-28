@@ -25,6 +25,7 @@ import { useBusyText } from '../../lib/useBusyText';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
 import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { SimpleActivityFeed } from './SimpleActivityFeed';
+import { SimpleBrowserTabs } from './SimpleBrowserTabs';
 import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
 import { SimpleTerminalExcerpt } from './SimpleTerminalExcerpt';
 import { ModeToggle, PrimaryButton, QuietButton, StatusCard, StepsTrack } from './parts';
@@ -152,6 +153,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
         </div>
 
         <IssueFlywheelAsks issueId={d.issue.identifier} className="mt-4" />
+        <SimpleBrowserTabs issueId={d.issue.identifier} />
 
         <StepsTrack state={d.display.state} pipelineState={d.pipelineState} />
 

@@ -14,7 +14,7 @@ import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
 import { membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
-import { getUpdateManager } from './updates.js';
+import { getUpdateManager, peekNewerVersion } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
 import { jsonResponse } from '../../http-helpers.js';
 import {
@@ -59,7 +59,8 @@ const getVersionRoute = HttpRouter.add(
     } catch {
       // supervisor module not available in this build — benign
     }
-    return jsonResponse({ version, isDev: overdeckDevMode, supervisorUrl });
+    const newerVersion = await peekNewerVersion().catch(() => null); // PAN-7787
+    return jsonResponse({ version, isDev: overdeckDevMode, supervisorUrl, newerVersion });
   }),
 );
 

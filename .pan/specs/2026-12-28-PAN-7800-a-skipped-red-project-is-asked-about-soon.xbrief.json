@@ -1,0 +1,182 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T16:16:07Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7800: A failing project that the first CI pass skipped is confirmed only 15 minutes later"
+  },
+  "plan": {
+    "id": "pan-7800",
+    "title": "A failing project that the first CI pass skipped is confirmed only 15 minutes later",
+    "status": "running",
+    "uid": "126408f4-a3c8-409f-a034-8b2e385cda7e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T16:16:07Z",
+    "updated": "2026-12-28T16:16:07Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7800",
+        "label": "PAN-7800",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The first CI pass asks about a project only when the pulse has named the commit of its main. A project that is not named yet is skipped, and the next pass comes 15 minutes later. Until then its last known red is shown in gray, although the pulse often names its main seconds after the pass. The same holds for a project on an open page without a confirmed state.",
+      "Proposal": "The pass remembers which projects it skipped for this reason. When the local GitHub state says that such a repository changed and its main is known now, the projects that somebody waits for are filled at once, all of one answer in one pass, so they share a question.",
+      "NonGoals": "- No new timer, no polling and no question of its own for the commit of main: the pulse names it.\n- No change of the limit, and still at most 3 questions about failing projects that pass a full one.\n- A skipped project that nobody waits for (quiet and passing) keeps waiting for the next pass.\n- No setting and no flag."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "named",
+        "title": "A skipped project that somebody waits for is filled when the pulse names its main",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:16:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7800",
+          "files_scope": [
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts src/lib/github-state/__tests__/reader.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/project-ci-fill.ts: lookAt tells a branch that nobody named from one that did not move. fillAllProjectCi hands such a project to onUnnamed. startProjectCiRefill keeps their keys and, from the first one on, listens to onChange of the local state. A change that names the main of kept ones fills those with waitsFor other than null in one pass, as a look of its own (not in the lane of a person, not in the event of a ticket), and forgets all that were named. stop ends the listening."
+        },
+        "items": [
+          {
+            "id": "named.ac1",
+            "title": "Given a failing project whose main was not named at the first pass, when the pulse names it, then its CI is asked about at once and not 15 minutes later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac2",
+            "title": "Given several such projects in one answer of the pulse, when they are filled, then they share one question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac3",
+            "title": "Given a full limit, when more than 30 failing projects are named late, then at most 3 questions about failing projects pass it in the start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac4",
+            "title": "Given a skipped project that was passing and that no page shows, also one with work, when its main is named, then nothing is asked before the next pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac5",
+            "title": "Given the pulse names main while a person opens another project or while the work of a ticket runs, when the skipped ones are filled, then their questions are looks under the limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac6",
+            "title": "Given a project that was filled this way, when its repository changes again, then no further question comes from it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac7",
+            "title": "Given the commit of main is the same as before the start, when the pulse confirms it, then the listeners are told",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say when a skipped project is asked about",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:16:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7800",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7800.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md and changelog.d/pan-7800.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the CI of the projects after a start, then it says that a skipped one is asked about when the pulse names its main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7800.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "named",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -28,7 +28,7 @@ export const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 export const ACTION_TIMELINE_LIMIT = 50;
 
 export const HUMAN_CONTROL_MESSAGE =
-  'A person controls this tab. Ask them to click Release control in the browser pane, or open your own tab with browser_open.';
+  'A person controls this tab. If the page needs a sign-in, call request_sign_in. Else ask them to click Release control in the browser pane, or open your own tab with browser_open.';
 export const NO_TAB_MESSAGE = 'No browser tab is open for you. Call browser_open.';
 
 /** One tab as the session rules see it. */
@@ -49,6 +49,8 @@ export interface AgentSessionsHost {
   readonly atTabLimit: () => Promise<boolean>;
   /** PAN-6043 D-17: an agent's claim on a tab ended (release, close, idle sweep). */
   readonly claimEnded?: (tabId: string, agentId: string) => void;
+  /** PAN-7797: a pending sign-in needs the tab, so it is not closed for being idle. */
+  readonly held?: (tabId: string) => boolean;
 }
 
 interface Claim {
@@ -163,7 +165,7 @@ export class AgentSessions {
     for (const record of this.agents.values()) {
       for (const tabId of record.tabsOpened) {
         const usedAt = record.usedAt.get(tabId) ?? 0;
-        if (usedAt <= cutoff && (viewers.get(tabId) ?? 0) === 0 && viewers.has(tabId) && !this.reclaiming.has(tabId)) {
+        if (usedAt <= cutoff && (viewers.get(tabId) ?? 0) === 0 && viewers.has(tabId) && !this.reclaiming.has(tabId) && !this.host.held?.(tabId)) {
           idle.push({ tabId, usedAt });
         }
       }
@@ -311,6 +313,8 @@ export class AgentSessions {
     const cutoff = this.now() - AGENT_TAB_IDLE_MS;
     for (const [agentId, record] of this.agents) {
       for (const tabId of [...record.tabsOpened]) {
+        // The wait for a person is not idle time: after it the agent has the full 30 minutes to come back.
+        if (this.host.held?.(tabId)) record.usedAt.set(tabId, this.now());
         if (!viewers.has(tabId)) {
           this.forgetTab(tabId);
           continue;

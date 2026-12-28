@@ -17,6 +17,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  agentRequestAskers,
   agentRequestDecisions,
   type AgentRequestRow,
   type ConversationPendingInputRow,
@@ -130,11 +131,13 @@ export function withPendingAgentRequests<C extends { name: string; pendingInputC
   const kindsByOwner = new Map<string, Set<string>>();
   for (const decision of requests) {
     const request = decision.agentRequest;
-    if (!request || request.agentKind !== 'conversation') continue;
-    const kind = request.kind === 'secret' ? 'secretRequest' : 'machineLink';
-    const set = kindsByOwner.get(request.agentId) ?? new Set<string>();
-    set.add(kind);
-    kindsByOwner.set(request.agentId, set);
+    if (!request) continue;
+    for (const asker of agentRequestAskers(request)) {
+      if (asker.agentKind !== 'conversation') continue;
+      const set = kindsByOwner.get(asker.agentId) ?? new Set<string>();
+      for (const kind of decision.kinds) set.add(kind);
+      kindsByOwner.set(asker.agentId, set);
+    }
   }
   return conversations.map((conversation) => {
     const added = kindsByOwner.get(conversation.name);

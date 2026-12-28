@@ -9,6 +9,7 @@ import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
 import { useIssueListFacts } from '../../lib/issueListFacts';
 import { useProjectLists, type LeftList } from '../../lib/leftLists';
+import { stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useDashboardStore } from '../../lib/store';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useUsageLimitHoldIndex } from '../../lib/useUsageLimitHoldEntry';
@@ -29,6 +30,9 @@ export interface ListTabFacts {
   needsYou: number;
   working: number;
 }
+
+/** PAN-7795: no dot until every source has answered; a blue one would say that nobody is needed. */
+const NO_DOT = { needsYou: 0, working: 0 };
 
 const NO_FEATURES: ProjectFeature[] = [];
 const NO_PROJECTS: RegisteredProject[] = [];
@@ -54,6 +58,7 @@ export function useConversationTabFacts(selectedProject: string | null): ListTab
   const awaitingPermission = useDashboardStore((state) => state.conversationsAwaitingPermissionByName);
   const compacting = useDashboardStore((state) => state.conversationsCompactingByName);
   const held = useUsageLimitHoldIndex();
+  const reading = stillReading(useNeedsYouGaps());
   const listed = shown.filter((node) => ['needsYou', 'inbox'].includes(sectionOf(node, now)));
   const kinds = listed.map((node) => [node, ...node.descendants].map(({ conv }) => resolveConversationStatus({
     ...conv,
@@ -63,8 +68,10 @@ export function useConversationTabFacts(selectedProject: string | null): ListTab
     offlineLinked: false, // decides only between rows that neither work nor need anyone
     nowMs: now,
   }).kind));
+  const count = selectedProject === null ? null : listed.length;
+  if (reading) return { count, ...NO_DOT };
   return {
-    count: selectedProject === null ? null : listed.length,
+    count,
     needsYou: listed.filter((node, index) => groupNeedsYou(node) || kinds[index]!.includes('needs-you')).length,
     working: kinds.filter((group) => group.includes('live')).length,
   };
@@ -73,10 +80,13 @@ export function useConversationTabFacts(selectedProject: string | null): ListTab
 export function useIssueTabFacts(selectedProject: string | null): ListTabFacts {
   const { selectedProjectData, visibleFeatures } = useProjectScope(selectedProject, undefined, { poll: false });
   const facts = useIssueListFacts(selectedProjectData ? visibleFeatures : NO_FEATURES);
+  const reading = stillReading(useNeedsYouGaps());
   // PAN-7251: no zero while the list may miss issues.
   const unread = facts.length === 0 && selectedProjectData?.scan !== undefined && !selectedProjectData.keptAt;
+  const count = !selectedProjectData ? null : unread ? '–' : facts.length;
+  if (reading) return { count, ...NO_DOT };
   return {
-    count: !selectedProjectData ? null : unread ? '–' : facts.length,
+    count,
     needsYou: facts.filter((fact) => fact.needsYou).length,
     working: facts.filter((fact) => fact.working).length,
   };

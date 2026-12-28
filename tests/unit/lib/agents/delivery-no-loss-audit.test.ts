@@ -54,6 +54,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
   // PAN-7201: the operator's answer to an agent's question; a failed delivery opens the question again.
   'dashboard/server/services/agent-questions.ts|const result = await deliverAgentMessage(asker.id, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
+  // PAN-7797: the result of a sign-in that the agent does not wait for; a failed delivery is logged, and sign_in_wait still answers it.
+  'dashboard/server/services/sign-ins.ts|await messageAgent(request.agentId, text, \'sign-in\', { dedupKey: request.id });',
   // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.
   'dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);',
   // PAN-5342: Resume all on the shutdown offer resumes each agent the drain

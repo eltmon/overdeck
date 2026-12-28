@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { useDashboardStore } from '../../../lib/store';
 import { NoTickets, TicketsBeingRead } from '../TicketsBeingRead';
-import { ticketsBeingReadWords } from '../ticketsBeingRead';
+import { ticketsBeingReadWords } from '../useTicketsBeingRead';
 
 const big: Reading = { repository: 'acme/shop', prefix: 'SHOP', projectKeys: ['shop'], read: 1_684, total: 3_000 };
 const small: Reading = { repository: 'acme/web', prefix: 'WEB', projectKeys: ['web', 'site'], read: 300, total: 450 };

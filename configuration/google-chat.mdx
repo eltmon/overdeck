@@ -1,0 +1,180 @@
+---
+title: "Google Chat"
+description: "Connect Google Chat to start issues, ask questions and follow the work from a space, a thread or a direct message."
+---
+
+# Google Chat
+
+When you connect your Google account, you and the people you allow can mention Overdeck in a Google Chat space or send it a direct message, and the work runs on your machine. Overdeck answers in the thread and posts the pull request.
+
+A connection belongs to one person, not to a company. A personal Google account is enough to use a published app. If your account belongs to a company or school, its administrator can restrict which Chat apps you may use.
+
+## Connect
+
+<Note>
+overdeck.ai does not offer the Google Chat app yet. Until it does, **Connect Google Chat** and `pan integrations install --provider google-chat` answer "overdeck.ai does not offer the Google Chat app yet" and change nothing on your machine.
+</Note>
+
+Press **Settings → Anywhere → Integrations → Connect Google Chat**, or run:
+
+```bash
+pan integrations install --provider google-chat
+```
+
+The panel opens the link in a new tab; the command prints a link to open in a browser. The link works once and expires after 15 minutes. This machine must be signed in to overdeck.ai (`pan account login`).
+
+The link first checks that the browser belongs to the same overdeck.ai account as this machine, and then opens Google's sign-in. Finish it in that same browser. Google tells Overdeck only who you are.
+
+The machine you connect from receives the messages. Other machines of your account show the connection and can edit its allowlist, but only that machine runs work.
+
+**Starting a connect turns on Google Chat requests on this machine.** As soon as Overdeck has the link, it sets `integrations.google_chat.delegation: true` in `~/.overdeck/config.yaml`. That is also true for a reconnect, when you had set the value to `false` by hand, and when nobody finishes the link. Your comments and other settings in the file stay as they are. If the file has an error, Overdeck says what is wrong and gives you no link.
+
+Then add Overdeck to the spaces where people should use it. In Google Chat, click the space's name, then **Apps & integrations → Add apps**, and choose Overdeck. Mention `@Overdeck` there once: Overdeck knows a space, and the people in it, only after the first mention.
+
+## Who can ask
+
+You can always ask, because you are the connected person. Anyone else must be on the connection's allowlist, because a request starts an agent on your machine.
+
+- **Add people:** in the panel, open **Add people** on the Google Chat connection and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. The list holds the people of the spaces where Overdeck was used.
+- **Somebody is missing:** mention Overdeck in a space with them, then open the list again. The list starts with the spaces used last and can be cut off when there are many.
+- **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The connected person cannot be removed.
+- **Limit:** the allowlist holds at most 200 people besides you.
+- **Where the list loads:** only on the machine that receives the messages.
+
+If you also have a Linear or Slack installation, add `--provider google-chat` or `--workspace <id-or-name>` to the `pan integrations` commands. When two have the same name, Overdeck lists both and changes neither.
+
+Someone who is not on the allowlist gets an answer that says so, and nothing runs. An external member of a space that belongs to a work account cannot use apps there, so Overdeck does not hear them.
+
+### Whose machine does the work
+
+- **Someone with a connection of their own** always works on their own machine, also in a space where you have allowed them.
+- **A space belongs to one connection:** that of the first connected person who mentions Overdeck there. It stays theirs until they disconnect or Overdeck is removed from the space. Allowed people without a connection work on that person's machine.
+- **Direct messages of an allowed person without a connection** work after they have mentioned Overdeck in one of your spaces once.
+
+## Ask for work
+
+Mention `@Overdeck` in a space, or send it a direct message:
+
+| You write | Overdeck does |
+| --- | --- |
+| `@Overdeck fix PAN-123` | Starts the issue as `pan start PAN-123 --plan auto` does. It resumes a stopped agent, and passes your message to one that already runs. A GitHub or Linear issue link works too. |
+| `@Overdeck why is the build slow in web?` | Opens a conversation in the project `web` and posts its answer in the thread. |
+| A mention in a thread where Overdeck works | Passes the message to the issue's agent, or to the thread's conversation. |
+| "thanks", "ok" | Starts nothing. In a thread without work, Overdeck answers how to ask. |
+
+A message that names two issues starts none; name one per thread. Overdeck does not start a closed issue, or one whose agent is held.
+
+Overdeck posts the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive.
+
+### What Overdeck hears
+
+In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background.
+
+In direct messages, no mention is needed. Overdeck adds a new message to the work of your last one for 2 hours. To start something else, begin with the project, for example "web: why is CI red?", or name another issue.
+
+## How Overdeck finds the project
+
+Overdeck uses the first of these that fits:
+
+1. The issue you name: the project that owns its prefix or repository.
+2. A project you name by its key or name, after "in", "project" or "repo", or at the start of the message before ":" or ",".
+3. The space's default project.
+4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Everybody in the space can read the names. Only the person who asked can choose.
+
+### Space defaults
+
+A space default saves the question in a space that is always about one project.
+
+On the machine that receives the messages, open **Settings → Anywhere → Integrations** and press **Space defaults** on the Google Chat connection. Choose a project next to a space; **Ask in the thread** removes the default. On another machine the panel says which machine keeps the defaults. In a terminal:
+
+```bash
+pan integrations space-defaults               # every space with its default
+pan integrations space-defaults Team site     # by the space's name or id
+pan integrations space-defaults Team --clear
+```
+
+**Example.** Your team talks about the website in the space `Team`, and the project's key is `site`. Choose the project next to `Team`. Overdeck saves this in `~/.overdeck/config.yaml`:
+
+```yaml
+integrations:
+  google_chat:
+    delegation: true
+    space_projects:
+      "AAAAbcd1234": "site"   # the id of Team
+```
+
+Now "@Overdeck why is the home page slow?" in `Team` goes to `site` without a question. "@Overdeck in krux, why is the login slow?" in the same space still goes to `krux`, because a project you name comes first.
+
+An entry whose space is not in the list shows by its id. It belongs to a direct message, a space Overdeck has left or another connection. You can change or clear it there.
+
+## Questions and approvals
+
+When work that you started from Google Chat stops at a question or needs a permission, Overdeck sends you a card. It goes to your direct messages with Overdeck. If you have none, it appears in the thread, where only you can see it. The thread in a space gets at most one short line for each agent or conversation, never the question or the command.
+
+- **A question:** click an answer, or write your own in the text field and click **Send my answer**.
+- **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request.
+- **A reply to a card answers nothing.** Answer on the card itself.
+
+Only the person who started the work can answer, and only while they are allowed. If you only join an agent that already runs, its questions do not come to you.
+
+Some requests need the dashboard:
+
+- A request that is too long for the card, or in which Overdeck hid a secret, offers only **Deny**. Open it in Overdeck to allow it.
+- A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
+- Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only.
+
+You can always answer in the dashboard. The card then loses its buttons.
+
+## Stop
+
+Write "stop" and nothing else: `@Overdeck stop` in the thread, or `stop` in a direct message. In a direct message outside a thread, Overdeck stops the newest work that runs.
+
+- **An issue that this thread started:** its agent stops. Its workspace and branch are kept.
+- **An issue that this thread only joined:** the thread stops following it, and the agent keeps running.
+- **A conversation:** it stops.
+
+## When your machine is offline
+
+overdeck.ai holds a message for up to 24 hours, says so in the thread and sends it when your machine connects again. After 24 hours the message is dropped; ask again.
+
+Connecting, editing the allowlist, and listing people and spaces need a connection to overdeck.ai. Recorded requests still show offline, because they are on your machine.
+
+If Overdeck restarts while it waits for your answer about the project, it no longer has your message and asks you to mention it again.
+
+## Turn it off
+
+**Turn requests off and keep the connection.** Set the value to `false` on the machine that receives the messages:
+
+```yaml
+# ~/.overdeck/config.yaml
+integrations:
+  google_chat:
+    delegation: false
+```
+
+Your machine then records each request, starts nothing and says so in the thread. The panel and `pan integrations list` show the recorded requests. Starting a connect or a reconnect from this machine sets the value to `true` again.
+
+Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Google Chat requests let other people start agents on your machine.
+
+**Disconnect.** Press **Disconnect** in the panel and confirm, or run:
+
+```bash
+pan integrations uninstall --provider google-chat --yes
+```
+
+Overdeck deletes the connection, its allowlist, its list of spaces and any held messages. The Overdeck app stays in your Google Chat spaces until somebody removes it there. Both settings stay in `~/.overdeck/config.yaml`; without a connection they do nothing. Connecting again starts with an empty allowlist, and the space defaults apply again.
+
+## Recovery
+
+- **"Overdeck is not connected here yet".** Nobody who may use this space has a connection, or you are not allowed yet in a direct message. Connect Google Chat, or ask the connected person to allow you and mention Overdeck in a space with them once.
+- **"Google Chat requests are off on this machine".** Set `integrations.google_chat.delegation: true`, or press **Connect Google Chat** again from this machine.
+- **The messages should go to another machine.** Press **Connect Google Chat** on that machine. The allowlist is kept. Space defaults do not move with it, so set them there again.
+- **Overdeck does not answer in a space.** Add it with **Apps & integrations → Add apps**, and mention it in the message.
+- **"config.yaml …" when you connect or set a default.** The file has an error, and Overdeck does not write to a file it cannot read. Fix the line it names and try again.
+- **A space or a person is missing.** Mention Overdeck in that space, then open **Space defaults** or **Add people** again.
+
+## What overdeck.ai stores
+
+overdeck.ai keeps your Google id and name, the ids and names of the people you allow, the spaces and people your connection serves, and which machine receives the messages. It keeps no token for your Google account. Messages for your machine are stored only sealed to its key, for at most 24 hours. Your machine's answers, questions and permission requests pass through overdeck.ai to Google and are not stored there. Space defaults stay on your machine.
+
+The [privacy policy](https://overdeck.ai/privacy/) says how long each part stays and how to have it deleted. See also [Remote access](/configuration/remote-access).

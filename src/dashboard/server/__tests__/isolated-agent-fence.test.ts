@@ -421,6 +421,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/open': 'handler',
   'POST /api/browser/agent/close': 'handler',
   'POST /api/browser/agent/release': 'handler',
+  'POST /api/browser/agent/sign-in': 'handler', // PAN-7797: same caller and tab rules
   'POST /api/browser/agent/navigate': 'handler',
   'POST /api/browser/agent/act': 'handler',
   'POST /api/browser/agent/evaluate': 'handler',

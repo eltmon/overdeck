@@ -171,6 +171,7 @@
               "configuration/github-app",
               "configuration/linear-agent",
               "configuration/slack",
+              "configuration/google-chat",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",
@@ -254,7 +255,9 @@
         "items": [
           { "label": "overdeck.ai", "href": "https://overdeck.ai" },
           { "label": "Blog", "href": "https://overdeck.ai/blog/" },
-          { "label": "Support", "href": "https://overdeck.ai/support/" }
+          { "label": "Support", "href": "https://overdeck.ai/support/" },
+          { "label": "Privacy", "href": "https://overdeck.ai/privacy/" },
+          { "label": "Terms", "href": "https://overdeck.ai/terms/" }
         ]
       },
       {

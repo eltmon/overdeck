@@ -1,0 +1,156 @@
+{
+  "version": "1",
+  "issueId": "PAN-7796",
+  "created": "2026-12-28T16:00:30Z",
+  "updated": "2026-12-28T16:04:03.423Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The kind is issue-write, which the reads and labels of the same ticket already have. A new kind would need a new row in a list that is locked against new rows, and that guard stays as it is.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The work opens after the body was read as a request. Every ordinary comment of a ticket passes the steps before, and it is nobody's request.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Each comment pass opens its own work: work ends with its function, and the later passes come from a timer.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The intake runs in the foreground lane, because low-data mode refuses reads in the background lane and a person waits. The timer passes keep the pulse lane.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A waiting request stays in memory, and only ids go to disk: the files of the integrations hold no text of a ticket. So a restart ends a waiting request with the line, not with a new try.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D6",
+      "summary": "No answer never counts as a yes. A sender without write access still gets no answer on the ticket.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Jira, Linear, Slack, Google Chat and Rally are asked again already by their transport, so nothing is built for them there.",
+      "recordedAt": "2026-12-28T16:00:30Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Work never waits for a place, so a pass that asked something each time would escape the limit.",
+      "mitigation": "A test holds that a run without news sends nothing."
+    },
+    {
+      "id": "H2",
+      "summary": "What a handler starts and leaves running keeps the foreground lane.",
+      "mitigation": "The work ends with the handler, so such a call is a look again and takes a place."
+    }
+  ],
+  "items": {
+    "github": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "github.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "kept.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "sources": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "start": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "causes": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "causes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "causes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    },
+    "causes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:04:03.423Z"
+    }
+  }
+}

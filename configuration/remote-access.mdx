@@ -428,6 +428,8 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   fingerprint, whether it is online (with the time it was last seen) and the LAN and Tailscale
   addresses it advertises. It also passes the short connection setup messages between two of
   your machines. It never carries your conversations and never vouches for a key.
+- **Everything overdeck.ai keeps,** for how long and how to have it deleted is in the
+  [privacy policy](https://overdeck.ai/privacy/).
 - **Linear installs:** if you install Overdeck's Linear app, overdeck.ai keeps that Linear
   workspace's access and refresh tokens, encrypted, plus its id and name, the installing and
   allowlisted Linear users' ids and names, and which machine receives its events. It uses the
@@ -437,13 +439,14 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
 - **Slack installs:** if you install Overdeck's Slack app, overdeck.ai keeps that Slack
   workspace's bot token, encrypted, plus the workspace's id and name, the installing and
   allowlisted Slack users' ids and names, which machine receives its events, and which threads
-  Overdeck is working in (for 30 days after their last message). Slack sends overdeck.ai every
-  message in the channels the bot is a member of. Everything except mentions of Overdeck, direct
+  Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its
+  ids are deleted the next time Overdeck accepts a request from a channel of the same Slack
+  workspace. Slack sends overdeck.ai every message in the channels the bot is a member of. Everything except mentions of Overdeck, direct
   messages to it, clicks on its buttons and replies in Overdeck's own threads is dropped at once
   and not stored. overdeck.ai uses the token to post short status lines such as "Queued: your
   machine is offline" and to tell people who are not on the allowlist. Events for your machine are
   stored only sealed to its key, for at most 24 hours.
-- **Google Chat connections:** if you connect Google Chat, overdeck.ai keeps your Google id and
+- **Google Chat connections:** if you connect [Google Chat](/configuration/google-chat), overdeck.ai keeps your Google id and
   name, the Google ids and names of the people you allow, which machine receives the messages,
   and which spaces and colleagues your connection serves. It also keeps the names of those spaces
   and the Google ids of the people who have written to your connection. It keeps no Google token:

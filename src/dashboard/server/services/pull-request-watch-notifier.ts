@@ -172,7 +172,7 @@ async function defaultDeliverToAgent(agentId: string, text: string, dedupKey: st
 }
 
 /** D-7: agentKind 'conversation' delivers through handleConversationMessage, following a superseded /clear chain. */
-async function defaultDeliverToConversation(name: string, text: string): Promise<boolean> {
+export async function defaultDeliverToConversation(name: string, text: string): Promise<boolean> {
   let conv = getConversationByName(name);
   if (!conv) return false;
   if (isSupersededConversation(conv)) {

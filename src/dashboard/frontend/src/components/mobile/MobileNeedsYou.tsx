@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harnessUpdateRetryText } from '../../lib/harnessAutoUpdate';
 import { countNeedsYou, blockingFirst, isOnOtherMachine, planHomeDriftFact, severalWaiting, subjectDecision, type IssueTitles } from '@overdeck/contracts';
-import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { needsYouCount, needsYouGapLine, NO_ISSUE_STATE_GAPS, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { selectIssues, useDashboardStore } from '../../lib/store';
@@ -292,7 +292,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
           {here.length > 0 && list(here)}
           {elsewhere.length > 0 && (
             <>
-              <h2 className="border-t border-border px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">On other machines · {countNeedsYou(elsewhere)}</h2>
+              <h2 className="border-t border-border px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">On other machines · {needsYouCount(countNeedsYou(elsewhere), { ...NO_ISSUE_STATE_GAPS, firstAnswers: gaps.firstAnswers })}</h2>
               {list(elsewhere)}
             </>
           )}

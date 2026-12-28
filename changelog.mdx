@@ -11,6 +11,46 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.102.1" description="2026-12-28">
+  #### New
+
+  - **Privacy policy and terms:** [overdeck.ai/privacy](https://overdeck.ai/privacy/) says what the overdeck.ai services keep about you, for how long, who can see it and how to have it deleted. [overdeck.ai/terms](https://overdeck.ai/terms/) holds the terms of the services. Both are linked at the foot of the website and the docs. ([#7694](https://github.com/eltmon/overdeck/issues/7694))
+  - **One button for a sign-in that an agent needs:** the agent asks, and **Needs you** shows "Sign in to Slack for
+    ACME-42" with **Open the sign-in page**, on the desktop and on the phone. It opens the right page in Overdeck's own
+    browser, in your control. When you are signed in, the page closes by itself and the agent goes on; agents see nothing
+    of the page before that. The tab waits up to 24 hours, also through a restart.
+    ([#7797](https://github.com/eltmon/overdeck/issues/7797))
+
+  #### Improved
+
+  - **After a restart, a CI state from before it no longer looks like a current one.** A failing one is grey and says how old it is, such as `CI ✗ 9h ago`, until GitHub confirms it. Overdeck asks about failing projects first. ([#7623](https://github.com/eltmon/overdeck/issues/7623))
+  - **An issue's browser tabs in Simple mode:** the page of an issue lists its open browser tabs, each with a link.
+    ([#7797](https://github.com/eltmon/overdeck/issues/7797))
+
+  #### Fixed
+
+  - **The dashboard shows its version again:** the version stands beside the Overdeck name in the top bar and opens that version's entry in the changelog. When the updater has found a newer version, the same place says so and opens the updater. The Help menu has a Changelog entry. ([#7787](https://github.com/eltmon/overdeck/issues/7787))
+  - **A new project's GitHub webhooks work without a restart:** the dashboard refused the webhooks of a project
+    added while it was running until you restarted it. It now counts a new project within about 2 seconds, and it
+    accepts every registered `github_repo`, also when `GITHUB_REPOS` is set or the project has no issue prefix.
+    ([#7792](https://github.com/eltmon/overdeck/issues/7792))
+  - **`pan doctor` shows refused webhooks:** it reported GitHub delegation as ready for a repository whose webhooks
+    the dashboard refused. It now asks the running dashboard and warns when the answer is a refusal.
+    ([#7792](https://github.com/eltmon/overdeck/issues/7792))
+  - **"Needs you" no longer starts at 0:** when the dashboard loads, it waits until everything has answered before it shows how many things need you. Until then the top bar shows the last number in grey, and the button keeps its width. If something fails or gives no answer for 5 seconds, you see what is known, such as "3+", and the name of what is missing. ([#7795](https://github.com/eltmon/overdeck/issues/7795))
+  - **A request from a GitHub ticket is no longer lost:** in the first minutes after a start, and whenever GitHub did
+    not answer, a mention or an assignment could be dropped without a word, because Overdeck could not check whether
+    the person may write. It now keeps the request and asks again for 5 minutes. If there is still no answer, it
+    starts nothing and says so on the ticket. ([#7796](https://github.com/eltmon/overdeck/issues/7796))
+  - **Requests from outside never wait for a place:** what Overdeck reads or writes on GitHub for a request from
+    GitHub, Jira, Linear, Slack, Google Chat or Rally no longer counts against the limit on its own lookups.
+    ([#7796](https://github.com/eltmon/overdeck/issues/7796))
+  - **After a restart, an old failing CI state is confirmed sooner.** When Overdeck did not know the newest commit of a project 2 minutes after the start, its grey `CI ✗ 9h ago` could stay for 15 more minutes. Now GitHub is asked as soon as that commit is known. ([#7800](https://github.com/eltmon/overdeck/issues/7800))
+  - **A new install prints no "deprecated" warnings any more and has no critical security finding.** Overdeck now talks to the Linux keyring and to Google voice with its own small clients instead of old packages. Both features stay, and stored keys keep working. Keys now cross the Linux session bus encrypted, when the keyring can do that. ([#7803](https://github.com/eltmon/overdeck/issues/7803))
+
+  [Compare v0.102.0...v0.102.1](https://github.com/eltmon/overdeck/compare/v0.102.0...v0.102.1)
+</Update>
+
 <Update label="v0.102.0" description="2026-12-28">
   #### New
 
@@ -158,6 +198,8 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
   - **Merges, reviews and close-outs wait when GitHub asks for a pause:** GitHub refuses requests that come too fast. Overdeck waits for the end of such a pause, for up to a minute, and a merge reads the pull request again before it goes on. The button and the Flywheel page say until when. Overdeck also leaves one second between two changes that it sends to GitHub. ([#7625](https://github.com/eltmon/overdeck/issues/7625), [#7626](https://github.com/eltmon/overdeck/issues/7626))
   - **Finished issues and books are no longer things to fix:** the problems list of an order book names only what you must fix, and each line says what to do. A draft or a queued book with nothing left to do stands under **Finished**, below the drafts. A draft whose issues all landed has Archive as its main button, and a partly finished one says how many issues are left and can be queued. An issue that was closed without its work being done shows as "Closed, not done", and the suggestions for a book hold only issues that can start. ([#7627](https://github.com/eltmon/overdeck/issues/7627), [#7734](https://github.com/eltmon/overdeck/issues/7734))
   - **The Add issues panel and links to order books work:** the panel opens when you click **+ Add issues**, on a narrower page the list of books folds to one line that you can open, and a link finds a book that is in another project. The page says so when the book or its project is gone. ([#7687](https://github.com/eltmon/overdeck/issues/7687))
+  - **Account deletion says what happens:** the account page, the phone app and the docs no longer promise that everything is gone within 24 hours. Deleting an account now also removes its ids from team history and from released relay hostnames, and Overdeck is alerted when a deletion takes longer than 24 hours. ([#7698](https://github.com/eltmon/overdeck/issues/7698))
+  - **Revoked phones and bots leave overdeck.ai:** revoking a phone or a bot on your account page now deletes its name, key and push token from overdeck.ai, also for one you revoked earlier. A bot you removed with Remove or Disconnect deletes its own record a few minutes later if it is still running. ([#7699](https://github.com/eltmon/overdeck/issues/7699))
   - **No more "Answer the agent" without a question:** a planning agent that had just started, or was thinking after its context was compacted, appeared in "Needs you" although it had asked nothing. ([#7710](https://github.com/eltmon/overdeck/issues/7710))
   - **A message brings a settled conversation back to Inbox:** a conversation that a merge or you settled stayed under Settled when you wrote to it, also while it worked for you. Now your message brings it back at once, and one from an agent does when it starts real work. ([#7712](https://github.com/eltmon/overdeck/issues/7712))
   - **Overdeck's own `.claude/` files stay out of your changes:** in a single-repository project that does not ignore `.claude/`, the skills, agents and settings that Overdeck copies into a workspace no longer block the first start or `pan done`, and are no longer committed to the feature branch. ([#7728](https://github.com/eltmon/overdeck/issues/7728))
@@ -1299,7 +1341,7 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
   - **Polyrepo merges start only from each repository's reviewed head:** the work agent pushes every repository when it rebases, so an unpushed local commit went along. Each workspace must now match its pushed branch before the agent is asked, and the head each repository merges is checked the same way. A refused push is taken off the branch, so merging again cannot land it. ([#5780](https://github.com/eltmon/overdeck/issues/5780))
   - **A dirty workspace refuses before a manual merge pushes anything:** the merge now reads the working tree before its rebase and before it strips `.planning/` files, whose commit would have taken any staged change with it. A merge that strips `.planning/` files no longer refuses its own stripped files as uncommitted changes. ([#5780](https://github.com/eltmon/overdeck/issues/5780))
   - **Merging a polyrepo issue lands only what review approved in each repo:** a polyrepo review approval now records the head of every repo it read. Merging the issue (the Merge button or the merge queue) refuses any repo whose pushed branch or workspace is not at that head. A commit pushed after a refusal (a reset that could not complete, the work agent pushing again, or a push made after the refusal message) no longer becomes the next merge's starting point; it needs a new review. An approval recorded before this change is accepted when the workspace is still exactly where the review read it, and needs a new review otherwise. UAT batch promote does not use the recorded heads yet. ([#5782](https://github.com/eltmon/overdeck/issues/5782))
-  - **A polyrepo UAT batch lands each issue only at what review approved:** merging a UAT batch (MYN's normal merge path) now uses the head of each repo that the issue's review approved, the same rule as merging one issue. An issue whose branch moved after its approval is left out of the batch with the reason "needs re-review: <repo> moved after approval"; the rest of the batch still merges, and the issue returns once a new review approves it. The reviewed heads are now recorded by the dashboard itself, so a line a work agent writes into its workspace can no longer make an unreviewed commit mergeable. Approvals made before this change are carried over once, the first time the dashboard runs it, when the workspace is still where the review read it. ([#5786](https://github.com/eltmon/overdeck/issues/5786))
+  - **A polyrepo UAT batch lands each issue only at what review approved:** merging a UAT batch (MYN's normal merge path) now uses the head of each repo that the issue's review approved, the same rule as merging one issue. An issue whose branch moved after its approval is left out of the batch with the reason "needs re-review: &lt;repo> moved after approval"; the rest of the batch still merges, and the issue returns once a new review approves it. The reviewed heads are now recorded by the dashboard itself, so a line a work agent writes into its workspace can no longer make an unreviewed commit mergeable. Approvals made before this change are carried over once, the first time the dashboard runs it, when the workspace is still where the review read it. ([#5786](https://github.com/eltmon/overdeck/issues/5786))
   - **A polyrepo project's merge-train board, approval refresher and Flywheel strike lookup see every member repo's PRs again:** a polyrepo project's root (MYN, Auricle, botland) is a wrapper directory, not a git repo, so reading GitLab MRs or GitHub PRs there always failed and the listing read as empty. The approval refresher and the strike lookup now read each writable member repo with its own forge instead, the same repos the merge-train board already reads. The approval refresher also asks the merge gate at most once per issue per tick, even when a polyrepo issue lists more than one candidate row. ([#5789](https://github.com/eltmon/overdeck/issues/5789))
   - **Saving right after a file opens:** pressing Ctrl/Cmd+S in a code tab the moment it opened, or the moment the "changed on disk" banner appeared, could do nothing without any message. The save now always runs. ([#5796](https://github.com/eltmon/overdeck/issues/5796))
   - **Question popup stays open during background tasks:** a background task finishing while the dashboard shows an agent's question no longer closes the question before you answer it. ([#5802](https://github.com/eltmon/overdeck/issues/5802))

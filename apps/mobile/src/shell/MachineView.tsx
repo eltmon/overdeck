@@ -13,6 +13,7 @@ import { PageStatusSync } from '../../../../src/dashboard/frontend/src/component
 import { ProjectOpenSync } from '../../../../src/dashboard/frontend/src/components/ProjectOpenSync';
 import { DialogProvider } from '../../../../src/dashboard/frontend/src/components/DialogProvider';
 import MobileApp from '../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
+import { beginFirstAnswers } from '../../../../src/dashboard/frontend/src/lib/needsYouPush';
 import { installQueryRecovery } from '../../../../src/dashboard/frontend/src/lib/queryRecovery';
 import { captureException } from '../../../../src/dashboard/frontend/src/lib/telemetry';
 import { createPhoneCapabilities } from './phoneCapabilities';
@@ -90,7 +91,11 @@ interface MachineViewProps {
 }
 
 export function MachineView({ label, onMachines, notice }: MachineViewProps) {
-  const [queryClient] = useState(createQueryClient);
+  const [queryClient] = useState(() => {
+    // PAN-7795: before the first paint, which would else show a half-read number.
+    beginFirstAnswers();
+    return createQueryClient();
+  });
   // PAN-6051 D-13: the machine's label and the native functions the shared /m screens use.
   const capabilities = useMemo(() => createPhoneCapabilities(label), [label]);
   useEffect(() => installQueryRecovery(queryClient), [queryClient]);

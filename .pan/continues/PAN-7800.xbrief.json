@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7800",
+  "created": "2026-12-28T16:16:07Z",
+  "updated": "2026-12-28T16:20:15.094Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The signal is onChange of the local state. It comes after each answer of the pulse with the repositories that changed, so nothing has to be asked or timed.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only projects that somebody waits for are filled early. The others would take places of the start that nobody needs.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A passing project with work waits for the next pass too: a merge asks live, an open page asks at once, and a red run that starts there comes as an event.",
+      "recordedAt": "2026-12-28T16:16:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "onChange comes often, for every pull request.",
+      "mitigation": "The listener looks only at the projects that were skipped and forgets each one when its main is named."
+    }
+  ],
+  "items": {
+    "named": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "named.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T16:20:15.094Z"
+    }
+  }
+}
