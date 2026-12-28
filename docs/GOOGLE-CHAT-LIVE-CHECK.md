@@ -72,7 +72,7 @@ Do this only after the dark deploy, because the trial lasts 14 days. Prove machi
 
 The question also says:
 
-- the last day of the trial and the price. On 2026-12-28 [Google's page](https://workspace.google.com/pricing) said $16.80 per user and month without a commitment, $8.40 in the first three months, before tax. [The paid subscription starts by itself](https://knowledge.workspace.google.com/admin/getting-started/about-your-google-workspace-free-trial) when the trial ends;
+- the last day of the trial and the price. On 2026-12-28 [Google's page](https://workspace.google.com/pricing) said $16.80 per user and month without a commitment, $8.40 in the first three months, before tax. The check needs two users; person B is removed afterwards. [The paid subscription starts by itself](https://knowledge.workspace.google.com/admin/getting-started/about-your-google-workspace-free-trial) when the trial ends;
 - how to avoid the payment: [cancel](https://knowledge.workspace.google.com/admin/billing/cancel-google-workspace) before that day under Billing → Subscriptions. Google then deletes the account and the app ends, so the four secrets are deleted first;
 - that "yes" also means: the production secrets are set, and `googleChat` becomes true;
 - whether a Google account with an `@overdeck.ai` address exists already (YouTube, Play, Firebase). A Workspace on that domain would conflict with it.
