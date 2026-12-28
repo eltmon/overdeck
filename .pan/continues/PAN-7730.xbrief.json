@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7730",
+  "created": "2026-12-28T02:55:27.057Z",
+  "updated": "2026-12-28T02:55:27.058Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "listening-port-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7730",
+      "claimedAt": "2026-12-28T02:55:27.057Z"
+    }
+  }
+}
