@@ -11,6 +11,7 @@ import { join, relative } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { holdRefLock } from '../../../../tests/helpers/held-ref-lock.js';
 import type { ResolvedProjectRepo } from '../../project-repos.js';
 
 const registry = vi.hoisted(() => ({ repos: [] as ResolvedProjectRepo[] }));
@@ -191,6 +192,21 @@ describe('a merge in a private tree (PAN-6855)', () => {
       return sha;
     });
     expect(fetched).toBe(main);
+  });
+
+  it('brings the target of a merge although another fetch holds its lock (PAN-7775)', async () => {
+    const main = commitFile(seed, 'new.txt', 'new\n');
+    git(seed, 'push', '-q', 'origin', 'main');
+    const env = await trustedGitEnv(workspace, checkout);
+    const head = await readHead({ dir: workspace, env });
+    const lock = holdRefLock(join(checkout, '.git'), 'refs/remotes/origin/main');
+    try {
+      // `env` was read before, so it has no PATH with the git that sees the refusal.
+      expect(await withPrivateWorktree({ dir: workspace, env: { ...env, PATH: process.env.PATH } }, head, (tree) => tree.fetch('main'))).toBe(main);
+      expect(lock.wasRefused()).toBe(true);
+    } finally {
+      lock.end();
+    }
   });
 
   describe('with settings chosen by folder or branch (includeIf)', () => {

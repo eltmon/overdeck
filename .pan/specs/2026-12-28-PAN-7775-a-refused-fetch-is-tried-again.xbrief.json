@@ -1,0 +1,213 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T11:26:38Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7775: Two fetches at the same time: git refuses one, and Overdeck cuts a workspace from an old main or calls a merge unverifiable"
+  },
+  "plan": {
+    "id": "pan-7775",
+    "title": "Two fetches at the same time: git refuses one, and Overdeck cuts a workspace from an old main or calls a merge unverifiable",
+    "status": "running",
+    "uid": "ac72fd3e-fb8f-47e1-ac05-f763f771b7f4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T11:26:38Z",
+    "updated": "2026-12-28T11:26:38Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7775",
+        "label": "PAN-7775",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "All workspaces of a project are worktrees of one clone and share its refs. When two fetches run there at the same time, git refuses one of them: cannot lock ref. Overdeck never tries again, although the second try would succeed at once. In the logs of one machine a new workspace was cut from the local, possibly old main 8 times for it, a workspace was not moved to the head of its pull request, and a merge check said unverifiable. The second fetch of a new workspace even swallows the refusal: a branch that exists on the remote then counts as new.",
+      "Proposal": "One function runs a fetch again when git refused it for a lock, and only for that. The fetches of a new workspace, of a review request and of a merge use it.",
+      "NonGoals": "- No other failure is tried again: no connection, no such branch, no permission are reported at once, as today.\n- No push: a refused push says that the remote has moved.\n- No lock of our own and no queue: agents and people fetch there too, and would not know it.\n- The fetches of a timer that comes again anyway stay as they are.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "again",
+        "title": "A fetch that git refused for a lock runs again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T11:26:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7775",
+          "files_scope": [
+            "src/lib/git/fetch-again.ts",
+            "src/lib/git/__tests__/fetch-again.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/git/__tests__/fetch-again.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/git/fetch-again.ts: fetchAgain(run) runs it, and after a refusal for a lock of a ref again, up to 5 times with waits of 0.1, 0.2, 0.4, 0.8 seconds. It knows the refusal by the text of git: cannot lock ref with 'is at … but expected …' or 'reference already exists', and Unable to create '….lock': File exists. The last refusal is thrown as it came."
+        },
+        "items": [
+          {
+            "id": "again.ac1",
+            "title": "Given another process holds the lock of a ref for half a second, when a fetch runs through the function, then it succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "again.ac2",
+            "title": "Given a failure of any other kind, when it comes, then it is thrown at once and the fetch ran once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "again.ac3",
+            "title": "Given a lock that stays, when the tries are over, then the error of git is thrown as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "title": "A new workspace and a review use it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T11:26:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7775",
+          "files_scope": [
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "src/lib/workspaces/create.ts",
+            "src/lib/cloister/workspace-pr-head-sync.ts",
+            "tests/unit/lib/workspace-manager/create-worktree-fetch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-manager/create-worktree-fetch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/workspace-manager/worktree-ops.ts, src/lib/workspaces/create.ts and src/lib/cloister/workspace-pr-head-sync.ts: their fetches run through fetchAgain."
+        },
+        "items": [
+          {
+            "id": "start.ac1",
+            "title": "Given another fetch holds the lock, when a workspace is made, then its branch starts at the main of the remote and not at the local one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac2",
+            "title": "Given the branch exists on the remote and the lock is held, when a workspace is made, then it checks that branch out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "title": "The way of a merge uses it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T11:26:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7775",
+          "files_scope": [
+            "src/lib/cloister/merge-completeness.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/git/private-worktree.ts",
+            "src/lib/cloister/merge-approval-carry.ts",
+            "src/lib/lifecycle/verify-merged.ts",
+            "src/dashboard/server/routes/workspaces/merge-branch-git.ts",
+            "src/dashboard/server/routes/workspaces/merge-target.ts",
+            "src/dashboard/server/routes/workspaces/merge-agent-push.ts",
+            "src/dashboard/server/routes/workspaces/polyrepo-member-update.ts",
+            "src/lib/git/__tests__/private-worktree.test.ts",
+            "tests/unit/lib/cloister/merge-completeness.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7775.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/git/__tests__/private-worktree.test.ts tests/unit/lib/cloister/merge-completeness.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The fetches before, in and after a merge run through fetchAgain: src/lib/cloister/merge-completeness.ts, src/lib/cloister/merge-agent.ts, src/lib/git/private-worktree.ts, src/lib/cloister/merge-approval-carry.ts, src/lib/lifecycle/verify-merged.ts, src/dashboard/server/routes/workspaces/merge-branch-git.ts, src/dashboard/server/routes/workspaces/merge-target.ts, src/dashboard/server/routes/workspaces/merge-agent-push.ts, src/dashboard/server/routes/workspaces/polyrepo-member-update.ts. docs/MERGE-WORKFLOW.md says so."
+        },
+        "items": [
+          {
+            "id": "merge.ac1",
+            "title": "Given another fetch holds the lock, when Overdeck brings a branch up to main before its merge, then the target of the merge is the main of the remote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge.ac2",
+            "title": "Given a merge check of a project with several repositories whose fetch is refused for a lock, when it runs, then it says merged and not unverifiable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "again",
+        "to": "start",
+        "type": "blocks"
+      },
+      {
+        "from": "start",
+        "to": "merge",
+        "type": "blocks"
+      }
+    ]
+  }
+}

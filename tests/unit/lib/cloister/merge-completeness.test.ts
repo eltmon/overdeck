@@ -235,6 +235,24 @@ describe('assessMergeCompleteness', () => {
     }));
   });
 
+  it('is merged, not unverifiable, when another fetch held the lock of a ref for a moment (PAN-7775)', async () => {
+    ensureMergeSetForIssueMock.mockReturnValue(mergeSet([repo('api', 'gitlab')]));
+    let refused = false;
+    execMock.mockImplementation(async (command) => {
+      if (!refused && command.startsWith('git fetch')) {
+        refused = true;
+        throw Object.assign(new Error(`Command failed: ${command}`), { stderr: "error: cannot lock ref 'refs/remotes/origin/main': is at 0e4bfdc1c61f but expected eceb30e08df3" });
+      }
+      return repoGitResult(command, '2\n');
+    });
+    findMergedArtifactMock.mockResolvedValue({ url: 'https://gitlab.com/org/api/-/merge_requests/56' });
+
+    const result = await assessMergeCompleteness('MIN-857');
+
+    expect(refused).toBe(true);
+    expect(result.repos[0]).toMatchObject({ repoKey: 'api', state: 'merged' });
+  });
+
   it('fails closed when git fetch cannot verify a required repo', async () => {
     ensureMergeSetForIssueMock.mockReturnValue(mergeSet([repo('api', 'gitlab')]));
     execMock.mockRejectedValue(new Error('network unavailable'));

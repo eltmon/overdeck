@@ -30,6 +30,7 @@
  */
 
 import { sameKnownCommit, type GitRun } from './merge-target.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 
 interface PushedCommit { sha: string; subject: string; files: string[]; patchId: string | null }
 
@@ -135,7 +136,7 @@ async function comparePush(
   if (sameKnownCommit(newHead, reviewedHead)) return null;
   const target = `origin/${targetBranch}`;
   try {
-    await git(`fetch origin ${targetBranch}`);
+    await fetchAgain(() => git(`fetch origin ${targetBranch}`));
     const [reviewedBase, pushedBase] = [await mergeBase(git, target, reviewedHead), await mergeBase(git, target, newHead)];
     const commits = commitMismatch(await commitsIn(git, `${target}..${reviewedHead}`), await commitsIn(git, `${target}..${newHead}`));
     if (commits) return refuse(commits);
