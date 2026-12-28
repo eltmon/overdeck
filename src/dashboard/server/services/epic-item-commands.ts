@@ -19,7 +19,7 @@ import {
   type AddEpicItemResult, type FollowedRead, type NewAnswer, type NewEpicItem, type StoredEpicItem,
 } from '../../../lib/overdeck/epic-items.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
-import { ticketHomeFor } from '../../../lib/tickets/ticket-work-search.js';
+import { epicProjectFor } from '../../../lib/tickets/ticket-work-search.js';
 import { epicPairKey, epicReader, type EpicCandidates } from './epic-read.js';
 import { pullRequestPreview } from './epic-waits.js';
 import { readGithubPullRequest, snapshotFromGhRow } from './pull-request-sync-service.js';
@@ -179,7 +179,7 @@ export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> =
     const epic = parseEpicKey(text);
     if (!epic) return refuse(400, 'invalid-epic', 'Invalid ticket key');
     const projects = await deps.listProjects();
-    const home = ticketHomeFor(epic.prefix, projects);
+    const home = epicProjectFor(epic.prefix, projects);
     if ('error' in home) return refuse(404, 'unknown-epic', home.error);
     return { key: epic.key, project: projects.find((candidate) => candidate.key === home.projectKey)!.config };
   }

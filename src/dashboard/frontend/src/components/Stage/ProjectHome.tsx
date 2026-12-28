@@ -163,7 +163,7 @@ export function ProjectHome({
 
   const changes = useProjectChanges(projectKey)
   const prefix = registered?.linearTeam ?? singlePrefix(features)
-  const spend = useProjectSpend(projectKey ? prefix : null)
+  const spend = useProjectSpend(projectKey ? prefix : null, projectKey)
 
   const deckProjectKey = newConversationProjectKey(api.deckKey)
   const box = useHomeMessageBox({ deckKey: api.deckKey, projectKey: deckProjectKey, onNewConversation })

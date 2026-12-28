@@ -1,5 +1,5 @@
 import { extractPrefix } from './issue-id.js';
-import { getIssuePrefix, loadProjectsConfigSync, type ProjectConfig } from './projects.js';
+import { getIssuePrefix, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
 import { prefixSharers, projectsPrefixIndex } from './projects-lookup-cache.js';
 import type { TrackerType } from './tracker/interface.js';
 
@@ -134,4 +134,10 @@ export function prefixFactsForIssue(issueId: string): PrefixFacts | null {
   } catch {
     return null; // ignore config errors
   }
+}
+
+/** PAN-7807: the home of a ticket whose prefix several projects share, null without one; undefined when they do not share it. */
+export function homeOfSharedTicket(issueId: string): ResolvedProject | null | undefined {
+  const facts = prefixFactsForIssue(issueId);
+  return facts && facts.claimants.length > 1 ? resolveProjectFromIssueSync(issueId) : undefined;
 }

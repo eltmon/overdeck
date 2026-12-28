@@ -26,15 +26,15 @@ export interface CostSummaryWindow {
 export interface CostSummaryDeps {
   ledger: () => UsageLedger;
   now: () => number;
-  /** Session names of the conversations in the projects that use `prefix`. */
-  sessions: (prefix: string) => Promise<ReadonlySet<string>>;
+  /** Session names of the conversations in the projects that use `prefix`, or in `key` when it is one of them. */
+  sessions: (prefix: string, key?: string | null) => Promise<ReadonlySet<string>>;
 }
 
 /** PAN-5288 A-D17: a project's spend includes its conversations' events. */
-async function projectSessions(prefix: string): Promise<ReadonlySet<string>> {
+async function projectSessions(prefix: string, key?: string | null): Promise<ReadonlySet<string>> {
   const projects = await listProjectsAsync();
   return conversationSessionsForProject(
-    projectKeysForPrefix(prefix, projects),
+    projectKeysForPrefix(prefix, projects, key),
     projects,
     [...listConversations(), ...listArchivedConversations()],
   );
@@ -58,16 +58,16 @@ const since = (start: string) => {
   return (row: PricedRow) => row.hour === -1 || row.firstTs >= ms;
 };
 
-/** `projectPrefix` is the upper-cased `?project=` value; null or '' means every project. */
-export async function buildCostSummary(projectPrefix: string | null, deps: CostSummaryDeps = defaultCostSummaryDeps()) {
-  const sessions = projectPrefix ? await deps.sessions(projectPrefix) : null;
+/** `projectPrefix` is the upper-cased `?project=` value; null or '' means every project. `key` names one of the projects that share it (PAN-7807). */
+export async function buildCostSummary(projectPrefix: string | null, deps: CostSummaryDeps = defaultCostSummaryDeps(), key: string | null = null) {
+  const sessions = projectPrefix ? await deps.sessions(projectPrefix, key) : null;
   const ledger = deps.ledger();
   // Nothing below awaits: a later catch-up must not change rows while they are summed.
   await ledger.catchUp();
   const now = deps.now();
   const starts = usageWindowStarts(now);
   const rows = ledger.rows(Date.parse(starts.month));
-  const scoped = projectPrefix && sessions ? rows.filter((row) => inProjectSpend(row, projectPrefix, sessions)) : rows;
+  const scoped = projectPrefix && sessions ? rows.filter((row) => inProjectSpend(row, projectPrefix, sessions, key)) : rows;
   const month = priceRows(scoped, currentReadPricing());
   if (month.some((row) => row.source === 'unpriced')) void ensureLiteLlmPrices(now);
   const week = month.filter(since(starts.week));
