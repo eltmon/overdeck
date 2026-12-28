@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7527",
+  "created": "2026-12-28T08:45:12Z",
+  "updated": "2026-12-28T08:45:12Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead in the issue: the close-out knows that the issue is closed, and the clean-up may use that. The last look before a removal stays live.",
+      "recordedAt": "2026-12-28T08:45:12Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A note in memory is enough: close-out and clean-up run in the same process, 44 to 54 seconds apart. After a restart it asks as before.",
+      "recordedAt": "2026-12-28T08:45:12Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The issue is opened again in the minute between.",
+      "mitigation": "The dashboard no longer calls it closed, so its agents are not stopped; and before anything is removed GitHub is asked live."
+    },
+    {
+      "id": "H2",
+      "summary": "Somebody pushes to the branch, or opens a new pull request on it, in that minute.",
+      "mitigation": "The merged pull request in the note does not change. The tips of the branches are compared with it by git at the moment of the clean-up, so a new commit keeps the folder and the branches."
+    }
+  ],
+  "items": {
+    "note": {
+      "status": "pending"
+    },
+    "note.ac1": {
+      "status": "pending"
+    },
+    "note.ac2": {
+      "status": "pending"
+    },
+    "note.ac3": {
+      "status": "pending"
+    },
+    "clean-up": {
+      "status": "pending"
+    },
+    "clean-up.ac1": {
+      "status": "pending"
+    },
+    "clean-up.ac2": {
+      "status": "pending"
+    },
+    "clean-up.ac3": {
+      "status": "pending"
+    },
+    "clean-up.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
