@@ -147,7 +147,12 @@ export interface NestEpicsInput {
   /** Every registry row: what an epic's tickets span. */
   rows: readonly WorkspaceRegistryRow[];
   /** One-project mode. */
-  project?: { key: string; prefixes: readonly string[] };
+  project?: {
+    key: string;
+    prefixes: readonly string[];
+    /** Whether a ticket's home is another project that shares the prefix (PAN-7807). */
+    isElsewhere?: (issueId: string) => boolean;
+  };
 }
 
 /** `ABC` of `ABC-12`, and `US` of `US123`. */
@@ -165,7 +170,7 @@ export function nestEpics({ groups, epics, openedAt, rows, project }: NestEpicsI
     if (!project) return true;
     const keys = new Set(keysOf(epic));
     const prefixes = new Set(project.prefixes.map((prefix) => prefix.toUpperCase()));
-    return [...keys].some((key) => prefixes.has(keyPrefix(key)))
+    return [...keys].some((key) => prefixes.has(keyPrefix(key)) && !project.isElsewhere?.(key))
       || rows.some((row) => row.issueId !== null && keys.has(row.issueId.toUpperCase()) && ticketProjects(row).includes(project.key));
   };
   const listed = epics.filter(inProject);

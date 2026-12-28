@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { isHomedElsewhere, useIssueHomes } from '../../../lib/issueHomes'
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
@@ -25,6 +26,8 @@ export interface StartIssueDialogProps {
   /** The Project select, for a caller with no project of its own. */
   projectField?: ReactNode
   features: readonly ProjectFeature[]
+  /** Whether a ticket's home is another project that shares the prefix (PAN-7807). */
+  isElsewhere?: (issueId: string) => boolean
   onClose: () => void
   /** The text in the field when the dialog opens. */
   initialQuery?: string
@@ -65,6 +68,7 @@ export function StartIssueDialogHost() {
 
 function StartIssueDialogForProject({ projectKey, chooseProject, query, create, onFinished, onClose }: StartIssueDialogOptions & { onClose: () => void }) {
   const { data: registered = [], isFetched } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
+  const homes = useIssueHomes(registered)
   const { projects: deckProjects } = useDeckProjects()
   const [chosenKey, setChosenKey] = useState<string | null>(null)
 
@@ -79,6 +83,7 @@ function StartIssueDialogForProject({ projectKey, chooseProject, query, create, 
     <StartIssueDialog
       project={project}
       features={deckProject?.features ?? []}
+      isElsewhere={(issueId) => project !== undefined && isHomedElsewhere(issueId, project.key, homes)}
       onClose={onClose}
       initialQuery={query}
       initialCreate={create}
@@ -104,7 +109,7 @@ function StartIssueDialogForProject({ projectKey, chooseProject, query, create, 
  * row opens the create step, which makes an issue in the project's own tracker.
  */
 export function StartIssueDialog({
-  project, projectField, features, onClose, initialQuery = '', initialCreate = false, onFinished,
+  project, projectField, features, isElsewhere, onClose, initialQuery = '', initialCreate = false, onFinished,
 }: StartIssueDialogProps) {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState(initialQuery)
@@ -121,7 +126,7 @@ export function StartIssueDialog({
   })
 
   const prefixes = project?.issuePrefixes ?? []
-  const { options, hidden } = useProjectIssueOptions({ query, prefixes, features })
+  const { options, hidden } = useProjectIssueOptions({ query, prefixes, features, isElsewhere })
   // The issue whose ID is in the field: buildIssueOptions always lists it first.
   const target = parseProjectIssueId(query, prefixes) === null ? undefined : options[0]
   const shown = notice && notice.issueId === target?.issueId ? notice : null

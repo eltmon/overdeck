@@ -65,6 +65,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AddIssuesPanel', () => {
+  it('asks for the home of an added ticket that has none (PAN-7807)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('backlog-candidates')) return Response.json({ candidates: [{ issue: 'ACME-2', position: 1, why: 'next' }] });
+      if (String(input).startsWith('/api/issue-homes')) return Response.json({ shared: {}, homes: {}, tickets: { 'ACME-2': { status: 'missing', sharers: [{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }], message: '', suggestion: null } } });
+      return Response.json(init?.method === 'POST' ? { ...current, warnings: [{ code: 'home-missing', issue: 'ACME-1', issues: ['ACME-1', 'ACME-2'], message: 'no home' }] } : current);
+    }));
+    const onBookChange = vi.fn();
+    renderPanel(<AddIssuesPanel book={current} books={[current]} onBookChange={onBookChange} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add ACME-2' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Choose homes' });
+    expect(await within(dialog).findByRole('combobox', { name: 'Home project of ACME-2' })).toBeInTheDocument();
+    expect(within(dialog).queryByText('ACME-1')).toBeNull();
+    expect(onBookChange).toHaveBeenCalledOnce();
+  });
+
   it('shows backlog candidates by title with their position when the search is empty', async () => {
     stubFetch();
     renderPanel(<AddIssuesPanel book={current} books={[current, other]} />);

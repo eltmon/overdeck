@@ -7,6 +7,7 @@ import { newConversationProjectKey } from '../../lib/lastProject'
 import { useNeedsYouPush, useProjectNeedsYouGap } from '../../lib/needsYouPush'
 import { gapAge, useProjectFreshness } from '../../lib/projectFreshness'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
+import { isHomedElsewhere, useIssueHomes } from '../../lib/issueHomes'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
@@ -191,6 +192,9 @@ export function ProjectHome({
       ? [featurePrefix]
       : registeredProjects === undefined ? null : []
 
+  const homes = useIssueHomes(registeredProjects)
+  const isElsewhere = (issueId: string) => projectKey !== undefined && isHomedElsewhere(issueId, projectKey, homes)
+
   // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
   const openNeedsYou = () => {
     if (needsYou.length > 0) needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -225,6 +229,7 @@ export function ProjectHome({
               projectLabel={title}
               projectKey={registered?.key}
               prefixes={registered?.issuePrefixes ?? []}
+              isElsewhere={isElsewhere}
               features={features ?? []}
               busy={box.busy}
               error={box.error}
@@ -302,6 +307,7 @@ export function ProjectHome({
               needsYouIssueIds={needsYouIssueIds}
               inReviewRef={inReviewRef}
               issuePrefixes={issuePrefixes}
+              isElsewhere={isElsewhere}
               agentsPending={agentDataPending}
               scan={scan}
               keptAt={keptAt}

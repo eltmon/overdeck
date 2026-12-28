@@ -6,6 +6,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState'
+import { homeOfIssue, useIssueHomes, type IssueHomes } from '../issueHomes'
 import { fetchConversations } from '../conversationListFetch'
 import { usePageStatusPolling } from '../pageStatusPush'
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData'
@@ -32,17 +33,14 @@ export interface ProjectResolver {
   conversation(name: string): string | undefined
 }
 
-const ISSUE_SUFFIX = /-\d+$/
-
 export function buildProjectResolver(
   projects: readonly ResolverProject[],
   conversations: readonly ConversationLike[],
+  homes?: IssueHomes,
 ): ProjectResolver {
   return {
     issue(issueId) {
-      if (!ISSUE_SUFFIX.test(issueId)) return undefined
-      const prefix = issueId.replace(ISSUE_SUFFIX, '').toUpperCase()
-      return projects.find((p) => p.linearTeam && p.linearTeam.toUpperCase() === prefix)?.key
+      return homeOfIssue(issueId, projects, homes)
     },
     conversation(name) {
       const conv = conversations.find(
@@ -62,12 +60,14 @@ export function useProjectResolver(): ProjectResolver {
     queryFn: fetchConversations,
     ...usePageStatusPolling('conversations', 10_000),
   })
+  const homes = useIssueHomes(projects)
   return useMemo(
     () =>
       buildProjectResolver(
         Array.isArray(projects) ? (projects as ResolverProject[]) : [],
         Array.isArray(conversations) ? conversations : [],
+        homes,
       ),
-    [projects, conversations],
+    [projects, conversations, homes],
   )
 }

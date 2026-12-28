@@ -69,6 +69,14 @@ describe('useProjectBacklog', () => {
     expect(result.current.state).toBe('loading');
   });
 
+  it('choose-homes-ui.ac4: leaves out a ticket whose home is another project and keeps a homeless one (PAN-7807)', async () => {
+    stubFetch({ status: 200, body: { nodes: NODES, edges: [] } });
+    const isElsewhere = (issueId: string) => issueId === 'PAN-1';
+    const { result } = renderHook(() => useProjectBacklog({ projectKey: null, prefixes: ['PAN'], laneIssueIds: new Set(), isElsewhere }), { wrapper });
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect(result.current.rows.map((row) => row.issueId)).toEqual(['PAN-2']);
+  });
+
   it('is none for a project whose prefix has no node', async () => {
     stubFetch({ status: 200, body: { nodes: NODES, edges: [] } });
     const { result } = renderBacklog(['KRUX']);
