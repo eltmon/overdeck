@@ -13,6 +13,8 @@ import {
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
+import { requireIssueHome } from '../issue-home.js';
+import { parseIssueId } from '../issue-id.js';
 import type { Role } from './role.js';
 
 /**
@@ -149,6 +151,8 @@ export async function prepareWorkspaceForAgentSpawn(
   // record.pipeline.closedOut, which no longer exists — status is derived
   // live from git/tracker/PR state, not a stored record, so there is
   // nothing stale to clear before a respawn.
+  // PAN-7807: the backstop behind every start door. The backlog sequencer passes its agent id, not an issue.
+  if (parseIssueId(issueId ?? '')) requireIssueHome(issueId);
   await assertWorkspaceStackHealthyForSpawn(issueId, role, allowHost, workspacePath);
 }
 

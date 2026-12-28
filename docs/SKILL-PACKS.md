@@ -3,7 +3,8 @@
 ## Overview
 
 A skill pack is a third-party git repository of skills that Overdeck pins to
-one trusted commit and mounts into Overdeck-managed Claude Code and Codex
+one trusted commit, or the skills in a project's installed npm packages, pinned
+to a text a person confirmed (PAN-7837). Overdeck mounts it into Overdeck-managed Claude Code and Codex
 launches. This doc covers the module layout, the data flow from `pan skills
 pack add` to a mounted skill, the adapter contract, and how to add a known
 pack or write a new adapter. For the operator-facing feature — the quickstart,
@@ -29,10 +30,15 @@ every config key, see
 | `gstack.ts` | `GSTACK_SKILL_MAP`, `classifyGstackSkill`, `GSTACK_DISCLOSURE` |
 | `deft.ts` | `DEFT_SKILL_MAP`, `DEFT_READONLY_SKILLS`, `applyDeftHostNotice` |
 | `ox-build.ts` | `buildOx`, `isOxBuildReady`, `assertGoAvailable`, `oxBuildCommands`, `oxBuildDownloads`, `oxBuildEnv`, `OX_BINARIES`, `OX_BUILD_MARKER`: the `sageox` pack's `go build` of `ox` and its two adapters (PAN-4852) |
-| `groups.ts` | `KNOWN_PACK_GROUPS`, `PackGroupError`, `resolvePackGroup`, `listPackGroups`: pack groups (built-in `video`, plus `skills.pack_groups` in `config.yaml`, which overrides built-ins by name); a group is an alias with no state (PAN-5464) |
+| `groups.ts` | `KNOWN_PACK_GROUPS`, `PackGroupError`, `resolvePackGroup`, `listPackGroups`: pack groups (built-in `video` and `frontend`, plus `skills.pack_groups` in `config.yaml`, which overrides built-ins by name); a group is an alias with no state (PAN-5464) |
 | `openmontage.ts` | `OPENMONTAGE_EXCLUDED_NAMES`, `OPENMONTAGE_EXCLUDE`, `OPENMONTAGE_DISCLOSURE`: the `openmontage` known pack's curation, frozen at `2e003e6` (PAN-5464) |
 | `video-use.ts` | `VIDEO_USE_NOTICE_VERSION`, `VIDEO_USE_HOST_NOTICE`, `applyVideoUseHostNotice`, `requirementsFromPyproject`: the `video-use` mount transform (PAN-5464) |
 | `known.ts` | `listAvailablePacks`, `notAddableReason`, `packAddCommand`, `formatAvailablePackLines`, `knownPackSource`, `previewKnownPack`, `addKnownPack`, `serializePackPreview`, `KnownPackError`: the known-pack listing (`pan skills pack list`, `GET /api/skills/packs/available`) and the dashboard add core, which calls `addPack` with the known url and ref; one git operation per pack id at a time in the server process (PAN-5540) |
+| `known-pack-types.ts` | `KnownPack`, `KnownPackMcpServer`, `PackApiKeySlot`, `PackAdapterId`. Leaf: `adapters.ts` re-exports them (PAN-7837) |
+| `known-frontend.ts` | `FRONTEND_PACKS` (`vite`, `motion`, `stitch`, `tanstack`), spread into `KNOWN_PACKS`, and `KNOWN_PACK_NOTES`: tools without a pack that a search answers with one sentence. Imports types only (PAN-7837) |
+| `npm-packages.ts` | `readInstalledPackageSkills`, `packagesHash`, `packageRows`, `snapshotPackageSkills`, `hashSkillDir`: finds the skills of packages a project names, hashes and copies them. Leaf (PAN-7837) |
+| `npm-pack.ts` | Add, update and sync of an `npm-packages` pack, `listProjectPackages`, and the check a launch makes: is the installed text one the project confirmed (PAN-7837) |
+| `pack-api-key.ts` | Save, delete and state of a pack server's API key, and the header a launch adds; the key never leaves this module except into a launch (PAN-7837) |
 | `pack-metadata.ts` | `packMetadata`, `resolvePackAlias`, `resolvePackAliasFrom`: a pack's display name, author, aliases and summary from `KNOWN_PACKS`, and D-4 alias resolution (exact id first, then a registered pack's alias or author, case-insensitive; two matches are ambiguous). Leaf: imports only `adapters.ts` (PAN-6152) |
 | `atlassian.ts` | `ATLASSIAN_PACK_ID`, `ATLASSIAN_PACK_URL`, `ATLASSIAN_PACK_COMMIT`, `ATLASSIAN_MCP_HOST`, `ATLASSIAN_MCP_URL`, `ATLASSIAN_OPT_IN_SKILLS`, `ATLASSIAN_DISCLOSURE`, `atlassianBasicAuth`, `withAtlassianAuth`, `atlassianNeedsInteractiveAuth`: the `atlassian` known pack's constants and its Jira Basic auth header (PAN-5165). Leaf: imports nothing from `skill-overrides/`, `projects/` or `mcp/`. |
 
@@ -240,13 +246,30 @@ fields each adapter fills in — see their type definitions in `adapters.ts`.
 - **`deft-readonly`** — reads `content/skills/deft-directive-<name>/`,
   filtered to the read-only allowlist `DEFT_READONLY_SKILLS`; its mount
   transform inserts the host notice into every mounted `SKILL.md`.
+- **`npm-packages`** (PAN-7837): scans a snapshot of `skills/` folders that
+  `snapshotPackageSkills` wrote where an extraction would sit, so mounts,
+  toggles, catalogue and search need no special case. The 40-hex "commit" is
+  `packagesHash`. The registry entry is `url: npm:<package or @scope/*>`,
+  `ref: installed`, and `projects.<key>`, the hashes confirmed there, newest
+  first, at most `MAX_CONFIRMED_HASHES`. There is no fetch: `sync` can only
+  rebuild a snapshot from a project that still has that text installed.
 - **`gstack-runtime`** — reads the manifest from the extraction
   (`packExtractDir`, in `listPackCatalog` and `addPack`); skills are
   classified by `GSTACK_SKILL_MAP`; only the mount reads the render
   (`resolveLaunchPackSelection` sets `root` to `packRenderDir` for
   `gstack-runtime`), and its mount transform applies there.
 
-**Pack MCP servers (PAN-5165, `claude-plugin` only).** `readPackManifest` also
+**Skill names with `::` (PAN-7837).** For `plain`, `claude-plugin` and
+`npm-packages`, a frontmatter name that holds `::` becomes its last part, and the
+skill is marked `renamed`. The mount transform `skill-name` then rewrites the
+`name:` line of those skills and nothing else.
+
+**Servers from the known-pack entry (PAN-7837).** `KnownPack.mcpServers` declares
+servers whose maker names them only in prose. They land in
+`manifest.mcpServers` like the ones below, with the same preview, consent and
+name rules, for any adapter.
+
+**Pack MCP servers from files (PAN-5165, `claude-plugin` only).** `readPackManifest` also
 calls `readPackMcpServers(base, plugin)`: the source is `plugin.mcpServers` as
 a string path (resolved through `toRepoRelative` against the plugin root),
 else as an inline object (the servers map itself, or `{ mcpServers: {...} }`),
@@ -269,16 +292,18 @@ applied. `mcpServerLabels(manifest)` renders each applied server as
 | `id` | The pack id | all known packs |
 | `url` | Default repository url when none is passed | all known packs |
 | `adapter` | Default adapter | all known packs |
-| `skillsRoot` | Directory the `plain` adapter scans instead of `skills/`, relative to the plugin root | `sageox` |
+| `skillsRoot` | Directory the `plain` adapter scans instead of `skills/`, relative to the plugin root | `sageox`, `stitch` |
 | `pluginRoot` | Repo-relative directory holding the plugin (manifest, skills, agents, hooks, license); default the repo root | `pstack` |
-| `ref` | Ref `pan skills pack add <id>` pins when `--ref` is omitted (a tag, branch, or 40-hex commit) | `pstack`, `tstack`, `sageox`, `atlassian` |
+| `ref` | Ref `pan skills pack add <id>` pins when `--ref` is omitted (a tag, branch, or 40-hex commit; `installed` for `npm-packages`) | `pstack`, `tstack`, `sageox`, `atlassian`, `vite`, `motion`, `stitch`, `tanstack` |
 | `mountExtras` | Plugin-root-relative files or directories the mount copies next to `skills/` | `pstack` |
 | `skillsExclude` | Plugin-root-relative dirs the skill scan skips entirely, before the `SKILL.md` check (PAN-5165) | `atlassian` (`skills/v1`) |
-| `optIn` | Skill names that are opt-in: the pack toggle never turns them on | `mattpocock`, `sageox`, `pstack`, `tstack`, `atlassian` |
-| `disclosure` | One-line statement of what leaves the machine, shown on the pack row | `sageox`, `gstack`, `atlassian`, the four video packs |
-| `archivePaths` | Repo-relative paths `git archive` receives; extraction adds `CAPABILITY_PROBE_PATHS` and keeps only paths that exist at the commit. Never combined with `pluginRoot` (a test asserts it) | `hyperframes`, `openmontage`, `video-use` |
+| `optIn` | Skill names that are opt-in: the pack toggle never turns them on | `mattpocock`, `sageox`, `pstack`, `tstack`, `atlassian`, `vite`, `motion`, `stitch` |
+| `disclosure` | One-line statement of what leaves the machine, shown on the pack row | `sageox`, `gstack`, `atlassian`, the four video packs, the four frontend packs |
+| `archivePaths` | Repo-relative paths `git archive` receives; extraction adds `CAPABILITY_PROBE_PATHS` and keeps only paths that exist at the commit. Never combined with `pluginRoot` (a test asserts it) | `hyperframes`, `openmontage`, `video-use`, `vite`, `motion`, `stitch` |
 | `rootSkill` | `{ name, paths }`: a skill whose `SKILL.md` sits at the repo root; the manifest lists it first with `dir: '.'` and its `paths`, and the mount copies only those paths | `video-use` |
 | `mountTransform` | Mount transform for a pack whose adapter has none (`'video-use'`: host notice and `requirements.txt`) | `video-use` |
+| `mcpServers` | Remote https servers by name, `{ url, apiKey? }`. `apiKey` is a `PackApiKeySlot`: the name under `api_keys`, the header, a label and where a person gets a key (PAN-7837) | `motion`, `stitch` |
+| `licenseNote` | Shown as the license when the pack holds no license file (PAN-7837) | `motion` |
 | `displayName` | Human name shown on the pack row when it differs from the id; searched (PAN-6152) | all known packs |
 | `author` | Who wrote the upstream skills; shown as `by <author>` on the pack row, searched, and accepted in place of the id by `add_skills` when it has no spaces (PAN-6152) | all known packs |
 | `aliases` | Other names people search for; an alias without spaces is also accepted in place of the id. A test asserts no alias equals another pack's id or alias (PAN-6152) | all known packs |
@@ -306,9 +331,12 @@ instead.
    `sync-sources/skills/pan-skills/SKILL.md` (a test fails otherwise).
 9. Add tests in `src/lib/skill-packs/__tests__/adapters.test.ts` and
    `sources.test.ts`.
-10. Add a catalog row and a `### <pack>` section to
+10. Read every extracted file, and write the review in
+   [research/frontend-skill-packs.md](research/frontend-skill-packs.md) or a page
+   like it. Do the same before you move a pin.
+11. Add a catalog row and a `### <pack>` section to
    [features/skill-packs.mdx](../features/skill-packs.mdx).
-11. Add a row to the fork table if the pack comes from a fork.
+12. Add a row to the fork table if the pack comes from a fork.
 
 ## Writing a new adapter
 
@@ -361,6 +389,22 @@ instead.
   executables and LFS pointers under the paths, `updatePack` hashes each path,
   and the mount copies only the paths. Nothing passes `.` to `treeHash` or
   `listExecutables` (PAN-5464 D-8).
+- **Confirmed text, not version (PAN-7837 D-12).** An npm package pack mounts only
+  when the hash of the text installed in the launch's folder is one the project
+  confirmed. The hash covers package name, path and bytes, not the version: the
+  same text under a new version needs nothing, changed text needs a new
+  confirmation. So an agent that edits `node_modules` cannot instruct a later
+  agent, a reviewer included. The mount is built from the snapshot, never from
+  `node_modules`.
+- **A person confirms (PAN-7837 D-14).** The preview and add routes refuse every
+  credential that is not a person's (`isPersonCredential`) for an
+  `npm-packages` pack. This is the boundary. The CLI also refuses when
+  `OVERDECK_AGENT_ID` or `OVERDECK_CONVERSATION` is set, which only prevents
+  accidents: a shell that is not isolated can unset them.
+- Only packages that a manifest of the project names are read, and only from a
+  `node_modules` folder inside the project (PAN-7837 D-13).
+- A pack's API key goes into a launch only as the declared header for the URL the
+  known pack declares. No route, log line or preview returns it (PAN-7837 D-7).
 - `atlassian.ts` is a leaf: it imports nothing from `skill-overrides/`,
   `projects/` or `mcp/` (its header comment), so `adapters.ts` can import it
   without creating a cycle.
@@ -620,6 +664,9 @@ names and short descriptions, so an agent finds a pack skill by name.
 | Pack adapters, sources, browser sources, mount, render, browser, gstack, Deft, the `ox` build | `src/lib/skill-packs/__tests__/{adapters,sources,sources-browser,sources-sageox,mount,render,browser,gstack,deft,ox-build}.test.ts` |
 | Skill override resolution, store, launch, pack MCP server resolution, conversation flags | `src/lib/skill-overrides/__tests__/{resolve,store,launch,launch-pack-mcp,conversation-flags}.test.ts` |
 | CLI: skills, pack browser, SageOx doctor check, Atlassian MCP doctor check | `src/cli/commands/__tests__/{skills,skills-pack-browser,doctor-sageox,doctor-atlassian}.test.ts` |
+| Frontend packs, npm packages (reading, hashing, add, update, confirmed text), pack API key | `src/lib/skill-packs/__tests__/{known-frontend,npm-packages,npm-pack,pack-api-key}.test.ts` |
+| CLI: pack key, npm packages | `src/cli/commands/__tests__/{skills-pack-key,skills-packages}.test.ts` |
+| Dashboard: pack key field, npm package section | `src/dashboard/frontend/src/components/skills/{PackApiKeyField,PackageSkillsSection}.test.tsx` |
 | Known-pack listing and dashboard add core | `src/lib/skill-packs/__tests__/known.test.ts` |
 | Pack search over the listing, custom packs included | `src/lib/skill-overrides/__tests__/pack-search.test.ts` |
 | "Skills you can load" renderer: wording, caps, sanitizing | `src/lib/skill-overrides/__tests__/unloaded-skills.test.ts` |

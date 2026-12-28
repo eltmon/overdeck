@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OVERDECK_HOME } from '../../paths.js';
 import { PROJECTS_CONFIG_FILE, saveProjectsConfig, type ProjectConfig } from '../../projects.js';
-import { assertIssueOurs, isIssueOurs, issueResponsibility, pathResponsibility, projectResponsibility, registerThisHome } from '../responsible.js';
+import { assertIssueOurs, isIssueOurs, isPrefixOurs, issueResponsibility, pathResponsibility, projectResponsibility, registerThisHome } from '../responsible.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 let root: string;
@@ -160,6 +160,20 @@ it('a patrol logs the reason once per project, and once per ticket prefix withou
   expect(lines).toHaveLength(2);
   expect(lines[0]).toContain('only looks at app:');
   expect(lines[1]).toContain('only looks at NONE-1:');
+});
+
+it('a ticket without a chosen project of a shared prefix is ours when all its projects are (PAN-7807)', () => {
+  saveProjectsConfig({ projects: {
+    app: { name: 'App', path: join(root, 'app'), issue_prefix: 'APP', github_repo: 'Acme/App', tracker: 'jira' },
+    api: { name: 'Api', path: join(root, 'api'), issue_prefix: 'APP', github_repo: 'Acme/Api', tracker: 'jira' },
+  } });
+  home(usersHome, {});
+  expect(issueResponsibility('APP-7')).toEqual({ ours: true });
+  home(usersHome, { real: { path: '/elsewhere/api', github_repo: 'acme/api' } });
+  expect(reasonOf(issueResponsibility('APP-7'))).toContain('only looks at api:');
+  expect(isPrefixOurs('APP')).toBe(true);
+  home(usersHome, { real: { path: '/elsewhere/api', github_repo: 'acme/api' }, more: { path: '/elsewhere/app', github_repo: 'acme/app' } });
+  expect(isPrefixOurs('APP')).toBe(false);
 });
 
 describe('registerThisHome', () => {

@@ -7,9 +7,9 @@
 
 import { existsSync } from 'fs';
 import { readOverdeckEnvText } from './env-loader.js';
-import { loadProjectsConfigSync, getIssuePrefix, type ProjectConfig } from './projects.js';
-import { extractPrefix, extractNumber, parseIssueId } from './issue-id.js';
-import { projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
+import { loadProjectsConfigSync, getIssuePrefix, resolveProjectFromIssueSync } from './projects.js';
+import { extractPrefix, extractNumber } from './issue-id.js';
+import { namedWorkflowTracker, prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
 import { userAccess } from './user-access.js';
 
 export interface GitHubRepoConfig {
@@ -72,6 +72,9 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
         const [owner, repo] = project.github_repo.split('/');
         // Derive prefix: linear_team if set, otherwise uppercase project key
         const prefix = (getIssuePrefix(project) || key.toUpperCase().replace(/-/g, '')).toUpperCase();
+        // PAN-7807: another project of a shared prefix says that its tickets are in Linear, Jira or Rally.
+        const facts = prefixFacts(projects, prefix);
+        if (facts && facts.project !== project && namedWorkflowTracker(facts.project)) continue;
         if (owner && repo && prefix && !envPrefixes.has(prefix)) {
           repos.push({ owner, repo, prefix });
         }
@@ -114,39 +117,28 @@ export function resolveGitHubIssue(issueId: string): IssueResolution {
 }
 
 /**
- * Find the registered project that owns an issue ID's prefix, using the same
- * three prefix rules as {@link resolveTrackerType}: a single `issue_prefix`,
- * an `issue_prefixes` entry, or the derived project key.
- */
-function findProjectForIssueId(issueId: string): ProjectConfig | undefined {
-  const parsed = parseIssueId(issueId);
-  if (!parsed) return undefined;
-  try {
-    const { projects } = loadProjectsConfigSync();
-    for (const [key, project] of Object.entries(projects)) {
-      const singlePrefix = getIssuePrefix(project);
-      if (singlePrefix?.toUpperCase() === parsed.prefix) return project;
-      if (project.issue_prefixes?.some(p => p.toUpperCase() === parsed.prefix)) return project;
-      if (!singlePrefix && !project.issue_prefixes && key.toUpperCase().replace(/-/g, '') === parsed.prefix) return project;
-    }
-  } catch { /* ignore config errors */ }
-  return undefined;
-}
-
-/**
  * Resolve the GitHub repo that holds an issue's pull requests (PAN-5152, D-7).
  *
  * Returns {@link resolveGitHubIssue}'s repo when the issue lives on GitHub.
  * Otherwise, for a project whose tickets live elsewhere
  * ({@link ticketTrackerOutsideGitHub}) and that has a `github_repo`, returns that
  * repo: its pull requests live on GitHub.
+ *
+ * PAN-7807: for a prefix that several projects share it is the repo of the
+ * ticket's home, and null when the ticket has none.
  */
 export function resolveGitHubPullRequestRepo(issueId: string): { owner: string; repo: string } | null {
-  const resolved = resolveGitHubIssue(issueId);
-  if (resolved.isGitHub) return { owner: resolved.owner, repo: resolved.repo };
-  const project = findProjectForIssueId(issueId);
-  if (!project?.github_repo || !ticketTrackerOutsideGitHub(project)) return null;
-  const [owner, repo] = project.github_repo.split('/');
+  const facts = prefixFactsForIssue(issueId);
+  let repository: string | undefined;
+  if (facts && facts.claimants.length > 1) {
+    const home = resolveProjectFromIssueSync(issueId)?.projectKey;
+    repository = facts.claimants.find(({ key }) => key === home)?.project.github_repo;
+  } else {
+    const resolved = resolveGitHubIssue(issueId);
+    if (resolved.isGitHub) return { owner: resolved.owner, repo: resolved.repo };
+    if (facts && ticketTrackerOutsideGitHub(facts.project)) repository = facts.project.github_repo;
+  }
+  const [owner, repo] = repository?.split('/') ?? [];
   return owner && repo ? { owner, repo } : null;
 }
 
@@ -172,52 +164,16 @@ export function resolveTrackerType(issueId: string): TrackerTypeResolution {
   // PAN-5152: an explicit `tracker: jira` outranks github_repo (code lives on GitHub,
   // issues live in Jira). Other trackers keep the GitHub-first order (PAN-2449).
   // PAN-7293: except when the project says that its tracker owns the ticket status.
-  const project = findProjectForIssueId(issueId);
-  const outside = project ? ticketTrackerOutsideGitHub(project) : null;
+  const facts = prefixFactsForIssue(issueId);
+  const outside = facts ? ticketTrackerOutsideGitHub(facts.project) : null;
   if (outside) return outside;
   // Check GitHub first (existing logic)
-  if (resolveGitHubIssue(issueId).isGitHub) {
-    return 'github';
-  }
-
-  // Check if the issue prefix matches a project with explicit tracker type
-  const parsed = parseIssueId(issueId);
-  if (!parsed) {
-    return 'linear'; // default for unparseable IDs
-  }
-
-  try {
-    const { projects } = loadProjectsConfigSync();
-    for (const [key, project] of Object.entries(projects)) {
-      // Check single issue_prefix
-      const singlePrefix = getIssuePrefix(project);
-      if (singlePrefix?.toUpperCase() === parsed.prefix) {
-        if (project.tracker) return project.tracker;
-        if (project.github_repo) return 'github';
-        if (project.rally_project) return 'rally';
-        return 'linear';
-      }
-
-      // Check issue_prefixes array (multiple prefixes per project)
-      if (project.issue_prefixes?.some(p => p.toUpperCase() === parsed.prefix)) {
-        if (project.tracker) return project.tracker;
-        if (project.rally_project) return 'rally';
-        return 'linear';
-      }
-
-      // Derive prefix from project key for projects without explicit prefixes
-      if (!singlePrefix && !project.issue_prefixes) {
-        const derivedPrefix = key.toUpperCase().replace(/-/g, '');
-        if (derivedPrefix === parsed.prefix) {
-          if (project.tracker) return project.tracker;
-          if (project.github_repo) return 'github';
-          if (project.rally_project) return 'rally';
-          return 'linear';
-        }
-      }
-    }
-  } catch { /* ignore config errors */ }
-
-  // Default to Linear for unknown prefixes
-  return 'linear';
+  if (resolveGitHubIssue(issueId).isGitHub) return 'github';
+  if (!facts) return 'linear'; // unknown prefixes and unparseable IDs
+  const { key, project } = facts;
+  if (project.tracker) return project.tracker;
+  // An `issue_prefixes` entry never makes an issue a GitHub one: its ids are built from the first prefix.
+  const firstPrefix = getIssuePrefix(project) ?? (project.issue_prefixes ? undefined : projectIssuePrefixes(key, project)[0]);
+  if (project.github_repo && firstPrefix?.toUpperCase() === extractPrefix(issueId)) return 'github';
+  return project.rally_project ? 'rally' : 'linear';
 }

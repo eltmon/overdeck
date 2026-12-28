@@ -36,6 +36,7 @@
  * logged; log lines are `[linear-agent] <deliveryId> <outcome>` (NFR-3).
  */
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
+import type { MissingIssueHome } from '../../../lib/issue-home.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
@@ -126,6 +127,8 @@ export interface LinearReplyDeps extends LinearRunDeps {
   /** A normal message to an agent (`messageAgent`, the function `pan tell` calls). */
   readonly messageAgent: MessageAgent;
   resolveProject(identifier: string): ResolvedLinearProject | null;
+  /** PAN-7807: the projects to choose from and how, for a ticket without a home; else null. */
+  missingHome(identifier: string): MissingIssueHome | null;
   trackerOf(identifier: string): string;
   /** Starts a project conversation (`handleConversationCreate`), decoded to its status and JSON body. */
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer>;
@@ -463,6 +466,12 @@ async function handleMention(
     return run.done('mention_queued');
   }
 
+  const noHome = run.deps.missingHome(id);
+  if (noHome !== null) {
+    await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
+    await run.postBestEffort({ type: 'response', body: noHome.message });
+    return run.failed('mention_no_home');
+  }
   if (project === null) {
     await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
     await run.postBestEffort({ type: 'response', body: mentionUnmappedResponse(teamKey, id) });

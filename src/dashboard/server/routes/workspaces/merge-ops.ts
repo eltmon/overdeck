@@ -21,7 +21,9 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
+import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import { isRallyId } from '../../../../lib/issue-id-pattern.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
 import { releaseMergeSlots, reserveMergeSlots, spanningMergeSlotKeys, takeMergeSlotWaiters } from '../../../../lib/overdeck/merge-slots.js';
@@ -29,7 +31,7 @@ import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { waitForGitLab } from '../../../../lib/gitlab-quota/gate.js';
 import { evaluateRepoMergeGuards } from '../../../../lib/cloister/repo-merge-guards.js';
 import { acceptanceMergeRefusal } from '../../../../lib/cloister/factory-proof-load.js';
-import { findProjectByTeam, getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
 import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequestState } from '../../../../lib/github-app.js';
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
@@ -53,7 +55,7 @@ import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
 import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
 import { _serverManagedMerges } from '../specialists.js';
-import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
+import { completePendingOperation, getPendingOperation, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { fetchAgain } from '../../../../lib/git/fetch-again.js';
@@ -162,8 +164,7 @@ const postWorkspaceSyncMainRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const requestedWorkspacePath = new URL(request.url, 'http://localhost').searchParams.get('workspacePath') ?? undefined;
 
     const workspaceInfo = getWorkspaceInfoForIssue(issueId);
@@ -313,6 +314,9 @@ function waitInstead(issueId: string, request: TriggerMergeRequest, result: Trig
 }
 
 async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<TriggerMergeResult> {
+  let projectPath: string;
+  try { projectPath = requireIssueProjectPath(issueId); }
+  catch (error) { return { success: false, statusCode: 409, error: error instanceof Error ? error.message : String(error), refused: true }; }
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
   // attempts except the progress of a run that is currently executing.
@@ -320,7 +324,6 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   const run = getMergeRun(issueId);
   if (request.kind === 'strike') {
     if (activeStrikeMerge(getCurrentMerge(mergeQueueKey(issueId)) === issueId.toUpperCase() ? issueId.toUpperCase() : null, getPendingOperation(issueId))) return { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' };
-    const projectPath = getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]);
     const strikeError = await validateStrikeMergeRequest(issueId, request, { projectPath, git: gitIn });
     if (strikeError) {
       if (mergeRunInFlight(getMergeRun(issueId))) setStatus(issueId, { notes: strikeError });
@@ -337,8 +340,9 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   // PAN-6070: an automatic polyrepo merge is gated on its whole merge set, pinned to the merge-set head it was scheduled at.
   // PAN-6944: so is an issue that spans registered projects; a broken membership record throws here, before any merge.
   const { requiresMergeSet } = await import('../../../../lib/merge-set.js');
-  const routesToSet = (config: ReturnType<typeof findProjectByTeam>) => requiresMergeSet(issueId, config) || config?.workspace?.type === 'polyrepo';
-  const gate = request.kind === 'normal' && approvedHead && routesToSet(findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0]))
+  const projectConfig = issueProjectConfig(issueId);
+  const routesToSet = () => requiresMergeSet(issueId, projectConfig) || projectConfig?.workspace?.type === 'polyrepo';
+  const gate = request.kind === 'normal' && approvedHead && routesToSet()
     ? { refusal: (await waitForGitLab(async () => (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead))).refusal, facts: undefined, acceptanceMode: undefined }
     : await waitForGitLab(() => forgeMergeGate(issueId, request));
   // PAN-7238: a second `pan merge` of an entry that waits in the queue changes nothing; the walk judges it.
@@ -362,8 +366,6 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     return { success: false, statusCode: 400, error: 'Already merged', state: 'merged' };
   }
 
-  const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-  const projectPath = getProjectPath(undefined, issuePrefix);
   const issueLower = issueId.toLowerCase();
 
   // Serialize merges per project via persistent SQLite queue (PAN-632).
@@ -533,7 +535,6 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
         };
       }
     }
-    const projectConfig = findProjectByTeam(issuePrefix);
     // PAN-6944: one predicate for the merge-set path: an umbrella polyrepo project or an issue that spans registered projects.
     const isPolyrepo = requiresMergeSet(issueId, projectConfig);
     if (!existsSync(workspacePath)) {
@@ -1446,8 +1447,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
     }
 
     return yield* Effect.promise(async () => {
-        const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-        const projectPath = getProjectPath(undefined, issuePrefix);
+        const projectPath = requireIssueProjectPath(issueId);
         const issueLower = issueId.toLowerCase();
         const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
         const branchName = `feature/${issueLower}`;

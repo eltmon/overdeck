@@ -14,8 +14,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { Role } from '../agents/role.js';
+import { extractPrefix } from '../issue-id.js';
 import { getCanonicalOverdeckHome } from '../paths.js';
-import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { getProjectSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { userAccess } from '../user-access.js';
 import { canonicalPath, displayPath, expandHome } from './path-containment.js';
 import { findProjectKeyByPath } from './project-key.js';
@@ -157,7 +158,10 @@ export function issueResponsibility(issueId: string): Responsibility {
   const what = issueId.toUpperCase();
   return judged(what, (self) => {
     const project = resolveProjectFromIssueSync(issueId);
-    return project ? projectResponsibility(project.projectKey) : unowned(self, what);
+    if (project) return projectResponsibility(project.projectKey);
+    // PAN-7807: several projects share the prefix and none was chosen for this ticket. Ours when all of them are.
+    const answers = projectsForPrefix(extractPrefix(issueId) ?? '').map(({ key }) => projectResponsibility(key));
+    return answers.length === 0 ? unowned(self, what) : answers.find(({ ours }) => !ours) ?? OURS;
   });
 }
 
@@ -183,6 +187,11 @@ export function isIssueOurs(issueId: string): boolean {
     console.log(`[overdeck] ${answer.reason}`);
   }
   return false;
+}
+
+/** For a patrol that lists the issues of a whole prefix: true when one of its projects is ours. */
+export function isPrefixOurs(prefix: string): boolean {
+  return projectsForPrefix(prefix).some(({ key }) => projectResponsibility(key).ours) || isIssueOurs(`${prefix}-1`);
 }
 
 /** The roles whose id is an issue. The others get an agent id there. */

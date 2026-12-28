@@ -109,6 +109,8 @@ export interface PackCatalogEntry {
   browser?: 'off' | 'ready' | 'missing';
   /** The operator confirmed a preview that listed this pack's MCP servers (PAN-5165). */
   mcp?: true;
+  /** npm-packages: the content hashes confirmed for the asked project, newest first; empty for none (PAN-7837). */
+  confirmed?: readonly string[];
 }
 
 async function dirStats(path: string): Promise<Stats | null> {
@@ -127,11 +129,20 @@ const manifestCache = new Map<string, { stamp: string; manifest: PackManifest }>
  * Registered packs with the manifest of their trusted commit, sorted by id. Reads the
  * cache only; no git. Reuses a pack's manifest while its extract dir keeps the same
  * inode, mtime and ctime (PAN-5238).
+ *
+ * An npm package pack (PAN-7837) holds one text per project: `projectKey` picks that project's newest
+ * confirmed one, `commits` a named one, and without either the newest confirmed text of any project shows.
  */
-export async function listPackCatalog(): Promise<PackCatalogEntry[]> {
+export async function listPackCatalog(
+  opts: { projectKey?: string; commits?: Readonly<Record<string, string>> } = {},
+): Promise<PackCatalogEntry[]> {
   const packs = await listPacks();
   return Promise.all(
-    packs.map(async (entry): Promise<PackCatalogEntry> => {
+    packs.map(async (registered): Promise<PackCatalogEntry> => {
+      const confirmed = registered.adapter === 'npm-packages'
+        ? ((opts.projectKey && registered.projects?.[opts.projectKey]) || [])
+        : undefined;
+      const entry = { ...registered, commit: opts.commits?.[registered.id] ?? confirmed?.[0] ?? registered.commit };
       const dir = packExtractDir(entry.id, entry.commit);
       const stats = await dirStats(dir);
       const extracted = stats !== null;
@@ -158,6 +169,8 @@ export async function listPackCatalog(): Promise<PackCatalogEntry[]> {
           browser: browser === 'ready',
           skillsExclude: known?.skillsExclude,
           rootSkill: known?.rootSkill,
+          mcpServers: known?.mcpServers,
+          licenseNote: known?.licenseNote,
         };
         const stamp = `${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:${adapter}:${JSON.stringify(readOpts)}`;
         const hit = manifestCache.get(dir);
@@ -183,6 +196,7 @@ export async function listPackCatalog(): Promise<PackCatalogEntry[]> {
         manifest,
         ...(browser ? { browser } : {}),
         ...(entry.mcp === true ? { mcp: true as const } : {}),
+        ...(confirmed ? { confirmed } : {}),
       };
     }),
   );

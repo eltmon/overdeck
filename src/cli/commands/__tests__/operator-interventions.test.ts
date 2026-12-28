@@ -39,10 +39,6 @@ const fsMocks = vi.hoisted(() => ({
   readFileSync: vi.fn(),
 }));
 
-const yamlMocks = vi.hoisted(() => ({
-  load: vi.fn(),
-}));
-
 const lifecycleMocks = vi.hoisted(() => ({
   resetToTodo: vi.fn(),
 }));
@@ -120,6 +116,8 @@ vi.mock('../../../lib/projects.js', () => ({
   getIssuePrefix: projectMocks.getIssuePrefix,
 }));
 
+vi.mock('../../../lib/issue-home.js', () => ({ requireIssueProjectRoot: () => '/tmp/project' }));
+
 vi.mock('../../../lib/issue-id.js', () => ({
   resolveBareNumericId: issueIdMocks.resolveBareNumericId,
   resolveIssueId: issueIdMocks.resolveIssueId,
@@ -129,10 +127,6 @@ vi.mock('../../../lib/issue-id.js', () => ({
 vi.mock('fs', () => ({
   existsSync: fsMocks.existsSync,
   readFileSync: fsMocks.readFileSync,
-}));
-
-vi.mock('js-yaml', () => ({
-  load: yamlMocks.load,
 }));
 
 vi.mock('../../../lib/lifecycle/index.js', () => ({
@@ -183,7 +177,6 @@ describe('operator intervention CLI emission', () => {
     issueIdMocks.extractPrefix.mockImplementation((id: string) => id.split('-')[0]?.toUpperCase());
     fsMocks.existsSync.mockReset();
     fsMocks.readFileSync.mockReset();
-    yamlMocks.load.mockReset();
     lifecycleMocks.resetToTodo.mockReset();
     interventionMocks.appendOperatorInterventionEvent.mockReset();
     interventionMocks.appendOperatorInterventionEvent.mockResolvedValue(undefined);
@@ -319,10 +312,6 @@ describe('operator intervention CLI emission', () => {
   });
 
   it('emits a deep-wipe intervention when pan wipe succeeds', async () => {
-    fsMocks.existsSync.mockImplementation((path: string) => path.endsWith('projects.yaml'));
-    fsMocks.readFileSync.mockReturnValue('projects: {}');
-    yamlMocks.load.mockReturnValue({ projects: { overdeck: { path: '/tmp/project', linear_team: 'PAN' } } });
-    projectMocks.getIssuePrefix.mockReturnValue('PAN');
     lifecycleMocks.resetToTodo.mockReturnValue(Effect.succeed({ success: true, steps: [] }));
 
     const { wipeCommand } = await import('../wipe.js');
@@ -345,10 +334,6 @@ describe('operator intervention CLI emission', () => {
   });
 
   it('does not emit a deep-wipe intervention when pan wipe fails', async () => {
-    fsMocks.existsSync.mockImplementation((path: string) => path.endsWith('projects.yaml'));
-    fsMocks.readFileSync.mockReturnValue('projects: {}');
-    yamlMocks.load.mockReturnValue({ projects: { overdeck: { path: '/tmp/project', linear_team: 'PAN' } } });
-    projectMocks.getIssuePrefix.mockReturnValue('PAN');
     lifecycleMocks.resetToTodo.mockReturnValue(Effect.succeed({ success: false, steps: [] }));
 
     const { wipeCommand } = await import('../wipe.js');

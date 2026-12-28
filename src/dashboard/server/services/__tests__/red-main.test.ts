@@ -5,7 +5,7 @@ vi.mock('../../../../lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => 
 vi.mock('../../../../lib/shutdown/drain-record.js', () => ({ isShutdownDrainingSync: () => false }));
 vi.mock('../../../../lib/cloister/feedback-commit-author.js', () => ({ findCommitAuthorConversation: vi.fn() }));
 vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isFlywheelRequireUatBeforeMerge: () => false }));
-vi.mock('../../../../lib/projects.js', () => ({ getIssuePrefix: () => 'PAN', getProjectSync: vi.fn(), listProjectsSync: () => [], resolveProjectFromIssueSync: vi.fn() }));
+vi.mock('../../../../lib/projects.js', () => ({ getIssuePrefix: () => 'PAN', getProjectSync: vi.fn(), listProjectsSync: () => [], loadProjectsConfigSync: () => ({ projects: {} }), resolveProjectFromIssueSync: vi.fn() }));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 const peer = vi.hoisted(() => ({ on: false }));
 

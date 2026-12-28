@@ -10,6 +10,7 @@ vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { restorePreWorktreeMetadata, stagePreWorktreeMetadata } from '../../../../src/lib/workspace-manager/worktree-ops.js';
 import { workspaceNeedsSetup } from '../../../../src/lib/workspace-manager/setup-marker.js';
+import { seedSharedPrefix } from '../../../helpers/shared-prefix.js';
 import {
   adoptionRefusalFix,
   adoptPrWorkspace,
@@ -248,7 +249,7 @@ describe('adoptPrWorkspace (PAN-4605)', () => {
 
   it('never suggests a destructive git command in any refusal fix', () => {
     const reasons: AdoptionRefusal[] = [
-      'not-feature-branch', 'head-unknown', 'no-project', 'polyrepo', 'fetch-failed', 'head-moved',
+      'not-feature-branch', 'head-unknown', 'no-project', 'no-home', 'polyrepo', 'fetch-failed', 'head-moved',
       'checked-out-elsewhere', 'local-branch-diverged', 'create-failed', 'workspace-head-mismatch',
     ];
     for (const reason of reasons) {
@@ -260,6 +261,19 @@ describe('adoptPrWorkspace (PAN-4605)', () => {
       expect(fix, reason).not.toContain('-D ');
       expect(fix, reason).not.toContain('--force');
       expect(fix, reason).not.toContain('reset --hard');
+    }
+  });
+});
+
+describe('a ticket without a home (PAN-7807)', () => {
+  it('is refused with the projects to choose from, not with "no project owns it"', async () => {
+    const cleanup = seedSharedPrefix({ monolith: { issue_prefix: 'ACME', tracker: 'jira' }, analytics: { issue_prefix: 'ACME', tracker: 'jira' } });
+    try {
+      const pr = { issueId: 'ACME-3', number: 7, headRef: 'feature/acme-3', headSha: 'abc', repo: 'acme/monolith' };
+      const fix = expect.stringMatching(/^ACME-3 has no home project\..* monolith and analytics\..* Then run `pan review request ACME-3`\.$/) as string;
+      await expect(preflightPrAdoption(pr, { git: async () => '' })).resolves.toMatchObject({ ok: false, refusal: { reason: 'no-home', fix } });
+    } finally {
+      cleanup();
     }
   });
 });

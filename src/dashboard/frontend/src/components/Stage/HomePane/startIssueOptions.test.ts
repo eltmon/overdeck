@@ -12,7 +12,7 @@ function issue(identifier: string, overrides: Record<string, unknown> = {}): Iss
 
 const feature = (issueId: string, title = `${issueId} feature`) => ({ issueId, title }) as ProjectFeature
 
-function build(input: { query?: string; issues?: Issue[]; features?: ProjectFeature[]; derived?: Record<string, State>; active?: string[]; prefixes?: string[] }) {
+function build(input: { query?: string; issues?: Issue[]; features?: ProjectFeature[]; derived?: Record<string, State>; active?: string[]; prefixes?: string[]; elsewhere?: string[] }) {
   return buildIssueOptions({
     query: input.query ?? '',
     prefixes: input.prefixes ?? ['PAN'],
@@ -20,6 +20,7 @@ function build(input: { query?: string; issues?: Issue[]; features?: ProjectFeat
     features: input.features ?? [],
     derivedById: Object.fromEntries(Object.entries(input.derived ?? {}).map(([id, state]) => [id, { issueId: id, state }])),
     activeIssueIds: new Set(input.active ?? []),
+    isElsewhere: (issueId) => input.elsewhere?.includes(issueId) ?? false,
   })
 }
 
@@ -34,6 +35,13 @@ describe('parseProjectIssueId', () => {
     expect(parseProjectIssueId('PAN-12 crash', ['PAN'])).toBeNull()
     expect(parseProjectIssueId('12', ['PAN'])).toBeNull()
   })
+})
+
+it('finds a ticket whose home is another project only by its exact ID (PAN-7807)', () => {
+  const input = { issues: [issue('PAN-1'), issue('PAN-2')], elsewhere: ['PAN-2'] }
+  expect(ids(build(input))).toEqual(['PAN-1'])
+  expect(ids(build({ ...input, query: 'title' }))).toEqual(['PAN-1'])
+  expect(ids(build({ ...input, query: 'pan-2' }))).toEqual(['PAN-2'])
 })
 
 describe('buildIssueOptions: one row of the state table', () => {

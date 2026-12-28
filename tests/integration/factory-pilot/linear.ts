@@ -80,6 +80,7 @@ function fakeDeps(home: string, counters: Counters, now: number) {
     delegationEnabled: async () => true,
     listProjects: async () => [],
     resolveProject: (identifier: string) => (identifier === ISSUE_ID ? { projectKey: 'pilot', projectName: `Pilot ${SENTINEL}`, projectPath: '/pilot' } : null),
+    missingHome: () => null,
     trackerOf: () => 'linear',
     bindPrefix: async () => ({ ok: false as const, reason: 'unknown_project' as const }),
     launch: async () => {

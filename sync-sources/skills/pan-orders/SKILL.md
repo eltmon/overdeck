@@ -61,6 +61,7 @@ pan orders list --json
 - `preview` prints the brief the Flywheel receives for the book.
 - `candidates` lists the top open backlog issues that are in no order book, numbered from 1 (`--limit`, 1 to 100, default 10). It leaves out issues that are closed, merged or parked, and issues that somebody works on. It needs the running dashboard; start it with `pan up` first.
 - `check <id>` prints the blocking problems and warnings through the running dashboard; start it with `pan up` first; it stops after 15 seconds without an answer.
+- The problem `home-missing` means that several projects share the issue prefix and nobody chose the home project of these tickets, so nothing can start for them. List them with `pan project home --book <id>`, then choose with `pan project home ACME-1=analytics ACME-3=monolith` or save the suggestions with `pan project home --book <id> --suggested`.
 - `show` prints the book as JSON to stdout, then what is left to do (`3 of 8 still to do.`) and one `To fix:` line for each problem to stderr. These lines come from the running dashboard; when it does not answer within 3 seconds, one line says so and the exit code stays 0.
 - `list --json` prints the books as JSON. `show --json` prints only the JSON, without the lines on stderr.
 - Every verb accepts `--project <key>` to resolve the order book in another registered project instead of the current directory's project. Omit it to keep resolving from cwd, as before. An unregistered key exits non-zero with `Unknown project: <key>`.

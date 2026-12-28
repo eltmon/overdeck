@@ -9,17 +9,18 @@
  *   ends in `.ts.net`, else null (callers show the placeholder).
  * - Target resolution: a conversation is accepted by name or numeric id and
  *   stored by name; a project key must be registered. A Jira target
- *   (PAN-6508) must name a registered project tracked in Jira whose prefix
- *   it owns; its allowed people are resolved to Jira ids through the
+ *   (PAN-6508) must name a registered project tracked in Jira. One Jira
+ *   trigger serves every project that shares the prefix (PAN-7807), so a
+ *   second one for another of them is refused; its allowed people are resolved to Jira ids through the
  *   project's own Jira credentials, `me` being the token owner.
  * - The two Jira automation rules an operator pastes into Jira
  *   (`jiraAutomationRules`), shared by the CLI, the docs and the tests.
  */
 import { Effect } from 'effect';
 import { getConversationById, getConversationByName } from '../overdeck/conversations.js';
-import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { getIssuePrefix, getProjectSync, projectsForPrefix } from '../projects.js';
 import type { JiraActor } from '../tracker/jira.js';
-import type { JiraTriggerTarget, TriggerTarget } from './store.js';
+import { listTriggers, type JiraTriggerTarget, type TriggerTarget } from './store.js';
 
 export const TRIGGER_FUNNEL_PORT = 8443;
 export const TRIGGER_FUNNEL_PLACEHOLDER_BASE = `https://<machine>.<tailnet>.ts.net:${TRIGGER_FUNNEL_PORT}`;
@@ -102,9 +103,14 @@ async function resolveJiraTarget(t: Record<string, unknown>): Promise<ResolvedTr
   }
   const prefix = getIssuePrefix(project);
   if (!prefix) return { ok: false, error: `Project "${projectKey}" has no issue_prefix; Jira uses it as the project key.` };
-  const owner = resolveProjectFromIssueSync(`${prefix}-1`);
-  if (owner?.projectKey !== projectKey) {
-    return { ok: false, error: `Issue prefix ${prefix} resolves to project "${owner?.projectKey ?? 'none'}", not "${projectKey}".` };
+  // Two triggers of one prefix would take each other's events: the ledger knows an event by its site and id.
+  const sharers = projectsForPrefix(prefix).map(({ key }) => key).filter((key) => key !== projectKey);
+  for (const trigger of sharers.length > 0 ? await listTriggers() : []) {
+    if (trigger.target.kind !== 'jira' || !sharers.includes(trigger.target.projectKey)) continue;
+    return {
+      ok: false,
+      error: `The Jira trigger "${trigger.name}" (${trigger.id}) already serves the prefix ${prefix.toUpperCase()}, for the project "${trigger.target.projectKey}". One trigger starts each ticket in its home project. Remove that trigger first to use "${projectKey}" instead.`,
+    };
   }
   const startLabel = t.startLabel === undefined || t.startLabel === null ? JIRA_DEFAULT_START_LABEL : String(t.startLabel).trim();
   if (!JIRA_START_LABEL_PATTERN.test(startLabel)) return { ok: false, error: 'The start label must be one word of 1-64 characters.' };

@@ -31,6 +31,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { DerivedIssueState } from '@overdeck/contracts';
 
+import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import {
   agentMessage,
@@ -135,6 +136,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   listProjects(): Promise<readonly ProjectEntry[]>;
   resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
+  /** PAN-7807: how to choose a project for an issue without a home, else null. */
+  missingHome(issueId: string): string | null;
   derivedState(issueId: string): DerivedIssueState | null;
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
   runningAgentOf(issueId: string): Promise<string | null>;
@@ -153,6 +156,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
   return {
     listProjects: listProjectsAsync,
     resolveProject: (issueId) => resolveProjectFromIssueSync(issueId),
+    missingHome: (issueId) => missingHomeForOutside(issueId)?.message ?? null,
     derivedState: (issueId) => getSharedIssueService().getDerivedState(issueId),
     workAgentAction,
     runningAgentOf,
@@ -208,6 +212,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
         return this.notice(ask, texts.severalIssues, 'several_issues');
       case 'unknown_link':
         return this.notice(ask, texts.unknownLink, 'unknown_link');
+      case 'no_home':
+        return this.notice(ask, request.message, 'no_home');
       case 'nothing':
         return hasWork(record) ? this.done(ask, 'dropped') : this.notice(ask, texts.help, 'help');
       case 'issue': {

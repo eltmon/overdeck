@@ -121,8 +121,12 @@ vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   getCurrentMerge: vi.fn(() => null),
   markMergeProcessing: vi.fn(),
 }));
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
+vi.mock('../../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: vi.fn(() => '/project'),
+  issueProjectConfig: vi.fn(() => ({ workspace: { type: 'monorepo' }, quality_gates: {} })),
+}));
 vi.mock('../../../../../lib/projects.js', () => ({
-  findProjectByTeam: vi.fn(() => ({ workspace: { type: 'monorepo' }, quality_gates: {} })),
   findProjectByPath: vi.fn(() => null),
   listProjectsSync: vi.fn(() => []),
   resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/project' })),
@@ -163,7 +167,6 @@ vi.mock('../../../../../lib/review-artifact-title.js', () => ({
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
   getPendingOperation: (issueId: string) => mocks.getPendingOperation(issueId),
-  getProjectPath: vi.fn(() => '/project'),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: '/workspace/feature-pan-3110' })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),
@@ -191,7 +194,7 @@ vi.mock('../merge-agent-push.js', () => ({ agentPushRefusal: mocks.agentPushRefu
 
 import { triggerMerge } from '../merge-ops.js';
 import { WORKSPACE_REMEDY } from '../merge-target.js';
-import { findProjectByTeam } from '../../../../../lib/projects.js';
+import { issueProjectConfig } from '../../../../../lib/issue-project-path.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -274,7 +277,7 @@ describe('triggerMerge server rebase escalation', () => {
   });
 
   it('fails a polyrepo merge whose workspace is missing, which nothing retries', async () => {
-    vi.mocked(findProjectByTeam).mockReturnValueOnce({ workspace: { type: 'polyrepo' }, quality_gates: {} } as never);
+    vi.mocked(issueProjectConfig).mockReturnValueOnce({ workspace: { type: 'polyrepo' }, quality_gates: {} } as never);
     mocks.existsSync.mockReturnValue(false);
 
     const result = await triggerMerge('PAN-3110');

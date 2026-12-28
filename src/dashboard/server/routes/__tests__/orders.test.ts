@@ -971,6 +971,7 @@ describe('/api/orders routes', () => {
         ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workProjectOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workPlanDirOf: () => null,
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
         lookupFailure: () => null,
         ...overrides,
@@ -1208,6 +1209,7 @@ describe('/api/orders routes', () => {
         ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workProjectOf: (issueId) => (issueId === 'GOTU-3' ? BEE : { key: 'gotu', name: 'Gotu' }),
         workPlanDirOf: (issueId) => (issueId === 'GOTU-3' ? rootB : null),
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
         lookupFailure: () => null,
       };
@@ -1266,6 +1268,7 @@ describe('/api/orders routes', () => {
         ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workProjectOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workPlanDirOf: () => null,
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
         lookupFailure: () => null,
       };

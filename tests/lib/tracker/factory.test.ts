@@ -7,7 +7,7 @@ import { GitLabTracker } from '../../../src/lib/tracker/gitlab.js';
 import { TrackerAuthError } from '../../../src/lib/tracker/interface.js';
 import { JiraTracker } from '../../../src/lib/tracker/jira.js';
 import { loadConfigSync } from '../../../src/lib/config-yaml.js';
-import { findProjectByTeam } from '../../../src/lib/projects.js';
+import { loadProjectsConfigSync } from '../../../src/lib/projects.js';
 
 // Mock config-yaml to prevent filesystem reads
 vi.mock('../../../src/lib/config-yaml.js', () => ({
@@ -16,7 +16,7 @@ vi.mock('../../../src/lib/config-yaml.js', () => ({
 
 vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/lib/projects.js')>()),
-  findProjectByTeam: vi.fn(() => null),
+  loadProjectsConfigSync: vi.fn(() => ({ projects: {} })),
 }));
 
 describe('createTracker', () => {
@@ -143,8 +143,8 @@ describe('createTracker', () => {
 
     afterEach(() => {
       vi.mocked(loadConfigSync).mockReset();
-      vi.mocked(findProjectByTeam).mockReset();
-      vi.mocked(findProjectByTeam).mockReturnValue(null);
+      vi.mocked(loadProjectsConfigSync).mockReset();
+      vi.mocked(loadProjectsConfigSync).mockReturnValue({ projects: {} });
       vi.unstubAllGlobals();
     });
 
@@ -169,13 +169,13 @@ describe('createTracker', () => {
 
     it('targets the registered project site when only the prefix is passed as team (D-22)', async () => {
       withTrackerKeys({ jira: fakeToken, jiraBaseUrl: 'https://global.example' });
-      vi.mocked(findProjectByTeam).mockReturnValue({
+      vi.mocked(loadProjectsConfigSync).mockReturnValue({ projects: { proj: {
         name: 'Proj',
         path: '/home/user/proj',
         tracker: 'jira',
         issue_prefix: 'PROJ',
         jira: { site: 'https://p.example', deployment: 'datacenter' },
-      });
+      } } });
       const requested: string[] = [];
       vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
         requested.push(String(input));
@@ -183,7 +183,6 @@ describe('createTracker', () => {
       }));
 
       const tracker = createTracker({ type: 'jira', team: 'PROJ' });
-      expect(findProjectByTeam).toHaveBeenCalledWith('PROJ');
       await Effect.runPromise(tracker.getIssue('PROJ-1'));
       expect(requested.length).toBeGreaterThan(0);
       expect(requested.every(url => url.startsWith('https://p.example/'))).toBe(true);

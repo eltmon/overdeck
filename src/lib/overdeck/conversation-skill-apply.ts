@@ -30,6 +30,7 @@ import type { PackCatalogEntry, SkillCatalogEntry } from '../skill-overrides/cat
 import {
   ConversationSkillFlagError,
   expandConversationSkillFlags,
+  loadConversationSkillCatalog,
   parseSkillFlagList,
 } from '../skill-overrides/conversation-flags.js';
 import type { EffectiveSkillSet, EffectiveSkillsInput } from '../skill-overrides/effective-skills.js';
@@ -77,7 +78,7 @@ export interface SkillApplyDeps {
   setConversationSkillOverrides: (name: string, overrides: Record<string, boolean> | null) => void;
   isAlive: (session: string) => Promise<LivenessVerdict>;
   isShutdownDraining: () => boolean;
-  listCatalog: (projectRoot?: string) => Promise<{ skills: SkillCatalogEntry[]; packs: PackCatalogEntry[] }>;
+  listCatalog: (cwd: string) => Promise<{ skills: SkillCatalogEntry[]; packs: PackCatalogEntry[] }>;
   hotApplyPrecheck: typeof hotApplyPrecheck;
   hotApplyRun: typeof hotApplyRun;
   /** Stop the harness and resume the same conversation (as native compaction does); returns the resume status. */
@@ -104,11 +105,7 @@ const defaultDeps: SkillApplyDeps = {
     return isAlive(session);
   },
   isShutdownDraining: isShutdownDrainingSync,
-  listCatalog: async (projectRoot) => {
-    const { listPackCatalog, listSkillCatalog } = await import('../skill-overrides/catalog.js');
-    const [skills, packs] = await Promise.all([listSkillCatalog({ projectRoot }), listPackCatalog()]);
-    return { skills, packs };
-  },
+  listCatalog: (cwd) => loadConversationSkillCatalog({ cwd, projectRoot: cwd }),
   hotApplyPrecheck: async (...args) => (await import('./conversation-skill-hot-apply.js')).hotApplyPrecheck(...args),
   hotApplyRun: async (...args) => (await import('./conversation-skill-hot-apply.js')).hotApplyRun(...args),
   resumeApply: async (head) => {

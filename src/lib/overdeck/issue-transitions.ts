@@ -9,14 +9,14 @@ import { HttpServerResponse } from 'effect/unstable/http';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
-import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services/tracker-config.js';
+import { getRallyConfig } from '../../dashboard/server/services/tracker-config.js';
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
-import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
+import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
+import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../tracker-utils.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
-import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
 import { removeCompletionMarker } from './workspace-hygiene.js';
 import { runGh } from '../github-quota/run-gh.js';
@@ -35,33 +35,6 @@ function isGitHubIssue(issueId: string): {
     return { isGitHub: true, owner: resolved.owner, repo: resolved.repo, number: resolved.number };
   }
   return { isGitHub: false };
-}
-
-function getProjectPath(linearProjectId?: string, issuePrefix?: string): string {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-  }
-  if (issuePrefix) {
-    const config = getGitHubConfig();
-    if (config) {
-      for (const { owner, repo, prefix } of config.repos) {
-        const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-        if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-          const possiblePaths = [
-            join(homedir(), 'Projects', repo),
-            join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-            join(homedir(), 'Projects', owner, repo),
-          ];
-          for (const path of possiblePaths) {
-            if (existsSync(path)) return path;
-          }
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects');
 }
 
 function getIssueDataService() {
@@ -145,9 +118,8 @@ function issueSourceFor(issueDataService: { getIssueSource(id: string): string |
 }
 
 function buildLifecycleContext(id: string, issueSource: string | undefined) {
-  const issuePrefix = extractTeamPrefix(id);
-  const projectPath = getProjectPath(undefined, issuePrefix ?? undefined);
-  const projectConfig = issuePrefix ? findProjectByTeam(issuePrefix) : null;
+  const projectPath = requireIssueProjectPath(id);
+  const projectConfig = issueProjectConfig(id);
   const githubCheck = isGitHubIssue(id);
 
   const ctx: any = {
@@ -313,8 +285,7 @@ export function closeIssueTransition(options: {
   return Effect.gen(function* () {
     const { issueId, body, eventStore } = options;
     const { reason } = body as any;
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
 
     const { close: closeWorkflow } = yield* Effect.promise(() => import('../lifecycle/index.js'));
     const githubCheck = isGitHubIssue(issueId);
@@ -440,6 +411,7 @@ export function resetIssueTransition(options: {
   return Effect.gen(function* () {
     const { id, body, eventStore } = options;
     const { deleteWorkspace = true } = body as any || {};
+    requireIssueProjectPath(id); // before the stream opens: a refusal is a 409, not an event
 
     // PAN-1908: capture agent state before destruction so the stopped event can
     // be projected through the transactional boundary after the reset succeeds.
@@ -562,6 +534,7 @@ export function reopenIssueTransition(options: {
     const { id, body, lifecycle, linear, eventStore } = options;
     const { reason: _reason } = body as any || {};
     void _reason;
+    requireIssueHome(id);
     const githubCheck = isGitHubIssue(id);
 
     const issueDataService = getIssueDataService();
@@ -625,14 +598,9 @@ export function reopenIssueTransition(options: {
       // Reset specialist pipeline state, remove from queues, and update continue file
       // via reopenWorkspaceState (shared logic with `pan reopen` CLI command)
       try {
-        const teamPrefix = extractTeamPrefix(id);
-        const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-        const projectPath = projectConfig?.path || '';
-        const workspacePath = projectPath
-          ? join(projectPath, 'workspaces', `feature-${id.toLowerCase()}`)
-          : '';
-        if (workspacePath) {
-          await reopenWorkspaceState(id.toUpperCase(), workspacePath, { reason: (body as any)?.reason });
+        const projectPath = issueProjectPath(id);
+        if (projectPath) {
+          await reopenWorkspaceState(id.toUpperCase(), join(projectPath, 'workspaces', `feature-${id.toLowerCase()}`), { reason: (body as any)?.reason });
         }
       } catch { /* non-fatal */ }
 

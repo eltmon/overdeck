@@ -19,9 +19,8 @@ import { buildHostOverrideConfirmation } from '../agents/host-override.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendContinueSessionEntryForIssue } from '../xbrief/lifecycle-io.js';
 import { PLANNING_FINISHED_STATUSES } from '../xbrief/io.js';
-import { extractPrefix } from '../issue-id.js';
 import { spawnPlanningSession, type PlanningIssue } from '../planning/spawn-planning-session.js';
-import { findProjectByTeam, getProjectSync, loadProjectsConfig, resolveProjectFromIssue, resolveProjectFromIssueSync } from '../projects.js';
+import { getProjectSync, loadProjectsConfig, resolveProjectFromIssue, resolveProjectFromIssueSync } from '../projects.js';
 import { createJiraTrackerForProject } from '../tracker/factory.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { requireModelOverride } from '../model-validation.js';
@@ -39,7 +38,8 @@ import { TrackerApiError } from '../../dashboard/server/services/typed-errors.js
 import type { GitHubClientError, GitHubClientShape, GitHubIssue } from '../../dashboard/server/services/github-client.js';
 import { buildChildStoriesFromRally } from './task-generation.js';
 import { readIssuePlan } from './issue-documents.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { requireIssueProjectPath } from '../issue-home.js';
+import { issueProjectPath } from '../issue-project-path.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -92,19 +92,6 @@ function isGitHubIssue(issueId: string): {
   return { isGitHub: false };
 }
 
-function getGitHubLocalPaths(): Record<string, string> {
-  const ghConfig = getGitHubConfig();
-  if (!ghConfig) return {};
-  const out: Record<string, string> = {};
-  for (const r of ghConfig.repos) {
-    const localPath = (r as { localPath?: unknown }).localPath;
-    if (typeof localPath === 'string') {
-      out[`${r.owner}/${r.repo}`] = localPath;
-    }
-  }
-  return out;
-}
-
 /**
  * Load a Jira issue for planning (PAN-5152, FR-7): title, Markdown
  * description, Markdown comments (best effort) and epic children. Any
@@ -144,33 +131,6 @@ function loadJiraPlanningIssue(id: string) {
         : undefined,
     };
   });
-}
-
-function getProjectPath(linearProjectId?: string, issuePrefix?: string): string {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-  }
-  if (issuePrefix) {
-    const config = getGitHubConfig();
-    if (config) {
-      for (const { owner, repo, prefix } of config.repos) {
-        const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-        if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-          const possiblePaths = [
-            join(homedir(), 'Projects', repo),
-            join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-            join(homedir(), 'Projects', owner, repo),
-          ];
-          for (const path of possiblePaths) {
-            if (existsSync(path)) return path;
-          }
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects');
 }
 
 /**
@@ -234,6 +194,8 @@ export function startPlanningForIssue(options: {
     } = body as any;
     void skipWorkspace;
     void startDocker;
+    // PAN-7807: before the feed row, the agent state and the tracker transition.
+    const projectPath = requireIssueProjectPath(id);
     // PAN-5498: `pan start --plan auto --host` records the host override on the
     // auto-start consent so the post-planning start skips the workspace Docker
     // stack gate. Like POST /api/agents, it needs the exact confirmation phrase.
@@ -401,8 +363,6 @@ export function startPlanningForIssue(options: {
       };
     }
 
-    const issuePrefix = extractPrefix(issue.identifier) ?? issue.identifier.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
     const issueLower = issue.identifier.toLowerCase();
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     const sessionName = `planning-${issueLower}`;
@@ -617,7 +577,7 @@ export function abortPlanningForIssue(options: {
     if (deleteWorkspace && issueIdentifier) {
       const wipeResult = yield* Effect.promise(async (): Promise<{ deleted: boolean; error?: string }> => {
         try {
-          const projectPath = resolveIssueProjectPath(issueIdentifier!) || undefined;
+          const projectPath = issueProjectPath(issueIdentifier!);
 
           if (projectPath) {
             const featureWorkspacePath = join(projectPath, 'workspaces', `feature-${issueIdentifier!.toLowerCase()}`);
@@ -683,13 +643,10 @@ export function restartFromPlan(options: {
     const issueLower = id.toLowerCase();
 
     // 1. Resolve workspace path
-    const projectPath = resolveIssueProjectPath(id);
+    const projectPath = requireIssueProjectPath(id);
+    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
 
-    const workspacePath = projectPath
-      ? join(projectPath, 'workspaces', `feature-${issueLower}`)
-      : '';
-
-    if (!workspacePath || !existsSync(workspacePath)) {
+    if (!existsSync(workspacePath)) {
       return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
     }
 
@@ -883,7 +840,7 @@ export function getPlanningState(id: string) {
   return Effect.gen(function* () {
     const issueLower = id.toLowerCase();
 
-    const projectPath = resolveIssueProjectPath(id);
+    const projectPath = issueProjectPath(id);
 
     const workspacePath = projectPath
       ? join(projectPath, 'workspaces', `feature-${issueLower}`)

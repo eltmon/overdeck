@@ -1,3 +1,4 @@
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 import type { DerivedIssueState, EpicPullRequest, EpicReadResponse, EpicTicket } from '@overdeck/contracts';
@@ -126,6 +127,22 @@ describe('createEpicReader: the epic and its tickets', () => {
       ['ABC-4', 'web', 'Won\'t do', null, 'finished', 'Closed', false],
       ['KNOWN-9', 'other', 'To Do', null, 'not-started', 'Not started', true],
     ]);
+  });
+
+  it('answers for an epic of a shared prefix, with the home of each child (PAN-7807)', async () => {
+    const keys = ['monolith', 'shared-lib', 'analytics', 'assistant'];
+    const cleanup = seedSharedPrefix({}, { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib', 'ACME-8': 'analytics', 'ACME-9': 'assistant' });
+    try {
+      const { read, getChildIssues } = setup('jira', {
+        listProjects: async () => keys.map((key) => ({ key, config: project({ name: key, path: `/nowhere/${key}`, issue_prefix: 'ACME', tracker: 'jira' }) })),
+      });
+      getChildIssues.mockReturnValue(Effect.succeed(['ACME-3', 'ACME-6', 'ACME-8', 'ACME-9', 'ACME-11'].map((key) => issue(key))));
+      expect(ticketsOf(await read('ACME-10')).map(({ key, projectKey }) => [key, projectKey])).toEqual([
+        ['ACME-3', 'monolith'], ['ACME-6', 'shared-lib'], ['ACME-8', 'analytics'], ['ACME-9', 'assistant'], ['ACME-11', null],
+      ]);
+    } finally {
+      cleanup();
+    }
   });
 
   it('passes the tracker rows to the derived states, in one batch', async () => {

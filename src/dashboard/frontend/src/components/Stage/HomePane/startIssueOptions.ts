@@ -76,7 +76,7 @@ const toOption = ({ issueId, title, classified }: Candidate): IssueOption => (
   { issueId, title, state: classified.state, outcome: classified.outcome, loaded: true }
 )
 
-export function buildIssueOptions({ query, prefixes, issues, features, derivedById, activeIssueIds }: {
+export function buildIssueOptions({ query, prefixes, issues, features, derivedById, activeIssueIds, isElsewhere }: {
   query: string
   prefixes: readonly string[]
   issues: readonly Issue[]
@@ -85,6 +85,8 @@ export function buildIssueOptions({ query, prefixes, issues, features, derivedBy
   derivedById: Record<string, DerivedIssueState>
   /** Upper-case IDs of the issues with an active agent. */
   activeIssueIds: ReadonlySet<string>
+  /** A ticket that another project is the home of: listed only for its exact ID (PAN-7807). */
+  isElsewhere?: (issueId: string) => boolean
 }): { options: IssueOption[]; hidden: number } {
   const classifyId = (issueId: string, issue: Issue | undefined) => classify(
     (derivedById[issueId] ?? derivedById[issueId.toUpperCase()] ?? derivedById[issueId.toLowerCase()])?.state,
@@ -102,15 +104,15 @@ export function buildIssueOptions({ query, prefixes, issues, features, derivedBy
   for (const feature of features) add(feature.issueId, feature.title)
 
   const needle = query.trim().toLowerCase()
-  const open = [...candidates.values()].filter(({ classified }) => !classified.closed)
+  const typedId = parseProjectIssueId(query, prefixes)
+  const typedKey = typedId === null ? null : keyOf(typedId)
+  const open = [...candidates.values()].filter(({ issueId, classified }) => !classified.closed && (keyOf(issueId) === typedKey || !isElsewhere?.(issueId)))
   if (needle === '') {
     const planned = ({ classified }: Candidate) => (classified.state === 'planned' ? 0 : 1)
     const startable = open.filter(({ classified }) => classified.startable).sort((a, b) => planned(a) - planned(b) || newestFirst(a, b))
     return capped(startable.map(toOption))
   }
 
-  const typedId = parseProjectIssueId(query, prefixes)
-  const typedKey = typedId === null ? null : keyOf(typedId)
   const rank = ({ issueId }: Candidate) => (
     keyOf(issueId) === typedKey ? 0 : issueId.toLowerCase().startsWith(needle) ? 1 : 2
   )

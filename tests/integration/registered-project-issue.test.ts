@@ -70,7 +70,6 @@ vi.mock('../../src/lib/projects.js', async (importOriginal) => {
     getIssuePrefix: (config: Project) => config.issue_prefix,
     getProjectSync: (key: string) => registry.projects[key] ?? null,
     findProjectByPath: () => null,
-    findProjectByTeam: (prefix: string) => byPrefix(prefix)?.[1] ?? null,
     listProjectsSync: () => Object.entries(registry.projects).map(([key, config]) => ({ key, config })),
     loadProjectsConfigSync: () => ({ projects: registry.projects }),
     resolveProjectFromIssueSync: (issueId: string) => {
@@ -253,7 +252,6 @@ vi.mock('../../src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.j
 vi.mock('../../src/dashboard/server/routes/workspaces.js', () => ({
   completePendingOperation: vi.fn(),
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => registry.projects.service!.path),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: homeWs() })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),

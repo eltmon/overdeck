@@ -23,7 +23,8 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { ProcessSpawnError, VcsError } from '../../../../lib/errors.js';
-import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 import {
   listStashes,
   isSalvageableStash,
@@ -35,7 +36,6 @@ import { DEVCONTAINER_DIRNAME } from '../../../../lib/workspace/devcontainer-ren
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
-  getProjectPath,
   requireTrustedMutationOrigin,
   readJsonBody,
   spawnPanCommand,
@@ -230,8 +230,7 @@ const getWorkspaceCleanPreviewRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const issueLower = issueId.toLowerCase();
     const workspaceName = `feature-${issueLower}`;
     const workspacePath = join(projectPath, 'workspaces', workspaceName);
@@ -387,8 +386,7 @@ const postWorkspaceCleanRoute = HttpRouter.add(
     const body = yield* readJsonBody;
     const { createBackup } = body as { createBackup?: boolean };
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const issueLower = issueId.toLowerCase();
     const workspaceName = `feature-${issueLower}`;
     const workspacePath = join(projectPath, 'workspaces', workspaceName);

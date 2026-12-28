@@ -107,8 +107,10 @@ vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   markMergeProcessing: vi.fn(),
 }));
 
-vi.mock('../../../../../lib/projects.js', () => ({
-  findProjectByTeam: vi.fn(() => ({
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
+vi.mock('../../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: vi.fn(() => '/project'),
+  issueProjectConfig: vi.fn(() => ({
     workspace: {
       type: 'polyrepo',
       repos: [
@@ -118,6 +120,8 @@ vi.mock('../../../../../lib/projects.js', () => ({
     },
     quality_gates: {},
   })),
+}));
+vi.mock('../../../../../lib/projects.js', () => ({
   findProjectByPath: vi.fn(() => null),
   listProjectsSync: vi.fn(() => []),
   resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/project' })),
@@ -150,7 +154,6 @@ vi.mock('../../../../../lib/cloister/merge-completeness.js', () => ({
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => '/project'),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: '/workspace' })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),
@@ -222,7 +225,7 @@ import { _resetGitLabGateForTests, gitLabCall, gitLabPausedUntil } from '../../.
 import { triggerMerge } from '../merge-ops.js';
 import { automaticMergeHead, forgeMergeGate } from '../merge-strike.js';
 import { mergeSetHead } from '../polyrepo-merge-members.js';
-import { findProjectByTeam } from '../../../../../lib/projects.js';
+import { issueProjectConfig } from '../../../../../lib/issue-project-path.js';
 import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
@@ -909,8 +912,8 @@ describe('polyrepo merge door (PAN-5815)', () => {
     });
 
     it('asks for a pipeline that ran, in the wait and the merge, except on a ci: none member (CodeRabbit 4812282304, 4812282319)', async () => {
-      const original = vi.mocked(findProjectByTeam).getMockImplementation()!;
-      vi.mocked(findProjectByTeam).mockImplementation(() => ({
+      const original = vi.mocked(issueProjectConfig).getMockImplementation()!;
+      vi.mocked(issueProjectConfig).mockImplementation(() => ({
         workspace: { type: 'polyrepo', repos: [{ name: 'repo-a', path: 'repo-a' }, { name: 'repo-b', path: 'repo-b', ci: 'none' }] },
         quality_gates: {},
       }) as never);
@@ -927,7 +930,7 @@ describe('polyrepo merge door (PAN-5815)', () => {
         expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-a')).toEqual([true]);
         expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-b')).toEqual([false]);
       } finally {
-        vi.mocked(findProjectByTeam).mockImplementation(original);
+        vi.mocked(issueProjectConfig).mockImplementation(original);
       }
     });
 

@@ -17,14 +17,13 @@ import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../../../lib/git/folder-git.js';
-import { extractPrefix } from '../../../lib/issue-id.js';
+import { issueProjectPath } from '../../../lib/issue-project-path.js';
 import type { StrikeMergeRequest, TriggerMergeResult } from '../routes/workspaces/merge-strike.js';
-import { getProjectPath } from './project-path.js';
 
 const execFileAsync = promisify(execFile);
 
 export interface BuildStrikeMergeRequestDeps {
-  /** The project checkout that owns the issue (`getProjectPath`, as `triggerMerge` resolves it). */
+  /** The project checkout that owns the issue (`issueProjectPath`, as `triggerMerge` resolves it). */
   resolveProjectPath?: (issueId: string) => Promise<string | null>;
   git?: (args: string[], cwd: string) => Promise<string>;
   exists?: (path: string) => boolean;
@@ -36,11 +35,10 @@ export type BuildStrikeMergeRequestResult =
 
 /**
  * The project path exactly as `triggerMerge` resolves it, so the workspace
- * this builds is the one `validateStrikeMergeRequest` compares against
- * (PAN-4750 review: the repo-prefix fallback included).
+ * this builds is the one `validateStrikeMergeRequest` compares against.
  */
 async function defaultResolveProjectPath(issueId: string): Promise<string | null> {
-  return getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]) || null;
+  return issueProjectPath(issueId);
 }
 
 async function defaultGit(args: string[], cwd: string): Promise<string> {

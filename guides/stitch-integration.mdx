@@ -7,46 +7,41 @@ Overdeck integrates with [Google Stitch](https://stitch.withgoogle.com), Google'
 
 ## What is Google Stitch?
 
-Google Stitch generates production-ready UI designs from natural language prompts or image inputs. It's free (350 standard + 50 experimental generations/month) and requires only a Google account.
+Google Stitch generates UI designs from natural language prompts or image inputs. It needs a Google account.
 
 ## Setup (Optional)
 
-Use the `/stitch-setup` skill to set up the integration. It runs `npx @_davideast/stitch-mcp init`, which walks you through gcloud sign-in, project selection and enabling the Stitch API:
+Google's Stitch skills and its design server come in the `stitch` skill pack, for Claude Code and Codex.
 
-```bash
-# Run the setup skill
-/stitch-setup
+1. **Add the pack.** On the Skills page, open Available packs and add `stitch`, or run:
 
-# Or manually:
-# 1. Install gcloud CLI
-curl -sSL https://sdk.cloud.google.com | bash
+   ```bash
+   pan skills pack add stitch
+   pan skills set --pack stitch on
+   ```
 
-# 2. Authenticate
-gcloud auth login
-gcloud auth application-default login
+   The preview shows the source, the server and what leaves your machine.
+2. **Save your API key.** Create a key on [stitch.withgoogle.com](https://stitch.withgoogle.com) under Settings → API Keys. Type it into the `stitch` row on the Skills page, or into the hidden prompt of:
 
-# 3. Create project and enable API
-gcloud projects create stitch-tools-$(date +%s)
-gcloud config set project YOUR_PROJECT_ID
-gcloud billing projects link YOUR_PROJECT_ID --billing-account=YOUR_BILLING_ID
-gcloud beta services mcp enable stitch.googleapis.com  # MUST use beta!
+   ```bash
+   pan skills pack key stitch
+   ```
 
-# 4. Register MCP (note "proxy" subcommand)
-claude mcp add -e GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID -s user stitch -- npx -y @_davideast/stitch-mcp proxy
-```
+   You do this once. The key is stored in `~/.overdeck/config.yaml` and used in every project. Never paste it into a chat.
+3. **Start a new session.** Running sessions keep the servers they started with.
 
-Overdeck-managed Claude Code agents load your user-scope MCP servers, unless
-their project sets `mcp_strict: true` (Overdeck then launches them with
-`--strict-mcp-config`). In that case, add Stitch to the project's
-`mcp_servers` instead; see [Project MCP servers](/configuration/mcp#project-mcp-servers).
+Without a saved key, sessions start without the Stitch server, and the launch prints one warning that says where to save it.
+A `stitch` server you registered yourself, for example with `claude mcp add`, keeps working until you save a key.
+
+In a harness that loads no packs, `/stitch-setup` tells the agent which of the pack's files to read. The server is not connected there.
 
 ## How It Works
 
-When the Stitch MCP server is registered, agents can use it. Overdeck's planning prompt does not mention Stitch, so ask the planning agent for a design when you want one. The flow:
+When the pack is on, agents can use Stitch. Overdeck's planning prompt does not mention Stitch, so ask the planning agent for a design when you want one. The flow:
 
 1. **Create UI designs** - Generate screens for UI-related issues
 2. **Record it in the PRD draft** - Add the Stitch project/screen IDs to the issue's PRD draft (`.pan/drafts/<issue>.md`)
-3. **Work agents pick up designs** - The work agent's kickoff prompt includes the Stitch section and points it at `/stitch-react-components`
+3. **Work agents pick up designs** - The work agent's kickoff prompt includes the Stitch section and points it at `/stitch:react-components`
 
 ## Bidirectional Sync
 
@@ -66,24 +61,31 @@ Worker agent retrieves via MCP → converts to React
 - **Web UI → MCP:** Designs created in web UI are accessible to agents
 - **Edit anywhere:** Refine AI-generated designs in the web UI before workers convert them
 
-## Available MCP Tools
+## What the Server Offers
+
+The pack uses version 2 of Google's server (`https://stitch.googleapis.com/mcp/v2`). These are the tools the skills use most:
 
 | Tool | Purpose |
 |------|---------|
-| `create_project` | Create a new Stitch project |
-| `list_projects` | List all your projects (owned/shared) |
-| `get_project` | Get project details |
-| `list_screens` | List screens in a project |
-| `get_screen` | Get screen details + HTML/CSS download URLs |
-| `generate_screen_from_text` | Generate a screen from a text prompt |
+| `project_list`, `project_get` | Find a project |
+| `project_create` | Create a project |
+| `canvas_list`, `canvas_show` | See the designs of a project |
+| `file_get`, `file_save` | Read and write the files of a project |
+| `conversation_send_message` | Ask Stitch to create or change a design |
+
+The server can also change your projects, and it receives the prompts, pages and design files the agent sends.
 
 ## Stitch Skills
 
 | Skill | Purpose |
 |-------|---------|
-| `/stitch-setup` | Set up the Stitch MCP server |
-| `/stitch-design-md` | Create DESIGN.md from Stitch projects |
-| `/stitch-react-components` | Convert Stitch HTML to React components |
+| `/stitch-setup` | Find or add the pack; bundled with Overdeck, so every harness has it |
+| `/stitch:generate-design` | Create and edit designs |
+| `/stitch:design-md` | Create DESIGN.md from a Stitch project |
+| `/stitch:react-components` | Convert Stitch designs to React components |
+
+The pack holds 16 skills. `upload-to-stitch`, `stitch-loop`, `remotion` and `shadcn-ui` stay off until you turn on each one.
+`upload-to-stitch` puts the API key on a command line. While it is off, text files still upload through the server; images and very large files do not.
 
 ## Recording designs in the PRD draft
 
@@ -98,7 +100,7 @@ When planning UI work, add a Stitch section to the issue's PRD draft (`.pan/draf
 - **Design Notes:** Dark mode, glassmorphism cards, gradient accents
 - **DESIGN.md:** Generated at `src/components/DESIGN.md`
 
-Worker: Use `/stitch-react-components` to convert the Dashboard screen to React.
+Worker: Use `/stitch:react-components` to convert the Dashboard screen to React.
 ```
 
 ## Workflow: From Design to Code
@@ -109,7 +111,7 @@ During issue planning, the planning agent can create designs:
 
 ```
 Agent: "This issue requires a new dashboard UI. Let me create a Stitch design."
-       → Calls `generate_screen_from_text` with the design requirements
+       → Runs `/stitch:generate-design` with the design requirements
        → Records project/screen IDs in the PRD draft
 ```
 
@@ -119,7 +121,7 @@ The implementation agent picks up the design:
 
 ```
 Agent: "My kickoff prompt has a Stitch design. Let me convert it."
-       → Runs `/stitch-react-components`
+       → Runs `/stitch:react-components`
        → Retrieves HTML/CSS from Stitch
        → Generates React components with Tailwind
 ```
@@ -131,15 +133,15 @@ If the design needs changes:
 1. Open https://stitch.withgoogle.com
 2. Find your project and screen
 3. Edit using the visual tools
-4. Re-run `/stitch-react-components` to get updated code
+4. Re-run `/stitch:react-components` to get updated code
 
-## Manual Workflow (No MCP)
+## Manual Workflow (No Pack)
 
-If you prefer not to set up the MCP:
+If you prefer not to add the pack:
 
 1. Design at https://stitch.withgoogle.com
 2. Export HTML/CSS from the UI
-3. Give the exported files to the agent and ask it to convert them. `/stitch-react-components` itself fetches designs through the Stitch MCP (`get_screen`), so it needs the MCP.
+3. Give the exported files to the agent and ask it to convert them. `/stitch:react-components` itself fetches designs through the Stitch server, so it needs the pack and the key.
 
 ## Best Practices
 
@@ -163,28 +165,21 @@ If you prefer not to set up the MCP:
 
 ## Troubleshooting
 
-### "Permission denied" errors
+### The agent has no Stitch tools
 
-Make sure you've authenticated with gcloud:
-```bash
-gcloud auth application-default login
-```
+Look for `[pack-mcp] stitch: server stitch not applied` in the output of the launch. It means no key is saved: run `pan skills pack key stitch` and start a new session. Also check that the pack is on with `pan skills list`.
 
-### "API not enabled" errors
+### Stitch refuses the key
 
-Enable the Stitch API:
-```bash
-gcloud beta services mcp enable stitch.googleapis.com
-```
+Create a new key on stitch.withgoogle.com under Settings → API Keys, and save it with `pan skills pack key stitch`. The new key replaces the old one.
 
-### MCP not connecting
+### Stitch refuses an old project
 
-Verify the MCP is registered:
-```bash
-claude mcp list
-```
+Version 2 of the server rejects projects made before the current Stitch canvas. Open the project once on stitch.withgoogle.com, which upgrades it.
 
-Should show `stitch` in the list.
+### You used the older setup
+
+The setup through `npx @_davideast/stitch-mcp` and gcloud is no longer needed. To remove that server, run `claude mcp remove stitch`.
 
 Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a [GitHub Issue](https://github.com/eltmon/overdeck/issues).
 

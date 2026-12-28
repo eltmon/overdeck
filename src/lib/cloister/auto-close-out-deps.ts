@@ -23,7 +23,7 @@ import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
-import { isIssueOurs } from '../projects/responsible.js';
+import { isIssueOurs, isPrefixOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
@@ -116,7 +116,7 @@ async function askShared(ctx: LifecycleContext): Promise<CloseOutFacts | null> {
 }
 
 /** PAN-7850: another dashboard lists the repositories that it is responsible for. */
-const ourRepos = () => parseGitHubRepos().filter(({ prefix }) => isIssueOurs(`${prefix}-1`));
+const ourRepos = () => parseGitHubRepos().filter(({ prefix }) => isPrefixOurs(prefix));
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
 async function readOpenLabels(issueId: string): Promise<string[] | null> {
@@ -225,7 +225,7 @@ export function productionAutoCloseOutDeps(
       const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now(), { repos: ourRepos }));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
       // The kept lists still name the issues of a project that rests (PAN-7684).
-      return [...labelled, ...await listClosedByReferenceIssues(Date.now(), { repos: ourRepos })].filter(({ issueId }) => !isIssueResting(issueId));
+      return [...labelled, ...await listClosedByReferenceIssues(Date.now(), { repos: ourRepos })].filter(({ issueId }) => !isIssueResting(issueId) && isIssueOurs(issueId));
     }),
     changeMark: closeOutChangeMark,
     kept,
