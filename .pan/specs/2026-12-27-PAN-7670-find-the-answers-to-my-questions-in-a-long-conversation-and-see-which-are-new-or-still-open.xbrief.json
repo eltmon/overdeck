@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:08:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7670: Find the answers to my questions in a long conversation, and see which are new or still open",
-    "updated": "2026-12-27T23:08:20.880Z"
+    "updated": "2026-12-27T23:09:06.988Z"
   },
   "plan": {
     "id": "pan-7670",
     "title": "Find the answers to my questions in a long conversation, and see which are new or still open",
-    "status": "proposed",
+    "status": "running",
     "uid": "2a6f57ec-be87-41a2-aa91-11c59d26f3e7",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:08:19Z",
-    "updated": "2026-12-27T23:08:20.880Z",
+    "updated": "2026-12-27T23:09:06.988Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7670",
@@ -780,5 +780,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
