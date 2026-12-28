@@ -4,17 +4,17 @@
     "created": "2026-12-28T05:14:58Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7746: Name the project that could not be checked, say why and what helps, and stop looks that cannot succeed",
-    "updated": "2026-12-28T05:19:37.574Z"
+    "updated": "2026-12-28T05:20:02.138Z"
   },
   "plan": {
     "id": "pan-7746",
     "uid": "0594fd97-90f5-48f8-9eb5-3c865b537958",
     "title": "Name the project that could not be checked, say why and what helps, and stop looks that cannot succeed",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T05:14:58Z",
-    "updated": "2026-12-28T05:19:37.574Z",
+    "updated": "2026-12-28T05:20:02.138Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7746",
@@ -482,5 +482,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
