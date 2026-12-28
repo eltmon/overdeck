@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7794",
   "created": "2026-12-28T18:22:34.740Z",
-  "updated": "2026-12-28T18:45:50.785Z",
+  "updated": "2026-12-28T18:55:46.480Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,7 +64,7 @@
     "privacy-text": {
       "status": "pending",
       "claimedBy": "agent-pan-7794",
-      "claimedAt": "2026-12-28T18:45:50.785Z"
+      "claimedAt": "2026-12-28T18:55:46.480Z"
     }
   }
 }
