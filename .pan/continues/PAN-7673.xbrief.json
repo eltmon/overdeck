@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7673",
   "created": "2026-12-28T01:53:04.142Z",
-  "updated": "2026-12-28T11:35:15.697Z",
+  "updated": "2026-12-28T11:35:16.097Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "github.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T11:35:15.697Z"
+    },
+    "jira-cloud": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7673",
+      "claimedAt": "2026-12-28T11:35:16.097Z"
     }
   }
 }
