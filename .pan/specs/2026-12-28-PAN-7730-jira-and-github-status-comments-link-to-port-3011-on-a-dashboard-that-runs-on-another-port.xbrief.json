@@ -1,0 +1,136 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T02:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7730: Jira and GitHub status comments link to port 3011 on a dashboard that runs on another port",
+    "updated": "2026-12-28T02:54:53.825Z"
+  },
+  "plan": {
+    "id": "pan-7730",
+    "title": "Jira and GitHub status comments link to port 3011 on a dashboard that runs on another port",
+    "status": "proposed",
+    "uid": "e1fdcb46-eebe-4fe3-84d3-02772544fba6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T02:55:00Z",
+    "updated": "2026-12-28T02:54:53.825Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7730",
+        "label": "PAN-7730",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "jira",
+      "github",
+      "delegation",
+      "dashboard-url"
+    ],
+    "narratives": {
+      "Problem": "With no trusted https address and no DASHBOARD_URL, Jira comments link to the fixed address http://localhost:3011 on a dashboard that listens on another port, and the GitHub mirror carries the same text as an unused default.",
+      "Proposal": "Build the Jira fallback from the port this dashboard listens on, and make the GitHub mirror's dashboardUrl required so its fixed default is gone.",
+      "NonGoals": "- No change to the order of the Jira link: trusted https address, then DASHBOARD_URL, then localhost.\n- No change to which GitHub issues get a link, and no change to src/dashboard/server/services/anywhere-boot.ts, which already passes the right port.\n- No change to Rally, Linear or Slack.\n- No merge of the many places that read API_PORT and PORT into one helper.\n- No change to other fixed 3011 addresses, such as routes/specialists/legacy-routes.ts, plain-http-guard.ts, and the CLI and agent defaults.\n- No edit of Jira questions that were posted before the fix.\n- No new setting, environment variable or flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Take the Jira port from triggerDashboardPort(), not from getDashboardLoopbackApiUrl().",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "Remove the GitHub default by making dashboardUrl required, although GitHub comments already carry the right port in production.",
+        "rationale": "PRD D-3: the issue names this fallback, and a required field leaves no second fallback to keep correct."
+      },
+      {
+        "summary": "Keep the order of the Jira link sources.",
+        "rationale": "PRD D-4: the issue asks only for the last step to change."
+      }
+    ],
+    "items": [
+      {
+        "id": "listening-port-links",
+        "title": "Use the listening port in the Jira link fallback and drop the fixed GitHub default",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7730",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-7730.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-mirror-service.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, with the five new jiraIssueLink cases among them",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7730.md: build the last fallback of jiraIssueLink from triggerDashboardPort(), make dashboardUrl required in GitHubMirrorDeps, and add the tests, the doc sentence and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "listening-port-links.ac1",
+            "title": "Given no trusted https address and no DASHBOARD_URL, when API_PORT is 3413, then jiraIssueLink('ODF-1') returns http://localhost:3413/issues/ODF-1, also when PORT holds another value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listening-port-links.ac2",
+            "title": "Given no trusted https address, no DASHBOARD_URL and no API_PORT, jiraIssueLink returns a link with the port from PORT, and with port 3011 when PORT is unset too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listening-port-links.ac3",
+            "title": "Given API_PORT is 3413, jiraIssueLink still returns a link on DASHBOARD_URL when that is set, and on the first trusted https address that is not a local host when there is one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listening-port-links.ac4",
+            "title": "GitHubMirrorDeps.dashboardUrl is a required string, startGitHubMirror contains no default dashboard address, and anywhere-boot.ts is unchanged: it still passes DASHBOARD_URL, else http://localhost with its own port.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listening-port-links.ac5",
+            "title": "The Jira section of configuration/issue-trackers.mdx shows the full link order, ending with http://localhost and the port this dashboard listens on, and changelog.d/pan-7730.md contains a Fixed entry that names Jira comments only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7730-jira-and-github-status-comments-link-to-port-3011-on-a-dashboard-that-runs-on-another-port.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
