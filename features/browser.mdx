@@ -293,6 +293,35 @@ tab in your pane, not on a hidden copy, so you watch every step.
 - **Turning it off.** **Settings → Browser → Agents & memory** turns agent browser use off for all
   projects or per project.
 
+## When an agent needs a sign-in
+
+An agent works with the sign-ins of Overdeck's own browser, not with those of your Chrome. When a
+page asks for one, the agent asks you, and one button takes you to the right page
+([#7797](https://github.com/eltmon/overdeck/issues/7797)).
+
+1. **Needs you** shows "Sign in to Slack for ACME-42", with the agent's reason. The same entry is on
+   Home, in the Activity Feed, on the issue's page in Simple mode and on the phone.
+2. **Open the sign-in page** shows the page over the whole window, and you control it at once. Sign in
+   as you always do. A window that the page opens, such as "Sign in with Google", takes its place;
+   **Back to the first page** brings the first one back.
+3. When the page has left the sign-in for 3 seconds, the screen closes by itself, your control ends and
+   the agent goes on.
+
+- **Done** ends the request yourself. Overdeck sees only a clear end, so a page that stays on the same
+  address or lands on another site needs it. **Decline** tells the agent that you will not sign in.
+  **×** closes only the screen; the request stays in **Needs you**.
+- **Several sign-ins** of one issue or conversation are one entry. The screen has a button for each
+  site and goes on to the next when one is finished.
+- **What the agent sees.** Until the sign-in is over, agents can neither read nor use the tab or the
+  windows it opened: no picture, no text, no title, and only the site of the address. The page's
+  console and network entries are deleted before the agent comes back.
+- **The tab waits for you.** A request lives for 24 hours and through a restart of the dashboard. Until
+  then no rule closes the tab: not 30 idle minutes, not the tab limit, not finished work. If the tab is
+  gone all the same, the screen opens the site again, and the agent goes on in the new tab. If you or
+  the agent close the tab, the request ends.
+- **On a linked machine.** An agent on another machine that uses your browser cannot ask for a sign-in
+  yet.
+
 ## What agents can observe and change
 
 Besides reading and clicking, an agent can watch what a page does and change how the tab behaves
@@ -709,6 +738,10 @@ touches, so a dev server on the machine's `localhost` works from the phone.
   browser cannot reach the machine's `localhost`). Other links open in the phone's browser as before.
   Press and hold any link for **Open in Overdeck browser**, **Open on this device**, **Open in system
   browser** and **Copy link**.
+
+**Sign-ins.** When an agent needs a sign-in, **Needs you** shows it with **Open the sign-in page**. The
+page opens full screen in your control; see
+[When an agent needs a sign-in](#when-an-agent-needs-a-sign-in).
 
 **The tab viewer.** The top line says "Showing on <machine>". When the phone cannot reach the
 machine it says "<machine> is offline. The page comes back when it reconnects." and reconnects by

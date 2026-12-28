@@ -95,7 +95,8 @@ pan browser sign-in --site Slack --reason "Create the Overdeck app"
 - Add `--done-url <url>` when the site ends on another address than it starts on (start
   `id.atlassian.com`, end `https://acme.atlassian.net`).
 - Until the sign-in is over, the tab and its popups are closed to agents
-  (`browser_sign_in_pending`). End your turn: Overdeck sends you the result. Then take a snapshot.
+  (`browser_sign_in_pending`). End your turn: Overdeck sends you the result. Then take a snapshot
+  of the tab it names: a tab that got lost is opened again as a new one.
 
 ## Observing and changing the environment (agents)
 
