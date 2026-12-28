@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7717",
   "created": "2026-12-28T03:10:57.660Z",
-  "updated": "2026-12-28T03:12:35.200Z",
+  "updated": "2026-12-28T03:12:35.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "chat-app-token.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T03:12:35.199Z"
+    },
+    "chat-frame": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7717",
+      "claimedAt": "2026-12-28T03:12:35.887Z"
     }
   }
 }
