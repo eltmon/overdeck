@@ -1,0 +1,60 @@
+{
+  "version": "1",
+  "issueId": "PAN-7775",
+  "created": "2026-12-28T11:26:38Z",
+  "updated": "2026-12-28T11:26:38Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Found by a question of the lead: whether the race that made a test red happens in real life.",
+      "recordedAt": "2026-12-28T11:26:38Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The refusal is known by its text, because git ends with the same exit code for every failure of a fetch. Another language of git is not known, and is reported at once as today.",
+      "recordedAt": "2026-12-28T11:26:38Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A merge waits longer when a lock was left by a process that died.",
+      "mitigation": "At most 1.5 seconds, and then the same error as today."
+    }
+  ],
+  "items": {
+    "again": {
+      "status": "pending"
+    },
+    "again.ac1": {
+      "status": "pending"
+    },
+    "again.ac2": {
+      "status": "pending"
+    },
+    "again.ac3": {
+      "status": "pending"
+    },
+    "start": {
+      "status": "pending"
+    },
+    "start.ac1": {
+      "status": "pending"
+    },
+    "start.ac2": {
+      "status": "pending"
+    },
+    "merge": {
+      "status": "pending"
+    },
+    "merge.ac1": {
+      "status": "pending"
+    },
+    "merge.ac2": {
+      "status": "pending"
+    }
+  }
+}
