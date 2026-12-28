@@ -73,7 +73,8 @@ async function refreshProject(key: string): Promise<RefreshAnswer> {
 }
 
 /** Why a refresh checked nothing. */
-function notRefreshedWords({ facts: { main, pullRequests, issues }, repositories }: ProjectFreshness): string {
+function notRefreshedWords({ facts: { main, pullRequests, issues }, repositories, problem }: ProjectFreshness): string {
+  if (problem?.kind === 'no-repository') return 'There is still no GitHub repository.';
   const failure = main?.failure ?? pullRequests?.failure ?? issues?.failure;
   return failure ? `Could not check: ${failure.reason}` : `${repositories.length > 0 ? 'GitHub' : 'The tracker'} has not answered yet.`;
 }
@@ -119,7 +120,7 @@ export interface GapAge {
 export function gapAge(project: ProjectFreshness | undefined, nowMs: number): GapAge | null {
   if (!project?.gap) return null;
   const times = Object.values(project.facts).map((fact) => fact.at);
-  const checked = times.includes(null) ? 'never checked' : `checked ${agoWords(nowMs - Math.min(...times as number[]))}`;
+  const checked = times.length === 0 || times.includes(null) ? 'never checked' : `checked ${agoWords(nowMs - Math.min(...times as number[]))}`;
   return { checked, failed: project.gap === 'failed' };
 }
 

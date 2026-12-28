@@ -50,6 +50,10 @@ describe('the age of a project with a gap', () => {
     expect(gapAge(project({ ...facts, main: main(null, null) }, { gap: 'failed' }), NOW)).toEqual({ checked: 'never checked', failed: true });
   });
 
+  it('says never checked without a fact (PAN-7746)', () => {
+    expect(gapAge(project({}, { gap: 'failed' }), NOW)).toEqual({ checked: 'never checked', failed: true });
+  });
+
   it('is nothing without a gap, and for a project that the server does not name', () => {
     expect(gapAge(project(facts), NOW)).toBeNull();
     expect(gapAge(undefined, NOW)).toBeNull();
