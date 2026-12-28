@@ -1,11 +1,15 @@
 # PAN-6619 live check (WI-3)
 
-**State on 2026-12-28: the app is still private. Waiting for the operator's answer to `q-ec9f07ef`.**
+**State on 2026-12-28: the operator said yes; Public is still off, waiting for two sign-ins.**
 
-`https://overdeck.ai/privacy` and `/terms` answered 200 on 2026-12-28, about 12:57 UTC, so the wait for PAN-7694 is over.
-One question (`q-ec9f07ef`, linked to the privacy page) then went to the operator. Only its delivered answer
-"A: Yes, make it public" is a yes. Steps 1 to 3 below are done; the Linear sign-in tab is open in the `agents`
-profile of Overdeck's browser, owned by PAN-6619.
+- `https://overdeck.ai/privacy` and `/terms` answered 200 at about 12:57 UTC.
+- Yes: `q-ec9f07ef`, "A: Yes, make it public", delivered about 13:31 UTC. It covers turning Public off again if a check
+  fails.
+- Neither Linear nor GitHub was signed in in Overdeck's browser (`agents` profile), so `q-ef9a98a1` asks for the
+  sign-ins only.
+- Worker: still `fc04aa05` (`b6baf9b8bcc`). Main (`1b7a983e8e9`) has four newer `services/connect` commits: Google Chat
+  (PAN-7672, PAN-7717, PAN-7719) and phone revocation (PAN-7699). No Linear route file changed. The shared install
+  files only add the Google Chat provider, so the deployed Linear behaviour is main's.
 
 ## Why it waited
 
