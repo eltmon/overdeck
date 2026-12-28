@@ -284,6 +284,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/history",
   "/api/browser/history/:entryId",
   "/api/browser/open-tabs",
+  "/api/browser/open-tabs/close-finished",
   "/api/browser/passwords/:profileId/entries",
   "/api/browser/passwords/:profileId/entries/:entryId",
   "/api/browser/passwords/:profileId/entries/:entryId/reveal",

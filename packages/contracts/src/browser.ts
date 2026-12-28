@@ -346,6 +346,14 @@ export const BrowserOpenTabs = Schema.Struct({
 })
 export type BrowserOpenTabs = typeof BrowserOpenTabs.Type
 
+/** PAN-7711: the answer of the button that closes the tabs of finished work. */
+export const BrowserFinishedTabsClosed = Schema.Struct({
+  closed: Schema.Array(Schema.String),
+  /** In use, or their work is open again. */
+  kept: Schema.Array(Schema.String),
+})
+export type BrowserFinishedTabsClosed = typeof BrowserFinishedTabsClosed.Type
+
 /** PAN-7711: a tab that Overdeck closed because its work was finished; the History sheet can reopen it. */
 export const BrowserClosedTab = Schema.Struct({
   closedTabId: NonEmptyString,

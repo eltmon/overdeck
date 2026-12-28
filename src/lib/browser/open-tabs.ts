@@ -7,7 +7,7 @@
  * synchronous (`useOf`); the page itself is asked only for a live tab of finished work, because
  * only such a tab can be closed without a person.
  */
-import type { BrowserOpenTab, BrowserOpenTabs, BrowserTabSnapshot, BrowserTabUse } from '@overdeck/contracts';
+import type { BrowserFinishedTabsClosed, BrowserOpenTab, BrowserOpenTabs, BrowserTabSnapshot, BrowserTabUse } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
@@ -21,6 +21,8 @@ export interface ServerBrowserOpenTabsSeams {
   readonly openTabs: Effect.Effect<BrowserOpenTabs>;
   /** Whether one more tab would pass `browser.max_tabs`, after a tab of finished work made room when one can. */
   readonly atTabLimit: Effect.Effect<boolean>;
+  /** Closes those of the tabs whose work is finished and that are not in use. */
+  readonly closeFinished: (tabIds: readonly string[]) => Effect.Effect<BrowserFinishedTabsClosed>;
 }
 
 export interface OpenTabsContext {

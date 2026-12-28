@@ -970,6 +970,7 @@ export const make = (deps: ServerBrowserDeps) =>
       // PAN-7711: the list of all open tabs (open-tabs.ts).
       openTabs: Effect.promise(openTabs.list),
       atTabLimit: Effect.promise(reclaim.atLimit),
+      closeFinished: (tabIds) => Effect.promise(() => reclaim.closeFinished(tabIds)),
     });
   });
 

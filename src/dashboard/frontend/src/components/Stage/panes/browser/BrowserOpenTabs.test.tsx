@@ -15,6 +15,9 @@ vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }))
 
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast }))
+
 const DAY = 86_400_000
 const ago = (days: number) => new Date(Date.now() - days * DAY - 60_000).toISOString()
 const tab = (id: string, over: Partial<BrowserOpenTab> = {}): BrowserOpenTab => ({
@@ -25,10 +28,16 @@ const tab = (id: string, over: Partial<BrowserOpenTab> = {}): BrowserOpenTab => 
 let tabs: BrowserOpenTab[]
 let deleteStatus: number
 let closed: string[]
+/** Ids the server keeps when it closes the tabs of finished work; null: it answers 500. */
+let kept: string[] | null
+let asked: unknown[]
 
 beforeEach(() => {
   tabs = []
   closed = []
+  kept = []
+  asked = []
+  toast.mockReset()
   deleteStatus = 204
   confirm.mockReset().mockResolvedValue(true)
   vi.stubGlobal(
@@ -39,6 +48,15 @@ beforeEach(() => {
         closed.push(id)
         if (deleteStatus !== 500) tabs = tabs.filter((item) => item.tabId !== id)
         return new Response(deleteStatus === 204 ? null : '{}', { status: deleteStatus })
+      }
+      if (init.method === 'POST' && url === '/api/browser/open-tabs/close-finished') {
+        const { tabIds } = JSON.parse(String(init.body)) as { tabIds: string[] }
+        asked.push(tabIds)
+        if (kept === null) return new Response('{}', { status: 500 })
+        const stay = kept
+        const gone = tabIds.filter((id) => !stay.includes(id))
+        tabs = tabs.filter((item) => !gone.includes(item.tabId))
+        return new Response(JSON.stringify({ closed: gone, kept: stay }))
       }
       return new Response(JSON.stringify({ maxTabs: 32, tabs }))
     }),
@@ -111,6 +129,65 @@ describe('BrowserOpenTabs', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('“Title a” could not be closed.')
     expect(onClosed).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Close Title a' })).toBeTruthy()
+  })
+})
+
+describe('closing all tabs of finished work', () => {
+  const bulk = () => screen.findByRole('button', { name: /of finished work$/ })
+  const many = (count: number, over: Partial<BrowserOpenTab> = {}) => Array.from({ length: count }, (_, index) => tab(`${over.use ?? 'free'}-${index}`, over))
+
+  it('closes the free ones with one click and no question', async () => {
+    tabs = [...many(16), ...many(2, { use: 'screen', closable: false }), tab('open', { work: 'open', finishedAt: null, closable: false })]
+    const onClosed = vi.fn()
+    show(onClosed)
+    const button = await bulk()
+    expect(button.textContent).toBe('Close the 16 tabs of finished work')
+    fireEvent.click(button)
+    await waitFor(() => expect(onClosed).toHaveBeenCalledOnce())
+    expect(asked).toEqual([many(16).map((item) => item.tabId)])
+    expect(confirm).not.toHaveBeenCalled()
+    expect(toast).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /of finished work$/ })).toBeNull())
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+  })
+
+  it.each([
+    [3, ['free-0', 'free-1'], 'Closed 1 tab. 2 are in use and stay open.'],
+    [3, ['free-0'], 'Closed 2 tabs. 1 is in use and stays open.'],
+  ])('says how many of %i tabs were kept', async (count, stay, text) => {
+    tabs = many(count)
+    kept = stay
+    show()
+    fireEvent.click(await bulk())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(text))
+  })
+
+  it('names one tab as one, and does not open another tab when none was closed', async () => {
+    tabs = [tab('a')]
+    kept = ['a']
+    const onClosed = vi.fn()
+    show(onClosed)
+    const button = await bulk()
+    expect(button.textContent).toBe('Close the 1 tab of finished work')
+    fireEvent.click(button)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Closed 0 tabs. 1 is in use and stays open.'))
+    expect(onClosed).not.toHaveBeenCalled()
+  })
+
+  it('shows no button when there is nothing to close', async () => {
+    tabs = many(2, { use: 'agent', closable: false })
+    show()
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /of finished work$/ })).toBeNull()
+  })
+
+  it('says so when the server refuses', async () => {
+    tabs = many(2)
+    kept = null
+    show()
+    fireEvent.click(await bulk())
+    expect(await screen.findByRole('alert')).toHaveTextContent('The tabs of finished work could not be closed.')
+    expect(await bulk()).toBeEnabled()
   })
 })
 

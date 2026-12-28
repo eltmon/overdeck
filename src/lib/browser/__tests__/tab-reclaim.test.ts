@@ -284,3 +284,25 @@ describe('the sweep of finished work (PAN-7711)', () => {
     expect(listTabs).toHaveBeenCalledOnce();
   });
 });
+
+describe('closing the tabs of finished work a person saw (PAN-7711)', () => {
+  it('closes free tabs at once, also in the first 2 minutes, and keeps what changed since the list was read', async () => {
+    const h = setup();
+    for (const id of ['free', 'live', 'on-screen', 'reopened', 'not-asked']) h.add(id, { live: id === 'live', finishedAt: START - 1 });
+    h.use.set('on-screen', 'screen');
+    h.work.set('reopened', { work: 'open', finishedAt: null, title: null });
+    expect(await h.reclaim.closeFinished(['free', 'live', 'on-screen', 'reopened', 'gone', 'free'])).toEqual({
+      closed: ['free', 'live', 'gone'],
+      kept: ['on-screen', 'reopened'],
+    });
+    expect(h.ids()).toEqual(['on-screen', 'reopened', 'not-asked']);
+    expect([...h.rows.values()]).toEqual(['free', 'live']);
+  });
+
+  it('keeps a tab whose address cannot be written', async () => {
+    const h = setup();
+    vi.mocked(h.deps.closedTabs!.record).mockRejectedValue(new Error('disk full'));
+    h.add('a');
+    expect(await h.reclaim.closeFinished(['a'])).toEqual({ closed: [], kept: ['a'] });
+  });
+});

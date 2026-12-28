@@ -5,13 +5,16 @@
  * from the ⋯ menu.
  *
  * Close asks first when the tab is in use. The server says what "in use" is; the list only names it.
+ * The button for all tabs of finished work asks nothing: the server keeps a tab that is in use, and
+ * History has the addresses of the others.
  */
 import type { BrowserOpenTab, BrowserOpenTabs as OpenTabs, BrowserTabUse } from '@overdeck/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 
-import { BROWSER_OPEN_TABS_KEY, useBrowserOpenTabs } from '../../../../lib/browserOpenTabsApi'
+import { BROWSER_OPEN_TABS_KEY, closeFinishedBrowserTabs, useBrowserOpenTabs } from '../../../../lib/browserOpenTabsApi'
 import { BrowserTabsApiError, closeBrowserTab } from '../../../../lib/browserTabsApi'
 import { useConfirm } from '../../../DialogProvider'
 import { relativeTime, toEpoch } from '../../HomePane/timeline-utils'
@@ -41,6 +44,11 @@ const workOf = (tab: BrowserOpenTab, now: number): string => {
   return tab.finishedAt === null ? finished : `${finished} ${relativeTime(toEpoch(tab.finishedAt), now)}`
 }
 
+const tabCount = (count: number): string => `${count} ${count === 1 ? 'tab' : 'tabs'}`
+
+const keptText = (closed: number, kept: number): string =>
+  `Closed ${tabCount(closed)}. ${kept} ${kept === 1 ? 'is in use and stays open' : 'are in use and stay open'}.`
+
 export interface BrowserOpenTabsProps {
   /** A tab was closed from the list, so there may be room for another one. */
   readonly onClosed?: () => void
@@ -52,6 +60,7 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
   const openTabs = useBrowserOpenTabs()
   const listRef = useRef<HTMLUListElement>(null)
   const [closing, setClosing] = useState<ReadonlySet<string>>(new Set())
+  const [closingFinished, setClosingFinished] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
   // A closed row goes away with its button, so the keyboard goes on at the row that takes its place.
@@ -59,7 +68,8 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
   useEffect(() => {
     if (focusRow.current === null) return
     const buttons = listRef.current?.querySelectorAll('button')
-    buttons?.[Math.min(focusRow.current, buttons.length - 1)]?.focus()
+    // Never take the focus from where the person has moved it since.
+    if (document.activeElement === document.body) buttons?.[Math.min(focusRow.current, buttons.length - 1)]?.focus()
     focusRow.current = null
   }, [openTabs.data])
 
@@ -93,6 +103,22 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
     }
   }
 
+  const closeFinished = async (tabIds: readonly string[]) => {
+    setFailure(null)
+    setClosingFinished(true)
+    try {
+      const { closed, kept } = await closeFinishedBrowserTabs(tabIds)
+      // A toast, because the limit message goes away as soon as there is room.
+      if (kept.length > 0) toast(keptText(closed.length, kept.length))
+      await queryClient.invalidateQueries({ queryKey: BROWSER_OPEN_TABS_KEY })
+      if (closed.length > 0) onClosed?.()
+    } catch {
+      setFailure('The tabs of finished work could not be closed.')
+    } finally {
+      setClosingFinished(false)
+    }
+  }
+
   if (!openTabs.data) {
     return (
       <p className={styles.note} role="status">
@@ -102,8 +128,16 @@ export function BrowserOpenTabs({ onClosed }: BrowserOpenTabsProps) {
   }
   const now = openTabs.dataUpdatedAt
   const { tabs } = openTabs.data
+  const closable = tabs.filter((tab) => tab.closable).map((tab) => tab.tabId)
   return (
     <div className={styles.root}>
+      {closable.length > 0 ? (
+        <div>
+          <button type="button" className={paneStyles.textButton} disabled={closingFinished} onClick={() => void closeFinished(closable)}>
+            Close the {tabCount(closable.length)} of finished work
+          </button>
+        </div>
+      ) : null}
       {failure ? (
         <p className={styles.note} role="alert">
           {failure}

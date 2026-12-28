@@ -400,6 +400,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/history`
 - `/api/browser/history/:entryId`
 - `/api/browser/open-tabs`
+- `/api/browser/open-tabs/close-finished`
 - `/api/browser/passwords/:profileId/entries`
 - `/api/browser/passwords/:profileId/entries/:entryId`
 - `/api/browser/passwords/:profileId/entries/:entryId/reveal`

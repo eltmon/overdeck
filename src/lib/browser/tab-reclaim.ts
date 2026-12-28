@@ -18,7 +18,7 @@
  *
  * Warnings name the tab id and the error's name only (D-9): an error text can hold the address.
  */
-import type { BrowserTabSnapshot } from '@overdeck/contracts';
+import type { BrowserFinishedTabsClosed, BrowserTabSnapshot } from '@overdeck/contracts';
 
 import type { ClosedTabStore } from './closed-tab-store.js';
 import type { ServerTab } from './host-types.js';
@@ -151,6 +151,19 @@ export function createTabReclaim(deps: TabReclaimDeps) {
           if (held) pendingOpens -= 1;
           held = false;
         };
+      }),
+    /**
+     * Closes the tabs of finished work that a person saw in the list, each checked again (WI-6). The two
+     * minutes of D-6 do not count: a person asked for it. A tab that is gone already counts as closed.
+     */
+    closeFinished: (tabIds: readonly string[]): Promise<BrowserFinishedTabsClosed> =>
+      enqueue(async () => {
+        const asked = new Set(tabIds);
+        const snapshots = (await deps.listTabs()).filter((tab) => asked.has(tab.tabId) && mayClose(tab));
+        const work = await deps.openTabs.workOf(snapshots);
+        for (const tab of snapshots) if (work(tab).work === 'finished') await closeTab(tab);
+        const open = new Set((await deps.listTabs()).map((tab) => tab.tabId));
+        return { closed: [...asked].filter((id) => !open.has(id)), kept: [...asked].filter((id) => open.has(id)) };
       }),
     onViewersChanged: (tab: Pick<ServerTab, 'tabId' | 'closing'>): void => {
       // A viewer that leaves a closed tab must not bring its entry back.
