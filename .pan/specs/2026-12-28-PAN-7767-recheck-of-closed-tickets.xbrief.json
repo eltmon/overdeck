@@ -1,0 +1,170 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T10:37:35Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7767: The recheck of closed tickets counts as work and comes every 6 hours: a look, once a day"
+  },
+  "plan": {
+    "id": "pan-7767",
+    "title": "The recheck of closed tickets counts as work and comes every 6 hours: a look, once a day",
+    "status": "running",
+    "uid": "588af890-cad1-4b07-8338-0feee1147468",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T10:37:35Z",
+    "updated": "2026-12-28T10:37:35Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7767",
+        "label": "PAN-7767",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A closed ticket whose folder is still on disk is cleaned up again every 6 hours. Each time GitHub is asked 4 to 8 times, as work, so the limit of 20 looks does not see it, though nobody waits. In the start of 2026-12-28, 05:10, that were seven tickets and 28 requests. Of the 83 tickets that Overdeck remembers, 72 have no folder and never ask. Of the 11 with a folder, 9 are kept by files that git ignores, which only a look at the disk can tell: GitHub is asked first and the folder is looked at last, so all those questions are for nothing.",
+      "Proposal": "The recheck looks at the folder first, on this computer only. While files keep it and no Docker stack is left, nothing can be removed and nobody is asked. A folder that nothing keeps is asked about once a day, and that question is a look: it takes a place and may wait. Only when GitHub says that the ticket is closed does the clean-up begin, as work, with its live questions before it stops or removes something.",
+      "NonGoals": "- The first clean-up after a close stays as it is, and so do the loops over running agents and sessions.\n- No file is removed that is kept today.\n- An answer that was kept never ends anything: before a stop and before a removal GitHub is asked live.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "folder",
+        "title": "The folder is looked at before GitHub is asked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:37:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7767",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/closed-issue-recheck.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/lib/cloister/__tests__/closed-issue-recheck.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/closed-issue-recheck.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/closed-issue-reaper.ts: for a ticket that was reaped before (a mark in memory or on disk), the scan over workspaces calls workLostByRemoval(folder, issue, 'merged') first. With a reason, and when nothing of the ticket runs (no Docker stack, agent, session or pane), it asks nobody and sets the time of the local check, 6 hours. The mark of the last question to GitHub stays as it is."
+        },
+        "items": [
+          {
+            "id": "folder.ac1",
+            "title": "Given a ticket that was reaped before and a folder with files that git ignores, when its 6 hours are over, then no request is sent and the folder stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder.ac2",
+            "title": "Given the same ticket with a Docker stack, an agent, a session or a pane left, or while these cannot be read, when its time has come, then it goes on as today, with the live question before anything is stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder.ac3",
+            "title": "Given the files are gone, when the next local check runs, then GitHub is asked and the folder is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder.ac4",
+            "title": "Given a ticket that was never reaped, when the pass runs, then GitHub is asked first, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "look",
+        "title": "The question about a clean folder is a look, once a day",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:37:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7767",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "tests/integration/close-out-calls.test.ts",
+            "tests/integration/github-start-causes.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7767.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/closed-issue-reaper.ts: CLOSED_LOOK_MS is 24 hours; REAPED_RESIDUE_RECHECK_MS stays 6 hours for the folder and for what runs. The question whether the ticket is closed runs outside of the event clean-up and in the lane of the Deacon, so the budget counts it and may refuse it. A refused one says nothing: no mark, no notice, asked again after 10 minutes. After the answer closed, the clean-up runs in its event. tests/integration/github-start-causes.ts gets the cause; docs/GITHUB-STATE.md and a changelog entry."
+        },
+        "items": [
+          {
+            "id": "look.ac1",
+            "title": "Given a clean folder of a closed ticket, when 24 hours are over, then one look asks whether it is closed, and the rest is work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look.ac2",
+            "title": "Given no place is left, when the look is refused, then nothing is remembered and no doubt is announced, and it is asked again after 10 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look.ac3",
+            "title": "Given a ticket that is closed again after it was opened, when the event comes, then the clean-up runs at once, whatever is remembered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "folder",
+        "to": "look",
+        "type": "blocks"
+      }
+    ]
+  }
+}
