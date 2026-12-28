@@ -1,9 +1,9 @@
 /** PAN-7768: the tmux server of a dashboard that a test starts ends with the test, and a killed run leaves it only until the next. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { managedInstanceName } from '../../../../src/lib/instance-name.js';
 import { endLeftTmuxServers, endTmuxServer, homesOfTmuxServers, ownTestHome, removeTestHome } from '../../../helpers/test-tmux-servers.js';
@@ -30,6 +30,7 @@ beforeEach(() => {
   home = join(root, 'home');
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const name of ['home', 'other']) removeTestHome(join(root, name));
   rmSync(root, { recursive: true, force: true });
 });
@@ -56,8 +57,13 @@ describe('the home of a test', () => {
   });
 
   it('is never the home of the machine\'s own dashboard', () => {
-    const own = join(homedir(), '.overdeck');
+    // The home directory of this test, so that the real one is not even named.
+    vi.stubEnv('HOME', root);
+    const own = join(root, '.overdeck');
+    mkdirSync(own);
+    expect(managedInstanceName(own)).toBe('overdeck');
     for (const refuse of [ownTestHome, endTmuxServer, removeTestHome]) expect(() => refuse(own)).toThrow(/own dashboard/);
+    expect(existsSync(own)).toBe(true);
   });
 });
 
