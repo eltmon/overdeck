@@ -4,17 +4,17 @@
     "created": "2026-12-28T01:22:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7680: say how old each fact of a project is, and decide how often each project is checked",
-    "updated": "2026-12-28T01:22:39.866Z"
+    "updated": "2026-12-28T01:23:11.060Z"
   },
   "plan": {
     "id": "pan-7680",
     "uid": "4a3429c5-a018-46c3-a0b1-659222c6ac4f",
     "title": "Say how old each fact of a project is, and decide for each project how often it is checked",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T01:22:14Z",
-    "updated": "2026-12-28T01:22:39.866Z",
+    "updated": "2026-12-28T01:23:11.060Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7680",
@@ -584,5 +584,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
