@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7837",
   "created": "2026-12-28T19:27:26.955Z",
-  "updated": "2026-12-28T19:59:41.378Z",
+  "updated": "2026-12-28T20:15:56.013Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,26 @@
       "doneAt": "2026-12-28T19:59:40.858Z"
     },
     "package-skills-dashboard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7837",
-      "claimedAt": "2026-12-28T19:59:41.378Z"
+      "claimedAt": "2026-12-28T19:59:41.378Z",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
     }
   }
 }
