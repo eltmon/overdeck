@@ -167,7 +167,7 @@ describe('Google Chat routes (PAN-7672 D-7, D-8)', () => {
     delete t.env.GOOGLE_CHAT_CLIENT_SECRET;
     expect(await t.post(CONNECTION, INSTALL_PATHS.status, {}, ACCOUNT_A)).toEqual({ status: 503, body: { error: 'integration_not_configured' } });
     expect((await uninstall(t)).body).toEqual({ ok: true, removed: true });
-    for (const table of ['install', 'allowlist', 'seen_deliveries', 'chat_routes']) expect(t.rows(CONNECTION, table), table).toEqual([]);
+    for (const table of ['install', 'allowlist', 'seen_deliveries', 'chat_routes', 'chat_spaces', 'chat_people']) expect(t.rows(CONNECTION, table), table).toEqual([]);
     for (const route of [...spaces.map((space) => `space-${space}`), `user-${BO}`]) expect(await t.route(route), route).toBeNull();
   });
 

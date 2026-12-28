@@ -32,6 +32,9 @@ export async function chatServiceAccount(): Promise<string> {
   return JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: Buffer.from(der).toString('base64') });
 }
 
+/** Built at run time, so that no token-shaped text is in the repository. */
+export const CHAT_TOKEN = ['chat', 'token', 'stub'].join('-');
+
 /** People, by the digits of their Google id. */
 export const ADA = '1001';
 export const BO = '1002';
@@ -53,6 +56,54 @@ export function sqlShim(db: DatabaseSync): SqlStorage {
 
 export function jsonAnswer(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+export interface ChatMessage {
+  /** The connection's name for it: `client-<digest>`. */
+  id: string;
+  space: string;
+  body: Json;
+}
+
+/**
+ * Google as it documents its token endpoint and the four Chat calls: a repeated `requestId` returns the
+ * message that is there. Any other address throws and is kept in `unexpected`, which a test expects empty.
+ */
+export function googleChatApi() {
+  const messages = new Map<string, ChatMessage>();
+  const requests: string[] = [];
+  const unexpected: string[] = [];
+  /** Answers instead of Google when it returns a response. */
+  const intercept: { answer: ((method: string, path: string) => Response | null | Promise<Response | null>) | null } = { answer: null };
+  const fetch = (async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input);
+    const method = init.method ?? 'GET';
+    const path = url.host === 'chat.googleapis.com' ? url.pathname.slice('/v1/'.length) : url.host;
+    requests.push(`${method} ${path}`);
+    if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
+    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage)$/.exec(path);
+    if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
+      unexpected.push(`${method} ${input}`);
+      throw new Error(`unexpected request to ${input}`);
+    }
+    const intercepted = await intercept.answer?.(method, path);
+    if (intercepted) return intercepted;
+    const [, space = '', kind, id] = chat;
+    const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);
+    if (kind === undefined) return Response.json({ name: `spaces/DM-${url.searchParams.get('name')?.slice('users/'.length)}` });
+    if (kind === 'members') return Response.json({ memberships: [{ state: 'JOINED', member: person(BO) }], nextPageToken: 'more' });
+    if (method === 'PATCH') {
+      const message = [...messages.values()].find((m) => m.id === id && m.space === space);
+      if (message === undefined) return Response.json({ error: { code: 404, status: 'NOT_FOUND' } }, { status: 404 });
+      Object.assign(message.body, body);
+      return Response.json({ name: `spaces/${space}/messages/${id}` });
+    }
+    const requestId = url.searchParams.get('requestId') ?? '';
+    const message = messages.get(requestId) ?? { id: url.searchParams.get('messageId') ?? '', space, body };
+    messages.set(requestId, message);
+    return Response.json({ name: `spaces/${space}/messages/x.y`, thread: message.body['thread'] ?? { name: `spaces/${space}/threads/new` } });
+  }) as unknown as typeof globalThis.fetch;
+  return { fetch, requests, unexpected, intercept, messages: (): ChatMessage[] => [...messages.values()] };
 }
 
 export interface ObjectCall {
