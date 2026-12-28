@@ -67,6 +67,7 @@ export function ConversationRowMenu({
   onShowDetails,
   onPick,
 }: ConversationRowMenuProps) {
+  const canBeMarked = (conv.origin ?? 'local') === 'local' && !conv.laneKey && !conv.criticOfConversationId;
   return createPortal(
     <>
       <MenuOverlay onClick={onClose} />
@@ -179,7 +180,14 @@ export function ConversationRowMenu({
           </MenuItemButton>
         )}
         {/* PAN-7135: linked rows have their own menu above. */}
-        {(conv.origin ?? 'local') === 'local' && !conv.laneKey && !conv.criticOfConversationId && (
+        {canBeMarked && !conv.unread && (conv.newAnswerCount ?? 0) > 0 && (
+          // PAN-7670: opening a conversation makes it read, but its answers stay new until they were on screen.
+          <MenuItemButton onClick={() => { onClose(); mutations.setUnread({ name: conv.name, unread: false }); }}>
+            <MailOpen size={14} />
+            Mark as read
+          </MenuItemButton>
+        )}
+        {canBeMarked && (
           <MenuItemButton onClick={() => { onClose(); mutations.setUnread({ name: conv.name, unread: !conv.unread }); }}>
             {conv.unread ? <MailOpen size={14} /> : <Mail size={14} />}
             {conv.unread ? 'Mark as read' : 'Mark as unread'}

@@ -14,7 +14,7 @@ const mark = (i: number, kind: MarkKind = 'typed', extra: Partial<Mark> = {}): M
 const keyAt = (i: number): TimelineKey => [at(i), i, 0, `m${i}`];
 const range = (first: number, last: number) => ({ first: keyAt(first), last: keyAt(last) });
 const build = (input: Partial<Parameters<typeof buildMarks>[0]>) =>
-  buildMarks({ outline: [], messages: [], compactBoundaries: [], bookmarks: [], ...input });
+  buildMarks({ outline: [], messages: [], compactBoundaries: [], bookmarks: [], answers: new Map(), ...input });
 const ids = (marks: readonly Mark[]) => marks.map((m) => m.messageId);
 
 describe('buildMarks', () => {
@@ -78,6 +78,26 @@ describe('buildMarks', () => {
   it('shows a bookmark on a system message as a bookmark', () => {
     const marks = build({ messages: [user(1, { kind: 'system' })], bookmarks: [{ messageId: 'm1', label: 'Timer', messageCreatedAt: null }] });
     expect(marks.map((m) => [m.messageId, m.kind])).toEqual([['m1', 'bookmark']]);
+  });
+});
+
+describe('answers (PAN-7670)', () => {
+  const bookmark = { label: 'B' };
+  const group = (...marks: Mark[]) => groupMarks(marks, 1)[0]!.target.messageId;
+
+  it('marks the message that asked, not its answer', () => {
+    const marks = build({ messages: [user(1), answer(2), user(3), user(4)], answers: new Map([['m1', 'new'], ['m4', 'waits']]) });
+    expect(marks.map((m) => [m.messageId, m.answer])).toEqual([['m1', 'new'], ['m3', undefined], ['m4', 'waits']]);
+  });
+
+  it('on a shared bar what waits wins over what is new, and both over a bookmark', () => {
+    const waits = mark(3, 'typed', { answer: 'waits' });
+    const fresh = mark(2, 'typed', { answer: 'new' });
+    const marked = mark(1, 'typed', { bookmark });
+    expect(group(marked, fresh, waits)).toBe('m3');
+    expect(group(marked, fresh)).toBe('m2');
+    expect(group(waits, marked)).toBe('m3');
+    expect(group(mark(0), marked)).toBe('m0');
   });
 });
 
