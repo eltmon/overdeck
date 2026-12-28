@@ -460,7 +460,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
       onKeyDown={onKeyDown}
       footer={footer}
     >
-      <div className={styles.header}>
+      <div className={`chrome-control bg-chrome text-foreground ${styles.header}`}>
         <div className={styles.titles}>
           <div className={styles.causeLine}>
             <span className={`${styles.badge} ${styles.needs}`}>{CAUSE_BADGE[snapshot.cause]}</span>

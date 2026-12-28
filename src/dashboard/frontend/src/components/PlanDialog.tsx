@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { DEFAULT_EFFORT, KNOWN_HARNESSES, type EffortLevel } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, Loader2, CheckCircle2, AlertCircle, Sparkles, Play, Terminal, Square, List, RefreshCw } from 'lucide-react';
+import modal from './shared/Modal.module.css';
 import { Rnd } from 'react-rnd';
 import { useDashboardStore } from '../lib/store';
 import { Issue } from '../types';
@@ -586,7 +587,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   return createPortal(
     <div data-testid="plan-dialog-overlay" role="dialog" aria-modal="true" aria-label={`Plan: ${issue.identifier}`} className="fixed inset-0 z-[100]">
       {/* Backdrop - clicking minimizes instead of closing */}
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setMinimized(true)} />
+      <div className="absolute inset-0 bg-[var(--overlay-scrim)] backdrop-blur-sm" onClick={() => setMinimized(true)} />
 
       {/* Dialog with Rnd for drag/resize */}
       <Rnd
@@ -612,31 +613,31 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
             topLeft: true,
           }}
         >
-          <div className="w-full h-full bg-card rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col">
+          <div className={`${modal.surface} w-full h-full overflow-hidden flex flex-col`}>
             {/* Header - drag handle */}
-            <div className="drag-handle flex items-center justify-between px-6 py-4 border-b border-border cursor-move">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-signal-review/32 bg-signal-review/8">
-                  <Sparkles className="h-5 w-5 text-signal-review-foreground" />
+            <div className="drag-handle flex items-center justify-between gap-2 bg-chrome px-6 py-4 border-b border-chrome-border cursor-move">
+              <div className="chrome-control flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent">
+                  <Sparkles className="h-5 w-5 text-primary" />
                 </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-foreground">Plan: {issue.identifier}</h2>
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-semibold text-foreground">Plan: {issue.identifier}</h2>
                   <p className="text-sm text-muted-foreground line-clamp-1">{issue.title}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {step === 'planning' && (
                   <>
-                    <span className="flex items-center gap-1.5 rounded-md px-2 py-1 badge-bg-signal-review text-xs text-signal-review-foreground">
-                      <span className="w-2 h-2 bg-signal-review rounded-full animate-pulse" />
+                    <span className="chrome-control flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-[color:var(--chrome-live-foreground)]">
+                      <span className="w-2 h-2 bg-[var(--chrome-live)] rounded-full animate-pulse" />
                       Planning Active
                     </span>
                     {statusQuery.data?.isRemote ? (
-                      <span className="rounded-md px-2 py-1 badge-bg-primary text-xs text-primary" title={statusQuery.data.vmName ? `VM: ${statusQuery.data.vmName}` : undefined}>
+                      <span className="chrome-control rounded-md px-2 py-1 bg-accent text-xs text-primary" title={statusQuery.data.vmName ? `VM: ${statusQuery.data.vmName}` : undefined}>
                         Remote
                       </span>
                     ) : (
-                      <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                      <span className="chrome-control rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                         Local
                       </span>
                     )}
@@ -653,7 +654,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                 )}
                 <button
                   onClick={onClose}
-                  className="p-2 text-muted-foreground hover:text-foreground hover:bg-popover rounded-lg transition-colors"
+                  className="chrome-control p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring"
                   title="Close (planning continues in background)"
                 >
                   <X className="w-5 h-5" />

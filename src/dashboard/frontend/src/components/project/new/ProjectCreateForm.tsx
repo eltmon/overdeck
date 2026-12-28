@@ -11,6 +11,7 @@
  * Options opens itself when a finding lands inside it.
  */
 
+import { AddProjectHeading } from './AddProjectHeading.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FolderPicker } from '../../CommandDeck/FolderPicker.js';
@@ -234,10 +235,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
       }}
       onKeyDown={handleKeyDown}
     >
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 id={titleId} className="text-xl font-semibold text-foreground">
-          Add a project
-        </h1>
+      <AddProjectHeading titleId={titleId}>
         <button
           type="button"
           disabled={frozen}
@@ -246,7 +244,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
         >
           Change
         </button>
-      </div>
+      </AddProjectHeading>
       <ProjectWorkspaceGuide />
       {banner}
 

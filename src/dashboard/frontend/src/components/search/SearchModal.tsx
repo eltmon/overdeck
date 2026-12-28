@@ -4,6 +4,7 @@ import { X, Search, Github } from 'lucide-react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Issue, IssueSource } from '../../types';
 import { useSearch, SearchFilters } from '../../hooks/useSearch';
+import modal from '../shared/Modal.module.css';
 import { SearchResults } from './SearchResults';
 
 async function fetchIssues(cycle: string, includeCompleted: boolean, includeDescriptions = false): Promise<Issue[]> {
@@ -133,26 +134,27 @@ export function SearchModal({
     <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-[var(--overlay-scrim)] backdrop-blur-sm"
         onClick={onClose}
       />
 
       {/* Modal */}
-      <div className="relative bg-card rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[70vh] overflow-hidden flex flex-col border border-border">
+      <div className={`${modal.surface} relative w-full max-w-2xl mx-4 max-h-[70vh] overflow-hidden flex flex-col`}>
         <Command className="flex flex-col h-full" shouldFilter={false}>
           {/* Search Input */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
+          <div className="chrome-control flex items-center gap-3 px-4 py-3 border-b border-chrome-border bg-chrome">
             <Search className="w-5 h-5 text-muted-foreground shrink-0" />
             <Command.Input
               value={query}
               onValueChange={setQuery}
               placeholder={projectPrefix && scopeToProject ? `Search ${projectPrefix} issues…` : 'Search all issues…'}
-              className="flex-1 bg-transparent text-foreground placeholder-gray-400 focus:outline-none text-base"
+              className="min-w-0 flex-1 rounded-md bg-transparent text-foreground placeholder:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring text-base"
               autoFocus
             />
             <button
               onClick={onClose}
-              className="p-1 text-muted-foreground hover:text-foreground hover:bg-popover rounded transition-colors shrink-0"
+              aria-label="Close search"
+              className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded-md focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>

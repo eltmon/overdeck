@@ -11,6 +11,7 @@
  * guidance is shown only on the full `/projects/new` page for that reason.
  */
 
+import { AddProjectHeading } from './AddProjectHeading.js';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchWithTimeout } from '../../../lib/apiFetch.js';
@@ -93,9 +94,7 @@ export function AddProjectStartStep({ titleId, showGuide, onChoose, onCreated, o
 
   return (
     <div className="mx-auto w-full max-w-[42rem] px-6 py-12">
-      <h1 id={titleId} className="text-xl font-semibold text-foreground">
-        Add a project
-      </h1>
+      <AddProjectHeading titleId={titleId} />
       {noProjects && (
         <p className="mt-2 text-sm text-muted-foreground">
           Add a project to start working in it. You can also skip this and just type on Home.
