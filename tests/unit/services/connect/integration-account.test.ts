@@ -94,7 +94,10 @@ const SLACK_SECRETS = {
   INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
 };
 
-const GOOGLE_CHAT_SECRETS = { GOOGLE_CHAT_PROJECT_NUMBER: '123', GOOGLE_CHAT_CLIENT_ID: 'google-client-id', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret' };
+const GOOGLE_CHAT_SECRETS = {
+  GOOGLE_CHAT_PROJECT_NUMBER: '123', GOOGLE_CHAT_CLIENT_ID: 'google-client-id', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret',
+  GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: 'google-chat-key' }),
+};
 
 function setup(options: { linear?: boolean; slack?: boolean; googleChat?: boolean; ownerCheck?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');

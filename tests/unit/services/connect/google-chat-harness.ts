@@ -20,6 +20,7 @@ export const GOOGLE_CHAT_VALUES = {
   GOOGLE_CHAT_PROJECT_NUMBER: '123',
   GOOGLE_CHAT_CLIENT_ID: 'google-client-id',
   GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret-value',
+  GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: 'google-chat-key' }),
 };
 
 /** People, by the digits of their Google id. */

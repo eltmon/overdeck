@@ -141,6 +141,7 @@ beforeAll(async () => {
             GOOGLE_CHAT_PROJECT_NUMBER: { type: 'text', value: '123' },
             GOOGLE_CHAT_CLIENT_ID: { type: 'text', value: 'google-client-id-test' },
             GOOGLE_CHAT_CLIENT_SECRET: { type: 'text', value: CLIENT_SECRET },
+            GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: { type: 'text', value: JSON.stringify({ client_email: 'chat@test.iam.gserviceaccount.com', private_key: 'google-chat-key' }) },
           },
           exports: {
             AccountDirectory: { type: 'durable-object', storage: 'sqlite' },
