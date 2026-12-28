@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7841",
   "created": "2026-12-28T21:06:48Z",
-  "updated": "2026-12-28T21:06:48Z",
+  "updated": "2026-12-28T21:51:15.118Z",
   "gitState": {
     "branch": "feature/pan-7841",
     "sha": "9361d29",
@@ -74,6 +74,127 @@
       "mitigation": "Few databases for each file, and TMPDIR in memory for local runs."
     }
   ],
-  "items": {},
+  "items": {
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    }
+  },
   "feedback": []
 }
