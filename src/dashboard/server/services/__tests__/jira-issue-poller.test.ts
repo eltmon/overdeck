@@ -101,13 +101,15 @@ describe('fetchJiraDashboardIssues', () => {
     setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
     const known = [{ identifier: 'RESTING-7', project: { id: 'jira-resting' } }, { identifier: 'AWAKE-7', project: { id: 'jira-awake' } }];
 
-    const { rows, failures } = await fetchJiraDashboardIssues(known);
+    const { rows, failures, leftOut } = await fetchJiraDashboardIssues(known);
+    expect(leftOut).toEqual(['resting']);
     expect(rows.map((row) => row.identifier)).toEqual(['RESTING-7', 'AWAKE-1']);
     expect(failures).toEqual([]);
     expect(mockCreateJiraTrackerForProject.mock.calls.map(([key]) => key)).toEqual(['awake']);
 
     const asked = await withDeliberateLane(() => fetchJiraDashboardIssues(known));
     expect(asked.rows.map((row) => row.identifier)).toEqual(['RESTING-1', 'AWAKE-1']);
+    expect(asked.leftOut).toEqual([]);
   });
 
   it('logs and skips a project whose tracker cannot be built', async () => {

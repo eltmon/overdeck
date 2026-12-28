@@ -298,6 +298,7 @@ A person can put a project to sleep. It **rests** while it is asleep and nothing
 - **A repository rests with all its projects.** Linear is one request for all projects, so it rests only when each project with Linear issues does.
 - **Resting is "not due", never "not registered".** Rows, marks and kept answers stay. A missing project would lose its rows, and a missing mark would start the slower fallback reads. So filter where a loop decides what is due, not where it lists what exists.
 - **A person's request is not left out.** Refresh now, opening the project and every deliberate read ask as before. So does a wait, a hold or a webhook event for the repository.
+- **Its age stays its own.** A poll of Jira or Rally that leaves a project out moves the time of the tracker, but not that of the project: `issuesChecked(tracker, key)` in `issue-data-service.ts` answers with the project's last read, also after a restart. So opening it checks it, however recently another project was polled.
 - **Waking up** asks GitHub about the repository at once (`onWoken`).
 
 | Loop | What it leaves out |

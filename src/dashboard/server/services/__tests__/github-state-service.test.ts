@@ -237,6 +237,16 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(await ask(async () => setResting(NOTHING_RESTS, 0))).toBeGreaterThan(4);
   });
 
+  it('a request about all is answered from a fresh pulse while one repository rests (PAN-7684)', async () => {
+    github.add('o/awake');
+    setResting({ projects: ['r'], repositories: ['o/r'], linear: false }, 24 * 60 * MINUTE);
+    await started({ listRepositories: async () => ['O/R', 'o/awake'] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    await gitHubLocalStateSnapshot({ refresh: true });
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+  });
+
   it('serves when the config cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await started({ readMode: async () => { throw new Error('bad yaml'); } });

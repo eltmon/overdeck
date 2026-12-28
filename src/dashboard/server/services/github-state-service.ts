@@ -339,7 +339,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     ])],
     snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined && !isLeftAlone(refresh === true ? undefined : refresh, changed) && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
+      if (refresh !== undefined && !isLeftAlone(refresh === true ? undefined : refresh, changed) && (changed || !isFresh(refresh === true ? reader.repositories().filter((repository) => !isRepositoryResting(repository)) : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.

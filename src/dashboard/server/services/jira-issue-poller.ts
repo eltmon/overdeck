@@ -44,13 +44,17 @@ export function formatJiraIssue(issue: Issue, project: { key: string; name: stri
 
 type JiraRow = Record<string, unknown>;
 
-/** Read and format the open issues of every `tracker: jira` project. `known`: the rows of the last poll. */
-export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): Promise<{ rows: JiraRow[]; failures: unknown[] }> {
+/** Read and format the open issues of every `tracker: jira` project. `known`: the rows of the last poll. `leftOut`: the keys of the projects that rest. */
+export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): Promise<{ rows: JiraRow[]; failures: unknown[]; leftOut: string[] }> {
   const failures: unknown[] = [];
+  const leftOut: string[] = [];
   const projects = await findJiraProjectsAsync();
   const perProject = await Promise.all(projects.map(async ({ key, config }) => {
     const keep = () => known.filter((row) => (row.project as { id?: string } | undefined)?.id === `jira-${key}`);
-    if (isProjectResting(key) && !isDeliberate()) return keep();
+    if (isProjectResting(key) && !isDeliberate()) {
+      leftOut.push(key);
+      return keep();
+    }
     try {
       const tracker = createJiraTrackerForProject(key, config);
       const issues = await Effect.runPromise(tracker.listIssues({ includeClosed: false, limit: 100 }));
@@ -62,5 +66,5 @@ export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): 
       return keep();
     }
   }));
-  return { rows: perProject.flat(), failures };
+  return { rows: perProject.flat(), failures, leftOut };
 }

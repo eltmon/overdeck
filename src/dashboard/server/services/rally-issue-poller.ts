@@ -16,8 +16,8 @@ import type { getRallyConfig } from './tracker-config.js';
 type RallyConfig = NonNullable<ReturnType<typeof getRallyConfig>>;
 type RallyRow = ReturnType<typeof formatRallyIssue>;
 
-/** `known`: the rows of the last poll. Rejects only when the one RALLY_PROJECT cannot be read. */
-export async function fetchRallyDashboardIssues(config: RallyConfig, known: readonly RallyRow[] = []): Promise<{ rows: RallyRow[]; failures: unknown[] }> {
+/** `known`: the rows of the last poll. `leftOut`: the keys of the projects that rest. Rejects only when the one RALLY_PROJECT cannot be read. */
+export async function fetchRallyDashboardIssues(config: RallyConfig, known: readonly RallyRow[] = []): Promise<{ rows: RallyRow[]; failures: unknown[]; leftOut: string[] }> {
   const { RallyTracker } = await import('../../../lib/tracker/rally.js');
   const { findProjectsByRallyProject } = await import('../../../lib/tracker/tracker-projects.js');
   const read = async (project: string | undefined, info: { id: string; name: string }): Promise<RallyRow[]> => {
@@ -28,13 +28,17 @@ export async function fetchRallyDashboardIssues(config: RallyConfig, known: read
 
   const projects = findProjectsByRallyProject();
   // RALLY_PROJECT belongs to no registered project.
-  if (projects.length === 0) return { rows: await read(config.project, { id: 'rally-project', name: 'Rally' }), failures: [] };
+  if (projects.length === 0) return { rows: await read(config.project, { id: 'rally-project', name: 'Rally' }), failures: [], leftOut: [] };
 
   const failures: unknown[] = [];
+  const leftOut: string[] = [];
   const perProject = await Promise.all(projects.map(async ({ key, config: project }) => {
     const id = `rally-${key}`;
     const keep = () => known.filter((row) => row.project?.id === id);
-    if (isProjectResting(key) && !isDeliberate()) return keep();
+    if (isProjectResting(key) && !isDeliberate()) {
+      leftOut.push(key);
+      return keep();
+    }
     try {
       return await read(project.rally_project, { id, name: project.name });
     } catch (error) {
@@ -43,5 +47,5 @@ export async function fetchRallyDashboardIssues(config: RallyConfig, known: read
       return keep();
     }
   }));
-  return { rows: perProject.flat(), failures };
+  return { rows: perProject.flat(), failures, leftOut };
 }

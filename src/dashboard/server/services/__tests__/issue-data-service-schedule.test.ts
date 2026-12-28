@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   rally: vi.fn((): { apiKey: string } | null => null),
   rallyIssues: vi.fn(),
   jiraProjects: vi.fn(async (): Promise<unknown[]> => []),
-  jiraPoll: vi.fn(async () => ({ rows: [] as unknown[], failures: [] as unknown[] })),
+  jiraPoll: vi.fn(async () => ({ rows: [] as unknown[], failures: [] as unknown[], leftOut: [] as string[] })),
 }));
 
 vi.mock('@octokit/rest', () => ({
@@ -163,7 +163,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
     mocks.rally.mockReturnValue(null);
     mocks.rallyIssues.mockReset().mockReturnValue([]);
     mocks.jiraProjects.mockResolvedValue([]);
-    mocks.jiraPoll.mockReset().mockResolvedValue({ rows: [], failures: [] });
+    mocks.jiraPoll.mockReset().mockResolvedValue({ rows: [], failures: [], leftOut: [] });
     cache = memoryCache();
     useRepos('a', 'b');
     github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }]);
@@ -1251,7 +1251,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       linearError = null;
       polledAt = { linear: [], rally: [], jira: [] };
       mocks.rallyIssues.mockImplementation(() => { polledAt.rally.push(Date.now()); return []; });
-      mocks.jiraPoll.mockImplementation(async () => { polledAt.jira.push(Date.now()); return { rows: [], failures: [] }; });
+      mocks.jiraPoll.mockImplementation(async () => { polledAt.jira.push(Date.now()); return { rows: [], failures: [], leftOut: [] }; });
       mocks.linearKey.mockReturnValue('key');
       vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init: { body: string }) => {
         polledAt.linear.push(Date.now());

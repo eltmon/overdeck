@@ -45,7 +45,7 @@ async function refresh(key: string, deps: ProjectRefreshDeps): Promise<ProjectRe
   const checkedAt = (): Array<number | null> => (repositories.length > 0
     // An empty repository has no branch.
     ? repositories.map((repository) => (local?.defaultBranch(repository) ?? local?.openPullRequests(repository))?.confirmedAt ?? null)
-    : tracker === null ? [] : [deps.issues().issuesChecked(tracker).at]);
+    : tracker === null ? [] : [deps.issues().issuesChecked(tracker, key).at]);
 
   const before = checkedAt();
   const asked = withDeliberateLane(() => {

@@ -32,7 +32,7 @@ const defaultDeps = {
   localState: gitHubLocalStateForDisplay as () => Pick<GitHubLocalState, 'openPullRequests' | 'defaultBranch'> | null,
   readerStatus: gitHubReaderStatus,
   sleeping: sleepingProjects,
-  issuesChecked: (tracker: 'github' | 'linear' | 'rally' | 'jira', repository?: string): CheckedFact => getSharedIssueService().issuesChecked(tracker, repository),
+  issuesChecked: (tracker: 'github' | 'linear' | 'rally' | 'jira', of: string): CheckedFact => getSharedIssueService().issuesChecked(tracker, of),
   /** The GitHub repositories whose issues are read, and the other trackers that are set up. */
   issueSources: () => ({
     github: (getGitHubConfig()?.repos ?? []).map(({ owner, repo }) => `${owner}/${repo}`),
@@ -59,7 +59,7 @@ function pulseFact(repository: string, answer: LocalAnswer<unknown> | null, stat
   return { at, failure: pulseFailure(repository, at, status) };
 }
 
-function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, restsSinceMs: number | null, deps: ProjectFreshnessDeps): CheckedFact | null {
+function issuesOf(key: string, config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
   const tracker = issueTrackerOf(config);
   if (tracker === 'github') {
     const read = new Set(sources.github.map((name) => name.toLowerCase()));
@@ -70,11 +70,7 @@ function issuesOf(config: ProjectConfig, repositories: readonly string[], source
     });
     return facts.length > 0 ? together(facts) : null;
   }
-  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) {
-    const fact = deps.issuesChecked(tracker);
-    // The time is that of the whole tracker, and the last polls left this project out.
-    return restsSinceMs === null || fact.at === null ? fact : { ...fact, at: Math.min(fact.at, restsSinceMs) };
-  }
+  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) return deps.issuesChecked(tracker, key);
   return null;
 }
 
@@ -99,8 +95,7 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
 
   const projects = registered.map(({ key, config }): ProjectFreshness => {
     const repositories = [...decisions.projects.get(key) ?? []];
-    const sleep = sleeping.get(key) ?? null;
-    const issues = issuesOf(config, repositories, sources, status, sleep?.stillRuns.length === 0 ? sleep.sinceMs : null, deps);
+    const issues = issuesOf(key, config, repositories, sources, status, deps);
     const pullRequests = local && repositories.length > 0
       ? together(repositories.map((repository) => pulseFact(repository, local.openPullRequests(repository), status))) : null;
     const main = mainOf(repositories, local, status);
@@ -110,7 +105,7 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
       repositories,
       gap: old.some((fact) => fact.failure !== null) ? 'failed' : old.length > 0 && !isStarting ? 'old' : null,
       plan: projectPlan(decisions, key),
-      sleep,
+      sleep: sleeping.get(key) ?? null,
       facts: { ...(issues ? { issues } : {}), ...(pullRequests ? { pullRequests } : {}), ...(main ? { main } : {}) },
     };
   });

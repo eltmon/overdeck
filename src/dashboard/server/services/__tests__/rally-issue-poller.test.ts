@@ -60,8 +60,8 @@ describe('fetchRallyDashboardIssues', () => {
 
   it('does not ask for a project that rests, which keeps its rows, until a person wants to know (PAN-7684)', async () => {
     setResting({ projects: ['a'], repositories: [], linear: false }, 24 * 60 * 60_000);
-    const { rows, failures } = await fetchRallyDashboardIssues(config, known);
-    expect([ids(rows), failures, mocks.asked]).toEqual([['US-old-a', 'US-oid-b'], [], ['oid-b']]);
+    const { rows, failures, leftOut } = await fetchRallyDashboardIssues(config, known);
+    expect([ids(rows), failures, leftOut, mocks.asked]).toEqual([['US-old-a', 'US-oid-b'], [], ['a'], ['oid-b']]);
     expect(ids((await withDeliberateLane(() => fetchRallyDashboardIssues(config, known))).rows)).toEqual(['US-oid-a', 'US-oid-b']);
   });
 });

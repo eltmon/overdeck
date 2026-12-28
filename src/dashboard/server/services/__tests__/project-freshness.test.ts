@@ -6,7 +6,7 @@ vi.mock('../github-state-service.js', () => ({ gitHubReaderStatus: () => null, g
 vi.mock('../issue-service-singleton.js', () => ({ getSharedIssueService: () => ({ issuesChecked: () => ({ at: null, failure: null }) }) }));
 vi.mock('../../../../lib/projects.js', async (original) => ({ ...await original<object>(), listProjectsAsync: async () => [] }));
 
-import type { CheckedFact, SleepBlocker } from '@overdeck/contracts';
+import type { CheckedFact } from '@overdeck/contracts';
 import type { GitHubReaderStatus } from '../../../../lib/github-state/local-view.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { lookAtProjects, readProjectFreshness, resetProjectLook, type ProjectFreshnessDeps } from '../project-freshness.js';
@@ -46,7 +46,7 @@ async function project({ pulse = {}, issues = {}, status = {}, config = { github
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     localState: () => (readerOff ? null : local) as never,
     readerStatus: () => (readerOff || status === null ? null : { lastPulseAt: NOW - MINUTE, nextPulseAt: null, failure: null, repositories: {}, ...status }),
-    issuesChecked: (tracker, name) => issues[name?.toLowerCase() ?? tracker] ?? { at: null, failure: null },
+    issuesChecked: (tracker, of) => issues[of.toLowerCase()] ?? issues[tracker] ?? { at: null, failure: null },
     issueSources: () => ({ github: ['o/a', 'o/b'], linear, rally: false }),
     sleeping: () => sleeping,
   };
@@ -67,11 +67,9 @@ describe('how old the facts of a project are (PAN-7680)', () => {
     });
   });
 
-  it('of a project that rests, a time of the whole tracker counts only up to when it went to sleep (PAN-7684)', async () => {
-    const world: World = { repositories: [], config: { tracker: 'linear' } as never, linear: true, issues: { linear: { at: NOW - MINUTE, failure: OK } } };
-    const sleep = (stillRuns: SleepBlocker[]) => new Map([['a', { sinceMs: NOW - 5 * HOUR, stillRuns }]]);
-    expect((await project({ ...world, sleeping: sleep([]) })).facts.issues).toEqual({ at: NOW - 5 * HOUR, failure: OK });
-    expect((await project({ ...world, sleeping: sleep(['agent']) })).facts.issues).toEqual({ at: NOW - MINUTE, failure: OK });
+  it('asks a tracker other than GitHub about the project, whose polls can have left it out (PAN-7684)', async () => {
+    const world: World = { repositories: [], config: { tracker: 'jira' } as never, issues: { a: { at: NOW - 5 * HOUR, failure: OK }, jira: { at: NOW - MINUTE, failure: OK } } };
+    expect((await project(world)).facts.issues).toEqual({ at: NOW - 5 * HOUR, failure: OK });
   });
 
   it('of two repositories takes the oldest time, any failure and the newest commit', async () => {
