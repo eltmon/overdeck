@@ -1,0 +1,266 @@
+/**
+ * PAN-7841: replies that were counted once for each transcript line are taken out of both stores, with a way back.
+ * DbLive resolves the database path at module load, so each test sets HOME and OVERDECK_HOME before a dynamic import.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { replyKey, type TranscriptReplies } from '../double-count-proof.js';
+
+const T0 = Date.parse('2026-12-01T12:00:00Z');
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const original = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+
+let home: string;
+let archivePath: string;
+let copyPath: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-7841-'));
+  archivePath = join(home, '.overdeck/costs/events.jsonl');
+  copyPath = join(home, '.overdeck/costs/double-counted.jsonl');
+  mkdirSync(dirname(archivePath), { recursive: true });
+  process.env.HOME = home;
+  process.env.OVERDECK_HOME = join(home, '.overdeck');
+  vi.resetModules();
+});
+
+afterEach(async () => {
+  (await import('../../overdeck/infra.js')).closeOverdeckDatabase();
+  for (const [name, value] of Object.entries(original)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  rmSync(home, { recursive: true, force: true });
+});
+
+const transcriptPath = (file: string) => join(home, '.claude/projects/-home-u-proj', file);
+const transcriptLine = (message: string, input: number) => `${JSON.stringify({
+  type: 'assistant', message: { id: message, model: 'gpt-5.6-sol', usage: { input_tokens: input, output_tokens: 20 } },
+})}\n`;
+/** `messages[i]` is the message of transcript line i of session `n`; all lines have the same counts. */
+function transcript(n: number, messages: string[], { input = n, file = `${id(n)}.jsonl` } = {}): void {
+  mkdirSync(dirname(transcriptPath(file)), { recursive: true });
+  writeFileSync(transcriptPath(file), messages.map((message) => transcriptLine(message, input)).join(''));
+}
+const event = (n: number, i: number, over: Record<string, unknown> = {}) => ({
+  ts: new Date(T0 + n * 60_000 + i * 10).toISOString(), type: 'cost', agentId: 'agént', issueId: 'PAN-7001', sessionType: 'work',
+  provider: 'openai', model: 'gpt-5.6-sol', input: n, output: 20, cacheRead: 0, cacheWrite: 0, cost: 1, sessionId: id(n), ...over,
+});
+
+async function load() {
+  const { correctDoubleCounts, doubleCountCorrected, restoreDoubleCounts } = await import('../double-count-correction.js');
+  const { getOverdeckDatabase } = await import('../../overdeck/infra.js');
+  const { setSetting } = await import('../../overdeck/control-settings.js');
+  const { ensureCostIssueDayRollup } = await import('../../overdeck/cost-issue-day-rollup.js');
+  const db = getOverdeckDatabase();
+  expect(ensureCostIssueDayRollup(db)).toBe(true);
+  const insert = (e: ReturnType<typeof event>) => db.prepare(`INSERT INTO cost_events
+    (ts, issue_id, agent_id, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(Date.parse(e.ts), e.issueId, e.agentId, e.sessionId, e.sessionType, e.provider, e.model, e.input, e.output, e.cacheRead, e.cacheWrite, e.cost);
+  /** Entries of session `n` as the old recorder wrote them, in both stores. */
+  const recorded = (n: number, count: number, over: Record<string, unknown> = {}) => {
+    for (let i = 0; i < count; i++) {
+      const e = event(n, i, over);
+      writeFileSync(archivePath, `${JSON.stringify(e)}\n`, { flag: 'a' });
+      insert(e);
+    }
+  };
+  const archive = () => readFileSync(archivePath, 'utf8');
+  const rows = () => db.prepare('SELECT * FROM cost_events ORDER BY id').all() as Array<Record<string, string | number | null>>;
+  /** USD, which is 1 for each entry, in each place that counts. */
+  const counted = () => ({
+    archive: archive().split('\n').filter((line) => line.trim() !== '').length,
+    rows: rows().length,
+    ...Object.fromEntries([['cost_agent_rollup', 'billable_cost'], ['cost_session_rollup', 'cost'], ['cost_issue_rollup', 'cost'], ['cost_issue_day_rollup', 'cost']]
+      .map(([table, column]) => [table, (db.prepare(`SELECT COALESCE(SUM(${column}), 0) AS usd FROM ${table}`).get() as { usd: number }).usd])),
+  });
+  const run = (over: Partial<Parameters<typeof correctDoubleCounts>[0]> = {}) => correctDoubleCounts({ maxMs: 60_000, now: () => 0, ...over });
+  return { db, run, recorded, insert, archive, rows, counted, setSetting, corrected: doubleCountCorrected, restore: restoreDoubleCounts };
+}
+const everywhere = (n: number) => ({ archive: n, rows: n, cost_agent_rollup: n, cost_session_rollup: n, cost_issue_rollup: n, cost_issue_day_rollup: n });
+const copies = () => readFileSync(copyPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+/** A clock that ticks when it is asked: the first time is after the archive was read. */
+const clock = (visit: (call: number) => void) => { let call = 0; return () => { visit(call); return call++; }; };
+
+describe('taking out what was counted twice', () => {
+  it('counts each proven reply once in both stores and all sums, and copies the rest first', async () => {
+    const { run, recorded, archive, rows, counted, corrected } = await load();
+    transcript(1, ['a', 'a', 'a']);
+    transcript(2, ['b']);
+    transcript(2, ['c', 'c'], { file: `${id(2)}/subagents/agent-x.jsonl`, input: 9 });
+    recorded(1, 3);
+    recorded(2, 2, { input: 9 });
+    const [before, rowsBefore] = [archive(), rows()];
+    expect(await run()).toMatchObject({ done: true, sessions: 2, entries: 3, removedUsd: 3, remaining: 0, errors: [] });
+    expect(counted()).toEqual(everywhere(2));
+    expect(rows().map((row) => row.id)).toEqual([1, 4]);
+    expect(Buffer.byteLength(archive())).toBe(Buffer.byteLength(before)); // the offsets of every reader stay
+    const text = before.split('\n');
+    expect(archive().split('\n').map((line) => line.trim())).toEqual([text[0], '', '', text[3], '', '']);
+    expect(copies().map((copy) => copy.finished ?? copy.lines.map((line: { text: string }) => line.text)))
+      .toEqual([[text[1], text[2]], id(1), [text[4]], id(2)]);
+    expect(copies()[0].rows).toEqual([rowsBefore[1], rowsBefore[2]]);
+    expect(statSync(copyPath).mode & 0o777).toBe(0o600);
+    expect(corrected()).toEqual({ usd: 3, from: event(1, 1).ts, to: event(2, 1).ts });
+  });
+
+  it('leaves everything that nothing proves byte for byte as it is', async () => {
+    const { run, recorded, archive, rows, corrected } = await load();
+    transcript(1, ['a', 'b']); // two replies with the same counts
+    transcript(2, ['a']); // fewer lines than entries
+    transcript(4, ['a', 'a']);
+    transcript(5, ['a', 'a']);
+    recorded(1, 2);
+    recorded(2, 2);
+    recorded(3, 2); // no transcript
+    recorded(4, 1);
+    recorded(5, 2, { requestId: 'req_1' });
+    const before = [archive(), rows()];
+    // The rows of 5 have no request id here, so only its archive lines stay for that reason.
+    expect(await run()).toMatchObject({ done: true, sessions: 0, errors: [] });
+    expect([archive(), rows()]).toEqual(before);
+    expect(existsSync(copyPath)).toBe(false);
+    expect(corrected()).toBeNull();
+  });
+
+  it('comes to the same end after a stop at any place', async () => {
+    const { db, run, recorded, insert, archive, rows, counted, setSetting, corrected } = await load();
+    transcript(1, ['a', 'a', 'a']);
+    recorded(1, 3);
+    const before = archive();
+    await run();
+    const [after, [batch, finished]] = [archive(), readFileSync(copyPath, 'utf8').trim().split('\n') as [string, string]];
+    const end = [after, rows(), corrected()];
+    /** The state in which a stop leaves the machine. */
+    const stop = (state: { copy: string; rows: 'there' | 'gone'; archive: string }) => {
+      setSetting('double_count_correction', JSON.stringify({ done: false, restored: false, after: '', sessions: 0, entries: 0, usd: 0, from: null, to: null }));
+      writeFileSync(copyPath, state.copy);
+      writeFileSync(archivePath, state.archive);
+      if (state.rows === 'gone') return;
+      db.exec("DELETE FROM cost_events; DELETE FROM sqlite_sequence WHERE name = 'cost_events'");
+      for (const i of [0, 1, 2]) insert(event(1, i));
+    };
+    const half = `${before.split('\n')[0]}\n${after.split('\n')[1]}\n${before.split('\n')[2]}\n`;
+    const stops: Array<Parameters<typeof stop>[0]> = [
+      { copy: batch.slice(0, 50), rows: 'there', archive: before }, // while the copy was written
+      { copy: `${batch}\n`, rows: 'there', archive: before },
+      { copy: `${batch}\n`, rows: 'gone', archive: before },
+      { copy: `${batch}\n`, rows: 'gone', archive: half },
+      { copy: `${batch}\n`, rows: 'gone', archive: after },
+      { copy: `${batch}\n${finished}\n`, rows: 'gone', archive: after }, // before the sums were kept
+    ];
+    for (const [i, state] of stops.entries()) {
+      stop(state);
+      expect(await run(), `stop ${i}`).toMatchObject({ done: true, errors: [] });
+      expect([archive(), rows(), corrected()], `stop ${i}`).toEqual(end);
+      expect(counted(), `stop ${i}`).toEqual(everywhere(1));
+    }
+  });
+
+  it('loses no line that a recorder appends meanwhile', async () => {
+    const { run, recorded, archive } = await load();
+    for (let n = 1; n <= 40; n++) { transcript(n, ['a', 'a']); recorded(n, 2); }
+    const recorder = spawn(process.execPath, ['-e', `
+      const fs = require('node:fs');
+      let i = 0;
+      const add = () => { for (let n = 0; n < 20; n++) fs.appendFileSync(${JSON.stringify(archivePath)}, JSON.stringify({ new: i++ }) + '\\n'); if (i < 2000) setImmediate(add); };
+      add();
+    `]);
+    const ended = new Promise((done) => recorder.once('exit', done));
+    expect(await run()).toMatchObject({ done: true, sessions: 40, entries: 40, errors: [] });
+    expect(await ended).toBe(0);
+    const lines = archive().split('\n').filter((line) => line.trim() !== '').map((line) => JSON.parse(line));
+    expect(lines.filter((line) => 'new' in line).map((line) => line.new)).toEqual(Array.from({ length: 2000 }, (_, i) => i));
+    expect(lines).toHaveLength(2040);
+  });
+
+  it('changes nothing in an archive that was replaced after it was read, and goes on in the next run', async () => {
+    const { run, recorded, archive, rows, counted } = await load();
+    transcript(1, ['a', 'a']);
+    recorded(1, 2);
+    const newer = `${JSON.stringify(event(7, 0, { agentId: 'another one' }))}\n${archive()}`;
+    const before = rows();
+    const now = clock((call) => { if (call === 0) { writeFileSync(`${archivePath}.tmp`, newer); renameSync(`${archivePath}.tmp`, archivePath); } });
+    expect(await run({ now })).toMatchObject({ done: false, remaining: 1, sessions: 0, errors: [{ path: archivePath }] });
+    expect([archive(), rows()]).toEqual([newer, before]);
+    expect(await run()).toMatchObject({ done: true, sessions: 1, errors: [] });
+    expect(counted()).toEqual({ ...everywhere(1), archive: 2 });
+  });
+
+  it('ends after its time, goes on after the last session, and passes one that it cannot read', async () => {
+    const { run, recorded, counted } = await load();
+    transcript(1, ['a', 'b']); // proves nothing, and is not read again
+    for (const n of [2, 4]) transcript(n, ['a', 'a']);
+    symlinkSync('/nowhere', transcriptPath(`${id(3)}.jsonl`));
+    for (const n of [1, 2, 3, 4]) recorded(n, 2);
+    const turns = [];
+    for (let i = 0; i < 4; i++) turns.push(await run({ maxMs: 1, now: clock(() => {}) }));
+    expect(turns.map(({ remaining, sessions, errors, done }) => [remaining, sessions, errors.length, done]))
+      .toEqual([[3, 0, 0, false], [2, 1, 0, false], [1, 0, 1, false], [0, 1, 0, true]]);
+    expect(counted()).toEqual(everywhere(6));
+    rmSync(join(home, '.claude'), { recursive: true });
+    expect(await run()).toMatchObject({ done: true, sessions: 0 });
+  });
+
+  it('takes a proof in place of transcripts, after the normal run', async () => {
+    const { run, recorded, counted, corrected } = await load();
+    for (const n of [1, 2]) recorded(n, 2);
+    const proof = new Map<string, TranscriptReplies>([[id(2), new Map([[replyKey('gpt-5.6-sol', [2, 20, 0, 0]), { messages: 1, lines: 2 }]])]]);
+    await expect(run({ proof })).rejects.toThrow('has not ended yet');
+    expect(await run()).toMatchObject({ done: true, sessions: 0 });
+    expect(await run({ proof })).toMatchObject({ done: true, sessions: 1, entries: 1 });
+    expect(await run({ proof })).toMatchObject({ sessions: 0 });
+    expect(counted()).toEqual(everywhere(3));
+    expect(corrected()?.usd).toBe(1);
+  });
+});
+
+describe('putting it back', () => {
+  it('makes both stores and the sums what they were, and nothing is taken out again', async () => {
+    const { run, recorded, archive, rows, counted, corrected, restore } = await load();
+    for (const n of [1, 2]) { transcript(n, ['a', 'a', 'a']); recorded(n, 3); }
+    const before = [archive(), rows(), counted()];
+    await run();
+    const after = [archive(), rows(), counted()];
+    expect(await restore({ write: false })).toEqual({ sessions: 2, lines: 4, rows: 4, usd: 4, missingRows: 0, keptAs: null });
+    expect([archive(), rows(), counted()]).toEqual(after);
+    expect(corrected()).not.toBeNull();
+
+    const restored = await restore({ write: true, now: () => T0 });
+    expect(restored).toMatchObject({ sessions: 2, lines: 4, rows: 4, usd: 4, missingRows: 0 });
+    expect([archive(), rows(), counted()]).toEqual(before);
+    expect(corrected()).toBeNull();
+    expect(readdirSync(dirname(archivePath)).filter((name) => name.startsWith('double-counted'))).toEqual(['double-counted-restored-2026-12-01T12-00-00.000Z.jsonl']);
+    expect(restored.keptAs).toContain('double-counted-restored-2026-12-01T12-00-00.000Z.jsonl');
+
+    expect(await run()).toMatchObject({ sessions: 0 });
+    expect(await restore({ write: true })).toMatchObject({ sessions: 0, lines: 0, rows: 0, keptAs: null });
+    expect([archive(), rows(), counted()]).toEqual(before);
+  });
+
+  it('appends the lines when the archive was replaced, and says which rows are missing', async () => {
+    const { db, run, recorded, archive, counted, restore } = await load();
+    transcript(1, ['a', 'a', 'a']);
+    recorded(1, 3);
+    const lines = archive().trim().split('\n');
+    await run();
+    writeFileSync(archivePath, `${lines[0]}\n`); // what POST /api/costs/deduplicate leaves
+    db.prepare("INSERT INTO cost_events (id, ts, session_id, cost) VALUES (2, 1, 'other', 0)").run();
+    expect(await restore({ write: true })).toMatchObject({ lines: 2, rows: 2, missingRows: 1 });
+    expect(archive().trim().split('\n')).toEqual(lines);
+    expect(counted().archive).toBe(3);
+  });
+
+  it('waits for a correction that is still running', async () => {
+    const { run, recorded, restore } = await load();
+    for (const n of [1, 2]) { transcript(n, ['a', 'a']); recorded(n, 2); }
+    expect(await run({ maxMs: 1, now: clock(() => {}) })).toMatchObject({ remaining: 1 });
+    await expect(restore({ write: true })).rejects.toThrow('still running');
+    expect(await restore({ write: false }).catch(() => 'refused')).toBe('refused');
+  });
+});
