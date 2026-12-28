@@ -130,9 +130,13 @@ async function seedStore(page: Page, mode: Mode, snapshot: Record<string, unknow
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
-/** With `/ws/rpc` closed the top bar says "Updates delayed" 3 s after load, in the health dot's place. */
+/**
+ * With `/ws/rpc` closed the top bar says "Updates delayed" 3 s after load, in the health dot's place,
+ * and "Needs you" gets its number and color after 5 s (PAN-7795).
+ */
 async function delayedSign(page: Page): Promise<void> {
   await expect(connectionSign(page, 'delayed')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/^Still reading/, { timeout: 15_000 });
 }
 
 const CONVERSATION = {
