@@ -14,7 +14,14 @@ import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from
 import { gh, graphql, newHub, type Hub } from './close-out-world.js';
 
 const execFileAsync = promisify(execFile);
-const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[], /** What the dashboard calls the issues, for the clean-up. */ known: 'closed', /** Live sessions, and what was told and stopped. */ sessions: new Set<string>(), told: [] as string[], stopped: [] as string[] }));
+/** As `github-door.ts` asks it, with the lane of the Deacon. */
+async function classNow(): Promise<string> {
+  const [{ classOfGitHubCall }, { currentGitHubEvent }, { currentGitHubCaller }, { currentNetworkLane }] = await Promise.all([
+    import('../../src/lib/github-quota/budget.js'), import('../../src/lib/github-quota/event.js'), import('../../src/lib/github-quota/caller-context.js'), import('../../src/lib/network/network-call.js'),
+  ]);
+  return classOfGitHubCall(currentGitHubCaller(), false, currentNetworkLane() ?? 'background', currentGitHubEvent() !== null);
+}
+const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[], /** What the dashboard calls the issues, for the clean-up. */ known: 'closed', /** Live sessions, and what was told and stopped. */ sessions: new Set<string>(), told: [] as string[], stopped: [] as string[], /** What the budget calls each question of `gh`. */ classes: [] as string[], docker: null as object | null }));
 const hubOf = (number: number | string): Hub => state.hubs.get(String(number))!;
 /** Which issue a request is about: its number, or its name in a branch or a text. */
 const numberIn = (text: string): string => [...state.hubs.keys()].find((number) => new RegExp(`(?:"number":|web-|/issues/|issue (?:view|close|edit) )${number}\\b`, 'i').test(text)) ?? [...state.hubs.keys()][0]!;
@@ -30,7 +37,7 @@ vi.mock('../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()), resolveTrackerType: () => 'github', resolveGitHubPullRequestRepo: () => ({ owner: 'acme', repo: 'web' }),
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'acme', repo: 'web', number: Number(id.split('-')[1]) }),
 }));
-vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => { const line = args.join(' '); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args, options?.pick) }; } }));
+vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => { const line = args.join(' '); state.classes.push(await classNow()); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args, options?.pick) }; } }));
 vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'token', forgetGhUserToken: () => {} }));
 vi.mock('../../src/lib/github-app-installations.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCoversRepo: async () => false }));
 vi.mock('../../src/lib/tmux.js', async (importOriginal) => {
@@ -55,7 +62,7 @@ vi.mock('../../src/lib/agents.js', async (importOriginal) => {
   return { ...(await importOriginal<object>()), stopAgent: (id: string) => Effect.sync(() => { state.stopped.push(id); state.sessions.delete(id); }) };
 });
 vi.mock('../../src/lib/cloister/merged-docker-reconcile.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listFeatureDevnetIssueIds: async () => [] }));
-vi.mock('../../src/lib/cloister/closed-issue-residue.js', async (importOriginal) => ({ ...(await importOriginal<object>()), collectClosedIssueResidueSnapshot: async () => ({ docker: null, sessionNames: new Set<string>() }) }));
+vi.mock('../../src/lib/cloister/closed-issue-residue.js', async (importOriginal) => ({ ...(await importOriginal<object>()), collectClosedIssueResidueSnapshot: async () => ({ docker: state.docker, sessionNames: new Set<string>() }) }));
 vi.mock('../../src/lib/cloister/issue-state-index.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readIssueStates: async (ids: string[]) => new Map(ids.filter(Boolean).map((id) => [id, state.known])) }));
 vi.mock('../../src/lib/telemetry/pipeline.js', () => ({ capturePipelineStage: () => {}, resolvePipelineTelemetryContext: async () => null }));
 
@@ -103,7 +110,7 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   state.hubs.clear();
   state.order = [];
-  Object.assign(state, { known: 'closed', sessions: new Set<string>(), told: [], stopped: [] });
+  Object.assign(state, { known: 'closed', sessions: new Set<string>(), told: [], stopped: [], classes: [], docker: null });
   for (const number of [7, 8, 9]) forgetClosedOut(`WEB-${number}`);
   clearReapedResidueMemo();
   _resetClosedIssueStopForTests();
@@ -332,6 +339,42 @@ describe('the clean-up after a close-out (PAN-7527)', () => {
     expect(names().filter((name) => name === 'gh issue view')).toHaveLength(2);
     expect(names().length).toBeGreaterThanOrEqual(4);
     expect(existsSync(worktree(8))).toBe(false);
+  }, 60_000);
+
+  it('later looks at the folder first: files that git ignores keep it, and GitHub is not asked; without them one look a day starts it (PAN-7767)', async () => {
+    const HOUR = 60 * 60_000;
+    await closedOutWithResidue();
+    await execFileAsync('sh', ['-c', 'echo .tmp/ >> .git/info/exclude'], { cwd: state.path });
+    mkdirSync(join(worktree(7), '.tmp'));
+    writeFileSync(join(worktree(7), '.tmp', 'screen.png'), 'x');
+    state.docker = { containers: [], networks: [], volumeProjects: [] };
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }); // wall-clock-ok: starts the faked clock
+    const passAfter = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms); // wall-clock-ok: the faked clock
+      Object.assign(state, { order: [], classes: [] });
+      await reconcileClosedIssueAgents();
+    };
+    try {
+      await passAfter(0);
+      expect(names()).toEqual(['gh issue view']);
+      expect(state.classes).toEqual(['work']);
+      for (const hours of [7, 7, 7, 7]) {
+        await passAfter(hours * HOUR);
+        expect(names()).toEqual([]);
+      }
+      expect(existsSync(worktree(7))).toBe(true);
+
+      rmSync(join(worktree(7), '.tmp'), { recursive: true });
+      await passAfter(7 * HOUR);
+      // The look, three about the merged pull request, and the live question before the removal.
+      expect(names()[0]).toBe('gh issue view');
+      expect(names().at(-1)).toBe('gh issue view');
+      expect(state.classes[0]).toBe('background');
+      expect(new Set(state.classes.slice(1))).toEqual(new Set(['work']));
+      expect(existsSync(worktree(7))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   }, 60_000);
 
   it('stops and removes nothing when the issue was opened again, whether the dashboard knows it or not', async () => {

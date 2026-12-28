@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   issueDockerResidue: vi.fn(),
   createBranchRefIndex: vi.fn(),
   hasClosedIssueResidue: vi.fn(),
+  isFolderKept: vi.fn(),
+  lookIfClosed: vi.fn(),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -82,6 +84,12 @@ vi.mock('../closed-issue-stop.js', () => ({
   tellWorkerPane: mocks.tellWorkerPane,
 }));
 
+vi.mock('../closed-issue-recheck.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../closed-issue-recheck.js')>()),
+  isFolderKept: mocks.isFolderKept,
+  lookIfClosed: mocks.lookIfClosed,
+}));
+
 vi.mock('../issue-state-index.js', () => ({ readIssueStates: mocks.readIssueStates }));
 vi.mock('../issue-closed.js', () => ({ isNotedClosed: mocks.isNotedClosed }));
 
@@ -116,6 +124,7 @@ import {
   keepReapedIssues,
   LIVE_READS_PER_PASS,
   REAPED_RESIDUE_RECHECK_MS,
+  UNCLEAR_RETRY_MS,
   reconcileClosedIssueAgents,
 } from '../closed-issue-reaper.js';
 
@@ -787,6 +796,105 @@ describe('reconcileClosedIssueAgents', () => {
       await handleIssueStatusChangedClosed('PAN-7100');
       expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
       expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a later clean-up (PAN-7767)', () => {
+    const HOUR = 60 * 60_000;
+    const NOTHING = { stack: false, volumes: false };
+    let events: Array<[string, string | undefined]>;
+
+    const passAfter = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      events.length = 0;
+      await reconcileClosedIssueAgents();
+    };
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-28T12:00:00Z') });
+      events = [];
+      mkdirSync(join(overdeckHome, 'agents', 'agent-pan-7767'), { recursive: true });
+      mocks.resolveProjectForIssue.mockReturnValue({ path: overdeckHome });
+      mocks.issueDockerResidue.mockReturnValue(NOTHING);
+      mocks.isFolderKept.mockImplementation(async () => { events.push(['folder', currentGitHubEvent()?.kind]); return false; });
+      mocks.lookIfClosed.mockImplementation(async () => { events.push(['look', currentGitHubEvent()?.kind]); return 'closed'; });
+      mocks.isIssueClosed.mockImplementation(async () => { events.push(['live', currentGitHubEvent()?.kind]); return true; });
+      mocks.reapIssueResidue.mockImplementation(async () => { events.push(['clean-up', currentGitHubEvent()?.kind]); return []; });
+      await passAfter(0);
+      // The first one is not known here, so it asks as work and looks at no folder.
+      expect(events).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+    });
+
+    it('looks at the folder after 6 hours, asks after 24 with a look, and then cleans up as work', async () => {
+      await passAfter(REAPED_RESIDUE_RECHECK_MS - 1);
+      expect(events).toEqual([]);
+      for (const hours of [6, 6, 6]) {
+        await passAfter(hours * HOUR);
+        expect(events).toEqual([['folder', undefined]]);
+      }
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+      await passAfter(60_000);
+      expect(events).toEqual([]);
+    });
+
+    it('asks nobody while the folder is kept, and at the next look at it once it is not', async () => {
+      mocks.isFolderKept.mockResolvedValue(true);
+      for (let look = 0; look < 6; look += 1) await passAfter(6 * HOUR);
+      expect(mocks.lookIfClosed).not.toHaveBeenCalled();
+      mocks.isFolderKept.mockResolvedValue(false);
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['look', undefined], ['clean-up', 'clean-up']]);
+    });
+
+    it.each<[string, () => void]>([
+      ['a Docker stack', () => mocks.issueDockerResidue.mockReturnValue({ stack: true, volumes: false })],
+      ['a Docker that cannot be read', () => mocks.issueDockerResidue.mockReturnValue(null)],
+      ['a pane of a worker', () => mocks.listLiveAgentIds.mockResolvedValue(new Set(['pan-7767-item']))],
+      ['a session', () => mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set(['review-pan-7767-1']) })],
+      ['panes that cannot be read', () => mocks.listLiveAgentIds.mockResolvedValue(null)],
+    ])('with %s left it goes on as the first one, although the folder is kept', async (_name, leave) => {
+      mocks.isFolderKept.mockResolvedValue(true);
+      leave();
+      await passAfter(6 * HOUR);
+      expect(events).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+    });
+
+    it('a refused look, or "open", remembers nothing: no clean-up, and asked again after 10 minutes', async () => {
+      for (const answer of [null, 'open'] as const) {
+        mocks.lookIfClosed.mockResolvedValueOnce(answer);
+        await passAfter(answer === null ? 24 * HOUR : UNCLEAR_RETRY_MS);
+        expect(events).toEqual([['folder', undefined]]);
+        await passAfter(UNCLEAR_RETRY_MS - 1);
+        expect(events).toEqual([]);
+        vi.setSystemTime(Date.now() - UNCLEAR_RETRY_MS + 1);
+      }
+      await passAfter(UNCLEAR_RETRY_MS);
+      expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+    });
+
+    it('a closed event does not wait for the day', async () => {
+      await handleIssueStatusChangedClosed('PAN-7767');
+      expect(events.slice(-2)).toEqual([['live', 'clean-up'], ['clean-up', 'clean-up']]);
+      expect(mocks.lookIfClosed).not.toHaveBeenCalled();
+    });
+
+    it('knows over a restart when GitHub was asked last', async () => {
+      const path = join(overdeckHome, 'reaped.json');
+      const first = new KeptAnswers<{ issues: string | null }>('reaped-issues', { path });
+      keepReapedIssues(first);
+      try {
+        await handleIssueStatusChangedClosed('PAN-7767');
+        await first.flush();
+        clearReapedResidueMemo();
+        keepReapedIssues(new KeptAnswers('reaped-issues', { path }));
+        await passAfter(8 * HOUR);
+        expect(events).toEqual([['folder', undefined]]);
+        await passAfter(16 * HOUR);
+        expect(events).toEqual([['folder', undefined], ['look', undefined], ['clean-up', 'clean-up']]);
+      } finally {
+        keepReapedIssues(null);
+      }
     });
   });
 
