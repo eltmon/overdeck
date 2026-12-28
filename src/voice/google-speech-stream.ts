@@ -123,15 +123,19 @@ export function openSpeechStream({ apiKey, ...config }: SpeechConfig & { readonl
   const call = client.makeBidiStreamRequest(METHOD, (message: Buffer) => message, decodeResponse, metadata);
   const withoutKey = (text: string) => new Error(text.replaceAll(apiKey.trim(), '***'));
   let hasConfig = false;
+  const sendConfig = (): void => {
+    if (!hasConfig) call.write(encodeConfig(config));
+    hasConfig = true;
+  };
   const stream = new Duplex({
     readableObjectMode: true,
     // Google ends a stream that has its settings and gets no audio, so they go out with the first audio.
     write(audio: Buffer, _encoding, done) {
-      if (!hasConfig) call.write(encodeConfig(config));
-      hasConfig = true;
+      sendConfig();
       call.write(encodeAudio(audio), () => done());
     },
     final(done) {
+      sendConfig();
       call.end();
       done();
     },

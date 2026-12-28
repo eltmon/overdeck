@@ -73,6 +73,14 @@ describe('openSpeechStream', () => {
     expect([key, received]).toEqual(['key-for-a-test', [CONFIG, AUDIO, AUDIO]]);
   });
 
+  it('sends the settings also when a turn ends without audio, as the package did', async () => {
+    answer = (call) => call.on('end', () => call.end());
+    const stream = open();
+    stream.end();
+    for await (const _ of stream) { /* until the end */ }
+    expect(received).toEqual([CONFIG]);
+  });
+
   it.each([
     ['in the stream', (call: ServerDuplexStream<Buffer, Buffer>) => void call.write(hex(REFUSED)), 'Invalid audio'],
     ['of the call, without the key', (call: ServerDuplexStream<Buffer, Buffer>) => void call.emit('error', { code: status.INVALID_ARGUMENT, details: 'not valid: key-for-a-test' }), '3 INVALID_ARGUMENT: not valid: ***'],
