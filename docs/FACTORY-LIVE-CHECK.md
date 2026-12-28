@@ -10,7 +10,7 @@ A part is either tried, with a day and a result, or not tried with the real serv
 | --- | --- | --- | --- | --- |
 | [GitHub Issues](#github-issues) | no | | Not tried with the real service | |
 | [Jira Cloud](#jira-cloud) | no | | Not tried with the real service | |
-| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
+| [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
 | [Rally](#rally) | no | | Not tried with the real service | |
 | [Shared queue](#shared-queue-and-notes) | no | | Not tried with the real service | |
 | [Notes and mentions](#shared-queue-and-notes) | no | | Not tried with the real service | |
@@ -70,7 +70,7 @@ This part needs nobody else. Prepare machine F first, because the test license r
 
 **Cleanup.** Stop F by the pid that listens on 3413. Remove both containers and the network `odf-net`. Keep F's home, `~/Projects/overdeck-factory-check` and the GitLab repository for the next run.
 
-**Status (2026-12-28): tried, works with defects.** The table above links the three issues. [Evidence](../.pan/uat/pan-7673/jira-data-center.md).
+**Status (2026-12-28): tried, works.** The table above links the three defects it showed. They are fixed on `main`; the fixes were not tried again with a real Jira. [Evidence](../.pan/uat/pan-7673/jira-data-center.md).
 
 ## GitHub Issues
 
