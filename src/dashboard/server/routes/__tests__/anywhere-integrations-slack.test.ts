@@ -318,8 +318,13 @@ describe('/api/anywhere/integrations/slack/:workspaceId/channels (PAN-6603 WI-3)
   async function projectOfRequestFrom(channel: string): Promise<string | undefined> {
     const createConversation = vi.fn(async (_body: { message: string; projectKey: string }) => ({ status: 201, body: { name: 'otter-1' } }));
     const store = new SlackThreadStore(() => join(dirname(CONFIG), `threads-${randomUUID()}.json`));
-    const api = { post: async () => undefined, postEphemeral: async () => undefined, readThread: async () => ({ messages: [], more: false }) };
-    const handler = createSlackHandler({ store, api, createConversation, conversationLastMessageId: async () => null, log: () => undefined });
+    const api = {
+      post: async () => undefined, postEphemeral: async () => undefined, readThread: async () => ({ messages: [], more: false }),
+      openDirect: async () => 'D1', postDirect: async () => '1.1', updateDirect: async () => undefined,
+    };
+    // No message here is in the thread of a question or a permission request (PAN-6602).
+    const asks = { click: async () => 'ask_closed', reply: async () => null, idle: async () => undefined };
+    const handler = createSlackHandler({ store, api, asks, createConversation, conversationLastMessageId: async () => null, log: () => undefined });
     const body = JSON.stringify({
       type: 'event_callback',
       team_id: 'T0123ABCD',
