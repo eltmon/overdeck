@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7711",
   "created": "2026-12-28T00:54:44.112Z",
-  "updated": "2026-12-28T01:08:50.284Z",
+  "updated": "2026-12-28T01:08:50.920Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "open-tabs-pane.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:08:50.284Z"
+    },
+    "bulk-close": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7711",
+      "claimedAt": "2026-12-28T01:08:50.920Z"
     }
   }
 }
