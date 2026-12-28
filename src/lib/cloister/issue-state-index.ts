@@ -30,6 +30,22 @@ export function setIssueStatesReader(reader: IssueStatesReader): () => void {
   return () => { if (localReader === reader) localReader = null; };
 }
 
+/** PAN-7711: what the dashboard holds about one issue. `closedAt` is null for an open issue. */
+export interface HeldIssue { title: string | null; closedAt: string | null }
+type HeldIssueReader = (issueId: string) => HeldIssue | null;
+let localHeldIssueReader: HeldIssueReader | null = null;
+
+/** The dashboard's own reader of the issues it holds. Returns the function that takes it back. */
+export function setHeldIssueReader(reader: HeldIssueReader): () => void {
+  localHeldIssueReader = reader;
+  return () => { if (localHeldIssueReader === reader) localHeldIssueReader = null; };
+}
+
+/** The held title and close time of an issue. Null outside the dashboard, and for an issue it does not hold. */
+export function readHeldIssue(rawIssueId: string): HeldIssue | null {
+  return localHeldIssueReader?.(rawIssueId.trim().toUpperCase()) ?? null;
+}
+
 type MembershipReader = (issueId: string) => boolean | null | Promise<boolean | null>;
 let localMembershipReader: MembershipReader | null = null;
 

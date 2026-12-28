@@ -46,6 +46,7 @@ import {
   type BrowserExternalAppOffer,
   type BrowserFileChooserOffer,
 } from './browser/BrowserPagePrompt'
+import { BrowserOpenTabsSheet } from './browser/BrowserOpenTabs'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/BrowserPaneMessage'
 import { BrowserPdfView } from './browser/BrowserPdfView'
@@ -400,6 +401,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         <BrowserExtensionSidePanel />
         </div>
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
+        {ui.panel === 'openTabs' ? <BrowserOpenTabsSheet /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}
         {shownTabId ? <NativeUnsupportedNotice tabId={shownTabId} /> : null}
         {shownTabId ? <RenderFallbackNotice key={shownTabId} notice={snapshot?.renderNotice} /> : null}

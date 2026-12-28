@@ -49,7 +49,10 @@ import {
   defaultMemorySaverOptions,
   installDiscardProtectionTracking,
   memorySaverPolicyFrom,
+  probePageState,
 } from './memory-saver.js';
+import { createOpenTabs, type ServerBrowserOpenTabsSeams } from './open-tabs.js';
+import { createTabReclaim } from './tab-reclaim.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devtools-seams.js';
 import { makeExtensionSeams, type ServerBrowserExtensionSeams } from './host-extension-seams.js';
@@ -61,7 +64,7 @@ import { createRecovery } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity } from './server-browser-contexts.js';
-import { executionEnvironmentIdOf, readStoredTabs, storedExecutionHost, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
+import { newStoredTab, readStoredTabs, snapshotUrl, storedExecutionHost, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
   BrowserTabManager,
@@ -175,17 +178,12 @@ export class ServerBrowser extends Context.Service<
     /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
     readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
-  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams & ServerBrowserExtensionSeams & ServerBrowserDesktopSeams
+  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams & ServerBrowserExtensionSeams & ServerBrowserDesktopSeams & ServerBrowserOpenTabsSeams
 >()('overdeck/browser/ServerBrowser') {}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, ServerBrowserError> =>
   Effect.tryPromise({ try: run, catch: toServerBrowserError });
-
-const navStatusUrl = (snapshot: BrowserTabSnapshot): string | null => {
-  if (snapshot.lifecycle._tag === 'Crashed') return snapshot.lifecycle.url;
-  return snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.url;
-};
 
 const COMMIT = { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS } as const;
 export const RESTORE_SAVE_DEBOUNCE_MS = 1_000;
@@ -227,7 +225,6 @@ export const make = (deps: ServerBrowserDeps) =>
     let starting: Promise<BrowserContextsPool> | null = null;
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
-    let pendingOpens = 0;
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
     // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
     const extensionSeams = makeExtensionSeams({ warn: deps.warn, adoption: { internals: () => internals, hostCreationsSettled: (profileId) => partitions.settled(profileId) } });
@@ -458,23 +455,7 @@ export const make = (deps: ServerBrowserDeps) =>
       // Incognito tabs are never stored, so they never come back after a restart (§5.6).
       if (snapshot.profileId === INCOGNITO_BROWSER_PROFILE_ID) return;
       void deps.store
-        .insert({
-          tabId: snapshot.tabId,
-          owner: snapshot.owner,
-          profileId: snapshot.profileId,
-          url,
-          title: '',
-          history: null,
-          scroll: null,
-          viewport: snapshot.viewport,
-          hidden: snapshot.hidden,
-          openerTabId: snapshot.openerTabId ?? null,
-          // Open order; restored tabs list in it.
-          position: Date.parse(snapshot.createdAt),
-          createdAt: Date.parse(snapshot.createdAt),
-          updatedAt: deps.now(),
-          executionEnvironmentId: executionEnvironmentIdOf(snapshot.executionHost),
-        })
+        .insert(newStoredTab(snapshot, url, deps.now()))
         .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
     };
 
@@ -506,7 +487,7 @@ export const make = (deps: ServerBrowserDeps) =>
       dropTab,
       createTab,
       updateStored,
-      atTabLimit: () => atTabLimit(),
+      atTabLimit: () => reclaim.atLimit(),
       rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
       startNavigation,
@@ -539,6 +520,7 @@ export const make = (deps: ServerBrowserDeps) =>
         void installTabChrome(tab, internals).catch((error) => internals.warn('[browser] chrome install failed:', error));
       },
       onTabGone: (tab, closedTab) => {
+        reclaim.onTabGone(tab, closedTab);
         designTabGone(tab, closedTab, deps.warn);
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
@@ -553,7 +535,10 @@ export const make = (deps: ServerBrowserDeps) =>
         scheduleSave(tab);
       },
       onViewed: (tab) => memorySaver.onViewed(tab),
-      onViewersChanged: (tab) => memorySaver.onViewersChanged(tab),
+      onViewersChanged: (tab) => {
+        reclaim.onViewersChanged(tab);
+        memorySaver.onViewersChanged(tab);
+      },
       onEngineLost: recovery.onEngineLost,
       onEngineStartFailed: recovery.onEngineStartFailed,
       onEngineStarted: recovery.onEngineStarted,
@@ -616,22 +601,31 @@ export const make = (deps: ServerBrowserDeps) =>
       throw new BrowserExecutionHostError({ reason: 'machine_not_found', detail: `No linked machine matches ${host.environmentId}.` });
     };
 
-    const tabCount = async () => (await run(manager.list({ includeHidden: true }))).tabs.length + pendingOpens;
-    const atTabLimit = async () => (await tabCount()) >= deps.readConfig().maxTabs;
+    // PAN-7711: every open tab, and the limit that tabs of finished work make room under (tab-reclaim.ts).
+    const listAllTabs = async () => (await run(manager.list({ includeHidden: true }))).tabs;
+    const openTabs = createOpenTabs({ tabs, loads, listTabs: listAllTabs, ownerWork: deps.ownerWork, probe: probePageState, readConfig: deps.readConfig });
+    const reclaim = createTabReclaim({
+      tabs,
+      openTabs,
+      listTabs: listAllTabs,
+      maxTabs: () => deps.readConfig().maxTabs,
+      closedTabs: deps.closedTabs,
+      closeTab: (snapshot) => {
+        closeTabNow(snapshot);
+        // closeTabNow does not wait for the manager; the next count must not see the tab.
+        return run(Effect.ignore(manager.close(snapshot.tabId)));
+      },
+      now: deps.now,
+      warn: deps.warn,
+    });
 
     // A Playwright launch must settle before its capacity can be released.
     const openTab = async (input: BrowserOpenTabInput): Promise<BrowserTabSnapshot> => {
       const owner = await normalizeOwner(input.owner);
       const url = input.url === undefined ? undefined : normalizeUrl(input.url);
-      const { maxTabs } = deps.readConfig();
-      if (await atTabLimit()) throw new BrowserTabLimitError({ maxTabs });
       // A reservation until the tab is published; after that the tab itself counts.
-      pendingOpens += 1;
-      let reserved = true;
-      const release = () => {
-        if (reserved) pendingOpens -= 1;
-        reserved = false;
-      };
+      const release = await reclaim.reserve();
+      if (!release) throw new BrowserTabLimitError({ maxTabs: deps.readConfig().maxTabs });
       const opener = input.opener ?? 'person';
       const render = desktopTabs.decide({ opener, url: url ?? null, ...(input.render ? { requested: input.render } : {}) });
       try {
@@ -685,7 +679,7 @@ export const make = (deps: ServerBrowserDeps) =>
       // PAN-6047 §5.8: a tab whose machine is no longer linked keeps its host and does not load.
       const host = snapshot.executionHost;
       if (host.kind === 'linked' && deps.linkLabel && deps.linkLabel(host.environmentId) === null) {
-        const url = navStatusUrl(snapshot) ?? 'about:blank';
+        const url = snapshotUrl(snapshot) ?? 'about:blank';
         await run(manager.reportStatus({ tabId, navStatus: { _tag: 'LoadFailed', url, title: '', code: -130, description: EXECUTION_HOST_GONE_MESSAGE }, canGoBack: snapshot.canGoBack, canGoForward: snapshot.canGoForward }));
         throw new BrowserExecutionHostError({ reason: 'execution_host_gone', detail: EXECUTION_HOST_GONE_MESSAGE });
       }
@@ -696,7 +690,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const tab = await createTabNow(snapshot);
       dormant.delete(tabId);
       const history = saved?.history ?? null;
-      const url = history ? history.entries[history.index]! : navStatusUrl(snapshot);
+      const url = history ? history.entries[history.index]! : snapshotUrl(snapshot);
       if (history && history.entries.length > 1) tab.restoredHistory = history;
       const scroll = saved?.scroll;
       if (scroll && (scroll.x !== 0 || scroll.y !== 0)) {
@@ -797,6 +791,7 @@ export const make = (deps: ServerBrowserDeps) =>
       recovery.dispose();
       desktopTabs.dispose();
       memorySaver.dispose();
+      reclaim.dispose();
       partitions.dispose();
       for (const timer of saveTimers.values()) clearTimeout(timer);
       saveTimers.clear();
@@ -846,6 +841,7 @@ export const make = (deps: ServerBrowserDeps) =>
       ignore(manager.close(snapshot.tabId));
       void deps.store.remove(snapshot.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
       partitions.onTabGone(snapshot, true);
+      reclaim.onTabGone(snapshot, true);
       designTabClosed(snapshot.tabId, deps.warn);
     };
 
@@ -971,6 +967,10 @@ export const make = (deps: ServerBrowserDeps) =>
         sessionCookies,
       }),
       ...extensionSeams.service,
+      // PAN-7711: the list of all open tabs (open-tabs.ts).
+      openTabs: Effect.promise(openTabs.list),
+      atTabLimit: Effect.promise(reclaim.atLimit),
+      closeFinished: (tabIds) => Effect.promise(() => reclaim.closeFinished(tabIds)),
     });
   });
 

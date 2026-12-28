@@ -3,7 +3,7 @@
  * it per project and profile. Reads send the session cookie; mutations also send the CSRF
  * header. A refused call throws `BrowserTabsApiError` with the route's status and body.
  */
-import type { BrowserHistoryEntry, BrowserHistoryPage } from '@overdeck/contracts'
+import type { BrowserClosedTab, BrowserHistoryEntry, BrowserHistoryPage, BrowserTabOwner } from '@overdeck/contracts'
 
 import { BrowserTabsApiError } from './browserTabsApi'
 import { dashboardMutationJsonHeaders } from './wsTransport'
@@ -55,4 +55,16 @@ export async function restoreBrowserHistoryEntry(entry: BrowserHistoryEntry): Pr
 /** Clears a project's history, or all history; returns how many entries went. */
 export async function clearBrowserHistory(project?: string): Promise<number> {
   return (await call<{ removed: number }>(`/api/browser/history${searchOf({ ...(project ? { project } : {}) })}`, { method: 'DELETE' })).removed
+}
+
+/** PAN-7711: the owner's tabs that Overdeck closed, newest first. A floating pane has none. */
+export async function listClosedBrowserTabs(owner: BrowserTabOwner): Promise<readonly BrowserClosedTab[]> {
+  if (owner.kind === 'floating') return []
+  const query = owner.kind === 'conversation' ? `conversation=${encodeURIComponent(owner.name)}` : `issue=${encodeURIComponent(owner.issueId)}`
+  return (await call<{ tabs: readonly BrowserClosedTab[] }>(`/api/browser/closed-tabs?${query}`)).tabs
+}
+
+/** PAN-7711: takes a closed tab off the list. */
+export async function removeClosedBrowserTab(closedTabId: string): Promise<boolean> {
+  return (await call<{ removed: boolean }>(`/api/browser/closed-tabs/${encodeURIComponent(closedTabId)}`, { method: 'DELETE' })).removed
 }

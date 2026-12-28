@@ -11,6 +11,7 @@
  * Options opens itself when a finding lands inside it.
  */
 
+import { AddProjectHeading } from './AddProjectHeading.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FolderPicker } from '../../CommandDeck/FolderPicker.js';
@@ -84,7 +85,7 @@ const OPTION_FIELDS: ReadonlyArray<ProjectIntentField> = ['name', 'issuePrefix',
 
 export const inputClass =
   'w-full rounded border border-border bg-surface px-3 py-2 text-sm text-foreground ' +
-  'focus:outline-none focus:ring-2 focus:ring-accent';
+  'focus:outline-none focus:ring-2 focus:ring-primary-ink';
 export const labelClass = 'mb-1 block text-sm font-medium text-foreground';
 export const buttonClass =
   'rounded border border-border px-3 py-2 text-sm text-foreground hover:bg-surface-hover ' +
@@ -234,10 +235,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
       }}
       onKeyDown={handleKeyDown}
     >
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 id={titleId} className="text-xl font-semibold text-foreground">
-          Add a project
-        </h1>
+      <AddProjectHeading titleId={titleId}>
         <button
           type="button"
           disabled={frozen}
@@ -246,7 +244,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
         >
           Change
         </button>
-      </div>
+      </AddProjectHeading>
       <ProjectWorkspaceGuide />
       {banner}
 

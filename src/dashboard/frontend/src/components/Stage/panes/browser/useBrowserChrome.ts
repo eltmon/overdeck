@@ -198,8 +198,14 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
 
   const newTab: BrowserChromeActions['newTab'] = (url, options) => {
     const target = url ?? settings?.homePage ?? undefined
-    openBrowserTab({ owner, ...(target ? { url: target } : {}) }).then(
+    openBrowserTab({
+      owner,
+      ...(target ? { url: target } : {}),
+      ...(options?.profileId ? { profileId: options.profileId } : {}),
+      ...(options?.executionHost ? { executionHost: options.executionHost } : {}),
+    }).then(
       (opened) => {
+        options?.onOpened?.()
         setOwnerTabs((tabs) => (tabs.some((tab) => tab.tabId === opened.tabId) ? tabs : [...tabs, opened]))
         if (options?.background !== true) activateTab(opened.tabId)
       },
