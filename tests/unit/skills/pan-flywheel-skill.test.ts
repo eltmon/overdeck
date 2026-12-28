@@ -1,6 +1,7 @@
 /** PAN-6698 WI-10: the Flywheel loop reads GitHub state from Overdeck and blocks with the wait verbs; it never polls GitHub. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { needsYouAnswerMessage } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -40,5 +41,21 @@ describe('sync-sources/skills/pan-flywheel/SKILL.md pickup (PAN-6395)', () => {
     expect(text).toContain('Start at most one backlog issue per tick');
     expect(text).toContain('If the command fails, start nothing from the backlog this tick');
     expect(text).toContain('pan backlog next failing:');
+  });
+});
+
+describe('sync-sources/skills/pan-flywheel/SKILL.md tick marker (PAN-7710)', () => {
+  const section = read('sync-sources/skills/pan-flywheel/SKILL.md').split('## Tick marker')[1]!.split('\n## ')[0]!.replace(/\s+/g, ' ');
+
+  it('asks a question that has choices with pan ask, before the marker', () => {
+    expect(section).toContain('**`needs-you` never holds a question that has choices.** Yes or no is a choice.');
+    expect(section).toContain('Ask it with `pan ask --title` (see "Ask the operator") before you print the marker');
+    expect(section).toContain('"Should I start them?" in the message and `needs-you=start the two fixes (PAN-1, PAN-2)` in the marker is the mistake');
+  });
+
+  it('knows the header of an answer, and drops or rewords the item afterwards', () => {
+    const [header] = needsYouAnswerMessage('x', 'y').split('\n');
+    expect(section).toContain(`a message that starts \`${header}\` and names the item`);
+    expect(section).toContain('Act on it, and drop the item from the next tick, or word it anew');
   });
 });

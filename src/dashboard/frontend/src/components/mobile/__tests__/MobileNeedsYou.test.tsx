@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Decision, DecisionsFreshness } from '../../../lib/useDecisions';
+import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { ANYWHERE_STATUS_QUERY_KEY } from '../../Settings/anywhere/anywhereApi';
 import { MobileNeedsYou } from '../MobileNeedsYou';
 
 let decisions: Decision[] = [];
+/** Items without a decision: a Flywheel request, an issue, a system row. */
+let textItems: NeedsYouItem[] = [];
 // PAN-6220: fresh by default (loaded, live, fetched after any subject opened) so pre-existing tests keep their meaning.
 let freshness: DecisionsFreshness;
 /** What the page's own feed holds. */
@@ -22,7 +25,8 @@ vi.mock('../../../lib/selectors/needsYou', async () => {
       const answered = store((state) => state.answeredToolUseIds);
       return decisions
         .filter((decision) => !answered.has(decision.pendingAskUserQuestion?.toolUseId ?? ''))
-        .map(decisionItem);
+        .map(decisionItem)
+        .concat(textItems);
     },
   };
 });
@@ -92,6 +96,7 @@ async function answer(label: string) {
 describe('MobileNeedsYou', () => {
   beforeEach(() => {
     decisions = [];
+    textItems = [];
     ownSubjects = [];
     freshness = fresh();
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
@@ -99,6 +104,29 @@ describe('MobileNeedsYou', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('PAN-7710: a Flywheel request is read and answered here, other text rows still name the desktop', async () => {
+    const flywheel = { key: 'which name?', text: 'Which name?', label: 'Which name?', context: 'Which **name** should it get?', firstRaisedAt: '2026-12-27T18:35:00.000Z' };
+    textItems = [
+      { key: 'flywheel:which name?', kind: 'flywheel', title: 'Flywheel', ask: 'Which name?', open: vi.fn(), flywheel },
+      { key: 'flywheel:old', kind: 'flywheel', title: 'From an older server', ask: 'Old request', open: vi.fn() },
+      { key: 'issue:PAN-1', kind: 'issue', title: 'An issue', ask: 'Needs a person', open: vi.fn(), issueId: 'PAN-1' },
+    ];
+    const fetchMock = okFetch();
+    const { container } = render(<MobileNeedsYou subjectId={null} />);
+    const [request, old, issue] = [...container.querySelectorAll<HTMLElement>('[data-needs-you-key]')];
+    expect(request).not.toHaveTextContent('Act on it from the desktop dashboard.');
+    expect(old).toHaveTextContent('Act on it from the desktop dashboard.');
+    expect(issue).toHaveTextContent('Act on it from the desktop dashboard.');
+    expect(within(request!).getByText('name').tagName).toBe('STRONG');
+
+    fireEvent.change(within(request!).getByLabelText('Your answer to the Flywheel'), { target: { value: 'Overdeck' } });
+    fireEvent.click(within(request!).getByRole('button', { name: 'Send' }));
+    expect(await within(request!).findByRole('status')).toHaveTextContent('Sent, the Flywheel answers in its next look');
+    const sent = fetchMock.mock.calls.map((call) => (call as unknown as [string, RequestInit])).find(([url]) => url.endsWith('/message'))!;
+    expect(sent[0]).toBe('/api/conversations/conv-flywheel/message');
+    expect(JSON.parse(String(sent[1].body)).message).toContain('Answer: Overdeck');
   });
 
   it('PAN-5208: shows the empty state with its title', () => {
