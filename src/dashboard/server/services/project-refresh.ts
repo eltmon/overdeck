@@ -9,10 +9,11 @@ import type { ProjectFreshness } from '@overdeck/contracts';
 
 import { gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { withDeliberateLane } from '../../../lib/network/network-call.js';
+import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
-import { issueTrackerOf, readProjectFreshness } from './project-freshness.js';
+import { readProjectFreshness } from './project-freshness.js';
 import { projectRepositories } from './project-repositories.js';
 import { enqueueProjectResourceRefresh } from './project-resource-refresh-queue.js';
 

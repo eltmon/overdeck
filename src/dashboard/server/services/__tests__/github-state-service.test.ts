@@ -189,6 +189,26 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     await expect(waiting).resolves.toBeUndefined();
   });
 
+  it('waits for beforeStart, but at most 5 seconds, and starts also when it fails (PAN-7684)', async () => {
+    let looked = (): void => undefined;
+    await started({ beforeStart: () => new Promise((resolve) => { looked = resolve; }) });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(0);
+    looked();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    stop();
+    await started({ beforeStart: () => new Promise(() => undefined) });
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(github.count(0, Infinity, 'graphql')).toBe(2);
+    stop();
+    await started({ beforeStart: async () => { throw new Error('no database'); } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
   it('serves when the config cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await started({ readMode: async () => { throw new Error('bad yaml'); } });

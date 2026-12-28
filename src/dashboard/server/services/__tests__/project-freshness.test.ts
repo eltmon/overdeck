@@ -56,7 +56,7 @@ const fresh: World = { pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - 35 *
 describe('how old the facts of a project are (PAN-7680)', () => {
   it('gives each fact the time of its last success, the date of the newest commit and the plan', async () => {
     expect(await project(fresh)).toEqual({
-      key: 'a', repositories: ['O/A'], gap: null, plan,
+      key: 'a', repositories: ['O/A'], gap: null, plan, sleep: null,
       facts: {
         issues: { at: NOW - 2 * MINUTE, failure: null },
         pullRequests: { at: NOW - MINUTE, failure: null },

@@ -37,6 +37,7 @@ import { GitHubStateStore } from '../../../lib/github-state/store.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
 import { asAsked } from '../../../lib/network/network-call.js';
+import { settleWithin } from '../../../lib/time-limit.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
@@ -88,7 +89,11 @@ export interface GitHubStateServiceDeps {
   relayRunning?: () => boolean;
   coversRepo?: (repository: string) => Promise<boolean>;
   attended?: () => Promise<boolean>;
+  /** Awaited before the first pulse, which asks about every repository, for at most 5 seconds (PAN-7684). */
+  beforeStart?: () => Promise<void>;
 }
+
+const BEFORE_START_LIMIT_MS = 5_000;
 
 class NotModified extends Error {}
 
@@ -409,6 +414,8 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       firstAnswerCame('api.github.com'); // PAN-7441: no pulse will come, so nobody waits for one.
       return;
     }
+    if (deps.beforeStart) await settleWithin(deps.beforeStart(), BEFORE_START_LIMIT_MS, () => new Error('no answer in time')).catch(() => undefined);
+    if (stopped) return;
     service = run(saved, deps, notify);
     running = service;
     console.log('[github-state] the store serves GitHub state');

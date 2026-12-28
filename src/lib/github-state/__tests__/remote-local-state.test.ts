@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FIRST_ANSWER_WAIT_MS, firstAnswer, resetFirstAnswerForTests } from '../../network/first-answer.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay, whenGitHubKnown } from '../local-state.js';
+import { currentResting, isProjectResting } from '../../projects/resting.js';
 import { REMOTE_MAX_AGE_MS, REMOTE_POLL_MS, REMOTE_WAITING_POLL_MS, startRemoteGitHubLocalState } from '../remote-local-state.js';
 
 const view = (issues: string, restored = false) => ({ open: { value: [], confirmedAt: 1, restored }, finished: null, issuesChangedAt: { value: issues, confirmedAt: 1, restored }, defaultBranch: null });
@@ -168,4 +169,27 @@ describe('the first answer (PAN-7441)', () => {
     expect(firstAnswer(HOST)).toBeNull();
     expect(await patrol()).toHaveBeenCalledTimes(1);
   });
+});
+
+it('the Deacon rests what the dashboard says, and nothing after 90 s (PAN-7684)', async () => {
+  const resting = { projects: ['a'], repositories: ['o/a'], linear: false };
+  answer = async () => Response.json({ mode: 'serve', version: '1', status: {}, repositories: {}, resting });
+  start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(currentResting()).toEqual(resting);
+  answer = async () => Response.json({ mode: 'serve', unchanged: true, resting: { ...resting, projects: ['a', 'b'] } });
+  await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
+  expect(isProjectResting('b')).toBe(true);
+  answer = async () => { throw new Error('ECONNREFUSED'); };
+  await vi.advanceTimersByTimeAsync(REMOTE_MAX_AGE_MS - 1);
+  expect(isProjectResting('a')).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(isProjectResting('a')).toBe(false);
+  // An older dashboard does not say it, and one whose reader is off does.
+  answer = async () => Response.json({ mode: 'off', resting });
+  await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
+  expect(isProjectResting('a')).toBe(true);
+  answer = async () => Response.json({ mode: 'off' });
+  await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
+  expect(isProjectResting('a')).toBe(false);
 });

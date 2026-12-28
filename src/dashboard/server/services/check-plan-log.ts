@@ -1,7 +1,8 @@
 /**
  * PAN-7680: says once an hour, in the log, what the plan of
  * `repository-facts.ts` would leave out and what really ran. Nothing is left
- * out because of it: the line shows whether the plan can be trusted to.
+ * out because of it: the line shows whether the plan can be trusted to. What
+ * rests is left out (PAN-7684), so it is in no count but its own.
  *
  * It compares the two reads that visit every project: the pulse, seen by the
  * time of the main branch's fact, which only a pulse moves, and the periodic
@@ -15,6 +16,7 @@ import type { CheckPlan } from '@overdeck/contracts';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
+import { currentResting, isProjectResting, isRepositoryResting, withoutResting } from '../../../lib/projects/resting.js';
 import { noteCheckedProjects } from './issue-states-known.js';
 import { sharedProjectLook, type ProjectLook } from './project-freshness.js';
 import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
@@ -73,8 +75,8 @@ export class CheckComparison {
     else this.#details.leftOut += 1;
   }
 
-  /** The line of the time since the last one, or null when nothing was read. The counts start again. */
-  takeLine(plans: readonly CheckPlan[]): string | null {
+  /** The line of the time since the last one, or null when nothing was read. The counts start again. `resting`: how many projects rest. */
+  takeLine(plans: readonly CheckPlan[], resting = 0): string | null {
     const [pulse, details, news] = [this.#pulse, this.#details, [...this.#news]];
     this.#pulse = { asked: 0, leftOut: 0, withNews: 0 };
     this.#details = { asked: 0, leftOut: 0 };
@@ -84,10 +86,12 @@ export class CheckComparison {
     const names = news.length > 0 ? `: ${news.slice(0, MAX_NAMES).join(', ')}${more}` : '';
     const count = (kind: CheckPlan['kind']) => plans.filter((plan) => plan.kind === kind).length;
     const withoutEvents = plans.filter((plan) => plan.reason === 'no-events').length;
+    const leftOut = resting === 0 ? 'Nothing was left out.'
+      : resting === 1 ? '1 project is asleep and was not checked.' : `${resting} projects are asleep and were not checked.`;
     return `[check-plan] last hour: the pulse asked ${pulse.asked} times about a repository, ${pulse.leftOut} would be left out `
       + `(${pulse.withNews} had news${names}); details read ${details.asked} times, ${details.leftOut} would be left out. `
       + `Now: work ${count('work')}, open ${count('open')}, regular ${count('regular')} (${withoutEvents} only because no events arrive), `
-      + `quiet ${count('quiet')}. Nothing was left out.`;
+      + `quiet ${count('quiet')}. ${leftOut}`;
   }
 }
 
@@ -109,6 +113,7 @@ export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): Check
   const compare = ({ repositories }: RepositoryDecisions): void => {
     const local = deps.localState();
     for (const [repository, { facts, plan }] of repositories) {
+      if (isRepositoryResting(repository)) continue;
       const main = local?.defaultBranch(repository);
       if (!main) continue;
       const open = local?.openPullRequests(repository)?.value ?? [];
@@ -123,7 +128,7 @@ export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): Check
     try {
       const { decisions: decided, projects } = await deps.lookAtProjects(Date.now());
       decisions = decided;
-      const withGap = (gap: string) => projects.flatMap((project) => (project.gap === gap ? [project.key] : []));
+      const withGap = (gap: string) => withoutResting(projects).flatMap((project) => (project.gap === gap ? [project.key] : []));
       noteCheckedProjects({ old: withGap('old'), unreadable: withGap('failed') });
       compare(decisions);
       failure = null;
@@ -138,7 +143,8 @@ export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): Check
 
   const looks = setInterval(() => void look(), LOOK_MS);
   const lines = setInterval(() => {
-    const line = comparison.takeLine([...decisions?.repositories.values() ?? []].map(({ plan }) => plan));
+    const awake = [...decisions?.repositories ?? []].filter(([repository]) => !isRepositoryResting(repository));
+    const line = comparison.takeLine(awake.map(([, { plan }]) => plan), currentResting().projects.length);
     if (line) console.log(line);
   }, LINE_MS);
   looks.unref();
@@ -146,6 +152,7 @@ export function startCheckPlanLog(over: Partial<typeof defaultDeps> = {}): Check
   return {
     onTurn: (project) => {
       const key = deps.keyOf(project.path);
+      if (key !== null && isProjectResting(key)) return;
       comparison.details(project.path, (decisions && key !== null ? projectPlan(decisions, key) : null)?.everyMs ?? null, Date.now());
     },
     stop: () => {

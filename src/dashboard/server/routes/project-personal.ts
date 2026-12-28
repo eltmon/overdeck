@@ -12,8 +12,9 @@
  *
  * All answer a `ProjectPersonalBody`, by registry key and for registered projects only. A conversation agent's
  * token holds `approve` too, so a write also asks for a person's credential: a dashboard session, a paired device or a
- * paired phone. No route here asks another host for anything, and none counts as a page opening (`page-open.ts`),
- * which would wake the GitHub reader.
+ * paired phone. No route here counts as a page opening (`page-open.ts`), which would wake the GitHub reader. And none
+ * asks another host for anything, with one exception: opening a project that rested checks it once, without the answer
+ * waiting for that (PAN-7684).
  */
 import {
   MAX_FILTER_NAME_LENGTH, PROJECT_FILTER_CONDITIONS, type ProjectChange, type ProjectFilterCondition, type SavedProjectFilter,
@@ -26,9 +27,13 @@ import {
   saveProjectFilter, setProjectStar,
 } from '../../../lib/overdeck/project-personal.js';
 import { listProjectsSync } from '../../../lib/projects.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
 import { listOpenProjects, noteOpenProjects } from '../services/open-projects.js';
+import { readProjectFreshness, resetProjectLook } from '../services/project-freshness.js';
+import { refreshProject } from '../services/project-refresh.js';
+import { lookAtSleep } from '../services/project-sleep.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -125,6 +130,29 @@ function openBodyOf(body: Record<string, unknown>): OpenBody | null {
   return { page, seq, projects, used };
 }
 
+/** Facts younger than this are not read again when a sleeping project opens. */
+const JUST_CHECKED_MS = 60_000;
+
+/** The sleep and the ages of the projects are right in the next answer about them. */
+async function lookAgain(): Promise<void> {
+  await lookAtSleep();
+  resetProjectLook();
+}
+
+/** Projects that rested are on a page now. Each is checked once: a later note finds it awake. */
+async function wakeOpened(keys: readonly string[]): Promise<void> {
+  await lookAgain();
+  const nowMs = Date.now();
+  const known = await readProjectFreshness(nowMs).catch(() => null);
+  for (const key of keys) {
+    const facts = Object.values(known?.projects.find((project) => project.key === key)?.facts ?? {});
+    if (facts.length > 0 && facts.every((fact) => fact.at !== null && nowMs - fact.at < JUST_CHECKED_MS)) continue;
+    void refreshProject(key).catch((error: unknown) => {
+      console.warn(`[project-sleep] ${key} was opened, but not checked: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+}
+
 const readRoute = HttpRouter.add(
   'GET',
   '/api/registered-projects/personal',
@@ -163,6 +191,8 @@ const openRoute = HttpRouter.add(
     const nowMs = Date.now();
     if (noteOpenProjects({ page: note.page, seq: note.seq, projects: note.projects.filter(isRegistered) }, nowMs)) {
       noteProjectsUsed(note.used.filter(isRegistered), nowMs);
+      const rested = note.projects.filter((key) => isRegistered(key) && isProjectResting(key));
+      if (rested.length > 0) yield* Effect.promise(() => wakeOpened(rested));
     }
     return jsonResponse(personalBody(registered));
   })),
@@ -184,6 +214,7 @@ const changeRoute = HttpRouter.add(
     const known = keys.filter((key): key is string => typeof key === 'string' && registered.has(key));
     if (known.length === 0) return jsonResponse({ error: 'None of these projects is registered' }, { status: 400 });
     const changed = changeProjects(known, change, Date.now());
+    if (change.kind === 'sleep' || change.kind === 'wake') yield* Effect.promise(lookAgain);
     return jsonResponse({ ...personalBody(registered), changed });
   })),
 );

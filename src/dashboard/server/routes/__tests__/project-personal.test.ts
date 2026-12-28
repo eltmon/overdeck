@@ -19,9 +19,23 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
   resolveRequestCredential: () => auth.credential,
 }));
 
+const checks = vi.hoisted(() => ({
+  lookAtSleep: vi.fn(async (): Promise<void> => undefined),
+  refreshProject: vi.fn(async (_key: string): Promise<null> => null),
+  resetProjectLook: vi.fn(),
+  factAt: null as number | null,
+}));
+vi.mock('../../services/project-sleep.js', () => ({ lookAtSleep: checks.lookAtSleep }));
+vi.mock('../../services/project-refresh.js', () => ({ refreshProject: checks.refreshProject }));
+vi.mock('../../services/project-freshness.js', () => ({
+  resetProjectLook: checks.resetProjectLook,
+  readProjectFreshness: async () => ({ asOf: 0, projects: [{ key: 'alpha', facts: { issues: { at: checks.factAt, failure: null } } }] }),
+}));
+
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { listProjectFilters, listProjectPersonal, listProjectTags } = await import('../../../../lib/overdeck/project-personal.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
+const { NOTHING_RESTS, setResting } = await import('../../../../lib/projects/resting.js');
 const { isPageOpen, onPageOpened } = await import('../../services/page-open.js');
 const { _resetOpenProjectsForTests } = await import('../../services/open-projects.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
@@ -117,6 +131,16 @@ describe('the change route and the saved filters (PAN-7684)', () => {
     });
     expect((await change(['beta'], { kind: 'wake' })).body).toMatchObject({ asleep: { alpha: expect.any(Number) }, changed: ['beta'] });
     expect((await change(['beta'], { kind: 'wake' })).body).toMatchObject({ changed: [] });
+  });
+
+  it('looks at the sleepers before it answers, for sleep and wake only', async () => {
+    checks.lookAtSleep.mockClear();
+    checks.resetProjectLook.mockClear();
+    await change(['alpha'], { kind: 'star' });
+    expect(checks.lookAtSleep).not.toHaveBeenCalled();
+    await change(['alpha'], { kind: 'sleep' });
+    await change(['alpha'], { kind: 'wake' });
+    expect([checks.lookAtSleep.mock.calls.length, checks.resetProjectLook.mock.calls.length]).toEqual([2, 2]);
   });
 
   it('an agent\'s token cannot change projects', async () => {
@@ -238,6 +262,32 @@ describe('the open route', () => {
     ]) {
       expect((await call('POST', `${PERSONAL}/open`, { ...good, seq: 1, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
     }
+  });
+
+  it('opening checks once, and only a project that rested (PAN-7684)', async () => {
+    const rest = () => setResting({ projects: ['alpha'], repositories: [], linear: false }, 60_000);
+    // As the real look does: the page shows it, so it is awake.
+    checks.lookAtSleep.mockClear().mockImplementation(async () => setResting(NOTHING_RESTS, 60_000));
+    checks.refreshProject.mockClear();
+    rest();
+    expect((await open('tab-1', 1, ['alpha', 'beta'])).body).toMatchObject({ open: ['alpha', 'beta'], asleep: {} });
+    expect(checks.refreshProject.mock.calls).toEqual([['alpha']]);
+    await open('tab-1', 2, ['alpha', 'beta'], ['alpha']);
+    expect([checks.lookAtSleep.mock.calls.length, checks.refreshProject.mock.calls.length]).toEqual([1, 1]);
+
+    rest();
+    checks.factAt = T - 30_000;
+    await open('tab-1', 3, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(1);
+    rest();
+    checks.factAt = T - 61_000;
+    await open('tab-1', 4, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(2);
+    // A late note opens nothing.
+    rest();
+    await open('tab-1', 4, ['alpha']);
+    expect(checks.refreshProject).toHaveBeenCalledTimes(2);
+    setResting(NOTHING_RESTS, 0);
   });
 
   it('causes no GitHub read: the state reader is not woken, no page counts as opened and nothing is fetched', async () => {
