@@ -150,9 +150,10 @@ export function createMembershipBatch(deps: MembershipBatchDeps): { ask: AskMemb
 
   /** Adds the other repositories that need an answer now: first those that always go along, then as many as have room. */
   function askAlong(question: Map<string, Asked>): void {
-    const { always = [], ifRoom = [] } = Object.groupBy(deps.repositories(), (repository) => (deps.asksAlong?.(repository) ?? true ? 'always' : 'ifRoom'));
-    add(question, always, Infinity);
-    add(question, ifRoom, MAX_LISTS);
+    const others = deps.repositories();
+    const always = new Set(others.filter((repository) => deps.asksAlong?.(repository) ?? true));
+    add(question, [...always], Infinity);
+    add(question, others.filter((repository) => !always.has(repository)), MAX_LISTS);
   }
 
   function add(question: Map<string, Asked>, repositories: readonly string[], maxLists: number): void {
