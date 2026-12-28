@@ -11,7 +11,7 @@
  * github-app-auth.ts. A repository the App is not installed on gets no status
  * and no workspace token here; Overdeck acts as the gh user there.
  *
- * Credentials stored at: ~/.overdeck/github-app/
+ * Credentials stored at: `APP_DIR` (github-app-auth.ts)
  *   - app-id, private-key.pem, installation-id, app-slug
  */
 

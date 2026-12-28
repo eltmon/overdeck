@@ -21,6 +21,7 @@ import {
   tryGitLabSlugApi,
 } from '../gitlab-http-client.js';
 import { _resetGitLabGateForTests, GitLabRateLimitedError } from '../../gitlab-quota/gate.js';
+import { NO_SIGN_IN } from '../../user-access.js';
 
 const ENV_KEYS = [
   'GLAB_CONFIG_DIR', 'XDG_CONFIG_HOME', 'GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN',
@@ -102,6 +103,16 @@ describe('glab config', () => {
       url: 'https://gitlab.com/api/v4/projects/group%2Frepo/merge_requests/7',
       auth: 'Bearer test-oauth-token-a',
     });
+  });
+});
+
+describe('a home without a GitLab sign-in (PAN-7850)', () => {
+  it('sends no request with the stand-in token', async () => {
+    process.env.GITLAB_TOKEN = NO_SIGN_IN;
+
+    expect(resolveGitLabAuth('gitlab.com')).toBeNull();
+    expect((await tryGitLabSlugApi('group/repo', mrPath, 'gitlab.com')).used).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

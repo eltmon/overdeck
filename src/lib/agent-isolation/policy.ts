@@ -130,6 +130,8 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
 export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   // The env file of a home that is not the user's, and any copy beside it (PAN-7850).
   '.overdeck.env*',
+  // As ~/.config/glab-cli. `gh` stays readable, as ~/.config/gh: git pushes through it.
+  'glab',
   'mcp-relay',
   join('push', 'vapid.json'),
   join('browser', 'profiles'),

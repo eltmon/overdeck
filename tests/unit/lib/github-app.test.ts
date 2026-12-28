@@ -97,6 +97,7 @@ import {
   verifyAppCanMerge,
 } from '../../../src/lib/github-app.js';
 import { getInstallationAccessToken } from '../../../src/lib/github-app-auth.js';
+import { AppTokenStore } from '../../../src/lib/github-app-token-store.js';
 import { withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
 import { resetWriteTurnsForTests } from '../../../src/lib/github-quota/write-turn.js';
 
@@ -107,7 +108,7 @@ beforeEach(() => {
   repoLookupMock.mockReset();
   repoLookupMock.mockRejectedValue(new Error('no installation lookup in this test'));
   resolveWorkspaceRemoteMock.mockReset();
-  resetInstallationTokenCacheForTests();
+  resetInstallationTokenCacheForTests(new AppTokenStore('/no-file', () => false));
 });
 
 // #4066 review (R3-2): the bot whose reviews approve a merge is the installed

@@ -2,12 +2,14 @@
  * PAN-7850: which of the user's tokens a process may use. HOME and OVERDECK_HOME are temp folders; the
  * environment that `applyUserAccess` changes is a plain object, never `process.env`.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyUserAccess } from '../env-loader.js';
-import { TRACKER_VARIABLES, userAccess } from '../user-access.js';
+import { generateLauncherScript } from '../launcher-generator.js';
+import { NO_SIGN_IN, TRACKER_VARIABLES, userAccess, userAccessLauncherLines } from '../user-access.js';
 
 let root: string;
 let userHome: string;
@@ -83,6 +85,13 @@ describe('an other home', () => {
     expect(env).not.toHaveProperty('own_name');
   });
 
+  it('keeps the GitHub App below OVERDECK_HOME as it is written, also through a link', () => {
+    const link = join(root, 'link');
+    symlinkSync(ownHome, link);
+    vi.stubEnv('OVERDECK_HOME', link);
+    expect(userAccess()).toMatchObject({ home: ownHome, isUsersHome: false, githubAppDir: join(link, 'github-app') });
+  });
+
   it('uses the GitHub App of the user with `github-app`', () => {
     writeConfig('user_access: [github-app]\n');
     expect(userAccess().githubAppDir).toBe(join(userHome, '.overdeck', 'github-app'));
@@ -133,6 +142,84 @@ describe('the home of the user', () => {
     const env: NodeJS.ProcessEnv = { ...SHELL };
     expect(applyUserAccess(env)).toEqual([]);
     expect(env).toMatchObject({ ...SHELL, ONLY_USER: '1' });
+  });
+});
+
+describe('the App folder of the modules that use it', () => {
+  it.each([
+    ['of the home', '', () => join(ownHome, 'github-app')],
+    ['of the user with `github-app`', 'user_access: [github-app]\n', () => join(userHome, '.overdeck', 'github-app')],
+  ])('is that %s', async (_whose, config, dir) => {
+    writeConfig(config);
+    vi.resetModules();
+    const { APP_DIR } = await import('../github-app-auth.js');
+    const { SMEE_URL_PATH } = await import('../smee.js');
+    expect([APP_DIR, SMEE_URL_PATH]).toEqual([dir(), join(dir(), 'smee-url')]);
+  });
+});
+
+/** The sign-in variables a pane of this home ends up with, from the lines of its launcher. */
+function paneSignIns(env: Record<string, string> = {}): Record<string, string> {
+  const names = ['GITHUB_TOKEN', 'GH_TOKEN', 'GH_CONFIG_DIR', 'GITLAB_TOKEN', 'GLAB_CONFIG_DIR'];
+  const script = [...userAccessLauncherLines(), ...names.map((name) => `echo "${name}=$${name}"`)].join('\n');
+  const out = execFileSync('bash', ['-c', script], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+  return Object.fromEntries(out.trim().split('\n').map((line) => line.split('=')).filter(([, value]) => value));
+}
+
+describe('gh and glab of an other home', () => {
+  const folders = () => ({ GH_CONFIG_DIR: join(ownHome, 'gh'), GLAB_CONFIG_DIR: join(ownHome, 'glab') });
+  const applied = (env: NodeJS.ProcessEnv = {}) => {
+    applyUserAccess(env);
+    return env;
+  };
+  beforeEach(() => writeFileSync(join(ownHome, '.overdeck.env'), ''));
+
+  it('get folders of their own, and a stand-in token without a sign-in', () => {
+    const expected = { ...folders(), GH_TOKEN: NO_SIGN_IN, GITLAB_TOKEN: NO_SIGN_IN };
+    expect(applied()).toEqual(expected);
+    expect(paneSignIns({ GITHUB_TOKEN: 'shell', GITLAB_TOKEN: 'shell' })).toEqual(expected);
+  });
+
+  it('get no stand-in token with a sign-in in their folders', () => {
+    for (const tool of ['gh', 'glab']) mkdirSync(join(ownHome, tool));
+    writeFileSync(join(ownHome, 'gh', 'hosts.yml'), 'github.com:\n');
+    const glabConfig = join(ownHome, 'glab', 'config.yml');
+    writeFileSync(glabConfig, 'hosts:\n    gitlab.com:\n        token: !!null glpat-own\n');
+    // The process that started this one had none yet.
+    expect(applied({ GH_TOKEN: NO_SIGN_IN, GITLAB_TOKEN: NO_SIGN_IN })).toEqual(folders());
+    expect(paneSignIns()).toEqual(folders());
+    // glab writes this file by itself, without a token.
+    for (const empty of ['', ' ""', ' !!null', ' # none']) {
+      writeFileSync(glabConfig, `hosts:\n    gitlab.com:\n        token:${empty}\n        api_host: gitlab.com\n`);
+      expect(applied(), empty).toEqual({ ...folders(), GITLAB_TOKEN: NO_SIGN_IN });
+      expect(paneSignIns(), empty).toEqual({ ...folders(), GITLAB_TOKEN: NO_SIGN_IN });
+    }
+  });
+
+  it('use the tokens of the env file, which never reach a launcher', () => {
+    writeFileSync(join(ownHome, '.overdeck.env'), 'GITHUB_TOKEN=own-hub\nGITLAB_TOKEN=own-lab\n');
+    expect(applied()).toEqual({ ...folders(), GITHUB_TOKEN: 'own-hub', GITLAB_TOKEN: 'own-lab' });
+    const script = generateLauncherScript({ role: 'work', workingDir: root });
+    expect(script).toContain(`unset ${TRACKER_VARIABLES.join(' ')}\n`);
+    expect(script).toContain(`export GH_CONFIG_DIR='${join(ownHome, 'gh')}'\n`);
+    expect(script).toContain(`export GLAB_CONFIG_DIR='${join(ownHome, 'glab')}'\n`);
+    expect(script).toContain('export GH_TOKEN=overdeck-no-sign-in\n');
+    expect(script).not.toMatch(/own-hub|own-lab|user-token/);
+  });
+
+  it('stay those of the user with `gh` and `glab`', () => {
+    writeConfig('user_access: [gh, glab, github-app]\n');
+    expect(applied()).toEqual({});
+    expect(paneSignIns()).toEqual({});
+  });
+
+  it('are left alone in a sandboxed agent, and in the home of the user', () => {
+    expect(applied({ OVERDECK_ISOLATED: '1' })).toEqual({ OVERDECK_ISOLATED: '1' });
+    vi.stubEnv('OVERDECK_HOME', join(userHome, '.overdeck'));
+    expect(applied()).not.toHaveProperty('GH_CONFIG_DIR');
+    expect(userAccessLauncherLines()).toEqual([]);
+    const script = generateLauncherScript({ role: 'work', workingDir: root });
+    expect(script).not.toMatch(/overdeck-no-sign-in|export GH_CONFIG_DIR=|export GLAB_CONFIG_DIR=|unset GITHUB_TOKEN/);
   });
 });
 

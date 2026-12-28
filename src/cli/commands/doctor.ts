@@ -878,9 +878,8 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(...await checkMainDivergence());
   checks.push(await checkPlanHomePanIgnore()); // PAN-3996
   try {
-    const { isSmeeProcessRunning } = await import('../../lib/smee.js');
-    const smeeUrlPath = join(homedir(), '.overdeck', 'github-app', 'smee-url');
-    if (!existsSync(smeeUrlPath)) {
+    const { isSmeeProcessRunning, SMEE_URL_PATH } = await import('../../lib/smee.js');
+    if (!existsSync(SMEE_URL_PATH)) {
       checks.push({
         name: 'smee-client Webhook Relay',
         status: 'warn',

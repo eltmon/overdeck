@@ -13,15 +13,15 @@
 
 import { existsSync, readFileSync, writeFileSync, unlinkSync, openSync, closeSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadConfigSync } from './config.js';
-import { packageRoot } from './paths.js';
+import { APP_DIR } from './github-app-auth.js';
+import { getOverdeckHome, packageRoot } from './paths.js';
 
-const SMEE_URL_PATH = join(homedir(), '.overdeck', 'github-app', 'smee-url');
-const SMEE_PID_PATH = join(homedir(), '.overdeck', 'github-app', 'smee.pid');
-const SMEE_LOG_PATH = join(homedir(), '.overdeck', 'logs', 'smee.log');
+export const SMEE_URL_PATH = join(APP_DIR, 'smee-url');
+const SMEE_PID_PATH = join(APP_DIR, 'smee.pid');
+const SMEE_LOG_PATH = join(getOverdeckHome(), 'logs', 'smee.log');
 const require = createRequire(import.meta.url);
 
 function getSmeeUrl(): string | null {

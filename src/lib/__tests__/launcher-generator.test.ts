@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { generateLauncherScript, type LauncherConfig  } from '../launcher-generator.js';
@@ -12,20 +12,22 @@ import { panCliShimLauncherLines } from '../pan-cli-shim.js';
 
 // Pin OVERDECK_HOME to an empty temp dir so the COLORFGBG export (derived
 // from ~/.overdeck/ui-theme.json) deterministically uses the dark default
-// regardless of the developer machine's synced dashboard theme.
+// regardless of the developer machine's synced dashboard theme. It is the
+// `.overdeck` of a temp HOME: another home adds lines of its own (PAN-7850).
+let tempUserHome: string;
 let tempHome: string;
-let prevHome: string | undefined;
 
 beforeEach(() => {
-  tempHome = mkdtempSync(join(tmpdir(), 'pan-launcher-test-'));
-  prevHome = process.env.OVERDECK_HOME;
-  process.env.OVERDECK_HOME = tempHome;
+  tempUserHome = mkdtempSync(join(tmpdir(), 'pan-launcher-test-'));
+  tempHome = join(tempUserHome, '.overdeck');
+  mkdirSync(tempHome);
+  vi.stubEnv('HOME', tempUserHome);
+  vi.stubEnv('OVERDECK_HOME', tempHome);
 });
 
 afterEach(() => {
-  if (prevHome === undefined) delete process.env.OVERDECK_HOME;
-  else process.env.OVERDECK_HOME = prevHome;
-  rmSync(tempHome, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+  rmSync(tempUserHome, { recursive: true, force: true });
 });
 
 const DEFAULT_CONFIG: LauncherConfig = {

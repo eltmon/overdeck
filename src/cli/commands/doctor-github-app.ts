@@ -6,6 +6,8 @@
 import { gitHubAppMissingCount, type GitHubAppCheck, type GitHubAppMissing, type GitHubAppSetupState } from '@overdeck/contracts';
 import { checkGitHubApp } from '../../lib/github-app-check.js';
 import { readAppSlug, readMissingAppFile, readSetupState } from '../../lib/github-app-credential-store.js';
+import { displayPath } from '../../lib/projects/path-containment.js';
+import { userAccess } from '../../lib/user-access.js';
 
 // Structurally identical to doctor.ts's CheckResult; re-declared so this module does not import
 // doctor.ts and form a cycle.
@@ -72,7 +74,7 @@ export async function checkGitHubAppRows(deps: GitHubAppDoctorDeps = {}): Promis
       case 'none':
         return [{ name: NAME, status: 'ok', message: 'Not connected (optional). Overdeck uses your gh login.', fix: 'pan github connect' }];
       case 'incomplete':
-        return [warn(`${await (deps.readMissingFile ?? readMissingAppFile)()} is missing in ~/.overdeck/github-app/`, 'Put the file back in that folder')];
+        return [warn(`${await (deps.readMissingFile ?? readMissingAppFile)()} is missing in ${displayPath(userAccess().githubAppDir)}/`, 'Put the file back in that folder')];
       case 'created': {
         const slug = await (deps.readSlug ?? readAppSlug)();
         return [warn(

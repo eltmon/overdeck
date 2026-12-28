@@ -11,7 +11,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { readFile } from 'node:fs/promises';
 import { displayPath } from './projects/path-containment.js';
-import { TRACKER_VARIABLES, userAccess } from './user-access.js';
+import { applyOwnSignIns, NO_SIGN_IN, TRACKER_VARIABLES, userAccess } from './user-access.js';
 
 /**
  * Parse a .env file content into key-value pairs
@@ -80,11 +80,14 @@ export async function overdeckEnvSettings(): Promise<Record<string, string>> {
  * Makes `env` hold only the access this process may use (PAN-7850); the CLI and the dashboard call it
  * before anything else reads a token. An other home drops the shell's `TRACKER_VARIABLES`, unless its
  * `user_access` names `shell` or this is a sandboxed agent. Then the env file is loaded: a variable that
- * is already set wins, also when it is empty. Returns the names it dropped.
+ * is already set wins, also when it is empty. Last, `gh` and `glab` get the folders of this home.
+ * Returns the names it dropped.
  */
 export function applyUserAccess(env: NodeJS.ProcessEnv = process.env): string[] {
   const access = userAccess();
   const isIsolated = env.OVERDECK_ISOLATED === '1';
+  // The stand-in of the process that started this one: a sign-in may exist by now.
+  if (!isIsolated) for (const name of ['GH_TOKEN', 'GITLAB_TOKEN']) if (env[name] === NO_SIGN_IN) delete env[name];
   // An empty variable gives no access, so it stays and keeps its meaning.
   const dropped = isIsolated || access.takes.has('shell') ? [] : TRACKER_VARIABLES.filter((name) => env[name]);
   for (const name of dropped) delete env[name];
@@ -98,6 +101,7 @@ export function applyUserAccess(env: NodeJS.ProcessEnv = process.env): string[] 
       console.warn(`Warning: Failed to load ${displayPath(access.envFile)}:`, (error as Error).message);
     }
   }
+  if (!isIsolated) applyOwnSignIns(env);
   return dropped;
 }
 
