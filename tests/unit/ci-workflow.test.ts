@@ -120,6 +120,11 @@ describe('jobs that a pull request can skip', () => {
     }
   });
 
+  it('the clean install on Linux also audits the lock file, which only --pack does (PAN-7804)', () => {
+    const guard = jobs['clean-install']!.steps.find((one) => one.run?.includes('scripts/clean-install-check.mjs'));
+    expect(guard?.run).toBe('node scripts/clean-install-check.mjs --pack');
+  });
+
   it('the packed package is also installed and started on the lowest Node that package.json promises (PAN-7824)', () => {
     const { steps } = jobs['clean-install']!;
     const start = steps.find((one) => one.run?.includes('clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz --start'));

@@ -1023,7 +1023,8 @@ jobs:
       # main red. Without an answer of `integrations` it does not run, and then `test` is red.
       - name: The packed package installs without a warning or a serious finding
         if: ${{ needs.integrations.outputs.packages == 'true' }}
-        run: node scripts/clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz
+        # PAN-7804: --pack, not the tarball from above: it packs the same build again and also audits bun.lock.
+        run: node scripts/clean-install-check.mjs --pack
 
       - name: Smoke test dashboard server
         run: |
