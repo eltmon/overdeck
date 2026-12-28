@@ -9,6 +9,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+
 // The path helpers read OVERDECK_HOME when they load.
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-7684-wake-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -93,9 +95,8 @@ describe('a sleeping project on Jira beside an awake one', () => {
     expect([await age('quiet'), await age('busy')]).toEqual([120, 20]);
 
     expect(await open(1)).toBe(200);
-    await vi.waitFor(() => expect(world.asked).toEqual(['busy', 'quiet', 'busy']));
-    // Waiting moves the clock by a moment.
-    await vi.waitFor(async () => expect(await age('quiet')).toBeLessThan(10));
+    await eventually(() => expect(world.asked).toEqual(['busy', 'quiet', 'busy']), { advanceFakeTimers: false });
+    await eventually(async () => expect(await age('quiet')).toBe(0), { advanceFakeTimers: false });
     // The page repeats its note.
     await open(2);
     expect(world.asked).toHaveLength(3);
