@@ -13,7 +13,6 @@ const {
   mockTransitionTo,
   mockRemoveLabel,
   mockLinearGetIssue,
-  mockFindProjectByTeam,
   mockResolveGitHubIssue,
   mockResetPostMergeState,
   mockFetchIssuePullRequest,
@@ -28,7 +27,6 @@ const {
   mockTransitionTo: vi.fn(),
   mockRemoveLabel: vi.fn(),
   mockLinearGetIssue: vi.fn(),
-  mockFindProjectByTeam: vi.fn(),
   mockResolveGitHubIssue: vi.fn(),
   mockResetPostMergeState: vi.fn(),
   mockFetchIssuePullRequest: vi.fn(),
@@ -53,14 +51,6 @@ vi.mock('../../services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => issueDataServiceMock,
 }));
 
-
-vi.mock('../../../../lib/projects.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../../lib/projects.js')>();
-  return {
-    ...actual,
-    findProjectByTeam: mockFindProjectByTeam,
-  };
-});
 
 vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/tracker-utils.js')>();
@@ -188,7 +178,6 @@ describe('POST /api/issues/:id/reopen', () => {
     mockTransitionTo.mockReturnValue(Effect.void);
     mockRemoveLabel.mockReturnValue(Effect.void);
     mockLinearGetIssue.mockReturnValue(Effect.succeed(null));
-    mockFindProjectByTeam.mockReturnValue(null);
     mockResolveGitHubIssue.mockReturnValue({
       isGitHub: true,
       owner: 'eltmon',

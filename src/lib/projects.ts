@@ -858,18 +858,6 @@ export function extractTeamPrefix(issueId: string): string | null {
 }
 
 /**
- * Find project by issue prefix. An `issue_prefix` always wins over the same entry in another project's `issue_prefixes`.
- */
-export function findProjectByTeam(teamPrefix: string): ProjectConfig | null {
-  if (!teamPrefix) return null;
-  const wanted = teamPrefix.toUpperCase();
-  const projects = Object.values(loadProjectsConfigSync().projects);
-  return projects.find((project) => getIssuePrefix(project)?.toUpperCase() === wanted)
-    ?? projects.find((project) => project.issue_prefixes?.some((prefix) => prefix.toUpperCase() === wanted))
-    ?? null;
-}
-
-/**
  * Find project by workspace path: the project whose root contains it, deepest
  * root first. `~` is expanded and symlinks resolved on both sides (PAN-4046).
  * Used to resolve the tracker (GitHub/GitLab) from a workspace directory.

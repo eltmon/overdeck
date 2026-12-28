@@ -31,7 +31,6 @@ const tmuxMocks = vi.hoisted(() => ({
 const projectMocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
   extractTeamPrefix: vi.fn(),
-  findProjectByTeam: vi.fn(),
 }));
 
 const workspaceMocks = vi.hoisted(() => ({
@@ -119,8 +118,9 @@ vi.mock('../../../lib/tmux.js', () => ({
 vi.mock('../../../lib/projects.js', () => ({
   resolveProjectFromIssueSync: projectMocks.resolveProjectFromIssueSync,
   extractTeamPrefix: projectMocks.extractTeamPrefix,
-  findProjectByTeam: projectMocks.findProjectByTeam,
 }));
+
+vi.mock('../../../lib/issue-home.js', () => ({ requireIssueProjectPath: (id: string) => projectMocks.resolveProjectFromIssueSync(id).projectPath }));
 
 vi.mock('../../../lib/workspace-manager.js', () => ({
   stopWorkspaceDocker: workspaceMocks.stopWorkspaceDocker,
@@ -246,8 +246,6 @@ describe('resolveBareNumericId rollout (PAN-1173)', () => {
     projectMocks.resolveProjectFromIssueSync.mockReturnValue({ projectPath: '/tmp/project', projectKey: 'overdeck' });
     projectMocks.extractTeamPrefix.mockReset();
     projectMocks.extractTeamPrefix.mockReturnValue(null);
-    projectMocks.findProjectByTeam.mockReset();
-    projectMocks.findProjectByTeam.mockReturnValue(null);
     workspaceMocks.stopWorkspaceDocker.mockReset();
     workspaceMocks.stopWorkspaceDocker.mockResolvedValue({ containersFound: false, steps: [] });
     workspaceMocks.findWorkspacePath.mockReset();

@@ -1,11 +1,10 @@
 import chalk from 'chalk';
 import { Effect } from 'effect';
-import { homedir } from 'os';
 import { join } from 'path';
 import { readFileSync, existsSync } from 'fs';
-import { extractPrefix } from '../../lib/issue-id.js';
-import { getIssuePrefix } from '../../lib/projects.js';
+import { requireIssueProjectPath } from '../../lib/issue-home.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
+import { exitCli } from '../exit.js';
 
 interface WipeOptions {
   workspace?: boolean;
@@ -14,6 +13,14 @@ interface WipeOptions {
 }
 
 export async function wipeCommand(issueId: string, options: WipeOptions): Promise<void> {
+  let projectPath: string;
+  try {
+    projectPath = requireIssueProjectPath(issueId);
+  } catch (error) {
+    console.error(chalk.red(`  ✗ ${error instanceof Error ? error.message : String(error)}`));
+    return exitCli(1);
+  }
+
   console.log(chalk.yellow(`\n🔥 Reset issue to Todo for ${issueId}\n`));
   console.log(chalk.yellow('This touches workspace files, running processes, git branches, review state, xBRIEF task state, and tracker status.'));
 
@@ -35,31 +42,6 @@ export async function wipeCommand(issueId: string, options: WipeOptions): Promis
       console.log(chalk.gray('Aborted.'));
       return;
     }
-  }
-
-  const prefix = extractPrefix(issueId);
-  if (!prefix) {
-    console.log(chalk.red('  ✗ Could not extract prefix from issue ID'));
-    return;
-  }
-
-  const projectsYamlPath = join(homedir(), '.overdeck', 'projects.yaml');
-  let projectPath: string | undefined;
-  if (existsSync(projectsYamlPath)) {
-    try {
-      const yaml = await import('js-yaml');
-      const projectsConfig = yaml.load(readFileSync(projectsYamlPath, 'utf-8')) as any;
-      const configs = Object.values(projectsConfig.projects || {}) as any[];
-      projectPath = (configs.find((config) => getIssuePrefix(config)?.toUpperCase() === prefix)
-        ?? configs.find((config) => config.issue_prefixes?.some((entry: string) => entry.toUpperCase() === prefix)))?.path;
-    } catch {
-      // Ignore YAML parse errors
-    }
-  }
-
-  if (!projectPath) {
-    console.log(chalk.red('  ✗ Could not resolve project path'));
-    return;
   }
 
   const issueLower = issueId.toLowerCase();

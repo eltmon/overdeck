@@ -17,11 +17,11 @@ import {
   PAN_SESSIONS_FILENAME,
 } from '../../lib/pan-dir/index.js';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   hasProjects,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
@@ -61,6 +61,9 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     const normalizedId = issueId.toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const branchName = `feature/${normalizedId}`;
     const folderName = `feature-${normalizedId}`;
+
+    // PAN-7807: a ticket of a shared prefix without a chosen project gets no workspace, not even in the current folder.
+    requireIssueHome(issueId);
 
     // Determine if we should create remote or local workspace
     const config = loadConfigSync();
@@ -125,8 +128,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
       : [];
 
     // Try to find project config from registry
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const projectConfig = issueProjectConfig(issueId);
 
     // Priority 1: Use workspace-manager if project has workspace config
     if (projectConfig?.workspace) {

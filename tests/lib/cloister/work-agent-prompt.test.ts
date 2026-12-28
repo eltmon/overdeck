@@ -36,9 +36,9 @@ vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => {
   return { ...actual, resolveTrackerType: vi.fn(() => 'github') };
 });
 
-vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../src/lib/projects.js')>();
-  return { ...actual, findProjectByTeam: vi.fn(actual.findProjectByTeam) };
+vi.mock('../../../src/lib/issue-project-path.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/issue-project-path.js')>();
+  return { ...actual, issueProjectConfig: vi.fn(actual.issueProjectConfig) };
 });
 
 import { getTrackerContext } from '../../../src/lib/cloister/work-agent-prompt.js';
@@ -47,7 +47,7 @@ import { createJiraTrackerForProject, createTrackerFromConfig } from '../../../s
 import { NotImplementedError } from '../../../src/lib/tracker/interface.js';
 import { JiraTracker } from '../../../src/lib/tracker/jira.js';
 import { resolveTrackerType } from '../../../src/lib/tracker-utils.js';
-import { findProjectByTeam } from '../../../src/lib/projects.js';
+import { issueProjectConfig } from '../../../src/lib/issue-project-path.js';
 
 const mockExistsSync = vi.mocked(fs.existsSync);
 const mockStatSync = vi.mocked(fs.statSync);
@@ -403,7 +403,7 @@ describe('getTrackerContext for Jira issues (PAN-5152)', () => {
     setupStateMtime(null);
     mockLoadConfig.mockReturnValue({ trackers: undefined } as any);
     vi.mocked(resolveTrackerType).mockReturnValueOnce('jira');
-    vi.mocked(findProjectByTeam).mockReturnValueOnce({ name: 'Acme', path: '/p', tracker: 'jira', issue_prefix: 'PROJ' });
+    vi.mocked(issueProjectConfig).mockReturnValueOnce({ name: 'Acme', path: '/p', tracker: 'jira', issue_prefix: 'PROJ' });
     vi.mocked(createJiraTrackerForProject).mockReturnValue(stubJira());
 
     const result = await getTrackerContext('PROJ-1', '/workspace');

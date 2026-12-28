@@ -29,7 +29,6 @@ vi.mock('../../../../../src/dashboard/server/routes/http-handler.js', () => ({
   httpHandler: (effect: unknown) => effect,
 }));
 vi.mock('../../../../../src/dashboard/server/routes/workspaces.js', () => ({
-  getProjectPath: vi.fn(),
   requireTrustedMutationOrigin: vi.fn(),
   readJsonBody: Effect.succeed({}),
   spawnPanCommand: vi.fn(),

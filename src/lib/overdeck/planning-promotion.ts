@@ -11,7 +11,6 @@ import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { invalidateAgentsCache } from '../../dashboard/server/routes/agents.js';
 import { validateOrigin } from '../../dashboard/server/routes/origin-validation.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
-import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
 import { countPendingAskUserQuestionsForAgent } from '../agent-enrichment.js';
 import { getAgentState } from '../agents.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
@@ -35,7 +34,6 @@ import { PENDING_PROMOTION_FILENAME } from '../pan-dir/types.js';
 import { applyCritiqueGateForPromotion } from '../planning/plan-critique-io.js';
 import { recordPlanningFinalized } from '../planning/planner-handoff.js';
 import { resolveAutoSpawnOnFinalize } from '../planning/spawn-planning-session.js';
-import { extractTeamPrefix, findProjectByPath, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from './plan-artifact-commit.js';
 import { pushFeatureBranch } from './feature-branch-push.js';
 import { loadRemoteAgentState } from '../remote/remote-agents.js';
@@ -50,7 +48,7 @@ import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
 import { checkInlineFinalize, inlineSpecDocument, promoteOrRestoreProvisional } from './planning-inline.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { requireIssueProjectPath } from '../issue-home.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
 
@@ -82,46 +80,6 @@ function isGitHubIssue(issueId: string): {
     return { isGitHub: true, owner: resolved.owner, repo: resolved.repo, number: resolved.number };
   }
   return { isGitHub: false };
-}
-
-function getGitHubLocalPaths(): Record<string, string> {
-  const ghConfig = getGitHubConfig();
-  if (!ghConfig) return {};
-  const out: Record<string, string> = {};
-  for (const r of ghConfig.repos) {
-    const localPath = (r as { localPath?: unknown }).localPath;
-    if (typeof localPath === 'string') {
-      out[`${r.owner}/${r.repo}`] = localPath;
-    }
-  }
-  return out;
-}
-
-function getProjectPath(linearProjectId?: string, issuePrefix?: string): string {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-  }
-  if (issuePrefix) {
-    const config = getGitHubConfig();
-    if (config) {
-      for (const { owner, repo, prefix } of config.repos) {
-        const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-        if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-          const possiblePaths = [
-            join(homedir(), 'Projects', repo),
-            join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-            join(homedir(), 'Projects', owner, repo),
-          ];
-          for (const path of possiblePaths) {
-            if (existsSync(path)) return path;
-          }
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects');
 }
 
 type CompletePlanningPhase = 'prdGate' | 'prdPromote' | 'critiqueGate' | 'beadsMaterialize' | 'specWrite' | 'branchPush' | 'autoSpawn' | 'terminal';
@@ -488,6 +446,7 @@ export async function completePlanningForIssue(options: {
   lifecycle: any;
 }) {
   const { request, id, body, eventStore, linear, lifecycle } = options;
+  const projectPath = requireIssueProjectPath(id);
   // PAN-7326: a work agent finalizes its own plan. It keeps running and no second agent starts,
   // whatever the body or an old auto-start consent record says.
   const inline = (body as any)?.inline === true;
@@ -573,9 +532,7 @@ export async function completePlanningForIssue(options: {
 
     // Determine project path
     const githubCheck = isGitHubIssue(id);
-    const projectPath = resolveIssueProjectPath(id);
-
-    const workspacePath = projectPath ? join(projectPath, 'workspaces', `feature-${issueLower}`) : '';
+    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     if (inline) {
       const check = await checkInlineFinalize(id.toUpperCase(), workspacePath);
       if (!check.ok) return jsonResponse({ error: check.error }, { status: check.status });

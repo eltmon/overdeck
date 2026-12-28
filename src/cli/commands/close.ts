@@ -11,7 +11,7 @@ import type { Command } from 'commander';
 import { Effect } from 'effect';
 import { userInfo } from 'os';
 import { closeOut, type WorkflowResult } from '../../lib/lifecycle/index.js';
-import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam } from '../../lib/projects.js';
+import { requireIssueProjectPath } from '../../lib/issue-home.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { mapGitHubStateToCanonical, type CanonicalState } from '../../core/state-mapping.js';
 import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../../lib/lifecycle/dod.js';
@@ -245,21 +245,11 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
   const issueUpper = issueId.toUpperCase();
 
   // Resolve project
-  const teamPrefix = extractTeamPrefix(issueId);
-  const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-  let projectPath = '';
-
-  if (projectConfig) {
-    projectPath = projectConfig.path;
-  } else {
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) {
-      projectPath = resolved.projectPath;
-    }
-  }
-
-  if (!projectPath) {
-    console.error(chalk.red(`Could not resolve project for ${issueId}`));
+  let projectPath: string;
+  try {
+    projectPath = requireIssueProjectPath(issueId);
+  } catch (error) {
+    console.error(chalk.red(error instanceof Error ? error.message : String(error)));
     return exitCli(1);
   }
 

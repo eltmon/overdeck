@@ -29,7 +29,7 @@ import {
 import { canUseHarness, GeminiHarnessError } from '../../../../lib/harness-policy.js';
 import { normalizeModelOverride, requireModelOverride } from '../../../../lib/model-validation.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
-import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { requireIssueHome } from '../../../../lib/issue-home.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { killSession } from '../../../../lib/tmux.js';
 import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js';
@@ -72,6 +72,8 @@ export const postAgentResumeRoute = HttpRouter.add(
     const { message, model, harness, compact } = body as { message?: string; model?: string; harness?: RuntimeName; compact?: boolean };
     const origin = messageOriginForRequest(yield* HttpServerRequest.HttpServerRequest, message);
     if (!origin.ok) return origin.response;
+    const agentIssue = getAgentState(id)?.issueId;
+    if (agentIssue) requireIssueHome(agentIssue);
     let resumeModel: string | undefined;
     try {
       resumeModel = normalizeModelOverride(model);
@@ -197,6 +199,7 @@ export const postAgentRecoverRoute = HttpRouter.add(
     if (!stateBeforeRecover) {
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
+    if (stateBeforeRecover.issueId) requireIssueHome(stateBeforeRecover.issueId);
     if (!force) {
       const pendingDecision = yield* Effect.promise(() => detectPendingOperatorDecision(id));
       if (pendingDecision) {
@@ -280,6 +283,7 @@ export const postAgentRestartRoute = HttpRouter.add(
     if (!agentState) {
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
+    if (agentState.issueId) requireIssueHome(agentState.issueId);
     if (!force) {
       const pendingDecision = yield* Effect.promise(() => detectPendingOperatorDecision(id));
       if (pendingDecision) {
@@ -472,6 +476,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
     const issueId = agentState.issueId ?? id.replace(/^agent-/, '').toUpperCase();
+    const home = requireIssueHome(issueId); // PAN-7807: before the session is closed and its state is removed
     const issueStage = getIssueStage(issueId);
     if (wantsSpawn && isTerminalIssueStage(issueStage)) {
       return jsonResponse({
@@ -489,8 +494,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
     const projectPath = agentState.workspace
       ? dirname(agentState.workspace)
       : undefined;
-    const projectConfig = resolveProjectFromIssueSync(issueId);
-    const projectRoot = projectConfig?.projectPath ?? projectPath ?? process.cwd();
+    const projectRoot = home?.projectPath ?? projectPath ?? process.cwd();
     const workspacePath = agentState.workspace ?? join(projectRoot, 'workspaces', `feature-${issueId.toLowerCase()}`);
     // PAN-4145: no explicit/recorded model → the model `pan start` staffs via
     // role/tier routing, never a literal; routing failure 400s before the wipe.

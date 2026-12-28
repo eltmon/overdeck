@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../tests/helpers/shared-prefix.js';
 import { TrackerError } from '../../errors.js';
 import { JiraTracker } from '../../tracker/jira.js';
 
@@ -52,6 +53,9 @@ vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => (
   getSharedIssueService: () => ({ patchIssue: vi.fn() }),
 }));
 
+import { emitActivityEntry } from '../../activity-logger.js';
+import { saveAgentStateSync } from '../../agents.js';
+import { resolveProjectFromIssueSync } from '../../projects.js';
 import { abortPlanningForIssue, startPlanningForIssue } from '../planning-sessions.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
@@ -110,6 +114,21 @@ beforeEach(() => {
 });
 
 describe('startPlanningForIssue for a Jira issue (PAN-5152)', () => {
+  it('refuses a ticket of a shared prefix that has no home before the feed row, the state and the tracker (PAN-7807)', async () => {
+    const cleanup = seedSharedPrefix({ analytics: { issue_prefix: 'ACME', tracker: 'jira' }, monolith: { issue_prefix: 'ACME', tracker: 'jira' } });
+    vi.mocked(resolveProjectFromIssueSync).mockReturnValueOnce(null);
+    const d = deps();
+    try {
+      await expect(Effect.runPromise(startPlanningForIssue({ id: 'ACME-2', body: {}, startedBy: 'test', ...d }))).rejects.toThrow('pan project home ACME-2');
+    } finally {
+      cleanup();
+    }
+
+    for (const mock of [emitActivityEntry, saveAgentStateSync, d.eventStore.append, d.lifecycle.transitionTo, mocks.createJiraTrackerForProject, mocks.transitionJiraIssue, mocks.spawnPlanningSession]) {
+      expect(mock).not.toHaveBeenCalled();
+    }
+  });
+
   it('hands the planner the Jira summary, Markdown description and Markdown comments', async () => {
     mocks.createJiraTrackerForProject.mockReturnValue(stubJira());
     const d = deps();

@@ -64,6 +64,12 @@ vi.mock('../../../../lib/remote/workspace-metadata.js', () => ({ loadWorkspaceMe
 vi.mock('../../../../lib/work-agent-lifecycle.js', () => ({
   getWorkAgentLifecycleState: async () => ({ canStartFresh: true }),
 }));
+vi.mock('../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: () => mocks.projectPath.value,
+  issueProjectConfig: () => (mocks.dockerProject.value
+    ? { name: 'fixture', path: mocks.projectPath.value, workspace: { docker: { compose_template: 'infra/template' } } }
+    : null),
+}));
 vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
   resolveProjectFromIssueSync: () => (mocks.dockerProject.value ? { projectKey: 'fixture' } : null),
@@ -133,7 +139,6 @@ vi.mock('../agents/shared.js', async (importOriginal) => ({
   emitStartAgentPhase: vi.fn(),
   evaluateSpawnGuardrails: () => ({ blocked: false, requiresAcknowledgement: false, status: 200, warnings: [] }),
   getIssueDataService: () => ({ getIssues: () => [], patchIssue: vi.fn() }),
-  getProjectPath: () => mocks.projectPath.value,
   invalidateAgentsCache: vi.fn(),
   spawnPanCommandDetached: mocks.spawnPanCommandDetached,
   updateRegistryForAgentStart: vi.fn(),

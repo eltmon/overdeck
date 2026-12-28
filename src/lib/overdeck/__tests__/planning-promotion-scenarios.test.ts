@@ -37,7 +37,7 @@ vi.mock('../../tracker-utils.js', async (importOriginal) => ({
   resolveGitHubIssue: () => ({ isGitHub: true, owner: 'example', repo: 'app', number: 6512 }),
   resolveTrackerType: () => 'github',
 }));
-vi.mock('../issue-reads.js', () => ({ resolveIssueProjectPath: () => route.projectPath }));
+vi.mock('../../issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => route.projectPath }));
 
 vi.mock('../../xbrief/factory-cases-load.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../xbrief/factory-cases-load.js')>();

@@ -8,7 +8,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const project = vi.hoisted(() => ({ path: '' }));
-vi.mock('../../services/project-path.js', () => ({ getProjectPath: () => project.path }));
+vi.mock('../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => project.path, issueProjectConfig: () => null }));
 const readOriginPlan = vi.hoisted(() => vi.fn<(projectPath: string, issueId: string) => Promise<unknown>>());
 vi.mock('../../../../lib/xbrief/origin-plans.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/xbrief/origin-plans.js')>()),

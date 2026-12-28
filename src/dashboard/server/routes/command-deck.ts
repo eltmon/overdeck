@@ -50,9 +50,10 @@ import { getCachedRunningAgents } from '../services/running-agents-cache.js';
 import { readIssuePlan, readIssuePrd } from '../../../lib/overdeck/issue-documents.js';
 import { resolveProjectFromIssueSync, listProjectsSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
+import { requireIssueProjectPath } from '../../../lib/issue-home.js';
+import { issueProjectPath } from '../../../lib/issue-project-path.js';
 import { resolveStatusReviewModel } from '../../../lib/status-review-model.js';
 import { getAgentCommand } from '../../../lib/settings.js';
-import { getGitHubConfig } from '../services/tracker-config.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { ownRepositoryRows } from '../../../lib/pr-head-repository.js';
@@ -92,10 +93,6 @@ async function readOptional(p: string): Promise<string | null> {
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
-/** Cache for resolved project paths to avoid repeated sync FS calls. */
-const projectPathCache = new Map<string, string>();
-const PROJECT_PATH_CACHE_MAX_ENTRIES = 100;
-
 /** TTL cache for closed issues to avoid hammering gh CLI on every poll (~10s).
  *  Keyed by repo string (owner/repo) so multi-repo setups don't cross-pollute. */
 const closedIssuesCache = new Map<string, { timestamp: number; data: Array<{ number: number; title: string }> }>();
@@ -116,53 +113,6 @@ function sweepExpired<T extends { timestamp: number }>(cache: Map<string, T>, tt
       cache.delete(key);
     }
   }
-}
-
-function setProjectPathCache(issuePrefix: string, path: string): string {
-  if (projectPathCache.has(issuePrefix)) {
-    projectPathCache.delete(issuePrefix);
-  }
-  projectPathCache.set(issuePrefix, path);
-  if (projectPathCache.size > PROJECT_PATH_CACHE_MAX_ENTRIES) {
-    const oldestKey = projectPathCache.keys().next().value;
-    if (oldestKey) {
-      projectPathCache.delete(oldestKey);
-    }
-  }
-  return path;
-}
-
-function getProjectPath(issuePrefix?: string): string {
-  if (!issuePrefix) return join(homedir(), 'Projects');
-
-  const cached = projectPathCache.get(issuePrefix);
-  if (cached) return cached;
-
-  const resolved = resolveProjectFromIssueSync(`${issuePrefix}-1`);
-  if (resolved) {
-    return setProjectPathCache(issuePrefix, resolved.projectPath);
-  }
-
-  const config = getGitHubConfig();
-  if (config) {
-    for (const { owner, repo, prefix } of config.repos) {
-      const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-      if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-        for (const path of [
-          join(homedir(), 'Projects', repo),
-          join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-          join(homedir(), 'Projects', owner, repo),
-        ]) {
-          // Sync existsSync is acceptable per CLAUDE.md for fast stat checks
-          if (existsSync(path)) {
-            return setProjectPathCache(issuePrefix, path);
-          }
-        }
-      }
-    }
-  }
-
-  return setProjectPathCache(issuePrefix, join(homedir(), 'Projects'));
 }
 
 /**
@@ -279,7 +229,8 @@ export async function fetchActivityDataWithContext(
   }> = [];
 
   // Shared workspace path for JSONL resolution (PAN-821)
-  const projectPath = getProjectPath(issuePrefix);
+  const projectPath = issueProjectPath(issueId);
+  if (!projectPath) return { issueId, sections: [] };
   const workspacePath = containedChildPath(join(projectPath, 'workspaces'), `feature-${issueLower}`) ?? fail('Invalid issue ID'); // PAN-5687
 
   // Resolve once per request: canonical spec exists and planning has finished.
@@ -328,8 +279,7 @@ export async function fetchActivityDataWithContext(
         }
 
         if (isPlanning && !transcript) {
-          const projectPath = getProjectPath(issuePrefix);
-          const workspacePanDir = join(projectPath, 'workspaces', `feature-${issueLower}`, PAN_DIRNAME);
+          const workspacePanDir = join(workspacePath, PAN_DIRNAME);
           const continueText = await readOptional(join(workspacePanDir, PAN_CONTINUE_FILENAME));
           if (continueText) {
             transcript = `PLANNING COMPLETE\n\n${continueText}`;
@@ -632,13 +582,7 @@ export async function fetchPlanningData(
   options: { summaryOnly?: boolean } = {},
 ): Promise<unknown> {
   const issueLower = issueId.toLowerCase();
-  const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
   const summaryOnly = options.summaryOnly ?? false;
-
-  const projectPath = getProjectPath(issuePrefix);
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-  const planningDir = join(workspacePath, PAN_DIRNAME);
-  const panContinuePath = join(planningDir, PAN_CONTINUE_FILENAME);
 
   const result: {
     hasPrd: boolean;
@@ -655,6 +599,14 @@ export async function fetchPlanningData(
     stashCount?: number;
     pipelineMirror?: unknown;
   } = { hasPrd: false, hasState: false, transcripts: [], discussions: [], notes: [] };
+
+  const projectPath = issueProjectPath(issueId);
+  if (!projectPath) {
+    return summaryOnly ? { hasPrd: false, hasState: false, hasInference: false, transcriptCount: 0, discussionCount: 0, noteCount: 0 } : result;
+  }
+  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+  const planningDir = join(workspacePath, PAN_DIRNAME);
+  const panContinuePath = join(planningDir, PAN_CONTINUE_FILENAME);
 
   const hasPlanningDir = await pathExists(planningDir);
   const hasPanContinue = await pathExists(panContinuePath);
@@ -805,9 +757,10 @@ const postMissionControlStatusReviewRoute = HttpRouter.add(
     const invalidId = invalidPlanningIssueId(issueId);
     if (invalidId) return invalidId;
     const eventStore = yield* EventStoreService;
+    const projectPath = requireIssueProjectPath(issueId);
 
     const result = yield* Effect.tryPromise({
-      try: () => generateStatusReview(issueId),
+      try: () => generateStatusReview(issueId, projectPath),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
 
@@ -819,14 +772,11 @@ const postMissionControlStatusReviewRoute = HttpRouter.add(
   })),
 );
 
-async function generateStatusReview(issueId: string): Promise<
+async function generateStatusReview(issueId: string, projectPath: string): Promise<
   | { type: 'ok'; review: string; reviewedAt: string }
   | { type: 'err'; response: unknown; status: number }
 > {
   const issueLower = issueId.toLowerCase();
-  const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-
-  const projectPath = getProjectPath(issuePrefix);
   const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
   const planningDir = join(workspacePath, PAN_DIRNAME);
   const panContinuePath = join(planningDir, PAN_CONTINUE_FILENAME);
@@ -1052,7 +1002,6 @@ const postMissionControlUploadRoute = HttpRouter.add(
 
     const { type, filename, content } = body as { type?: string; filename?: string; content?: string };
     const issueLower = issueId.toLowerCase();
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
 
     if (!type || !filename || !content) {
       return jsonResponse({ error: 'type, filename, and content are required' }, { status: 400 });
@@ -1071,7 +1020,7 @@ const postMissionControlUploadRoute = HttpRouter.add(
     }
 
     const ext = safeName.endsWith('.md') || safeName.endsWith('.txt') ? '' : '.md';
-    const projectPath = getProjectPath(issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     const subdir = type === 'transcript' ? 'transcripts' : 'notes';
     const dirPath = join(workspacePath, PAN_DIRNAME, subdir);
@@ -1104,13 +1053,12 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
 
     const { tracker } = body as { tracker?: string };
     const issueLower = issueId.toLowerCase();
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
 
     if (!tracker || !['github', 'linear', 'rally'].includes(tracker)) {
       return jsonResponse({ error: 'tracker must be github, linear, or rally' }, { status: 400 });
     }
 
-    const projectPath = getProjectPath(issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     const discussionsDir = join(workspacePath, PAN_DIRNAME, 'discussions');
 
@@ -1261,9 +1209,8 @@ const postMissionControlPlanningInitRoute = HttpRouter.add(
 
     const { shadow } = body as { shadow?: boolean };
     const issueLower = issueId.toLowerCase();
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
 
-    const projectPath = getProjectPath(issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     const planningDir = join(workspacePath, PAN_DIRNAME);
 

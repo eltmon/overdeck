@@ -23,6 +23,7 @@ import { Effect } from 'effect';
 import { getForgeAdapter } from './forge.js';
 import { extractPrefix } from './issue-id.js';
 import { forgetStoredHome, homeWorkspacePath, issueMembersDir, listNames, missingHomeText, readStoredHome } from './issue-home-record.js';
+import { issueProjectPath } from './issue-project-path.js';
 import { getIssueDraftPath } from './pan-dir/drafts.js';
 import { findSpecByIssue } from './pan-dir/specs.js';
 import { resolveConfiguredRepos, type ResolvedProjectRepo } from './project-repos.js';
@@ -79,6 +80,16 @@ export function requireIssueHome(issueId: string): ResolvedProject | null {
   const status = issueHomeStatus(issueId);
   if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
   return status.kind === 'home' ? status.project : null;
+}
+
+/**
+ * The folder that a door starts, changes or deletes the ticket in. Throws `IssueHomeMissingError`,
+ * which a route answers as 409, for a ticket without a home and for a prefix that no project claims.
+ */
+export function requireIssueProjectPath(issueId: string): string {
+  const path = requireIssueHome(issueId)?.projectPath ?? issueProjectPath(issueId);
+  if (path) return path;
+  throw new IssueHomeMissingError(issueId, `No registered project has the prefix ${extractPrefix(issueId) ?? issueId} of ${issueId}. Add the project with pan project add, or set its issue_prefix in projects.yaml.`);
 }
 
 export interface SharedPrefixHomes {

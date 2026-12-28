@@ -19,7 +19,6 @@ import { getOverdeckHome } from '../../../../../lib/paths.js';
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 
 const routeMocks = vi.hoisted(() => ({
-  getProjectPath: vi.fn(),
   getWorkspaceInfoForIssue: vi.fn(),
   setPendingOperation: vi.fn(),
   completePendingOperation: vi.fn(),
@@ -131,11 +130,12 @@ vi.mock('../../../../../lib/cloister/pipeline-journal.js', async (importOriginal
   return { ...actual, appendPipelineEntry: vi.fn(actual.appendPipelineEntry) };
 });
 
+vi.mock('../../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => '/repo', issueProjectConfig: () => null }));
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/repo' }));
 vi.mock('../../workspaces.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../workspaces.js')>();
   return {
     ...actual,
-    getProjectPath: routeMocks.getProjectPath,
     getWorkspaceInfoForIssue: routeMocks.getWorkspaceInfoForIssue,
     setPendingOperation: routeMocks.setPendingOperation,
     completePendingOperation: routeMocks.completePendingOperation,
@@ -261,7 +261,6 @@ beforeEach(() => {
   routeMocks.deriveReviewRunHead8.mockResolvedValue('unknown');
   routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'no merged pull request' });
   routeMocks.resolveReviewMode.mockReturnValue('quick');
-  routeMocks.getProjectPath.mockReturnValue('/repo');
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
     isRemote: false,
