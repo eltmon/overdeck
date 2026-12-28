@@ -12,6 +12,14 @@
 | Main `config.yaml`, SHA-256 of `integrations` | absent (the key does not exist) |
 | Main `projects.yaml` | 24 projects, SHA-256 of the sorted keys `0ad9312e5fe72f5713758c461752fba0f306f4d58fe5ec1a99736471acc39243`; no `slkcheck` |
 
+### Rechecked 2026-12-28 13:31 UTC, after the operator's yes (`q-e4f0c013`)
+
+- The active Worker is still `fc04aa05`. `origin/main` had moved to `43eab3548cf`, which changes `services/connect`,
+  `connect.ts` and `factory-bridge.ts` (Google Chat: PAN-7672, 7717, 7718, 7719; revoked phones: PAN-7699).
+- No Slack-relevant diff: `slack-api.ts`, `slack-install.ts`, `slack-routes.ts`, `install.ts`, `install-base.ts`,
+  `install-state.ts` and `slack-app-manifest.json` are the same. The shared files only add the `google-chat` provider
+  beside the others, and `slackSubject` moved its return value into a helper with the same result. So still no deploy.
+
 Before the secrets, `slack-live-check.mjs health` (no signing secret) exits 1:
 
 ```
