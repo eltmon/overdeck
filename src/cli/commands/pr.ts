@@ -11,6 +11,7 @@ import {
   DEFAULT_WAIT_TIMEOUT, dashboardGet, defaultGitHubWaitCliDeps, exitWith, originRepository, parseWaitTimeout, runWaitLoop, WaitUsageError,
   type GitHubWaitCliDeps,
 } from './github-wait-loop.js';
+import { isRallyId } from '../../lib/issue-id-pattern.js';
 
 const PR_URL = /^https?:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 
@@ -38,7 +39,7 @@ async function resolveTarget(text: string, deps: GitHubWaitCliDeps): Promise<PrT
   if (url) return { host: url[1]!.toLowerCase(), repository: url[2]!, number: Number(url[3]) };
   const number = /^#?(\d+)$/.exec(text);
   if (number) return { host: 'github.com', repository: await originRepository(deps), number: Number(number[1]) };
-  if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(text)) throw new WaitUsageError(`${text} is not a PR URL, a PR number or an issue id.`);
+  if (!isRallyId(text) && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(text)) throw new WaitUsageError(`${text} is not a PR URL, a PR number or an issue id.`);
   const answer = await dashboardGet(`/api/github/pull-requests/by-issue/${encodeURIComponent(text)}`, deps);
   if (!answer) return null;
   if (answer.status === 200) return answer.body['key'] as PrTarget;

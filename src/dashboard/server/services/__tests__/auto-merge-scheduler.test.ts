@@ -758,6 +758,9 @@ describe('listScheduleCandidates (#3983)', () => {
     expect(gateCandidateFromBranch('fix/pan-3983-merge-train-schedule')).toBeNull();
     expect(gateCandidateFromBranch('strike/pan-3983-extra')).toBeNull();
     expect(gateCandidateFromBranch(undefined)).toBeNull();
+    expect(gateCandidateFromBranch('feature/us100')).toEqual(feature('US100'));
+    expect(gateCandidateFromBranch('strike/de100')).toEqual(strikeCandidate('DE100'));
+    expect(gateCandidateFromBranch('feature/us100abc')).toBeNull();
   });
 
   it('keys a strike and a feature PR of the same issue apart', async () => {

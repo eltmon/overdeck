@@ -80,6 +80,7 @@ import { findXBriefByIssue, invalidateXBriefIndex, readXBriefDocument } from '..
 import { findProjectByPath, listProjectsSync } from '../../../lib/projects.js';
 import { resolveConfiguredRepos, type ResolvedProjectRepo } from '../../../lib/project-repos.js';
 import { getDashboardIdentity } from '../identity.js';
+import { extractPrefix } from '../../../lib/issue-id.js';
 import { issueHoldsForUat } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { memberSpecRoots } from './uat-member-spec-roots.js';
@@ -138,8 +139,9 @@ export function canStartUatTrainReconciler(): boolean {
 }
 
 function codenameLabel(features: readonly ReadyFeature[]): string {
-  const prefix = features[0]?.issueId.split('-')[0];
-  return (prefix ?? 'uat').toLowerCase();
+  const id = features[0]?.issueId ?? '';
+  const prefix = extractPrefix(id) ?? id.split('-')[0];
+  return (prefix || 'uat').toLowerCase();
 }
 
 /**

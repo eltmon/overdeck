@@ -1,13 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { withGitHubEvent } from './github-quota/event.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 
 const reviewLifecycleTails = new Map<string, Promise<void>>();
 const heldReviewLifecycles = new AsyncLocalStorage<ReadonlySet<string>>();
 
 /** Return the issue owned by a review parent or convoy member agent id. */
 export function reviewIssueIdForAgent(agentId: string): string | null {
-  const match = /^agent-([a-z]+-\d+)-review(?:-|$)/i.exec(agentId);
+  const match = new RegExp(`^agent-(${RALLY_ID}|[a-z]+-\\d+)-review(?:-|$)`, 'i').exec(agentId);
   return match?.[1]?.toUpperCase() ?? null;
 }
 

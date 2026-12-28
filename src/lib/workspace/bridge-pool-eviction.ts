@@ -58,12 +58,13 @@ import {
   readContainersFinishedAt,
 } from './stack-reclaim-docker.js';
 import { stackLockPath, withStackLock } from './stack-restore.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 
 export const STACK_EVICTION_DISABLE_ENV = 'OVERDECK_DISABLE_STACK_EVICTION';
 const EVICTION_LOCK_TIMEOUT_MS = 5_000;
 const MAX_CANDIDATES_TRIED = 3;
 /** `overdeck-feature-pan-6733`, `myn-feature-min-1209`; never `-slot-<n>`. */
-const EVICTABLE_PROJECT_RE = /^(?:[a-z0-9][a-z0-9_-]*-)?feature-([a-z]+-\d+)$/;
+const EVICTABLE_PROJECT_RE = new RegExp(`^(?:[a-z0-9][a-z0-9_-]*-)?feature-(${RALLY_ID_LOWER}|[a-z]+-\\d+)$`);
 /** Container states that mean the stack is in use. */
 const ACTIVE_STATES: ReadonlySet<string> = new Set(['running', 'restarting', 'paused']);
 

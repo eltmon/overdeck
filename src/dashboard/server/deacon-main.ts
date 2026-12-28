@@ -11,6 +11,7 @@ import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '.
 import { onCloseOutOutlookChanged } from '../../lib/cloister/close-out-outlook.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
 import { startDeaconGitHubBudget } from '../../lib/github-quota/budget-link.js';
+import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
 import { askServerForLooks, useLocalGitHubDoor } from '../../lib/github-quota/local-door-client.js';
 import { answerGhApiReadsInProcess } from '../../lib/github-quota/run-gh.js';
 import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
@@ -136,6 +137,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   }
   await flushKeptAnswers(); // PAN-7419
   await eventClient.flushNow().catch(() => undefined);
+  await flushLedgerWrites(); // PAN-7705
   process.exit(0);
 }
 

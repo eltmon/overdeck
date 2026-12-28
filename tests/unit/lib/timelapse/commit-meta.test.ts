@@ -72,6 +72,15 @@ describe('readCommitMeta', () => {
     expect(meta.get(conv)?.attribution).toEqual({ source: 'conversation', value: 'conv-abc' });
   });
 
+  it('reads a Rally id only in front of a colon (PAN-6605)', async () => {
+    const repo = newRepo();
+    const rally = repo.commit('a.ts', 'US100: add a cart (#7)');
+    const prose = repo.commit('b.ts', 'F5 key handling');
+    const meta = await readCommitMeta({ repo: repo.dir, ref: 'HEAD' });
+    expect(meta.get(rally)).toMatchObject({ subjectIssue: 'US100', prNumber: 7 });
+    expect(meta.get(prose)).toMatchObject({ subjectIssue: null });
+  });
+
   it('limits the map to the commits after from', async () => {
     const repo = newRepo();
     const c1 = repo.commit('a.ts', 'one');

@@ -120,6 +120,8 @@ describe('parseChangeSubject', () => {
     expect(change.subject).not.toContain(token);
     expect(change.subject.length).toBeLessThanOrEqual(200);
     expect(parseChangeSubject('b'.repeat(40), 'fix things')).toMatchObject({ issueId: null, pr: null });
+    expect(parseChangeSubject('c'.repeat(40), 'US100: add a cart (#7)')).toMatchObject({ issueId: 'US100', pr: 7 });
+    expect(parseChangeSubject('d'.repeat(40), 'F5 key handling')).toMatchObject({ issueId: null });
   });
 });
 

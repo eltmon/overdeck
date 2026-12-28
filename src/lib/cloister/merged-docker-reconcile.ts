@@ -15,6 +15,7 @@ import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
 import { issuesStoredAsMerged } from './stored-merge.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const execAsync = promisify(exec);
 
@@ -33,7 +34,7 @@ export async function listFeatureDevnetIssueIds(): Promise<string[] | null> {
     });
     const issueIds = new Set<string>();
     for (const name of stdout.trim().split('\n')) {
-      const match = name.match(/-feature-([a-z]+-\d+)_devnet$/i);
+      const match = name.match(new RegExp(`-feature-(${RALLY_ID}|[a-z]+-\\d+)_devnet$`, 'i'));
       if (match) issueIds.add(match[1].toUpperCase());
     }
     return [...issueIds];

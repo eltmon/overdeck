@@ -33,6 +33,7 @@ import {
   OPENCODE_BEHAVIOR,
   PRIME_AGENT_BEHAVIOR,
 } from '@overdeck/contracts';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export interface RunawayProcessFact {
   pid: number;
@@ -113,7 +114,7 @@ const HARNESS_PROCESS_NAMES: ReadonlySet<string> = new Set([
 ].flatMap((behavior) => behavior.processNames));
 const DOCKER_CGROUP = /docker|containerd/;
 const UNIT_NAME = /([^/]+\.(?:service|scope))$/;
-const WORKSPACE_ISSUE = /workspaces\/feature-([a-z]+-\d+)/i;
+const WORKSPACE_ISSUE = new RegExp(`workspaces/feature-(${RALLY_ID}|[a-z]+-\\d+)`, 'i');
 
 function isHarnessProcess(fact: RunawayProcessFact): boolean {
   if (HARNESS_PROCESS_NAMES.has(fact.comm) || fact.comm.startsWith('muse-bin-')) return true;

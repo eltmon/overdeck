@@ -56,6 +56,8 @@ describe('isValidAgentDirectoryName', () => {
   it('accepts rally-format directories', () => {
     expect(isValidAgentDirectoryName('agent-f29698')).toBe(true);
     expect(isValidAgentDirectoryName('agent-us12345')).toBe(true);
+    expect(isValidAgentDirectoryName('agent-us100-review')).toBe(true);
+    expect(isValidAgentDirectoryName('agent-us100-slot-2')).toBe(true);
   });
 
   it('accepts durable planning directories', () => {

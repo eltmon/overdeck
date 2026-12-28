@@ -20,6 +20,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { resolveDefaultBranchForRepo } from '../project-repos.js';
 import { getProjectSync } from '../projects.js';
 import { getConversationByTmuxSession } from './conversations.js';
+import { rallyIdInAgentName } from '../issue-id-pattern.js';
 
 const execFileAsync = promisify(execFile);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -66,7 +67,7 @@ export function byForAttribution(attribution: CommitAttribution): ProjectCommit[
     const conv = getConversationByTmuxSession(value);
     return { kind: 'conversation', id: conv?.name ?? value.replace(/^conv-/, ''), title: conv?.title ?? conv?.name ?? value };
   }
-  const issue = /[a-z][a-z0-9]*-\d+/i.exec(value)?.[0];
+  const issue = rallyIdInAgentName(value) ?? /[a-z][a-z0-9]*-\d+/i.exec(value)?.[0];
   return { kind: 'agent', id: value, title: issue ? issue.toUpperCase() : value };
 }
 
