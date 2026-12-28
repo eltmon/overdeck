@@ -151,4 +151,4 @@ Frontend:
 - `docs/dashboard.md` — document God View page
 
 ### New Documentation
-- `docs/god-view.md` — feature guide
+- `docs/GOD-VIEW-AGENT-GRID.md` — feature guide

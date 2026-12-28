@@ -1,0 +1,54 @@
+{
+  "version": "1",
+  "issueId": "PAN-7786",
+  "created": "2026-12-28T13:30:47Z",
+  "updated": "2026-12-28T13:33:58.504Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The guard has no list of exceptions: both pairs of today are repaired.",
+      "recordedAt": "2026-12-28T13:30:47Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The proof is the desktop workflow on the branch, started by hand. It publishes nothing. A type-check here with a file system that does not tell capitals apart shows red before and green after.",
+      "recordedAt": "2026-12-28T13:30:47Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An import that was missed breaks the build.",
+      "mitigation": "The type-check and the test of the folder find it; only the ending-less path of the file changes."
+    }
+  ],
+  "items": {
+    "names": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    },
+    "names.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    },
+    "names.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    },
+    "guard": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    },
+    "guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    },
+    "guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:33:58.504Z"
+    }
+  }
+}
