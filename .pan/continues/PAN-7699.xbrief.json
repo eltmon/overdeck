@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7699",
   "created": "2026-12-28T00:56:53.042Z",
-  "updated": "2026-12-28T01:00:39.613Z",
+  "updated": "2026-12-28T01:02:37.315Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,30 @@
       "doneAt": "2026-12-28T01:00:38.540Z"
     },
     "bot-forgets-itself": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7699",
-      "claimedAt": "2026-12-28T01:00:39.612Z"
+      "claimedAt": "2026-12-28T01:00:39.612Z",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
+    },
+    "bot-forgets-itself.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:02:37.314Z"
     }
   }
 }
