@@ -224,12 +224,12 @@ export function AskUserQuestionDialog({
         </>
       }
     >
-      <div className="flex shrink-0 items-center gap-3 border-b border-[color:var(--border-overlay,var(--border))] px-5 pb-[14px] pt-[18px]">
+      <div className="chrome-control flex shrink-0 items-center gap-3 border-b border-chrome-border bg-chrome px-5 pb-[14px] pt-[18px]">
         <div className="rounded-full bg-warning/15 p-2">
           <MessageCircleQuestion className="h-5 w-5 text-warning" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="truncate text-lg font-semibold text-foreground">{displayName}</h2>
+          <h2 id={titleId} className="truncate font-display text-lg font-semibold text-foreground">{displayName}</h2>
           <p className="truncate text-sm text-muted-foreground">
             <span className="font-mono">{agent.id}</span> · asked {formatRelativeTime(pending.askedAt, now)}
           </p>
@@ -284,14 +284,14 @@ export function AskUserQuestionDialog({
                       disabled={isSubmitting}
                       className={`flex w-full items-start gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING} ${
                         isSelected
-                          ? 'border-primary bg-primary/10 text-foreground'
+                          ? 'border-primary bg-[var(--selection,var(--accent))] text-foreground'
                           : 'border-border bg-background/40 text-foreground hover:bg-background/80'
                       }`}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium line-clamp-2" title={opt.label}>{opt.label}</span>
                         {opt.description || consequences[opt.label] ? (
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                          <span className="mt-0.5 block text-xs text-body-foreground">
                             {opt.description || consequences[opt.label]}
                           </span>
                         ) : null}

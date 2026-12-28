@@ -61,7 +61,7 @@
   color: var(--foreground);
   background: var(--surface-overlay-field, var(--background));
   border: 1px solid var(--border-overlay, var(--border));
-  border-radius: 6px;
+  border-radius: var(--radius);
   transition: border-color 120ms, box-shadow 120ms;
 }
 
@@ -81,9 +81,8 @@
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible {
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
 }
 
 .input:disabled,
@@ -191,7 +190,7 @@
   height: 32px;
   padding: 0 14px;
   font: 500 13px var(--font-sans, inherit);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background 120ms, border-color 120ms;
 }
@@ -206,24 +205,29 @@
   background: var(--accent);
 }
 
+.primaryButton { border: 1px solid transparent; }
+
+/* Compact primary actions use the same contrast pair without the button sizing. */
+.primaryFill,
 .primaryButton {
   color: var(--primary-foreground);
-  background: var(--primary);
-  border: 1px solid var(--primary);
+  /* Preserve white label contrast on the two legacy dark blue palettes. */
+  background: color-mix(in srgb, var(--primary) 95%, black);
 }
 
+.primaryFill:hover:not(:disabled),
 .primaryButton:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  background: color-mix(in srgb, var(--primary) 88%, black);
 }
 
 .destructiveButton {
-  color: var(--destructive-ink, var(--destructive-foreground, var(--primary-foreground)));
-  background: var(--destructive);
-  border: 1px solid var(--destructive);
+  color: var(--destructive-ink, var(--background));
+  background: var(--destructive-foreground);
+  border: 1px solid transparent;
 }
 
 .destructiveButton:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--destructive) 90%, var(--foreground));
+  background: color-mix(in srgb, var(--destructive-foreground) 90%, var(--foreground));
 }
 
 .button:disabled,
@@ -236,6 +240,10 @@
 .button:focus-visible,
 .primaryButton:focus-visible,
 .destructiveButton:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--primary-ink);
   outline-offset: 2px;
+}
+
+.destructiveButton:global(.chrome-control):focus-visible {
+  outline-color: var(--chrome-ring);
 }

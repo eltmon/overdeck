@@ -17,6 +17,7 @@
  * workspace" guidance shows on the full page only.
  */
 
+import { AddProjectHeading } from './AddProjectHeading.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { FolderPicker } from '../../CommandDeck/FolderPicker.js';
 import { useProjectCreateIntent } from './useProjectCreateIntent.js';
@@ -115,16 +116,13 @@ export function AddProjectFolderStep({
 
   const header = (withChange: boolean) => (
     <>
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 id={titleId} className="text-xl font-semibold text-foreground">
-          Add a project
-        </h1>
+      <AddProjectHeading titleId={titleId}>
         {withChange && (
           <button type="button" onClick={onChange} className="text-sm text-muted-foreground underline">
             Change
           </button>
         )}
-      </div>
+      </AddProjectHeading>
       {showGuide && <ProjectWorkspaceGuide />}
     </>
   );
