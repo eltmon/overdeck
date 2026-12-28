@@ -1,6 +1,6 @@
 # Terms of service
 
-In force from December 27, 2026. <!-- T1 -->
+In force from December 28, 2026. <!-- T1 -->
 
 ## What these terms cover
 
@@ -69,4 +69,4 @@ When we change these terms, we change the date at the top. Earlier versions are 
 
 ## Contact
 
-Questions about these terms: support@mindyournow.com <!-- T26 -->
+Questions about these terms: support@overdeck.ai <!-- T26 -->

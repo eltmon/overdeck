@@ -29,7 +29,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P1 | operator | The day of publication; approved by the operator on 2026-12-27. | Nothing to remove. |
 | P2 | code | This table; every stored table is listed below it. | Nothing to remove. |
 | P3 | operator | Named by the operator on 2026-12-27. | Nothing to remove. |
-| P4 | operator | Named by the operator on 2026-12-27, for now; support@overdeck.ai is to follow. | Nothing to remove. |
+| P4 | operator | Named by the operator on 2026-12-27; mail tested in both directions on 2026-12-28. | Nothing to remove. |
 | P5 | code | `docs/ACCOUNT-SERVICE.md`, `docs/CONNECT-SERVICE.md` | Nothing to remove. |
 | P6 | code | overdeck-landing:site/support/index.html | Nothing to remove. |
 | P7 | code | No table in the list below holds them; the sealed exceptions are `services/connect/src/integrations/account-store.ts` `integration_events` and `services/connect/src/inbox.ts` `inbox_events`. | Not on overdeck.ai, so nothing to remove. |
@@ -197,7 +197,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | T23 | code | `services/account/src/account-page/actions.ts`, `services/account/src/deletion.ts` `requestDeletion` | See the privacy page. |
 | T24 | operator | Blocking: `services/account/src/grants.ts`. The rest is a term. | Nothing to remove. |
 | T25 | operator | Promise; the versions are in this repository. | Nothing to remove. |
-| T26 | operator | Named by the operator on 2026-12-27, for now; support@overdeck.ai is to follow. | Nothing to remove. |
+| T26 | operator | Named by the operator on 2026-12-27; mail tested in both directions on 2026-12-28. | Nothing to remove. |
 
 ## Stored tables
 
