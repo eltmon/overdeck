@@ -1,0 +1,486 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T05:14:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7746: Name the project that could not be checked, say why and what helps, and stop looks that cannot succeed",
+    "updated": "2026-12-28T05:19:37.574Z"
+  },
+  "plan": {
+    "id": "pan-7746",
+    "uid": "0594fd97-90f5-48f8-9eb5-3c865b537958",
+    "title": "Name the project that could not be checked, say why and what helps, and stop looks that cannot succeed",
+    "status": "proposed",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T05:14:58Z",
+    "updated": "2026-12-28T05:19:37.574Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7746",
+        "label": "PAN-7746",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "github-state",
+      "merge-train",
+      "needs-you"
+    ],
+    "metadata": {
+      "sizeJustification": "The change is about 950 lines, half of them tests. The file count comes from one-line uses of one new component in four places that show the same sentence, from the tests, and from six doc pages. The name in the line needs the reason on the Home it opens, and the rule for lasting failures uses the same classifier, so sibling issues would share one contract change and one doc section.",
+      "canonicalFilename": "2026-12-28-PAN-7746-name-the-project-that-could-not-be-checked-say-why-and-what-helps-and-stop-looks-that-cannot-succeed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "\"1 project could not be checked\" does not say which project, why, or what helps, and the server repeats looks and log lines that cannot succeed.",
+      "Proposal": "Name up to three projects with a click to their Home, show the reason and one step there, and stop the extra asks and repeated log lines for failures that last.",
+      "NonGoals": "- Reading the pull requests of a repository with more than 1000 open ones.\n- An empty ready set for a listing that could not be read: it stays \"unavailable\".\n- Leaving a repository out of the full pulse because of a failure.\n- Editing the tracker or the repository of a project in the dashboard.\n- A project page on the phone.\n- Removing project names from the bundle of pan diagnose, which the operator sends and which contains projects.yaml.\n- Names for the projects that were only \"not checked lately\"."
+    },
+    "autoDecisions": [
+      {
+        "summary": "More than 1000 open pull requests is a reason of its own, although the issue does not list it.",
+        "rationale": "PRD Cause: it is the one live case of the line today."
+      },
+      {
+        "summary": "A deleted repository and a hidden one share one text.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The step for missing access names the account of gh and opens Settings, GitHub, instead of only \"give the App access\".",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A project without a GitHub repository is a fault only when its config says `tracker: github`.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "There is no timer of a day: only the extra asks stop, and the full pulse finds out that a reason went away.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "A folder that is not a git repository and names no repository counts as a project without pull requests.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The log line on the machine keeps the registry key; \"logs that leave the machine\" is checked at the telemetry door, the only exit that sends by itself.",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "items": [
+      {
+        "id": "reason-on-server",
+        "title": "The server says why a project could not be checked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:14:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7746",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "reason-on-home",
+            "no-useless-looks"
+          ],
+          "files_scope": [
+            "packages/contracts/src/project-freshness.ts",
+            "src/lib/github-state/check-problem.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/lib/overdeck/pr-cache-policy.ts",
+            "src/lib/github-state/__tests__/check-problem.test.ts",
+            "src/dashboard/server/services/__tests__/project-freshness.test.ts",
+            "src/dashboard/server/services/__tests__/project-repositories.test.ts",
+            "src/lib/overdeck/__tests__/pr-cache-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/check-problem.test.ts src/dashboard/server/services/__tests__/project-freshness.test.ts src/dashboard/server/services/__tests__/project-repositories.test.ts src/lib/overdeck/__tests__/pr-cache-remote.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7746.md: classify the failure text, and put the reason on the freshness answer."
+        },
+        "items": [
+          {
+            "id": "reason-on-server.ac1",
+            "title": "Given a repository with more than 1000 open pull requests, when the freshness of its project is read, then the answer contains the gap \"failed\" and a problem of the kind too-many-pull-requests that names the repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-server.ac2",
+            "title": "Given failures that say 401, SAML, \"Could not resolve to a Repository\", \"Resource not accessible\" and \"rate limit\", when each is classified, then the server returns signed-out, sso, not-found, no-access and other; a 401 of Linear returns tracker-refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-server.ac3",
+            "title": "Given a project with a problem, when the next check of the repository works, then the answer contains neither a gap nor a problem.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-server.ac4",
+            "title": "Given a project with `tracker: github` and no GitHub repository, when its freshness is read, then the answer contains the problem no-repository; for a project with only an issue prefix, and for one where git failed for a moment, it contains no gap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-server.ac5",
+            "title": "Given a registered folder that is not a git repository and names no repository in its config, when its pull requests are listed twice within 10 minutes, then the listing returns empty and git runs once; with a `github_repo` in the config the listing fails as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "names-in-line",
+        "title": "The Needs you line names the projects that could not be checked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:14:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7746",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouPush.ts",
+            "src/dashboard/frontend/src/lib/navigateToProject.ts",
+            "src/dashboard/frontend/src/components/needsYou/GapLine.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouPush.test.ts",
+            "src/dashboard/frontend/src/components/needsYou/GapLine.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/needsYouPush.test.ts src/components/needsYou/GapLine.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/pages/HomePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7746.md: split the line into pieces, and render a project name as a button that opens its Home."
+        },
+        "items": [
+          {
+            "id": "names-in-line.ac1",
+            "title": "Given one, three and five projects that could not be checked, when the line is built, then it shows one name, three names, and three names followed by \"and 2 more\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-in-line.ac2",
+            "title": "Given the top bar menu, Simple Home, Advanced Home or the Loop queue with such a project, when a person clicks its name, then the page opens /command-deck/<key> of that project, and the top bar menu closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-in-line.ac3",
+            "title": "Given the open top bar menu, when a person moves with the arrow keys, then the focus also reaches the project names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-in-line.ac4",
+            "title": "Given the phone view and the label of the top bar button, when a project could not be checked, then both show the same sentence as plain text with the name in it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-in-line.ac5",
+            "title": "Given Advanced Home with such a project, when a person clicks the count \"could not be checked\" in the status line, then the page scrolls to the Needs you section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reason-on-home",
+        "title": "The Home of a project shows the reason and the step that helps",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T05:14:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7746",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/projectProblem.ts",
+            "src/dashboard/frontend/src/lib/projectFreshness.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.tsx",
+            "src/dashboard/frontend/tests/pan-7680-project-ages.spec.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/projectFreshness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx src/lib/__tests__/projectFreshness.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7680-project-ages.spec.ts"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "the Playwright spec passes at 1280 and 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7746.md: show the sentence, the step and its button below the ages."
+        },
+        "items": [
+          {
+            "id": "reason-on-home.ac1",
+            "title": "Given each of the eight kinds of a problem, when the Home of the project is open, then it shows the sentence and the step of the table in WI-3 as visible text; an unknown kind shows the text of `other`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-home.ac2",
+            "title": "Given a project with too many open pull requests, when a person clicks \"Put to sleep\", then the page sends the change \"sleep\" for that project, and the sentence is gone once the project is asleep.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-home.ac3",
+            "title": "Given the kinds no-access and tracker-refused, when a person clicks the button, then Settings opens at the GitHub section and at the tracker keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-home.ac4",
+            "title": "Given a shown reason, when the next answer of the server has no problem, then the sentence is gone without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reason-on-home.ac5",
+            "title": "Given a project with the problem no-repository and no fact, when its Home and the project switcher are open, then the Home shows the reason and the switcher shows \"never checked\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-useless-looks",
+        "title": "Looks that cannot succeed stop, and the log says it once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T05:14:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7746",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/dashboard/server/services/uat-train-failures.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/dashboard/server/services/__tests__/uat-train.test.ts",
+            "tests/unit/lib/telemetry/service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-state-service.test.ts src/dashboard/server/services/__tests__/uat-train.test.ts tests/unit/lib/telemetry/service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7746.md: leave a repository with a lasting failure alone, and log a failure of the merge train once."
+        },
+        "items": [
+          {
+            "id": "no-useless-looks.ac1",
+            "title": "Given a repository that GitHub refuses to show, when a reader misses its pull requests, then no request about it is sent; a change and a person's Refresh now each send one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-useless-looks.ac2",
+            "title": "Given such a repository, when a full pulse reads it again, then a later missing answer sends a request as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-useless-looks.ac3",
+            "title": "Given a project whose pull requests cannot be read, when the merge train runs ten passes, then the log contains one line with its registry key and the reason, and an exception that telemetry sends for it contains no project path or name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-useless-looks.ac4",
+            "title": "Given that failure, when its reason changes, or 24 hours pass, or the listing can be read again, then the train logs one more line each time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-useless-looks.ac5",
+            "title": "Given a live merge batch, when the pull requests of its project cannot be read, then the batch stays as it is.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the reasons, the steps and the rule for lasting failures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T05:14:58Z",
+        "metadata": {
+          "difficulty": "low",
+          "kind": "docs",
+          "issueLabel": "pan-7746",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/projects.mdx",
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-7746.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7746.md: write the six pages."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given a reader of \"How current a project is\" in configuration/projects.mdx, when they look up a reason from the Home, then the page shows the reason with the step that helps.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given a reader of docs/GITHUB-STATE.md and docs/MERGE-TRAIN.md, when they look for what happens after a lasting failure, then the pages say who still asks, when the train logs, and which folder counts as one without pull requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the next release, when the changelog is folded, then changelog.d/pan-7746.md contains one Improved and one Fixed entry that link the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reason-on-server",
+        "to": "reason-on-home",
+        "type": "blocks"
+      },
+      {
+        "from": "reason-on-server",
+        "to": "no-useless-looks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
