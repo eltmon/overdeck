@@ -10,6 +10,7 @@ vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
   const { mkdtempSync: make } = await import('node:fs');
   home.dir = make(`${actual.tmpdir()}/app-tokens-`);
+  process.env.OVERDECK_HOME = `${home.dir}/.overdeck`; // The module fixes its App folder when it is imported (PAN-7850).
   return { ...actual, homedir: () => home.dir };
 });
 

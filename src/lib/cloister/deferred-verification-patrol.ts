@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs';
 
 import type { ActivityAudience } from '@overdeck/contracts';
 import { emitActivityEntryOnce } from '../activity-logger.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import {
@@ -174,9 +174,9 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
 }
 
 export async function surfaceVerificationDeferrals(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
-  let workspaces: ReturnType<typeof listWorkspaces>;
+  let workspaces: ReturnType<typeof listOurWorkspaces>;
   try {
-    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listOurWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for deferred-verification surfacing:', err);
     return [];

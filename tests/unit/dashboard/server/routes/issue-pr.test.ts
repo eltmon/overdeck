@@ -81,7 +81,6 @@ vi.mock('../../../../../src/lib/projects.js', () => ({
   resolveProjectFromIssue: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(),
   extractTeamPrefix: vi.fn(),
-  findProjectByTeam: vi.fn(),
 }));
 vi.mock('../../../../../src/lib/agents.js', () => ({
   getAgentStateAsync: vi.fn(),

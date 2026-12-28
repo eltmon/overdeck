@@ -815,5 +815,19 @@ export function createCostCommand(): Command {
       }
     });
 
+  cost
+    .command('restore-double-counted')
+    .description('Put back the cost entries that Overdeck took out because a reply had been counted twice')
+    .option('--write', 'Do it; without this option it only says what it would put back')
+    .action(async (options) => {
+      try {
+        const { runRestoreDoubleCounted } = await import('./cost-restore-double-counted.js');
+        await runRestoreDoubleCounted({ write: Boolean(options.write) });
+      } catch (error: unknown) {
+        console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
+        return exitCli(1);
+      }
+    });
+
   return cost;
 }

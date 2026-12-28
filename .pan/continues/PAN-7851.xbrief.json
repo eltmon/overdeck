@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7851",
+  "created": "2026-12-28T21:11:38Z",
+  "updated": "2026-12-28T21:17:52.358Z",
+  "gitState": {
+    "branch": "feature/pan-7851",
+    "sha": "8d102df",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The command reads changelog.mdx of origin/main and not the file of the checkout, so that nothing gets out that was not merged.",
+      "recordedAt": "2026-12-28T21:11:38Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only the section Highlights is replaced: the release job adds a list of packages that were not published to the same text.",
+      "recordedAt": "2026-12-28T21:11:38Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A link that begins with / works only on the docs site.",
+      "mitigation": "It gets the address of the docs site; both kinds in use were tried and answer."
+    }
+  ],
+  "items": {
+    "notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "notes": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "update": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:17:52.357Z"
+    }
+  },
+  "feedback": []
+}

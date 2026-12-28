@@ -42,6 +42,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { listProjectsAsync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from '../skill-packs/adapters.js';
+import { packApiKeySlot, packApiKeyState, readPackApiKeys, type PackApiKeyState } from '../skill-packs/pack-api-key.js';
 import { packMetadata } from '../skill-packs/pack-metadata.js';
 import { listPacks, packUpdateAvailable } from '../skill-packs/sources.js';
 import { listPackCatalog, listSkillCatalog, readInstalledClaudePluginNames, type PackCatalogEntry } from './catalog.js';
@@ -189,6 +190,8 @@ export interface PackState {
   summary: string | null;
   /** The same upstream plugin is also installed in Claude Code, so its skills would appear twice. */
   duplicatePluginInstall: boolean;
+  /** Set only for a pack whose server needs an API key (PAN-7837): whether one is saved, never the key. */
+  apiKey?: PackApiKeyState;
   /** Filled only when asked (`checkUpdates`): the newer remote commit, or null. */
   updateAvailable?: string | null;
   global: boolean | null;
@@ -289,13 +292,18 @@ export async function listSkillStates(
   const [catalog, layers, packCatalog, installedPlugins] = await Promise.all([
     listSkillCatalog(project ? { projectRoot: project.path } : {}),
     loadSkillOverrideLayers({ projectKey, issueId }),
-    listPackCatalog(),
+    listPackCatalog({ projectKey }),
     readInstalledClaudePluginNames(),
   ]);
   const narrowest: SkillOverrideLevel = issueId ? 'issue' : projectKey ? 'project' : 'global';
   const nativeNames = new Set(catalog.map(entry => entry.name));
   const effectiveLayers = ctx.conversationOverrides ? { ...layers, conversation: ctx.conversationOverrides } : layers;
   const packs = resolvePackStates(packCatalog, effectiveLayers, narrowest, nativeNames, installedPlugins);
+  const keyPacks = packs.filter(pack => packApiKeySlot(pack.id));
+  if (keyPacks.length > 0) {
+    const apiKeys = await readPackApiKeys();
+    for (const pack of keyPacks) pack.apiKey = (await packApiKeyState(pack.id, apiKeys)) ?? undefined;
+  }
   if (opts.checkUpdates) {
     await Promise.all(packs.map(async (pack) => {
       pack.updateAvailable = await packUpdateAvailable(pack);
@@ -390,11 +398,11 @@ export function parseSkillOverrideUpdate(body: unknown): SkillOverrideUpdate | P
 }
 
 /** PD-7: a `pack/skill` id must name a skill in a registered, cached pack's manifest. */
-async function packSkillEntry(id: string): Promise<{ optIn: boolean }> {
+async function packSkillEntry(id: string, projectKey?: string): Promise<{ optIn: boolean }> {
   const slash = id.indexOf('/');
   const packId = id.slice(0, slash);
   const name = id.slice(slash + 1);
-  const pack = (await listPackCatalog()).find(entry => entry.id === packId);
+  const pack = (await listPackCatalog({ projectKey })).find(entry => entry.id === packId);
   if (!pack) throw new SkillOverrideError('unknown-skill', `unknown skill: ${id}`);
   if (!pack.manifest) {
     throw new SkillOverrideError('bad-request', `pack ${packId} is not cached; run pan skills pack sync ${packId}`);
@@ -404,12 +412,12 @@ async function packSkillEntry(id: string): Promise<{ optIn: boolean }> {
   return { optIn: skill.optIn };
 }
 
-async function assertInCatalog(skill: string, projectRoot?: string): Promise<void> {
+async function assertInCatalog(skill: string, project?: { key: string; root: string }): Promise<void> {
   if (isPackSkillId(skill)) {
-    await packSkillEntry(skill);
+    await packSkillEntry(skill, project?.key);
     return;
   }
-  const catalog = await listSkillCatalog(projectRoot ? { projectRoot } : {});
+  const catalog = await listSkillCatalog(project ? { projectRoot: project.root } : {});
   if (!catalog.some(entry => entry.name === skill)) {
     throw new SkillOverrideError('unknown-skill', `unknown skill: ${skill}`);
   }
@@ -458,7 +466,7 @@ async function setProject(projectKey: string, skill: string, enabled: boolean | 
   const project = await findProject(projectKey);
   if (!project) throw new SkillOverrideError('unknown-project', `unknown project: ${projectKey}`);
   if (enabled === null && !(skill in booleanEntries(project.skill_overrides))) return {};
-  if (enabled !== null) await assertInCatalog(skill, project.path);
+  if (enabled !== null) await assertInCatalog(skill, { key: projectKey, root: project.path });
 
   await updateProjectsConfigAsync(config => {
     const current = config.projects[projectKey] as ProjectWithSkillOverrides | undefined;
@@ -563,7 +571,7 @@ async function setIssue(issueId: string, skill: string, enabled: boolean | null)
     if (!had) return {};
     delete skills[skill];
   } else {
-    await assertInCatalog(skill, owner.project.path);
+    await assertInCatalog(skill, { key: owner.projectKey, root: owner.project.path });
     if (had && skills[skill] === enabled) return {};
     skills[skill] = enabled;
   }

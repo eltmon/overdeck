@@ -48,9 +48,9 @@ vi.mock('../../../../src/lib/config.js', async (importOriginal) => ({
 }));
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../../src/lib/projects.js')>(),
-  findProjectByTeam: vi.fn(() => null),
   findProjectByPath: vi.fn(() => null),
 }));
+vi.mock('../../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: () => null }));
 
 import { buildWorkAgentPrompt } from '../../../../src/lib/cloister/work-agent-prompt.js';
 import { createActiveSlice } from '../../../../src/lib/xbrief/dag.js';

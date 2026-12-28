@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => {
     // PAN-1249: closeOut returns Effect<WorkflowResult>, not Promise.
     closeOut: vi.fn(() => EffectHoisted.succeed({ success: true, steps: [] })),
     execFile: vi.fn(),
-    findProjectByTeam: vi.fn(() => null),
     resolveProjectFromIssue: vi.fn(() => ({ projectKey: 'overdeck', projectPath: '/repo' })),
     resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'overdeck', projectPath: '/repo' })),
     createInterface: vi.fn(),
@@ -48,10 +47,11 @@ vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({
 
 vi.mock('../../../lib/projects.js', async (importActual) => ({
   ...(await importActual<typeof import('../../../lib/projects.js')>()),
-  findProjectByTeam: mocks.findProjectByTeam,
   resolveProjectFromIssue: mocks.resolveProjectFromIssue,
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssue,
 }));
+
+vi.mock('../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectRoot: () => '/repo' }));
 
 vi.mock('../../../lib/cloister/deacon-event-client.js', () => ({
   createDeaconEventClient: vi.fn(() => ({ appendOnce: mocks.appendOnce })),

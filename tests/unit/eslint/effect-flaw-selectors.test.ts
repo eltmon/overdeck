@@ -28,6 +28,11 @@ describe('EFFECT_FLAW_SELECTORS (PAN-7803)', () => {
       "import { Command } from 'effect/unstable/cli';",
       "import { setCookie } from 'effect/unstable/http/HttpServerResponse';",
       "import { makeCookieUnsafe as make } from 'effect/unstable/http/Cookies';",
+      "import { set } from 'effect/unstable/http/Cookies';",
+      "import { setUnsafe as put } from 'effect/unstable/http/Cookies';",
+      "import { setAll } from 'effect/unstable/http/Cookies';",
+      "import { setAllUnsafe } from 'effect/unstable/http/Cookies';",
+      "import { setAllCookie } from 'effect/unstable/http/Cookies';",
       "import { securitySetCookie } from 'effect/unstable/httpapi/HttpApiBuilder';",
     ]) expect(await messagesFor(`${code}\n`, file), code).toHaveLength(1);
   });
@@ -38,6 +43,8 @@ describe('EFFECT_FLAW_SELECTORS (PAN-7803)', () => {
       'HttpServerResponse.removeCookie(response, name);',
       'Cookies.fromSetCookie(headers);',
       'await setCookie(tab, input);',
+      "import { set, setAll } from 'effect/unstable/http/Headers';",
+      "import { set, setAll } from 'effect/unstable/http/UrlParams';",
       "import { HttpServerResponse } from 'effect/unstable/http';",
     ]) expect(await messagesFor(`${code}\n`, 'src/dashboard/server/routes/example.ts'), code).toEqual([]);
   });

@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../helpers/shared-prefix.js';
 import { localDayStartIso, usageWindowStarts, windowsOf } from '../../../../../src/lib/costs/request-digest.js';
 import {
   conversationSessionsForProject,
@@ -64,6 +65,29 @@ describe('inProjectSpend', () => {
     ];
     const counted = events.filter((e) => inProjectSpend(e, 'WFX', sessions));
     expect(counted.reduce((sum, e) => sum + e.cost, 0)).toBe(2);
+  });
+});
+
+describe('a prefix that two projects share (PAN-7807)', () => {
+  const projects = ['monolith', 'shared-lib'].map((key) => ({ key, config: { issue_prefix: 'ACME' } }));
+
+  it('counts a ticket for its home, and a homeless one for no project', () => {
+    const cleanup = seedSharedPrefix(Object.fromEntries(projects.map(({ key, config }) => [key, config])), { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' });
+    try {
+      const counted = (key?: string) => ['ACME-3', 'ACME-6', 'ACME-7']
+        .filter((issueId) => inProjectSpend({ issueId, agentId: 'conv-a' }, 'ACME', new Set(['conv-a']), key));
+      expect(counted('monolith')).toEqual(['ACME-3']);
+      expect(counted('shared-lib')).toEqual(['ACME-6']);
+      expect(counted()).toEqual(['ACME-3', 'ACME-6']);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('takes the conversations of the asked project only', () => {
+    expect([...projectKeysForPrefix('ACME', projects, 'shared-lib')]).toEqual(['shared-lib']);
+    expect([...projectKeysForPrefix('ACME', projects)]).toEqual(['monolith', 'shared-lib']);
+    expect([...projectKeysForPrefix('ACME', projects, 'other')]).toEqual(['monolith', 'shared-lib']);
   });
 });
 

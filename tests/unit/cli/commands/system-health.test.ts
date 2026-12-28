@@ -21,6 +21,7 @@ vi.mock('../../../../src/lib/config.js', async (importActual) => ({
 
 const mockIsSmeeProcessRunning = vi.fn();
 vi.mock('../../../../src/lib/smee.js', () => ({
+  SMEE_URL_PATH: '/home/me/.overdeck/github-app/smee-url',
   isSmeeProcessRunning: (...args: Parameters<typeof mockIsSmeeProcessRunning>) =>
     mockIsSmeeProcessRunning(...args),
 }));

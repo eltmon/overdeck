@@ -172,7 +172,8 @@ describe("scripts/prepare-server-resources.mjs", () => {
   });
 
   it("has a check that makes a keyring session (PAN-7803)", () => {
-    const { status, stdout } = spawnSync(process.execPath, [Path.join(desktopDir, "scripts/check-secret-session.mjs")], { encoding: "utf8" });
+    // The check imports a .ts file. Node 22.16 and 22.17 do that only with this switch, later ones accept it too.
+    const { status, stdout } = spawnSync(process.execPath, ["--experimental-strip-types", Path.join(desktopDir, "scripts/check-secret-session.mjs")], { encoding: "utf8" });
     expect({ status, stdout }).toEqual({ status: 0, stdout: "" });
   });
 

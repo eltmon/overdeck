@@ -215,6 +215,7 @@ describe('useDecisions secret requests (PAN-4941)', () => {
         kind: 'secret',
         name: 'OPENAI_API_KEY',
         prompt: 'The key for the eval run',
+        url: null,
         agentId: 'agent-pan-1',
         agentKind: 'agent',
         issueId: 'PAN-1',

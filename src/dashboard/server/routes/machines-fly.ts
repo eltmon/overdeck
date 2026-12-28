@@ -17,7 +17,8 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { FLY_MACHINE_ERROR_STATUS, FlyMachineError } from '../../../lib/anywhere/fly/provision.js';
-import { displayPath, enableRemoteInConfigToml, RemoteEnableError } from '../../../lib/remote-enabled.js';
+import { displayPath } from '../../../lib/projects/path-containment.js';
+import { enableRemoteInConfigToml, RemoteEnableError } from '../../../lib/remote-enabled.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { addFlyMachine, type AddFlyMachineInput } from '../services/fly-machine-service.js';

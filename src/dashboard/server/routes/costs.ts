@@ -57,11 +57,14 @@ const getCostsSummaryRoute = HttpRouter.add(
     // spend instead of an all-time lifetime total.
     const request = yield* HttpServerRequest.HttpServerRequest;
     const urlOpt = HttpServerRequest.toURL(request);
-    const projectPrefix = (Option.isSome(urlOpt) ? urlOpt.value.searchParams.get('project') : null)?.toUpperCase() ?? null;
+    const query = Option.isSome(urlOpt) ? urlOpt.value.searchParams : null;
+    const projectPrefix = query?.get('project')?.toUpperCase() ?? null;
+    // PAN-7807: which project is asked, when several share the prefix.
+    const projectKey = query?.get('key') ?? null;
 
     // PAN-6894: read from the usage ledger; a request never rescans events.jsonl.
     return yield* Effect.tryPromise({
-      try: async () => jsonResponse(await buildCostSummary(projectPrefix)),
+      try: async () => jsonResponse(await buildCostSummary(projectPrefix, undefined, projectKey)),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
   })),

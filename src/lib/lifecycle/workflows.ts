@@ -32,6 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed, readLiveTrackerIssueState } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { issueResponsibility } from '../projects/responsible.js';
 import { githubIssueWrite, githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { overdeckClosedOut } from './ticket-close-out.js';
@@ -172,6 +173,12 @@ export function closeOut(
     const start = Date.now();
     const allSteps: StepResult[] = [];
 
+    // PAN-7850: another dashboard on this machine closes this one out.
+    const here = issueResponsibility(ctx.issueId);
+    if (!here.ours) {
+      return buildResult('close-out', ctx.issueId, [stepFailed('close-out:responsible', here.reason)], start);
+    }
+
     // 1. Collect residue evidence BEFORE building the gate (if residue disposition)
     const abandon = opts.abandonDisposition;
     const residue = opts.residueDisposition;
@@ -201,7 +208,7 @@ export function closeOut(
     // PAN-7293: asked before anything is cleaned up. An issue that cannot be checked now keeps its workspace, and
     // close-out can run again; one whose GitHub number is something else is closed out in Overdeck only.
     const write = ctx.github ? yield* Effect.promise(() => githubIssueWrite(ctx.issueId)) : null;
-    if (write && !write.may && write.kind === 'unknown') {
+    if (write && !write.may && (write.kind === 'unknown' || write.kind === 'elsewhere')) {
       allSteps.push(stepFailed('close-out:github-issue', `Stopped before any cleanup. ${write.reason}`));
       return buildResult('close-out', ctx.issueId, allSteps, start);
     }

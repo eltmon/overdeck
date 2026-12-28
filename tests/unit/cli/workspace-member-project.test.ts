@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   resolveIssueHome: vi.fn(),
   getProjectSync: vi.fn(),
   listProjectsSync: vi.fn(),
-  findProjectByTeam: vi.fn(),
+  issueProjectConfig: vi.fn(),
   createWorkspace: vi.fn(),
   addReposToWorkspace: vi.fn(),
   addNewRepoToWorkspace: vi.fn(),
@@ -47,9 +47,10 @@ vi.mock('../../../src/lib/workspace-manager/issue-members.js', () => ({
   resolveIssueHome: mocks.resolveIssueHome,
 }));
 
+vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: mocks.issueProjectConfig }));
+vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null }));
 vi.mock('../../../src/lib/projects.js', () => ({
   extractTeamPrefix: (id: string) => id.split('-')[0]!.toUpperCase(),
-  findProjectByTeam: mocks.findProjectByTeam,
   getProjectSync: mocks.getProjectSync,
   listProjectsSync: mocks.listProjectsSync,
   hasProjects: () => true,
@@ -112,7 +113,7 @@ describe('workspace member-project CLI (PAN-6944)', () => {
     mocks.resolveIssueHome.mockReturnValue({ key: 'services', config: servicesConfig });
     mocks.getProjectSync.mockImplementation((key: string) => (key === 'services' ? servicesConfig : null));
     mocks.listProjectsSync.mockReturnValue([{ key: 'services', config: servicesConfig }]);
-    mocks.findProjectByTeam.mockReturnValue(servicesConfig);
+    mocks.issueProjectConfig.mockReturnValue(servicesConfig);
   });
 
   afterEach(() => {

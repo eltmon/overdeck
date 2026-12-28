@@ -17,6 +17,7 @@ import { getIssuePause } from '../agents/agent-state.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { deliverRepair } from './conflict-repair.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
@@ -164,6 +165,7 @@ export async function tickMergeRefusals(deps: MergeRefusalRepairDeps = {}): Prom
   try {
     open ??= await firstLook(deps);
     for (const [issueId, workspacePath] of [...open]) {
+      if (!isIssueOurs(issueId)) continue;
       try {
         const action = await settle(issueId, workspacePath, deps);
         if (action) actions.push(`${issueId}: ${action}`);

@@ -124,6 +124,8 @@ export interface HarnessCapabilities {
   readonly supportsBackgroundTasks: boolean
   /** PAN-7712: the transcript, not the runtime state, says whether a turn of a conversation runs now. */
   readonly transcriptShowsRunningTurn: boolean
+  /** PAN-7838: a worker on this harness can act in the operator's own Chrome (`pan worker run --chrome`; Claude Code only). */
+  readonly chromeHelper: boolean
 }
 
 /**
@@ -169,6 +171,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "tokenReporting",
   "supportsBackgroundTasks",
   "transcriptShowsRunningTurn",
+  "chromeHelper",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -205,6 +208,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "per-request",
   supportsBackgroundTasks: true,
   transcriptShowsRunningTurn: false,
+  chromeHelper: true,
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -241,6 +245,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 /**
@@ -294,6 +299,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -330,6 +336,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -368,6 +375,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -404,6 +412,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -456,6 +465,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -492,4 +502,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }

@@ -78,8 +78,10 @@ vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   markMergeProcessing: vi.fn(),
 }));
 
-vi.mock('../../../../../lib/projects.js', () => ({
-  findProjectByTeam: vi.fn(() => ({
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
+vi.mock('../../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: vi.fn(() => '/project'),
+  issueProjectConfig: vi.fn(() => ({
     workspace: {
       type: 'polyrepo',
       repos: [
@@ -89,6 +91,8 @@ vi.mock('../../../../../lib/projects.js', () => ({
     },
     get quality_gates() { return mocks.qualityGates; },
   })),
+}));
+vi.mock('../../../../../lib/projects.js', () => ({
   findProjectByPath: vi.fn(() => null),
   listProjectsSync: vi.fn(() => []),
   resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/project' })),
@@ -116,7 +120,6 @@ vi.mock('../../../../../lib/tmux.js', () => ({
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => '/project'),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: '/workspace' })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),

@@ -769,7 +769,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` and `claude-makeup` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4839,6 +4839,30 @@ root renders so App's first tab is already `usage`.
   correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
   file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
   marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
+- **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
+  `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
+  until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
+  2026-12-19 (0.97.0) and its first run on the machine and that have no row in `cost_events`, the oldest first. The
+  `app_settings` row `claude_cost_makeup` keeps the first run, the sessions that were started and not finished, what was
+  added, and `done`. It writes with `recordCostEventsOnce` (`cost-batch.ts`): the archive lines and the rows under one
+  database lock. The recorder stores its row before its archive line, so both can work on the same transcript.
+  `GET /api/costs/summary` gives the earliest day as `madeUpSince` to the notice of the Usage page.
+- **Replies that were counted twice** (`src/lib/costs/double-count-correction.ts`, PAN-7841). `costReconcileSweep` with
+  `source: 'claude-double-count'` is the last step of a tick, with every full sweep and while sessions remain, for at most
+  30 s after it has read the archive, until it answers `done`. It looks at entries without request id and source, in groups
+  with the same session, model and four token counts within one second. A group is one reply when the transcripts of the
+  session have exactly one message with these counts and at least as many lines (`double-count-proof.ts`); all entries but
+  the first then go. An entry of `pan cost backfill` (source `reconciler:…`), which stored the first reply of such a session
+  once more until PAN-7848, goes when the recorder has an entry with the same counts, exactly one message has them, and the
+  transcripts are whole: not changed for an hour, not cut off, every line readable, and with the counts of every entry of the
+  session. The time does not matter there: the recorder stored that of its hook, up to a minute later. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
+  paced transactions; overwrite the archive lines and the line break before them
+  **in place with spaces**; add a finished line. After a stop or an error, which ends the run, the next one
+  repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.
+- **Archive lines can end with many spaces** (PAN-7841). A new file with a rename would lose lines that a recorder appends
+  meanwhile, because recorders take no lock. In place the inode, the size and all offsets stay, and no blank line appears.
+  A reader that keeps sums of what it has read must compare `doubleCountedMark()` (`double-counted-file.ts`), taken
+  before it reads: the usage ledger and `timelapse/spend-index.ts` do.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
@@ -7196,7 +7220,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
 - `useNeedsYouByProject(projectKey)` (`lib/selectors/needsYou.ts`) — splits the shared list into `here` (the Needs you fact and panel, and the `needs you` row tag) and `outside`, the count of items in another project or in none. `here.length + outside` is always the top bar's number. With nothing here the fact opens the Activity feed; otherwise it scrolls to the panel.
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The page also sends `&key=<project key>`: for a prefix that several projects share, the answer then counts only the tickets whose home is that project (PAN-7807). The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 

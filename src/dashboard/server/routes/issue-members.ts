@@ -74,9 +74,8 @@ import { listBooks } from '../../../lib/orders/resolver.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { memberWorktreePath } from '../../../lib/project-repos.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
-import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { ticketTracker, WORKFLOW_TRACKERS } from '../../../lib/tracker/ticket-status-owner.js';
-import { statusOwnerTracker } from '../../../lib/tracker/status-owner.js';
+import { prefixOwnsStatus } from '../../../lib/tracker/status-owner.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
@@ -279,9 +278,9 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
     // here, so the workspace page never promises a close the setting forbids.
     let trackerOwnsStatus = false;
     try {
-      const resolvedHome = deps.resolveHome(issueId);
-      home = resolvedHome.key;
-      trackerOwnsStatus = resolvedHome.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null;
+      // PAN-7807: a fact of the prefix, so it also holds for a ticket without a home.
+      trackerOwnsStatus = prefixOwnsStatus(issueId);
+      home = deps.resolveHome(issueId).key;
     } catch { /* an issue no project owns has no home */ }
     return { issueId, home, members: [], trackerOwnsStatus };
   }
@@ -323,10 +322,10 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
     blockers: status.blockers,
     // PAN-7108/PAN-6979: one rule (trackerOwnsStatus's own OR, mirrored here over
     // the members this route already resolved rather than a second tracker read) —
-    // true for a gathered ticket on these trackers, or when the project opted in
-    // with status_owner: tracker.
+    // true for a gathered ticket on these trackers, or when a project of its prefix
+    // opted in with status_owner: tracker.
     trackerOwnsStatus: (members.some((member) => member.adopted) && WORKFLOW_TRACKERS.includes(ticketTracker(issueId)))
-      || (home.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null),
+      || prefixOwnsStatus(issueId),
     members: members.map((member) => ({ ...member, ...status.members.get(member.key) })),
   };
 }

@@ -79,6 +79,8 @@ const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES, activeBookName: null, books: 
 export interface ProjectBacklogInput {
   projectKey: string | null;
   prefixes: readonly string[] | null;
+  /** PAN-7807: a ticket of a shared prefix whose home is another project is not listed here. */
+  isElsewhere?: (issueId: string) => boolean;
   laneIssueIds: ReadonlySet<string>;
   /** Upper-cased issue id to lane key, so a waiting row can say where its blocker stands. */
   laneOf?: ReadonlyMap<string, string>;
@@ -128,7 +130,7 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
   }
 
   const prefixes = new Set(input.prefixes.map((p) => p.toUpperCase()));
-  const belongs = (issueId: string) => prefixes.has(issuePrefixOf(issueId));
+  const belongs = (issueId: string) => prefixes.has(issuePrefixOf(issueId)) && !input.isElsewhere?.(issueId);
   const ranked = sequence.data.nodes ?? [];
   const all = input.includeUnranked ? mergeUnrankedNodes(ranked, sequence.data.unranked ?? []) : ranked;
   const nodes = all.filter((node) => belongs(node.issueId));

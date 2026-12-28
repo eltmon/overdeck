@@ -12,8 +12,10 @@
  * resolve inside the issue workspace. The project's primary checkout is never
  * a worker's directory: a read-write `--cwd` that resolves to one (symlinks
  * followed) is refused (PAN-4338); a `--read-only` worker is not checked.
+ *
+ * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
-import { access, realpath } from 'node:fs/promises';
+import { access, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { EffortLevel, EffortSource } from '@overdeck/contracts';
 
@@ -23,6 +25,8 @@ import { createItemWorktree, worktreeBranch } from '../../workspaces/item-worktr
 import type { AgentState } from '../agent-state-read.js';
 import { removeAgentStateDir } from '../state-dir-removal.js';
 import { resolveEffort, type EffortConfigSlice } from '../resolve-effort.js';
+import { chromeHelperMarker } from './chrome-marker.js';
+import { type ChromeHelperDeps, chromeHelperRefusal, chromeHelperRules, oneChromeStartAtATime } from './chrome.js';
 import { writeWorkerFacts as writeFacts, type WorkerFacts } from './facts.js';
 import { agentsRoot, allocateWorkerId, workerDir, workerNumber } from './ids.js';
 import { resolveWorkerModel } from './model.js';
@@ -42,6 +46,8 @@ export interface StartWorkerOptions {
   /** Optional label, stored in worker.json. */
   name?: string;
   effort?: string;
+  /** PAN-7838: a helper in the operator's own Chrome. Only this machine's own doors may set it. */
+  chrome?: boolean;
   /** PAN-4651 D-4651-3: the linked machine (and its parent) that asked for this worker through the work door. */
   startedBy?: { environmentId: string; parentId: string | null } | null;
 }
@@ -82,6 +88,7 @@ export interface StartWorkerDeps {
   now?: () => Date;
   effortConfig?: EffortConfigSlice;
   resolveWorkerModel?: typeof resolveWorkerModel;
+  chrome?: Partial<ChromeHelperDeps>;
 }
 
 /** An agent id, a conversation tmux session, or `claude-session:<uuid>` (NFR-8). */
@@ -123,6 +130,11 @@ async function defaultFindPrimaryCheckout(path: string): Promise<PrimaryCheckout
 }
 
 export async function startWorker(options: StartWorkerOptions, deps: StartWorkerDeps = {}): Promise<StartedWorker> {
+  if (options.chrome !== true) return launchWorker(options, deps);
+  return oneChromeStartAtATime(() => launchWorker({ ...options, readOnly: true }, deps));
+}
+
+async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps): Promise<StartedWorker> {
   const issueId = options.issueId.toUpperCase();
   if (!options.prompt.trim()) throw new Error('The worker brief is empty.');
   if (options.parentId !== null && !PARENT_ID_RE.test(options.parentId)) {
@@ -153,16 +165,22 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
   }
 
   // PAN-6595: a named harness must be able to run the model. Refuse here, before an id or a worktree exists.
-  const model = options.harness
-    ? await (deps.resolveWorkerModel ?? resolveWorkerModel)({ issueId, harness: options.harness, model: options.model })
-    : options.model;
+  let { harness, model } = options;
+  if (options.chrome) {
+    const allowed = await chromeHelperRefusal({ issueId, harness, model }, deps.chrome);
+    if ('refusal' in allowed) throw new Error(allowed.refusal);
+    harness = 'claude-code';
+    model = allowed.model;
+  } else if (harness) {
+    model = await (deps.resolveWorkerModel ?? resolveWorkerModel)({ issueId, harness, model });
+  }
 
   const workerEffort = resolveEffort({
     explicit: options.effort,
     role: 'worker',
     issueId,
     model,
-    harness: options.harness,
+    harness,
     config: deps.effortConfig,
   });
   if (workerEffort.warning) console.warn(`[worker] ${workerEffort.warning}`);
@@ -184,6 +202,8 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
   let cwd = workspace;
   let branch: string | null = null;
   try {
+    // Before the launch: the launcher reads it.
+    if (options.chrome) await writeFile(chromeHelperMarker(id), '');
     if (explicitCwd) cwd = explicitCwd;
     else if (!readOnly) {
       cwd = await (deps.createItemWorktree ?? createItemWorktree)(workspace, `worker-${workerNumber(id)}`);
@@ -193,9 +213,9 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
     await (deps.spawnRun ?? defaultSpawnRun)(issueId, 'worker', {
       workspace: cwd,
       agentId: id,
-      prompt: `${options.prompt}\n\n${reportFooter(id)}`,
+      prompt: [options.prompt, ...(options.chrome ? [chromeHelperRules()] : []), reportFooter(id)].join('\n\n'),
       model,
-      harness: options.harness,
+      harness,
       ...(options.parentId ? { parentId: options.parentId } : {}),
       gitGuardMode: readOnly ? 'read-only' : 'default',
       startedBy: 'pan-worker',

@@ -776,3 +776,29 @@ describe('notAppliedLabels', () => {
     ]);
   });
 });
+
+describe('names with :: (PAN-7837 D-8)', () => {
+  it('mounts the last part of the name and marks the skill as renamed', async () => {
+    const root = fixture({
+      'skills/one/SKILL.md': skillMd('maker::first', 'One.'),
+      'skills/two/SKILL.md': skillMd('second', 'Two.'),
+      'skills/bad/SKILL.md': skillMd('"maker::"', 'No name left.'),
+    });
+    for (const adapter of ['plain', 'claude-plugin'] as const) {
+      const { skills } = await readPackManifest(root, adapter, { optIn: ['first'] });
+      const byName = Object.fromEntries(skills.map((skill) => [skill.name, skill]));
+      expect(Object.keys(byName).sort(), adapter).toEqual(['first', 'second']);
+      expect(byName['first']).toMatchObject({ dir: 'skills/one', optIn: true, renamed: true });
+      expect(byName['second']).not.toHaveProperty('renamed');
+    }
+  });
+
+  it('keeps the first of two names that end alike', async () => {
+    const root = fixture({
+      'skills/a/SKILL.md': skillMd('x::same', 'First.'),
+      'skills/b/SKILL.md': skillMd('y::same', 'Second.'),
+    });
+    const { skills } = await readPackManifest(root, 'plain');
+    expect(skills.map((skill) => [skill.name, skill.description])).toEqual([['same', 'First.']]);
+  });
+});

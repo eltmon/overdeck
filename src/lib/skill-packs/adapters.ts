@@ -23,9 +23,12 @@ import {
   GSTACK_OPT_IN_SKILLS,
   classifyGstackSkill,
 } from './gstack.js';
+import { FRONTEND_PACKS } from './known-frontend.js';
+import type { KnownPack, KnownPackMcpServer, PackAdapterId, RootSkill } from './known-pack-types.js';
+import { readSnapshotPackages, snapshotSkillNames } from './npm-packages.js';
 import { OPENMONTAGE_DISCLOSURE, OPENMONTAGE_EXCLUDE } from './openmontage.js';
 
-export type PackAdapterId = 'plain' | 'claude-plugin' | 'deft-readonly' | 'gstack-runtime';
+export type { KnownPack, KnownPackMcpServer, PackAdapterId, RootSkill } from './known-pack-types.js';
 
 export interface PackSkill {
   name: string;
@@ -40,6 +43,8 @@ export interface PackSkill {
   optIn: boolean;
   /** SKILL.md frontmatter `disable-model-invocation: true`: only a person can run it (PAN-6239). */
   userInvoked?: boolean;
+  /** The mounted name differs from the frontmatter's: it held `::`, or it names an npm package's skill (PAN-7837). */
+  renamed?: true;
 }
 
 export interface PackCapabilities {
@@ -70,7 +75,10 @@ export interface PackManifest {
   pluginName: string | null;
   /** Top-level skills the adapter never mounts, with the reason (gstack-runtime). */
   excluded?: Array<{ name: string; reason: string }>;
-  /** Applied MCP servers (PAN-5165 D-2/D-3): `claude-plugin` packs only, https `type: "http"` entries only. */
+  /**
+   * Applied MCP servers: https `type: "http"` entries a `claude-plugin` pack ships (PAN-5165 D-2/D-3), and the
+   * servers a known pack's entry declares, whatever its adapter (PAN-7837 D-5).
+   */
   mcpServers?: Record<string, PackMcpServer>;
 }
 
@@ -79,47 +87,6 @@ export interface PackMcpServer {
   type: 'http';
   url: string;
   headers: Record<string, string>;
-}
-
-export interface KnownPack {
-  id: string;
-  url?: string;
-  adapter?: PackAdapterId;
-  /** Directory the `plain` adapter scans instead of `skills/`, relative to the plugin root. */
-  skillsRoot?: string;
-  /** Repo-relative dir that holds the plugin (manifest, skills, agents, hooks, LICENSE); default the repo root. */
-  pluginRoot?: string;
-  /** Ref `pan skills pack add <id>` pins when --ref is omitted (a tag, branch or 40-hex commit). */
-  ref?: string;
-  /** Plugin-root-relative files or dirs the mount copies next to skills/ (reference docs skills link to). */
-  mountExtras?: readonly string[];
-  optIn?: readonly string[];
-  /** One-line statement of what leaves the machine, shown on the pack row. */
-  disclosure?: string;
-  /** Human name shown on the pack row when it differs from the id (PAN-6152). */
-  displayName?: string;
-  /** Who wrote the upstream skills, as people search for them (PAN-6152). */
-  author?: string;
-  /** Other names people search for; also accepted as the pack id by add_skills (PAN-6152). */
-  aliases?: readonly string[];
-  /** One line of what the pack holds, shown on the pack row (PAN-6152). */
-  summary?: string;
-  /** Plugin-root-relative dirs the skill scan skips (archived copies). */
-  skillsExclude?: readonly string[];
-  /**
-   * Repo-relative paths `git archive` receives (PAN-5464): extraction holds only these, plus the
-   * capability-probe paths, that exist at the commit. Never combined with `pluginRoot`.
-   */
-  archivePaths?: readonly string[];
-  /** A skill whose SKILL.md sits at the repo root (PAN-5464): its name and the root files and dirs it mounts. */
-  rootSkill?: RootSkill;
-  /** Mount transform for a pack whose adapter has none (PAN-5464 D-10): 'video-use' adds its host notice. */
-  mountTransform?: 'video-use';
-}
-
-export interface RootSkill {
-  name: string;
-  paths: readonly string[];
 }
 
 export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
@@ -283,6 +250,7 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
     archivePaths: ['SKILL.md', 'helpers', 'install.md', 'pyproject.toml', 'skills'],
     disclosure: 'video-use sends audio to ElevenLabs Scribe for transcription, using ELEVENLABS_API_KEY.',
   },
+  ...FRONTEND_PACKS,
 };
 
 const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -660,6 +628,12 @@ async function readLicense(root: string, plugin: Record<string, unknown> | null)
   return null;
 }
 
+/** The licences the packages of an npm snapshot state, each once. */
+async function snapshotLicense(root: string): Promise<string | null> {
+  const licenses = new Set((await readSnapshotPackages(root)).map((pkg) => pkg.license ?? 'not stated'));
+  return [...licenses].join(', ') || null;
+}
+
 export async function readPackManifest(
   root: string,
   adapter: PackAdapterId,
@@ -670,6 +644,8 @@ export async function readPackManifest(
     browser?: boolean;
     skillsExclude?: readonly string[];
     rootSkill?: RootSkill;
+    mcpServers?: Readonly<Record<string, KnownPackMcpServer>>;
+    licenseNote?: string;
   } = {},
 ): Promise<PackManifest> {
   let prefix = '';
@@ -682,6 +658,7 @@ export async function readPackManifest(
   const plugin = await readPluginJson(base, adapter === 'claude-plugin');
   const mcp = adapter === 'claude-plugin' ? await readPackMcpServers(base, plugin) : null;
   const deft = adapter === 'deft-readonly';
+  const npm = adapter === 'npm-packages';
   const gstack = adapter === 'gstack-runtime' ? await gstackSkillDirs(base, opts.browser === true) : null;
   const excludeDirs = new Set((opts.skillsExclude ?? []).map(toRepoRelative).filter((dir): dir is string => dir !== null));
   const skillDirs =
@@ -721,6 +698,8 @@ export async function readPackManifest(
     }
   }
   const contents = await Promise.all(skillDirs.map((dir) => limitFs(() => readTextOrNull(join(base, dir, 'SKILL.md')))));
+  // PAN-7837: skills of npm packages are named by package and directory, so two packages never collide.
+  const npmNames = npm ? snapshotSkillNames(skillDirs) : null;
   const executableDirs: string[] = [];
   const includedDirs: string[] = [];
   skillDirs.forEach((dir, index) => {
@@ -729,11 +708,15 @@ export async function readPackManifest(
     const frontmatter = readSkillFrontmatter(content);
     // Deft skills are named by the stripped dir name, never the `deft-directive-*` frontmatter name;
     // gstack skills by their dir name, which is what the skill map classifies.
-    const name = deft
+    const upstreamName = deft
       ? basename(dir).slice(DEFT_SKILL_PREFIX.length)
       : gstack
         ? dir
         : (frontmatter.name ?? basename(dir));
+    // PAN-7837 D-8: `stitch::react-components` is no skill name a harness accepts; its last part is.
+    const name = npmNames?.get(dir)
+      ?? (!deft && !gstack && upstreamName.includes('::') ? upstreamName.slice(upstreamName.lastIndexOf('::') + 2) : upstreamName);
+    const renamed = name !== upstreamName;
     if (!SKILL_NAME_PATTERN.test(name) || seen.has(name)) return;
     seen.add(name);
     const repoDir = prefix ? posix.join(prefix, dir) : dir;
@@ -743,6 +726,7 @@ export async function readPackManifest(
       description: frontmatter.description,
       optIn: optIn.has(name),
       ...(frontmatter.userInvoked ? { userInvoked: true } : {}),
+      ...(renamed ? { renamed: true as const } : {}),
     });
     includedDirs.push(dir);
     if (!gstack) executableDirs.push(dir);
@@ -778,13 +762,17 @@ export async function readPackManifest(
     ...(gstack ? { runtime: true } : {}),
     ...(lfsObjects > 0 ? { lfsObjects } : {}),
   };
+  const mcpServers: Record<string, PackMcpServer> = { ...mcp?.applied };
+  for (const [name, server] of Object.entries(opts.mcpServers ?? {})) {
+    mcpServers[name] = { type: 'http', url: server.url, headers: {} };
+  }
   const pluginName = typeof plugin?.['name'] === 'string' ? plugin['name'] : null;
   const manifest: PackManifest = {
     skills,
     capabilities,
-    license: await readLicense(base, plugin),
+    license: npm ? await snapshotLicense(base) : ((await readLicense(base, plugin)) ?? opts.licenseNote ?? null),
     pluginName,
-    ...(mcp && Object.keys(mcp.applied).length > 0 ? { mcpServers: mcp.applied } : {}),
+    ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
   };
   return gstack ? { ...manifest, excluded: gstack.excluded } : manifest;
 }

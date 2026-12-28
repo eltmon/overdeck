@@ -27,9 +27,9 @@ describe('MCP delegation tools (PAN-4938 W-DEL1)', () => {
     const answer = { workerId: 'agent-pan-1-worker-1', machine: { self: true }, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: 'agent-pan-1-worker-1' } } };
     const api = fakeApi({ 'POST /api/self/workers': { status: 200, json: answer } });
     const client = await connectClient(api, SCOPES, true);
-    const result = await callTool(client, 'delegate_task', { task: 'Run the suite.', model: 'opus', readOnly: true });
+    const result = await callTool(client, 'delegate_task', { task: 'Run the suite.', model: 'opus', readOnly: true, chrome: true });
     expect(resultJson(result)).toEqual(answer);
-    expect(api.calls).toEqual([{ method: 'POST', path: '/api/self/workers', body: { task: 'Run the suite.', model: 'opus', readOnly: true } }]);
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/self/workers', body: { task: 'Run the suite.', model: 'opus', readOnly: true, chrome: true } }]);
   });
 
   it('delegate_task needs a task before any request', async () => {

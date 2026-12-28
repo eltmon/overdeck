@@ -33,6 +33,7 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => {
     ...actual,
     resolveProjectFromIssue: resolveProjectFromIssueMock,
     resolveProjectFromIssueSync: resolveProjectFromIssueMock,
+    projectsForPrefix: () => [{ key: 'overdeck', config: { name: 'overdeck', path: '/tmp/overdeck' } }],
   };
 });
 

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  findProjectByTeam: vi.fn(),
+  issueProjectConfig: vi.fn(),
   exitCli: vi.fn(),
   spinnerFail: vi.fn(),
   spinnerSucceed: vi.fn(),
@@ -34,9 +34,10 @@ vi.mock('ora', () => ({
 
 vi.mock('../../../src/cli/exit.js', () => ({ exitCli: mocks.exitCli }));
 
+vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: mocks.issueProjectConfig }));
+vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null }));
 vi.mock('../../../src/lib/projects.js', () => ({
   extractTeamPrefix: (id: string) => id.split('-')[0]!.toUpperCase(),
-  findProjectByTeam: mocks.findProjectByTeam,
   getProjectSync: () => null,
   listProjectsSync: () => [],
   hasProjects: () => false,
@@ -106,7 +107,7 @@ function initRepo(path: string): void {
 
 function useWorkspaceCommand(script: string): void {
   write(repo, 'make-workspace.sh', script);
-  mocks.findProjectByTeam.mockReturnValue({
+  mocks.issueProjectConfig.mockReturnValue({
     name: 'Scripted',
     path: repo,
     workspace_command: 'sh make-workspace.sh',
@@ -138,7 +139,7 @@ describe('pan workspace create hides Overdeck sync output (PAN-7728)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.hideFailure = null;
-    mocks.findProjectByTeam.mockReturnValue(null);
+    mocks.issueProjectConfig.mockReturnValue(null);
     repo = mkdtempSync(join(scratch, 'repo-'));
   });
 

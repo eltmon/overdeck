@@ -40,6 +40,7 @@ import { promisify } from 'node:util';
 import { hostGitEnv } from '../git/folder-git.js';
 import { preparePrLocalBranch } from '../git/pr-branch-prepare.js';
 import { findBranchWorktree, pipelineBranchFor, prOutsidePipelineFix } from '../overdeck/pr-outside-pipeline.js';
+import { missingHomeForOutside } from '../issue-home.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
@@ -57,7 +58,7 @@ export interface AdoptablePr {
 }
 
 export type AdoptionRefusal =
-  | 'not-feature-branch' | 'head-unknown' | 'no-project' | 'polyrepo' | 'member-projects'
+  | 'not-feature-branch' | 'head-unknown' | 'no-project' | 'no-home' | 'polyrepo' | 'member-projects'
   | 'fetch-failed' | 'head-moved' | 'checked-out-elsewhere'
   | 'local-branch-diverged' | 'create-failed' | 'workspace-head-mismatch';
 
@@ -125,6 +126,8 @@ export function adoptionRefusalFix(reason: AdoptionRefusal, ctx: AdoptionFixCont
       return `The webhook did not carry the PR head commit. Run \`pan review request ${id}\`.`;
     case 'no-project':
       return `No project in projects.yaml owns ${id}. Add it, then run \`pan review request ${id}\`.`;
+    case 'no-home':
+      return `${ctx.detail} Then run \`pan review request ${id}\`.`;
     case 'not-feature-branch':
       return `Only ${branch} is reviewed by the pipeline; PR #${ctx.prNumber} is on ${ctx.headRef ?? 'another branch'}.`;
   }
@@ -230,7 +233,11 @@ export async function preflightPrAdoption(
   if (!headSha) return refuse('', 'head-unknown', `PR #${pr.number} has no head commit in the payload`);
 
   const project = resolveProject(issueId);
-  if (!project) return refuse('', 'no-project', `no project owns ${issueId}`);
+  if (!project) {
+    // The refusal is also a comment on the PR, so it uses the text for outside this machine.
+    const noHome = missingHomeForOutside(issueId);
+    return noHome ? refuse('', 'no-home', noHome.message) : refuse('', 'no-project', `no project owns ${issueId}`);
+  }
   const { projectPath } = project;
   const canonical = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
   const refuseJournaled = (...args: [AdoptionRefusal, string, Omit<AdoptionFixContext, 'issueId' | 'prNumber' | 'projectPath'>?]) =>

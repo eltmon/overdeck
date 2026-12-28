@@ -31,7 +31,7 @@ import { gitHubLocalState } from '../github-state/local-state.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { linkCreatedPullRequestToIssueConversations } from '../overdeck/conversation-pull-requests.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { settleOperatorPush, type SettleOperatorPushResult } from './operator-push-observe.js';
 import { readOperatorPushWait, type OperatorPushWait } from './operator-push-wait.js';
@@ -157,7 +157,7 @@ export async function tickOperatorPush(deps: OperatorPushTickDeps = {}): Promise
   const actions: string[] = [];
   let workspaces: Pick<WorkspaceRow, 'issueId' | 'path'>[];
   try {
-    workspaces = (deps.listWorkspaces ?? (() => listWorkspaces()))();
+    workspaces = (deps.listWorkspaces ?? listOurWorkspaces)();
   } catch (error) {
     log(`[operator-push] could not list workspaces: ${error instanceof Error ? error.message : String(error)}`);
     return actions;

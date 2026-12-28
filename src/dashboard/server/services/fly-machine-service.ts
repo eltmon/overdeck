@@ -58,7 +58,8 @@ import {
   provisionFlyMachine,
 } from '../../../lib/anywhere/fly/provision.js';
 import { loadConfig, type RemoteConfig } from '../../../lib/config.js';
-import { displayPath, remoteEnabledHint, configYamlSetsRemoteEnabled } from '../../../lib/remote-enabled.js';
+import { displayPath } from '../../../lib/projects/path-containment.js';
+import { remoteEnabledHint, configYamlSetsRemoteEnabled } from '../../../lib/remote-enabled.js';
 import { getGlobalConfigPath } from '../../../lib/config-yaml/load.js';
 import { getProviderForModel, UnknownModelError } from '../../../lib/providers.js';
 import { createFlyApiClient, flyTokenRejectedMessage, isFlyAuthError } from '../../../lib/remote/fly-api.js';

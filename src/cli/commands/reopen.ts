@@ -18,6 +18,8 @@ import { resolveTrackerType, isGitHubIssue, resolveGitHubIssue } from '../../lib
 import { reopenJiraIssueCommand } from './reopen-jira.js';
 import { githubIssueWriteRefusal } from '../../lib/tracker/github-issue-write.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
+import { displayPath } from '../../lib/projects/path-containment.js';
+import { userAccess } from '../../lib/user-access.js';
 
 export interface ReopenOptions {
   json?: boolean;
@@ -457,7 +459,7 @@ async function reopenLinearIssueCommand(id: string, options: ReopenOptions): Pro
     if (!apiKey) {
       spinner.fail('LINEAR_API_KEY not found');
       console.log('');
-      console.log(chalk.dim('Set it in ~/.overdeck.env:'));
+      console.log(chalk.dim(`Set it in ${displayPath(userAccess().envFile)}:`));
       console.log('  LINEAR_API_KEY=lin_api_xxxxx');
       return exitCli(1);
     }

@@ -5,7 +5,8 @@ import { renderPrompt } from './prompts.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { buildDeftWorkAgentPrompt } from '../deft/kickoff.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
-import { extractTeamPrefix, findProjectByPath, findProjectByTeam } from '../projects.js';
+import { issueProjectConfig } from '../issue-project-path.js';
+import { extractTeamPrefix, findProjectByPath } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
 import { inlinePlanPending } from '../planning/inline-plan.js';
@@ -197,7 +198,7 @@ function trackersToTry(issueId: string, trackersConfig: TrackersConfig | undefin
   if (owner === 'rally') return [() => createRallyTrackerForIssue(issueId)];
   if (owner === 'jira') {
     const prefix = extractTeamPrefix(issueId);
-    const project = prefix ? findProjectByTeam(prefix) : null;
+    const project = issueProjectConfig(issueId);
     if (prefix && project?.tracker === 'jira') return [() => createJiraTrackerForProject(prefix, project)];
   }
   if (!trackersConfig) return [];
@@ -582,8 +583,7 @@ function extractStitchDesigns(stateContent: string | null): string | null {
  * Generate polyrepo context section if applicable.
  */
 export function buildPolyrepoContext(issueId: string, workspacePath: string): string {
-  const teamPrefix = extractTeamPrefix(issueId);
-  const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+  const projectConfig = issueProjectConfig(issueId);
 
   if (
     !projectConfig?.workspace?.type ||

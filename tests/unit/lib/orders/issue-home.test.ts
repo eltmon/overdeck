@@ -108,6 +108,7 @@ function sources(): OrderIssueSources {
     ownerOf: () => LIBRARY,
     workProjectOf: (issueId) => (issueId.toUpperCase() === ISSUE ? DEPLOY : LIBRARY),
     workPlanDirOf: (issueId) => (issueId.toUpperCase() === ISSUE ? join(deployRoot, '.pan') : null),
+    homeStatusOf: () => ({ kind: 'unclaimed' }),
     trackerOf: () => ({ status: 'connected', tracker: 'github', project: LIBRARY }),
     lookupFailure: () => null,
   };

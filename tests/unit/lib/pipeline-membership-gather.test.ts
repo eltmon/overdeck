@@ -51,6 +51,7 @@ import {
 } from '../../../src/lib/pipeline-membership-gather.js';
 import { resolvePipelineMembership } from '../../../src/lib/pipeline-membership.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
+import { seedSharedPrefix } from '../../helpers/shared-prefix.js';
 import type { Issue } from '../../../src/lib/tracker/interface.js';
 import { currentGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
 import { JiraTracker } from '../../../src/lib/tracker/jira.js';
@@ -1835,5 +1836,25 @@ describe('gatherProjectLensSignals for a Rally project with only issue_prefixes 
   it('does not read issue_prefixes for a project on GitHub', async () => {
     await expect(gatherProjectLensSignals({ ...rallyProject, tracker: 'github' }, rallyDeps()))
       .rejects.toMatchObject({ reason: 'missing_issue_prefix' });
+  });
+});
+
+describe('a prefix that two projects share (PAN-7807)', () => {
+  it('gives each project the tickets at home in it, and no project a homeless one', async () => {
+    const config = { tracker: 'jira' as const, issue_prefix: 'ACME' };
+    // A default issue_routing entry gives the monolith's tickets another folder; they stay its tickets.
+    const routing = [{ default: true, path: '/nowhere/monolith/app' }];
+    const cleanup = seedSharedPrefix({ monolith: { ...config, issue_routing: routing }, 'shared-lib': config }, { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' });
+    try {
+      const mocked = deps();
+      mocked.listTrackerIssues = vi.fn(async () => ['ACME-3', 'ACME-6', 'ACME-7'].map((issueId) => ({ issueId, state: 'open' as const, labels: [] })));
+      mocked.listSpecIssueIds = vi.fn(async () => ['ACME-3']);
+      mocked.run = vi.fn().mockImplementation(async (_command, args, cwd) => (args[0] === 'rev-parse' ? cwd : ''));
+      const ids = async (key: string) => (await gatherProjectLensSignals({ name: key, path: `/nowhere/${key}`, ...config }, mocked)).map((signal) => signal.issueId);
+      expect(await ids('monolith')).toEqual(['ACME-3']);
+      expect(await ids('shared-lib')).toEqual(['ACME-6']);
+    } finally {
+      cleanup();
+    }
   });
 });

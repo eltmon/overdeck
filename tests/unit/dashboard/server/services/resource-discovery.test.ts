@@ -1406,3 +1406,24 @@ describe('resource-discovery epic progress (PAN-6922)', () => {
     expect(issue?.epic).toBeUndefined();
   });
 });
+
+describe('a prefix that two projects share (PAN-7807)', () => {
+  it('lists a ticket in its home only, and a homeless one in none', async () => {
+    const monolith = { name: 'monolith', path: '/tmp/monolith', issue_prefix: 'ACME', github_repo: 'acme/monolith' };
+    const sharedLib = { name: 'shared-lib', path: '/tmp/shared-lib', issue_prefix: 'ACME', github_repo: 'acme/shared-lib' };
+    mocks.listProjectsSync.mockReturnValue([{ key: 'monolith', config: monolith }, { key: 'shared-lib', config: sharedLib }]);
+    mocks.resolveProjectFromIssueSync.mockImplementation((id: string) => (id === 'ACME-3'
+      ? { projectKey: 'monolith', projectName: 'monolith', projectPath: monolith.path } : null));
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-acme-3', 'agent-acme-7']));
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('ACME-3'), membership('ACME-7')]);
+    // shared-lib has a branch of the ticket, as a member repository does.
+    mocks.execFile.mockImplementation((_command: string, _args: string[], options: { cwd?: string }, callback: (error: Error | null, result?: { stdout: string }) => void) => {
+      callback(null, { stdout: options?.cwd === sharedLib.path ? 'feature/acme-3\n' : '' });
+    });
+
+    await refreshResourceAllocatedProjects([sharedLib]);
+    expect((await getCachedResourceAllocatedIssues()).filter((issue) => issue.projectName === 'shared-lib')).toEqual([]);
+    await refreshResourceAllocatedProjects([monolith]);
+    expect((await getCachedResourceAllocatedIssues()).map((issue) => [issue.issueId, issue.projectName])).toEqual([['ACME-3', 'monolith']]);
+  });
+});

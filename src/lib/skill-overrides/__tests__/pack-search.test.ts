@@ -35,6 +35,10 @@ const LISTING: AvailablePackListing = {
       addCommand: 'pan skills pack add --group video',
     },
   ],
+  notes: [
+    { names: ['tailwind', 'tailwindcss'], text: 'No Tailwind pack yet.' },
+    { names: ['radix', 'radix-ui'], text: 'No Radix pack yet.' },
+  ],
 };
 
 const CAPABILITIES = {
@@ -96,7 +100,7 @@ const IMPECCABLE: AvailablePack = {
   groups: [],
 };
 
-const CUSTOM_LISTING: AvailablePackListing = { packs: [...LISTING.packs, IMPECCABLE], groups: LISTING.groups };
+const CUSTOM_LISTING: AvailablePackListing = { packs: [...LISTING.packs, IMPECCABLE], groups: LISTING.groups, notes: LISTING.notes };
 
 const CUSTOM_CATALOG: PackCatalogEntry[] = [
   ...CATALOG,
@@ -154,7 +158,19 @@ describe('searchAvailablePacks (PAN-6152 D-5)', () => {
   });
 
   it('returns nothing for a needle that matches nothing', () => {
-    expect(searchAvailablePacks(LISTING, CATALOG, 'zzz')).toEqual({ packs: [], groups: [] });
+    expect(searchAvailablePacks(LISTING, CATALOG, 'zzz')).toEqual({ packs: [], groups: [], notes: [] });
+  });
+});
+
+describe('searchAvailablePacks notes (PAN-7837)', () => {
+  it('returns the note whose names contain the query, and no pack', () => {
+    const result = searchAvailablePacks(LISTING, CATALOG, ' TailwindCSS ');
+    expect(result).toEqual({ packs: [], groups: [], notes: [LISTING.notes[0]] });
+    expect(searchAvailablePacks(LISTING, CATALOG, 'radix-ui').notes).toEqual([LISTING.notes[1]]);
+  });
+
+  it('returns no note for a query that finds a pack', () => {
+    expect(searchAvailablePacks(LISTING, CATALOG, 'poteto').notes).toEqual([]);
   });
 });
 

@@ -82,7 +82,7 @@ export async function releaseHeldCodeRabbitFeedback(now = Date.now(), deps: Rele
   const log = deps.log ?? console.warn;
   let workspaces: Workspace[];
   try {
-    const list = deps.listWorkspaces ?? (await import('../workspaces/resolver.js')).listWorkspaces;
+    const list = deps.listWorkspaces ?? (await import('../workspaces/ours.js')).listOurWorkspaces;
     workspaces = list();
   } catch (err) {
     log(`[coderabbit-held-release] Could not list workspaces: ${String(err)}`);

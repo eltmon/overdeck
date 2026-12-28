@@ -13,6 +13,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadySetUnavailableError } from '../../../../lib/overdeck/ready-set.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 
 const projectsMocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
@@ -525,6 +526,16 @@ describe('PAN-1696 merge-train-routes', () => {
         projectRoot: '/repos/myn',
       });
       expect(uatTrainMocks.runUatTrainReconcileAllProjects).not.toHaveBeenCalled();
+    });
+
+    it("refuses the project of another dashboard (PAN-7850)", async () => {
+      const restore = usersHomeInUse('projects:\n  same:\n    name: Same\n    path: /repos/myn\n');
+      try {
+        expect(await postMergeTrainAssemblePayload({ project: 'myn' })).toEqual({ status: 409, body: { refused: true, error: expect.stringContaining('only looks at myn') } });
+      } finally {
+        restore();
+      }
+      expect(uatTrainMocks.runUatTrainReconcile).not.toHaveBeenCalled();
     });
 
     it('assembles every enabled project when given no project key', async () => {

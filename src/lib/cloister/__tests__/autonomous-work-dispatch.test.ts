@@ -47,6 +47,7 @@ const gatherDeps = () => ({
   getIssues: mocks.getIssues,
   findPlannedState: mocks.findPlannedState,
   pickupConstraint: mocks.pickupConstraint,
+  homeStatus: () => ({ kind: 'unclaimed' as const }),
 });
 
 function input(overrides: Partial<AutonomousWorkDispatchInput> = {}): AutonomousWorkDispatchInput {
@@ -306,5 +307,23 @@ describe('pickup constraints in the work-dispatch gate (PAN-6395)', () => {
     mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', labels: [READY_LABEL, PARKED_LABEL] }]);
     await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
     expect(mocks.pickupConstraint).not.toHaveBeenCalled();
+  });
+});
+
+describe('a ticket without a home project (PAN-7807)', () => {
+  it('order-book-homes.ac5: gives home-unresolved with the text that names the sharers', async () => {
+    const message = 'ACME-3 has no home project. The prefix ACME is shared by analytics and monolith.';
+    mocks.getIssues.mockReturnValue([{ identifier: 'ACME-3', labels: [READY_LABEL, RELEASED_LABEL] }]);
+    mocks.resolveProjectFromIssueSync.mockReturnValue(null);
+
+    const gathered = await gatherAutonomousWorkDispatchInput('ACME-3', {
+      ...gatherDeps(),
+      homeStatus: (issueId) => ({ kind: 'missing', prefix: issueId.split('-')[0]!, sharers: [{ key: 'analytics', name: 'Analytics' }, { key: 'monolith', name: 'Monolith' }], message }),
+    });
+
+    const decision = decideAutonomousWorkDispatch(gathered);
+    expect(decision).toMatchObject({ allow: false, code: 'home-unresolved' });
+    expect(decision.allow === false && decision.reason).toContain('shared by analytics and monolith');
+    expect(mocks.findPlannedState).not.toHaveBeenCalled();
   });
 });

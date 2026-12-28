@@ -312,7 +312,7 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - **`shims: true`**: Auto-injects `createRequire`, `__filename`, `__dirname`
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages
 - **`deps.neverBundle`**: Native bindings (`node-pty`, `ssh2`) and Bun-specific modules (`bun:*`)
-- **`clean: false`**: Preserves `dist/dashboard/public/` (frontend build output)
+- **`clean: false`**: Preserves `dist/dashboard/public/` (frontend build output). After a good build, `scripts/old-server-output.mjs` removes the `.js` and `.js.map` files of older builds right in `dist/dashboard/` (PAN-7810). While a dashboard runs from that folder, it removes nothing and says so, because the dashboard loads some of its files later
 - **Code-split**: Rolldown produces multiple chunks (entry + shared modules)
 
 **Contracts** — `packages/contracts/tsdown.config.ts`

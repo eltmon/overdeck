@@ -31,7 +31,7 @@ import { CodexAuthCheckError } from '../../../../lib/codex-auth.js';
 import { codexSubscriptionSpawnBlock } from '../../../../lib/codex/subscription-spawn-gate.js';
 import { canUseHarness } from '../../../../lib/harness-policy.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
-import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
 import { hideStartGateSyncOutput, readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
@@ -39,7 +39,6 @@ import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/type
 import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../lib/remote/workspace-metadata.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { ProviderHealthError, validateProviderHealth } from '../../../../lib/provider-health.js';
-import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { bookStartRefusal } from '../../../../lib/orders/release-prereqs.js';
 import { isGeneratedGitHookPath, isOverdeckWorkspaceRuntimePath, parsePorcelainStatusEntries } from '../../../../lib/state-plane.js';
 import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-paths.js';
@@ -72,7 +71,6 @@ import {
   type SpawnGuardrailAcknowledgement,
   type SpawnGuardrailDecision,
   getIssueDataService,
-  getProjectPath,
   invalidateAgentsCache,
   parseAgentEffortOverride,
   resolveRequestedStartedBy,
@@ -81,7 +79,7 @@ import {
   updateRegistryForAgentStart,
   type AgentStartGateDecision,
 } from './shared.js';
-import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn } from './spawn-helpers.js';
+import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn, projectForStart } from './spawn-helpers.js';
 import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -238,7 +236,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const eventStore = yield* EventStoreService;
     const lifecycle = yield* IssueLifecycle;
     const readModel = yield* ReadModelService;
-    const { issueId, projectId } = body as any;
+    const { issueId } = body as any;
     const internalRequest = input.internalRequest;
     let startedBy: string;
     try { startedBy = input.startedBy ?? resolveRequestedStartedBy((body as any).startedBy, internalRequest); }
@@ -290,6 +288,11 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         { status: 422 },
       );
     }
+
+    // PAN-7807: a ticket of a shared prefix starts only in the project that somebody chose for it.
+    const project = projectForStart(parsedIssueId.raw);
+    if ('error' in project) return jsonResponse({ error: project.error, issueId }, { status: 409 });
+    const { projectPath, projectConfig } = project;
 
     const hostOverrideConfirmation = buildHostOverrideConfirmation(String(issueId));
     const confirmedHostOverride = requestedHostOverride && (body as any).hostOverrideConfirmation === hostOverrideConfirmation;
@@ -351,10 +354,6 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       return jsonResponse({ error: `Remote workspaces are not enabled for ${issueId}: run pan admin remote setup, or start it locally with pan start ${issueId} --local` }, { status: 422 });
     }
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const resolvedProject = resolveProjectFromIssueSync(String(issueId));
-    const projectConfig = resolvedProject ? getProjectSync(resolvedProject.projectKey) : null;
-    const projectPath = projectConfig?.path ?? getProjectPath(projectId, issuePrefix);
     // PAN-6944: the book that holds the issue must release it (prerequisites, release waits, pause); no override.
     { const bookRefusal = yield* Effect.promise(() => bookStartRefusal(String(issueId))); if (bookRefusal) return jsonResponse({ error: bookRefusal, issueId }, { status: 409 }); }
 

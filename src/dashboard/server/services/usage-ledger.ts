@@ -7,7 +7,7 @@
  * from byte 0, then only the bytes appended since the previous call, with
  * async 1 MiB chunked reads (NFR-1, NFR-2). A changed inode or a file shorter
  * than the last offset (rotation, `pan cost deduplicate`) drops every row and
- * rescans. A trailing partial line is carried until its newline arrives.
+ * rescans, and so does a correction in place (PAN-7841). A trailing partial line is carried until its newline arrives.
  * Concurrent callers share one in-flight read.
  *
  * The rows are kept over a restart in `usage-ledger.json` beside the archive
@@ -38,6 +38,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open as openFile, readFile, rename, rm, stat as statFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { doubleCountedMark, markedSize } from '../../../lib/costs/double-counted-file.js';
 import { getEventsFilePath } from '../../../lib/costs/events.js';
 import { localDayStartIso } from '../../../lib/costs/request-digest.js';
 
@@ -97,6 +98,8 @@ interface KeptLedger {
   offset: number;
   /** Hash of the archive's last bytes before `offset`. */
   before: string;
+  /** `doubleCountedMark` of the archive that was read; absent in files from before PAN-7841. */
+  doubleCounted?: string;
   timeZone: string;
   retainMs: number;
   oldest: number | null;
@@ -143,6 +146,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
   const rowMap = new Map<string, LedgerRow>();
   let offset = 0;
   let inode: number | null = null;
+  let doubleCounted = '';
   let carry: Buffer = Buffer.alloc(0);
   let oldest: number | null = null;
   let scanningFromStart = false;
@@ -276,19 +280,26 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       await handle.close();
     }
   };
+  const markOf = (kept: KeptLedger) => kept.doubleCounted ?? '';
   const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  /** Take the kept rows over when they fit this archive. A missing or broken file only means a full read. */
-  const loadKept = async (path: string, info: { ino: number; size: number }): Promise<void> => {
+  /**
+   * Take the kept rows over when they fit this archive. A missing or broken file only means a full read.
+   *
+   * `since` is for rows that the worker has just read: a correction may have gone on meanwhile, so a mark from then on is
+   * good enough. It stays with the rows, and the next catchUp begins again, in the worker and not here (PAN-7841).
+   */
+  const loadKept = async (path: string, info: { ino: number; size: number }, since?: string): Promise<void> => {
     if (!deps.keptFile) return;
     try {
       const kept = JSON.parse(await readFile(deps.keptFile, 'utf8')) as KeptLedger;
       if (kept.version !== 2 || kept.inode !== info.ino || !(kept.offset > 0) || kept.offset > info.size
-        || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
+        || !(markOf(kept) === doubleCounted || (since !== undefined && markedSize(markOf(kept)) >= markedSize(since))) || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
         || kept.before !== await hashBefore(path, kept.offset)) return;
       for (const [key, row] of kept.rows) rowMap.set(key, row);
       offset = kept.offset;
       oldest = kept.oldest;
+      doubleCounted = markOf(kept);
       keptAt = now();
     } catch {
       reset();
@@ -302,7 +313,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
     try {
       const end = offset - carry.length;
       const before = await hashBefore(path, end);
-      const kept: KeptLedger = { version: 2, inode: ino, offset: end, before, timeZone: timeZone(), retainMs, oldest, rows: [...rowMap] };
+      const kept: KeptLedger = { version: 2, inode: ino, offset: end, before, doubleCounted, timeZone: timeZone(), retainMs, oldest, rows: [...rowMap] };
       await writeFile(temporary, JSON.stringify(kept), { mode: 0o600 });
       await rename(temporary, deps.keptFile);
     } catch (error) {
@@ -321,15 +332,21 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       inode = null;
       return;
     }
-    if (inode !== null && (info.ino !== inode || info.size < offset)) reset();
+    const mark = await doubleCountedMark(path);
+    if (inode !== null && (info.ino !== inode || info.size < offset || mark !== doubleCounted)) reset();
+    doubleCounted = mark;
     if (offset === 0) {
       await loadKept(path, info);
       if (deps.rebuild && info.size - offset > REBUILD_BYTES) {
         // When the worker fails, the lines are read here, as before.
-        await deps.rebuild().catch((error: unknown) => console.warn('[usage-ledger] rebuild failed:', error instanceof Error ? error.message : String(error)));
+        const rebuilt = await deps.rebuild().then(() => true, (error: unknown) => {
+          console.warn('[usage-ledger] rebuild failed:', error instanceof Error ? error.message : String(error));
+          return false;
+        });
         reset();
         info = await stat(path);
-        await loadKept(path, info);
+        doubleCounted = await doubleCountedMark(path);
+        await loadKept(path, info, rebuilt ? mark : undefined);
       }
     }
     inode = info.ino;

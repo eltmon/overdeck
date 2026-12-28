@@ -22,11 +22,12 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
-import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
+import { issueProjectConfig, issueProjectPath } from '../../../../lib/issue-project-path.js';
 import {
   resolveProjectFromIssueSync,
   getProjectSync,
-  findProjectByTeam,
 } from '../../../../lib/projects.js';
 import { loadWorkspaceMetadata } from '../../../../lib/remote/workspace-metadata.js';
 import {
@@ -57,7 +58,6 @@ import type { ChangedFile } from '../../../../lib/cloister/review-context.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
-  getProjectPath,
   getWorkspaceInfoForIssue,
   getContainerStatusAsync,
   getPendingOperation,
@@ -437,8 +437,6 @@ const getWorkspaceRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
     const issueLower = issueId.toLowerCase();
 
     const workspaceInfo = getWorkspaceInfoForIssue(issueId);
@@ -458,9 +456,10 @@ const getWorkspaceRoute = HttpRouter.add(
         }
 
         const workspaceName = `feature-${issueLower}`;
-        const workspacePath = join(projectPath, 'workspaces', workspaceName);
+        const projectPath = issueProjectPath(issueId);
+        const workspacePath = projectPath ? join(projectPath, 'workspaces', workspaceName) : null;
 
-        if (!existsSync(workspacePath)) {
+        if (!projectPath || !workspacePath || !existsSync(workspacePath)) {
           return jsonResponse({ exists: false, issueId });
         }
 
@@ -491,7 +490,7 @@ const getWorkspaceRoute = HttpRouter.add(
           });
         }
 
-        const projectConfig = findProjectByTeam(issuePrefix);
+        const projectConfig = issueProjectConfig(issueId);
         const dnsDomain = projectConfig?.workspace?.dns?.domain || 'localhost';
         const featureFolder = `feature-${issueLower}`;
 
@@ -722,14 +721,13 @@ const postWorkspacesRoute = HttpRouter.add(
   '/api/workspaces',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
-    const { issueId, projectId } = body as { issueId?: string; projectId?: string };
+    const { issueId } = body as { issueId?: string };
 
     if (!issueId) {
       return jsonResponse({ error: 'issueId required' }, { status: 400 });
     }
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(projectId, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const activityId = spawnPanCommand(
       ['workspace', 'create', issueId],
       `Create workspace for ${issueId}`,
@@ -752,10 +750,9 @@ const getWorkspacePlanRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = issueProjectPath(issueId);
 
-    const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
+    const plan = projectPath ? yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId)) : null;
     if (!plan) {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
@@ -785,8 +782,7 @@ const getWorkspaceUatContextRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
 
-    const issuePrefix = parsed.prefix ?? extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const { parsedIssueId, workspacePath } = getWorkspacePathForIssue(projectPath, issueId);
 
     const plan = yield* Effect.promise(() => readIssuePlan(projectPath, parsedIssueId).catch(() => null));
@@ -828,8 +824,7 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
       return jsonResponse({ error: 'Invalid inspection policy' }, { status: 400 });
     }
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
     // A plan that is only on the remote default branch cannot be written.
     if (!plan || plan.readFrom === 'origin') {

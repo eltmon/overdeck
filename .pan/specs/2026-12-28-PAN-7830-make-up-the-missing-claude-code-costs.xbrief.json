@@ -1,0 +1,411 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:53:24Z",
+    "author": "overdeck/0.102.1",
+    "description": "Plan for PAN-7830: missing Claude Code costs are made up once"
+  },
+  "plan": {
+    "id": "pan-7830",
+    "title": "Make up the missing Claude Code costs of installs since 0.97.0 by itself, once",
+    "status": "running",
+    "uid": "0549287a-0d20-46a7-a63b-72d641b00471",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T19:53:24Z",
+    "updated": "2026-12-28T19:53:24Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7830",
+        "label": "PAN-7830",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7828",
+        "label": "PAN-7828, the cause",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs",
+      "hooks"
+    ],
+    "narratives": {
+      "Problem": "Installs from npm since 0.97.0 recorded no cost of Claude Code sessions (PAN-7828). The transcripts still have the figures, for 30 days by default. The correction of PAN-7459 skips a session without any row.",
+      "Proposal": "A second background step of the cost sweep finds the sessions that Overdeck itself registered since 0.97.0 and that have no figure at all, reads their transcripts and stores each request once, also beside the recorder. It ends for good when nothing is left. The cost view says it once.",
+      "NonGoals": "- Sessions that Overdeck does not know stay out; `pan cost backfill --write` is for them.\n- Rows that the recorder already wrote with a wrong day are not changed.\n- The account of the added costs stays unknown: no transcript names it.\n- No setting, no flag, no new route.\n- recordAll and the other sweeps keep their way of writing.\n- Transcripts that Claude Code has deleted cannot be made up."
+    },
+    "metadata": {
+      "sizeJustification": "One result for the user: the missing figures are there, on the right day and once. Choosing, writing and the step only hold that together; the notice is ordered with it."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "write",
+        "title": "A write that cannot store a request twice beside the recorder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/overdeck/__tests__/cost-batch-once.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-batch-once.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New recordCostEventsOnce(db, archivePath, events, pacer): in one BEGIN IMMEDIATE for at most 200 events it leaves out what cost_events has, appends the rest to the archive (appendCostArchiveEvents, its key index is brought up to date before the lock is taken), inserts the rows and commits. The recorder's insert waits for the lock (busy timeout 5 s) and then finds the row. When it dies after the archive and before the commit, the next run finds the archive key and only adds the row. The path of recordAll stays as it is."
+        },
+        "items": [
+          {
+            "id": "write.ac1",
+            "title": "Given the same events two times, when they are recorded, then the archive and cost_events have each request once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac2",
+            "title": "Given a stop between the archive and the commit, when it runs again, then both stores have each request once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "write.ac3",
+            "title": "Given an event without a request id, when it is recorded, then it is refused with an error, because nothing could say later whether it is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "choose",
+        "title": "It finds the sessions of Overdeck that have no figure, and no others",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "src/lib/costs/claude-cost-makeup.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/claude-cost-makeup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-cost-makeup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The part of makeUpClaudeCosts that chooses. Known sessions: the session index of every agent folder (buildSessionIndex gets the time of the entry) and conversation_files, both only when registered from 2026-12-19, the day of 0.97.0, until the first run on this machine: a later session has its recorder. Of these only sessions without a row in cost_events (memory-extraction rows do not count, as in the correction). It looks only for the transcripts of these ids and of their subagents, never through all files. The oldest registration goes first, because its transcript is deleted first and a fork repeats the requests of its parent."
+        },
+        "items": [
+          {
+            "id": "choose.ac1",
+            "title": "Given a session in the agent index or in conversation_files since 2026-12-19 without a row, when it chooses, then it gives its transcript and those of its subagents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose.ac2",
+            "title": "Given a session that Overdeck does not know, one registered before 2026-12-19 or after the first run, and one with a row, when it chooses, then none of them is in it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose.ac3",
+            "title": "Given a transcript that changed less than an hour ago, when it chooses, then it is kept for a later run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "makeup",
+        "title": "These sessions get their figures from the transcripts, once per machine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "src/lib/costs/claude-cost-makeup.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/claude-cost-makeup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-cost-makeup.test.ts src/lib/costs/__tests__/claude-cost-correction.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New makeUpClaudeCosts({maxMs, now}) in the database worker. It ends at once when app_settings has claude_cost_makeup with done. It reads the chosen transcripts, one after the other. Per file reconcileClaudeTranscriptFile with the context of `pan cost backfill` (issue and agent from the agent folder or the conversation) and recordCostEventsOnce. After maxMs the rest waits for the next turn. app_settings keeps the first run, the sessions that were started and not finished (they have rows and would not be chosen again), the earliest day, the number and the sum of what was added; done is set only when no session is left, waiting or failed."
+        },
+        "items": [
+          {
+            "id": "makeup.ac1",
+            "title": "Given a chosen session, when it runs, then every request of its transcript and its subagents is stored with issue, agent, own time and the price of today's recorder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "makeup.ac2",
+            "title": "Given a finished run, when it runs again, also after the marker is taken away, then nothing is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "makeup.ac3",
+            "title": "Given the real recorder working on the same transcript at the same time, when both end, then the archive, cost_events and the usage ledger count each request once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "makeup.ac4",
+            "title": "Given maxMs is over after the first session, or a stop in the middle of one, when it runs again, then every session is complete and each request is there once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "makeup.ac5",
+            "title": "Given a transcript that is kept for later or cannot be read, when it runs, then done is not set, the others are added, and a later run takes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service",
+        "title": "It runs in the background after the start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "src/dashboard/server/services/__tests__/dashboard-db-task-worker-boot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New source claude-makeup of the job costReconcileSweep, on the lane for long jobs. The service calls it after the correction in a full sweep (start and each hour), at most 30 s in each turn, and in the next turns of 5 minutes while sessions are left. When it is done it is not called again in this server. Nobody waits for it. An error is logged and does not stop the other sweeps."
+        },
+        "items": [
+          {
+            "id": "service.ac1",
+            "title": "Given sessions are left, when the next turn comes, then it goes on, also when that turn is no full sweep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac2",
+            "title": "Given it said done, when further turns come, then it is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac3",
+            "title": "Given it fails, when the turn ends, then the other sweeps have run and the error is in the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notice",
+        "title": "The cost view says it once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "src/dashboard/server/services/cost-summary.ts",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/MadeUpNotice.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/MadeUpNotice.test.tsx",
+            "src/dashboard/server/services/__tests__/cost-summary.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-summary.test.ts",
+            "npx vitest run --root src/dashboard/frontend src/components/usage/spend/__tests__/MadeUpNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "GET /api/costs/summary, which the view loads already, gets madeUpSince (the earliest day, or null when nothing was added). The cost view shows 'Costs since <date> were added afterwards' in the style of its other notice, with a button that closes it. The browser remembers that, as the banner for the HTTPS address does. No new route."
+        },
+        "items": [
+          {
+            "id": "notice.ac1",
+            "title": "Given costs were added, when the cost view opens, then it says since which day; given nothing was added, then it says nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac2",
+            "title": "Given a person closed it, when the view opens again in that browser, then it is not there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documents and the note",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:53:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7830",
+          "files_scope": [
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7830.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "features/costs.mdx: what is added by itself, for which sessions, and `pan cost backfill --write` for the rest. docs/DASHBOARD-ARCHITECTURE.md: the step in the cost sweep. changelog.d/pan-7830.md for users, with the command."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the release note, when a person reads it, then it says what comes back by itself, what does not (other sessions, deleted transcripts, the account) and the command for the rest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/costs.mdx, when a person reads how costs are counted, then the making-up is there with the line that the cost view shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "choose",
+        "to": "makeup",
+        "type": "blocks"
+      },
+      {
+        "from": "write",
+        "to": "makeup",
+        "type": "blocks"
+      },
+      {
+        "from": "makeup",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "makeup",
+        "to": "notice",
+        "type": "blocks"
+      },
+      {
+        "from": "service",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "notice",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -10,6 +10,8 @@
 
 import type { CanonicalState } from '../../core/state-mapping.js';
 import { loadConfigNoMigration } from '../config-yaml.js';
+import { displayPath } from '../projects/path-containment.js';
+import { userAccess } from '../user-access.js';
 import { TrackerAuthError } from './interface.js';
 import { canonicalJiraSite, jiraBindingsSnapshot, type JiraBindings } from './jira-bindings.js';
 
@@ -47,7 +49,7 @@ export const JIRA_RECONNECT_FIX = 'Reconnect Jira under Settings → Tracker Key
 
 /** The fix to show when Jira credentials are missing or rejected. */
 export function jiraCredentialFix(): string {
-  return 'Jira Cloud: choose Connect Jira under Settings → Tracker Keys. If it is not offered there, set JIRA_API_TOKEN, JIRA_EMAIL and JIRA_BASE_URL in ~/.overdeck.env, or fill the Jira rows. '
+  return `Jira Cloud: choose Connect Jira under Settings → Tracker Keys. If it is not offered there, set JIRA_API_TOKEN, JIRA_EMAIL and JIRA_BASE_URL in ${displayPath(userAccess().envFile)}, or fill the Jira rows. `
     + 'Jira Data Center: set JIRA_API_TOKEN to a personal access token and JIRA_BASE_URL the same way.';
 }
 

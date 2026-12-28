@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DomainEvent } from '@overdeck/contracts';
 
 import type { StoredEvent } from '../event-store.js';
-import { validateBroadcastDomainEvent } from '../ws-rpc-event-filter.js';
+import { issueBelongsToProject, validateBroadcastDomainEvent } from '../ws-rpc-event-filter.js';
+import { seedSharedPrefix } from '../../../../tests/helpers/shared-prefix.js';
 
 function stored(type: string, sequence = 1): StoredEvent {
   return { type, sequence, timestamp: '2026-12-12T00:00:00.000Z', payload: { agentId: 'agent-pan-1' } } as StoredEvent;
@@ -94,5 +95,20 @@ describe('validateBroadcastDomainEvent', () => {
     expect(result).not.toBeNull();
     expect(result).toMatchObject({ payload: { details: { targetId: 'python3' } } });
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('issueBelongsToProject (PAN-7807)', () => {
+  it('gives a ticket of a shared prefix to its home only, and names projects by key or name', () => {
+    const cleanup = seedSharedPrefix({ monolith: { issue_prefix: 'ACME', name: 'Monolith' }, 'shared-lib': { issue_prefix: 'ACME' }, solo: { issue_prefixes: ['US', 'DE'] }, plain: {} }, { 'ACME-3': 'monolith' });
+    try {
+      const of = (issue: string) => ['monolith', 'Monolith', 'shared-lib', 'solo', 'plain'].filter((project) => issueBelongsToProject(issue, project));
+      expect(of('ACME-3')).toEqual(['monolith', 'Monolith']);
+      expect(of('ACME-7')).toEqual([]);
+      expect(of('US100')).toEqual(['solo']);
+      expect(of('PLAIN-1')).toEqual(['plain']);
+    } finally {
+      cleanup();
+    }
   });
 });

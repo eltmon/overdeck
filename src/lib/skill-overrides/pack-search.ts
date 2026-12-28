@@ -12,6 +12,7 @@
  * - A not-added or uncached pack has no manifest, so it is returned only on a metadata match, with
  *   `skills: []`.
  * - A group is returned when its name contains the needle or any member pack was returned.
+ * - A note ("no pack yet") is returned when one of its names contains the needle, as an alias would.
  */
 import { packMetadataMatches, packSearchNeedle } from '@overdeck/contracts';
 import type { AvailablePack, AvailablePackListing } from '../skill-packs/known.js';
@@ -52,5 +53,6 @@ export function searchAvailablePacks(
   const groups = listing.groups.filter(
     (group) => (needle && group.name.toLowerCase().includes(needle)) || group.packs.some((id) => returned.has(id)),
   );
-  return { packs, groups };
+  const notes = listing.notes.filter((note) => packMetadataMatches({ id: '', aliases: note.names }, needle));
+  return { packs, groups, notes };
 }

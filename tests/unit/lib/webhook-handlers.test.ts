@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { eventually } from '../../helpers/eventually.js';
+import { usersHomeInUse } from '../../helpers/users-home.js';
 import { currentGitHubEvent } from '../../../src/lib/github-quota/event.js';
 import {
   getRequestReviewStarter,
@@ -79,7 +80,7 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
 
 vi.mock('../../../src/lib/projects.js', () => ({
   listProjectsAsync: async () => [],
-  resolveProjectFromIssueSync: () => ({ projectKey: 'test-project', projectPath: '/tmp/test-project' }),
+  resolveProjectFromIssueSync: (id: string) => (id.startsWith('ACME-') ? null : { projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
     key: 'test-project',
     config: {
@@ -89,6 +90,10 @@ vi.mock('../../../src/lib/projects.js', () => ({
       workspace: { default_branch: 'main' },
     },
   }],
+}));
+
+vi.mock('../../../src/lib/issue-home.js', () => ({
+  missingHomeForOutside: (id: string) => ({ message: `${id} has no home project. The prefix ACME is shared by monolith and analytics.` }),
 }));
 
 vi.mock('../../../src/dashboard/server/services/project-resource-refresh-queue.js', () => ({
@@ -524,6 +529,18 @@ describe('handlePullRequest', () => {
       '/tmp/test-project',
       'feature/pan-123',
     );
+  });
+
+  it('says why it does nothing after the merge for a ticket without a home (PAN-7807)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await handlePullRequest(makePayload({
+      action: 'closed',
+      pull_request: { number: 9, head: { ref: 'feature/acme-3', sha: 'abc', repo: OWN_REPO }, state: 'closed', merged: true },
+    }));
+
+    expect(mockPostMergeLifecycle).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ACME-3 has no home project. The prefix ACME is shared by monolith and analytics.'));
+    warn.mockRestore();
   });
 
   it('does not fire postMergeLifecycle for a PR closed without merging', async () => {
@@ -1206,5 +1223,44 @@ describe('webhook fire filters: no PR and no issue branch never fire the coalesc
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(
       'test-owner/test-repo', ['PAN-7'], 'check_suite:completed', 'pr-status',
     );
+  });
+});
+
+describe("events on another dashboard's project (PAN-7850)", () => {
+  const startReview = vi.fn(async () => ({ started: false as const, reason: 'no-workspace' as const }));
+  let restore: () => void;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    registerRequestReviewStarter(startReview);
+    restore = usersHomeInUse();
+  });
+  afterEach(() => {
+    restore();
+    registerRequestReviewStarter(null);
+  });
+
+  it('starts no review, adopts nothing, tells no pull request, and cleans up nothing after a merge', async () => {
+    const head = (ref: string) => ({ ref, sha: 'abc', repo: OWN_REPO });
+    await handlePullRequest(makePayload({ action: 'opened', pull_request: { number: 9, head: head('feature/pan-123'), draft: false } }));
+    await handlePullRequest(makePayload({ action: 'opened', pull_request: { number: 10, head: head('feature/pan-123-part-2'), draft: false } }));
+    await handlePullRequest(makePayload({ action: 'closed', pull_request: { number: 9, head: head('feature/pan-123'), state: 'closed', merged: true } }));
+    await handlePullRequest(makePayload({ action: 'closed', pull_request: { number: 10, head: head('feature/pan-123-part-2'), state: 'closed', merged: true } }));
+    await new Promise((resolve) => { setImmediate(resolve); });
+
+    for (const act of [startReview, mockAdopt, mockOwnPrWaits, mockHandleOutsidePr, mockStartNextFollowUp, mockPostMergeLifecycle]) expect(act).not.toHaveBeenCalled();
+    // What this dashboard shows is still refreshed.
+    expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
+    expect(mockRefreshIssuePullRequestStateNow).toHaveBeenCalled();
+  });
+
+  it('relays no CI failure and no review remark', async () => {
+    const pr = { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } };
+    await handleCheckSuite(makePayload({ action: 'completed', check_suite: { conclusion: 'failure', head_sha: 'abc', pull_requests: [pr] } }));
+    await handleCheckRun(makePayload({ action: 'completed', check_run: { name: 'test', conclusion: 'failure', head_sha: 'abc', pull_requests: [pr] } }));
+    await handleStatus(makePayload({ state: 'failure', sha: 'abc', context: 'ci/build', branches: [{ name: 'feature/pan-123' }] }));
+    await handlePullRequestReview(makePayload({ action: 'submitted', pull_request: pr, review: { id: 1, state: 'commented' } }));
+
+    expect(mockRelayCiFailureFeedback).not.toHaveBeenCalled();
+    expect(mockMaybeRelayCodeRabbitReview).not.toHaveBeenCalled();
   });
 });

@@ -13,8 +13,10 @@
  */
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from './adapters.js';
 import { listPackGroups } from './groups.js';
+import { KNOWN_PACK_NOTES, type KnownPackNote } from './known-frontend.js';
+import { confirmPackagePack, type PackagePackRef, type PackageProject } from './npm-pack.js';
 import { packMetadata } from './pack-metadata.js';
-import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, type PackPreview } from './sources.js';
+import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, PackSourceError, type PackagePreview, type PackPreview } from './sources.js';
 
 export type NotAddableReason = 'needs-ref' | 'runs-build';
 
@@ -59,6 +61,8 @@ export interface AvailableGroup {
 export interface AvailablePackListing {
   packs: AvailablePack[];
   groups: AvailableGroup[];
+  /** Names people search for that no known pack covers yet, with one sentence each (PAN-7837). */
+  notes: KnownPackNote[];
 }
 
 /**
@@ -75,6 +79,7 @@ export function notAddableReason(id: string): NotAddableReason | null {
 
 /** `pan skills pack add <id>` when the known pack has a default ref, else `pan skills pack add <id> --ref <ref>`. */
 export function packAddCommand(id: string): string {
+  if (KNOWN_PACKS[id]?.adapter === 'npm-packages') return `pan skills pack add ${id} --project <key>`;
   return KNOWN_PACKS[id]?.ref ? `pan skills pack add ${id}` : `pan skills pack add ${id} --ref <ref>`;
 }
 
@@ -130,7 +135,10 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
         added: true,
         dashboardAddable: false,
         reason: 'needs-ref',
-        addCommand: `pan skills pack add ${entry.id} ${entry.url} --ref ${entry.ref}`,
+        addCommand:
+          entry.adapter === 'npm-packages'
+            ? `pan skills pack add ${entry.url} --project <key>`
+            : `pan skills pack add ${entry.id} ${entry.url} --ref ${entry.ref}`,
         groups: groupNamesFor(entry.id),
       }),
     );
@@ -151,10 +159,10 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
     };
   });
 
-  return { packs, groups };
+  return { packs, groups, notes: KNOWN_PACK_NOTES.map((note) => ({ names: [...note.names], text: note.text })) };
 }
 
-/** Text lines for `pan skills pack list`, no ANSI color: the known packs not added, then the groups. */
+/** Text lines for `pan skills pack list`, no ANSI color: the known packs not added, the groups, then the notes. */
 export function formatAvailablePackLines(listing: AvailablePackListing): string[] {
   const lines: string[] = [];
   const notAdded = listing.packs.filter((pack) => !pack.added);
@@ -174,10 +182,24 @@ export function formatAvailablePackLines(listing: AvailablePackListing): string[
       }
     }
   }
+  if (listing.notes.length > 0) {
+    if (lines.length > 0) lines.push('');
+    lines.push('No pack yet');
+    for (const note of listing.notes) lines.push(`${note.names.join(', ')}  ${note.text}`);
+  }
   return lines;
 }
 
-export type KnownPackErrorCode = 'bad-request' | 'unknown-pack' | 'not-addable' | 'busy' | 'commit-changed';
+export type KnownPackErrorCode =
+  | 'bad-request'
+  | 'unknown-pack'
+  | 'not-addable'
+  | 'busy'
+  | 'commit-changed'
+  // PAN-7837: npm package packs are confirmed per project, by a person.
+  | 'project-needed'
+  | 'unknown-project'
+  | 'person-needed';
 
 export class KnownPackError extends Error {
   constructor(
@@ -244,6 +266,29 @@ export async function addKnownPack(id: string, expectedCommit: string, reservedI
   });
 }
 
+const alreadyConfirmed = (id: string, project: string) =>
+  new PackSourceError('exists', `the installed text of ${id} is already confirmed for ${project}`);
+
+/** Preview the npm package pack for a project (PAN-7837); confirms nothing. Throws PackSourceError('exists') when confirmed. */
+export async function previewPackagePack(ref: PackagePackRef, project: PackageProject): Promise<PackPreview> {
+  const { preview, upToDate } = await confirmPackagePack(ref, project, async () => false);
+  if (upToDate) throw alreadyConfirmed(ref.id, project.key);
+  return preview;
+}
+
+/** Confirm an npm package pack for a project only when the installed text is still the previewed one (PAN-7837). */
+export async function addPackagePack(ref: PackagePackRef, project: PackageProject, expectedHash: string): Promise<PackPreview> {
+  return runExclusive(ref.id, 'add', async () => {
+    const { preview, upToDate, written } = await confirmPackagePack(ref, project, async (shown) => shown.commit === expectedHash);
+    if (upToDate) throw alreadyConfirmed(ref.id, project.key);
+    if (!written) throw new KnownPackError('commit-changed', `the installed text of ${ref.id} is not the previewed one; preview again`);
+    return preview;
+  });
+}
+
+/** The harnesses whose launches load skill packs, as every pack preview states them (PAN-7837). */
+export const PACK_HARNESSES: readonly string[] = ['Claude Code', 'Codex'];
+
 /** The preview the dashboard's add dialog shows (D-14): the rows `pan skills pack add` prints. */
 export interface PackPreviewDto {
   id: string;
@@ -252,13 +297,21 @@ export interface PackPreviewDto {
   commit: string;
   adapter: PackAdapterId;
   pluginRoot: string | null;
+  /** Who made the skills; null when the known pack names nobody. */
+  author: string | null;
   license: string | null;
+  /** Harnesses that load packs; every other harness loads none. */
+  harnesses: string[];
   skills: Array<{ name: string; description: string; optIn: boolean }>;
   excluded: Array<{ name: string; reason: string }>;
   notApplied: string[];
   executables: string[];
   mcpServers: Array<{ name: string; url: string }>;
   disclosure: string | null;
+  /** Only for an npm package pack (PAN-7837). */
+  packages?: PackagePreview;
+  /** Only for an npm package pack of which the project confirmed other text before. */
+  diff?: { added: string[]; removed: string[]; changed: string[] };
 }
 
 export function serializePackPreview(preview: PackPreview): PackPreviewDto {
@@ -270,7 +323,9 @@ export function serializePackPreview(preview: PackPreview): PackPreviewDto {
     commit: preview.commit,
     adapter: preview.adapter,
     pluginRoot: preview.pluginRoot ?? null,
+    author: KNOWN_PACKS[preview.id]?.author ?? null,
     license: manifest.license,
+    harnesses: [...PACK_HARNESSES],
     skills: manifest.skills.map((skill) => ({ name: skill.name, description: skill.description, optIn: skill.optIn })),
     excluded: manifest.excluded ? manifest.excluded.map((entry) => ({ name: entry.name, reason: entry.reason })) : [],
     notApplied: notAppliedLabels(manifest.capabilities),
@@ -279,5 +334,9 @@ export function serializePackPreview(preview: PackPreview): PackPreviewDto {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, server]) => ({ name, url: server.url })),
     disclosure: KNOWN_PACKS[preview.id]?.disclosure ?? null,
+    ...(preview.packages ? { packages: preview.packages } : {}),
+    ...(preview.packages && preview.diff
+      ? { diff: { added: preview.diff.added, removed: preview.diff.removed, changed: preview.diff.changed } }
+      : {}),
   };
 }

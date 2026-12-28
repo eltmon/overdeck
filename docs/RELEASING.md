@@ -49,10 +49,14 @@ This verifies:
 - you are on `main`
 - the working tree is clean
 - `npm run build` passes
-- a clean install of the packed package prints no "deprecated" line and has no critical or high finding
-- `npm test` passes
+- a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
+- CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
 - the desktop app was built from these files on macOS, Windows and Linux
+
+The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. A later change of only
+`.pan`, `.overdeck/memory`, `changelog.d` or `changelog.mdx` needs no new run. The newest finished run decides, and a
+cancelled one is passed over. `pan release stable` and `pan release canary` stop before the build when it is not green.
 
 CI on `main` builds the desktop app only on Linux. So the check looks for a green run of the `desktop-build` workflow
 that was started by hand. When there is none, it starts one on `main` and is red until the run is green, about 30 minutes
@@ -122,6 +126,17 @@ The generated notes use a structured format:
 - Breaking changes
 - Install
 - Full changelog
+
+`pan release stable` takes Highlights from the block that it folds into `changelog.mdx` in the same run, with links that
+work on GitHub. The commit subjects are Highlights only for a version without entries and for a canary.
+
+When you correct a published entry in `changelog.mdx`, merge it to `main` first. Then take it over to the GitHub release:
+
+```bash
+pan release notes --update v0.7.1
+```
+
+It replaces only the section Highlights, and it writes nothing when the text is the same.
 
 ## Update the public changelog
 
@@ -284,7 +299,7 @@ For the bootstrap (or an emergency manual publish), authenticate with a **Granul
 
 - **No `workspace:*` in runtime `dependencies`.** npm does not understand the `workspace:` protocol, so such a dep ships unresolvable and breaks `npm install` with `EUNSUPPORTEDPROTOCOL`. A workspace package that is *bundled* into a published package's `dist` (e.g. `@overdeck/contracts` is bundled into `@overdeck/core`) must stay in `devDependencies`, never `dependencies`.
 - **`publishConfig.access: "public"`** on every publishable package — scoped packages default to restricted/private and the publish 402s otherwise.
-- **The no-loss route matrix is a release gate.** Adding an HTTP route requires a matching entry in `tests/unit/lib/overdeck/no-loss-matrix.ts` (route + door/reason); `npm test` — and therefore `pan release check` — fails until the route is registered.
+- **The no-loss route matrix is a release gate.** Adding an HTTP route requires a matching entry in `tests/unit/lib/overdeck/no-loss-matrix.ts` (route + door/reason); CI — and therefore `pan release check` — is red until the route is registered.
 
 ## When to cut stable vs canary
 
@@ -303,9 +318,16 @@ Choose **canary** when:
 
 Finish or revert the local changes first. Releases must start from a clean tree so the release commit and tag are deliberate.
 
-### Build or tests fail during preflight
+### The build fails during preflight
 
 Fix the underlying issue before releasing. Do not cut a tag around broken verification.
+
+### "Tests on CI" is red
+
+- **`failure on main`**: open the run that it names. Repair `main`, or run the failed jobs again when the reason was outside the code. A green run of an older commit does not help.
+- **`still running on main`**: wait for CI (`pan ci wait main`), then check again.
+- **`CI has not run on main for these files`**: push `main` and wait for CI. When the commit is already on GitHub, its run was cancelled by a newer push: pull that one, or run the cancelled run again.
+- **`GitHub did not say`**: check again when GitHub answers. No answer is never taken as green.
 
 ### Tag already exists
 
@@ -384,12 +406,14 @@ Either way: fix it on `main`, then cut the next version through `pan release sta
 
 `scripts/clean-install-check.mjs` packs the package, installs it for real into an empty project and reads what npm says (PAN-7803). It runs in `pan release check`, and on CI on Linux and on a Mac when `package.json` or `bun.lock` changes. It refuses each `deprecated` line, each package that refuses the Node in use (`EBADENGINE`), and each critical or high finding of `npm audit` that is not on its list. It asks the registry the same about the packages that are built into `dist` ([docs/BUILD.md](BUILD.md), "Packages built into dist"), because `npm audit` does not see those. CI on Linux runs it a second time with Node 22.16.0, the lowest that `engines` promises, and there it also starts the installed package: the CLI, and the dashboard server until it shows its page (`--start`, only for CI). `overrides` in `package.json` do not help: they do not reach the person who installs the package.
 
+With `--pack`, it also audits `bun.lock` with the same list (PAN-7804): the lock file holds the build tools and the versions that we bundle. Its lines come after the line `Clean install on Node ...` and end with `Lock file: ...`. For a finding there, `bun why <package>` shows what brings the package; [DEPENDENCIES.md](DEPENDENCIES.md) shows how to raise it without moving others.
+
 1. Find what brings the package: `npm ls <package>` in a folder where `@overdeck/core` is installed.
 2. Raise or replace that dependency, or move it to `devDependencies` when only the build needs it. A line that ends in "built in" is about a package in `dist`: raise it in `package.json` or `bun.lock` and build again.
 3. An engine line: hold the package at a version that allows Node 22.16, or build it in, when it runs there. A higher minimum is the operator's decision.
 4. When neither is possible now, check whether Overdeck reaches the flawed code, and close the way to it. Then add a row to `scripts/clean-install-exceptions.json`: `id` (`deprecated`, `engine`, or the GHSA id), `package`, `reason` and `date`. For a package that is built in, add `"bundled": true`. A row with `"lockOnly": true` is for a package that is in `bun.lock` and does not reach a user; it excuses nothing in the install or in `dist`.
 
-A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
+A row that matches nothing any more is refused as `STALE`: take it out. "The clean install could not be measured" means that npm, Bun or the registry did not answer; run it again. To see what a published version prints: `node scripts/clean-install-check.mjs --version 0.102.0`.
 
 ### A file is missing in the package
 
@@ -397,6 +421,6 @@ The release packs `@overdeck/core` after the tests and stops when the tarball la
 
 When you add a build step that puts something new into the package, add one of its files to `REQUIRED` in `scripts/package-files.mjs`.
 
-### `pan release check` fails tests on the no-loss matrix
+### CI is red on the no-loss matrix
 
 A new HTTP route isn't registered in `tests/unit/lib/overdeck/no-loss-matrix.ts`. Add the route with a `door`/reason string that reflects which canonical door it uses (mirror the nearest sibling route), then re-run.

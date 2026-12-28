@@ -623,7 +623,10 @@ The operator answers agent requests here
 
 - `GET /api/agent-requests` needs `read:conversations` and answers the pending
   requests for the Decisions panel: a secret request's `name` and `prompt`,
-  a machine-link request's `hint`, or a sign-in's site, reason and `tabId`. Each row also carries the requesting
+  a machine-link request's `hint`, or a sign-in's site and reason, with `tabId`
+  and `why` when it is on a tab of Overdeck's browser. A sign-in in the person's
+  own browser, and a secret request that names a page, carry the public address
+  as `url` (PAN-7838). Each row also carries the requesting
   caller's `issueId`, or `null`. It never answers a value, a result or the
   agent's directory.
 - `POST /api/agent-requests/:id/secret` (`{ value }`, at most 65,536 bytes),
@@ -641,7 +644,8 @@ The operator answers agent requests here
 - `POST /api/agent-requests/:id/sign-in` (`{ outcome: 'done' | 'declined' }`)
   ends a sign-in (PAN-7797), and `POST /api/agent-requests/:id/sign-in/open`
   answers the tab to sign in on, `{ requestId, status, tabId }`, and opens it
-  again when it is gone. Both need `admin` in the scope table, and paired
+  again when it is gone. A sign-in in the person's own browser has no tab, so
+  `/open` answers it **409** `own-browser`. Both need `admin` in the scope table, and paired
   phones with `operate` reach them through `PHONE_BROWSER_ROUTES`. The handler
   accepts only a person's session (`isPersonCredential`): the internal token,
   an agent token, a connector and a linked machine get **403** `person-only`,

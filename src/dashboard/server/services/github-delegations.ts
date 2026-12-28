@@ -51,6 +51,7 @@ const NOTES = [
   'agent_blocked',
   'issue_closed',
   'no_project',
+  'no_home',
   'repo_mismatch',
   'tracker_mismatch',
   'access_unproven',

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { agentRequestDecisions, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../../../DialogProvider';
 import { useDashboardStore, type PendingInputSubject } from '../../../../lib/store';
 import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
@@ -172,20 +172,34 @@ describe('NeedsYouRow', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['simple', 'advanced'] as const)('a sign-in opens its page with the first button (%s, PAN-7797)', (variant) => {
+  it.each(['simple', 'advanced'] as const)('a sign-in in Overdeck\'s browser opens from the row itself (%s, PAN-7797)', (variant) => {
     const agentRequest = {
-      id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
-      signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+      id: 'sign-in:PAN-6604', kind: 'sign-in', browser: 'overdeck', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
+      signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1', url: null, why: 'It stays open for hours.' }],
     } as const;
     const decision = { id: agentRequest.id, source: 'agent', label: 'Sign in to Slack for PAN-6604', kinds: ['signInRequest'], since: '', blocking: true, agentRequest: { ...agentRequest, signIns: [...agentRequest.signIns] } } as const;
     const [c] = simpleNeedsYouCards([item({ key: `decision:${decision.id}`, kind: 'decision', title: decision.label, ask: 'To create the Slack app', issueId: 'PAN-6604', decision })], new Map());
     renderRow(<NeedsYouRow card={c} variant={variant} onOpenIssue={vi.fn()} />);
-    expect(screen.getByText('To create the Slack app')).toBeInTheDocument();
-    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons.slice(-2)).toEqual(['Open the sign-in page', 'Open']);
-    fireEvent.click(screen.getByRole('button', { name: 'Open the sign-in page' }));
+    expect(screen.getAllByText(/To create the Slack app/)).toHaveLength(1);
+    expect(screen.getByText('Why there: It stays open for hours.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Open in Overdeck's browser" }));
     expect(useAgentRequestDialogStore.getState().requestId).toBe('sign-in:PAN-6604');
     useAgentRequestDialogStore.setState({ requestId: null });
+  });
+
+  it.each(['simple', 'advanced'] as const)('a sign-in in the own browser has one link and Done and Decline (%s, PAN-7838)', async (variant) => {
+    const url = 'https://api.slack.com/apps?team=T1';
+    const [decision] = agentRequestDecisions([{
+      id: 'request-1', kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', label: 'a', name: 'Slack', prompt: 'To create the Slack app', url,
+      createdAt: '2026-12-28T00:00:00.000Z', expiresAt: '2026-12-29T00:00:00.000Z',
+    }]);
+    const [c] = simpleNeedsYouCards([item({ key: `decision:${decision!.id}`, kind: 'decision', title: decision!.label, ask: 'To create the Slack app', issueId: 'PAN-6604', decision })], new Map());
+    const { container } = renderRow(<NeedsYouRow card={c!} variant={variant} onOpenIssue={vi.fn()} />);
+    expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Open api.slack.com', url]]);
+    expect(container.innerHTML).not.toContain('/m/browser');
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agent-requests/request-1/sign-in', expect.objectContaining({ body: '{"outcome":"declined"}' })));
   });
 
   it('carries the item key and the test id of each variant', () => {

@@ -461,6 +461,24 @@ describe('skill pack launch (PAN-4334)', () => {
     expect(text).toContain('<!-- overdeck:deft-host-notice v1 -->');
   });
 
+  it('rewrites the name of a renamed skill only (PAN-7837)', async () => {
+    const root = packExtractDir('stitch', COMMIT);
+    for (const [dir, name] of [['generate-design', 'stitch::generate-design'], ['site-md', 'site-md']] as const) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, 'SKILL.md'), `---\nname: ${name}\ndescription: x\n---\nUse stitch::site-md.\n`);
+    }
+    const base = catalogEntry(true);
+    listPackCatalog.mockResolvedValue([{
+      ...base, id: 'stitch', adapter: 'plain',
+      manifest: { ...base.manifest!, skills: [{ ...skill('generate-design', 'generate-design'), renamed: true }, skill('site-md', 'site-md')] },
+    }]);
+    loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { stitch: true } } });
+    expect((await applyClaudePacks(ctx, link)).packs).toEqual({ stitch: ['generate-design', 'site-md'] });
+    const read = (name: string) => readFile(join(link, 'stitch', 'skills', name, 'SKILL.md'), 'utf8');
+    expect(await read('generate-design')).toBe('---\nname: generate-design\ndescription: x\n---\nUse stitch::site-md.\n');
+    expect(await read('site-md')).toBe('---\nname: site-md\ndescription: x\n---\nUse stitch::site-md.\n');
+  });
+
   it('selects a known pack mount transform and a root skill\'s paths (PAN-5464)', async () => {
     const base = catalogEntry(true);
     listPackCatalog.mockResolvedValue([

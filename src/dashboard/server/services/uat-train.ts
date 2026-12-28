@@ -92,6 +92,7 @@ import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { noteTrainFailure, noteTrainSuccess } from './uat-train-failures.js';
+import { isProjectOurs } from '../../../lib/projects/responsible.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
@@ -503,6 +504,7 @@ export async function runUatTrainReconcile(
  * and which errored. PAN-5966: a train-off project is included too — it only
  * gets invalidation and cleanup of its existing generations (`disabled`).
  * PAN-7684: one that rests is left out, unless a person asked (`force`).
+ * PAN-7850: one that another dashboard is responsible for is always left out.
  */
 export async function runUatTrainReconcileAllProjects(
   options: { force?: boolean } = {},
@@ -511,7 +513,7 @@ export async function runUatTrainReconcileAllProjects(
   const projects = listProjectsSync();
 
   return Promise.all(
-    (options.force ? projects : withoutResting(projects)).map(async ({ key, config }) => {
+    (options.force ? projects : withoutResting(projects)).filter(({ key }) => isProjectOurs(key)).map(async ({ key, config }) => {
       const projectPath = resolve(config.path);
       try {
         const result = await runUatTrainReconcileForProject(projectPath, options);

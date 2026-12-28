@@ -34,15 +34,18 @@ vi.mock('node:fs', async (importOriginal) => ({
 
 vi.mock('../../workspaces.js', () => ({
   appendActivityOutput: vi.fn(),
-  getProjectPath: vi.fn(() => '/project'),
   logActivity: vi.fn(),
   requireTrustedMutationOrigin: vi.fn(() => null),
   updateActivity: vi.fn(),
 }));
 
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
+vi.mock('../../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: vi.fn(() => '/project'),
+  issueProjectConfig: vi.fn(() => null),
+}));
 vi.mock('../../../../../lib/projects.js', () => ({
   extractTeamPrefix: vi.fn(),
-  findProjectByTeam: vi.fn(),
   getProjectSync: vi.fn(() => null),
   listProjectsSync: vi.fn(() => []),
   resolveProjectFromIssueSync: vi.fn(() => null),

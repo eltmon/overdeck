@@ -4,9 +4,9 @@
  * record and the rebase guard are what a real repository needs.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +25,7 @@ vi.mock('../../../../src/lib/workspace/disk-cost.js', () => ({
 
 import { hostGitEnv } from '../../../../src/lib/git/folder-git.js';
 import { getOverdeckHome } from '../../../../src/lib/paths.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../src/lib/projects.js';
 import { createWorkspace } from '../../../../src/lib/workspace-manager/create.js';
 import { addNewRepoToWorkspace } from '../../../../src/lib/workspace-manager/repos.js';
 import { isWorkspaceSetupIncomplete } from '../../../../src/lib/workspace-manager/setup-marker.js';
@@ -99,6 +100,32 @@ describe('createWorkspace with real git (PAN-6875)', () => {
     expect(result).toMatchObject({ success: true, errors: [] });
     await expectWorktree(result.workspacePath, project, 'app.txt');
     expect(isWorkspaceSetupIncomplete(result.workspacePath)).toBe(false);
+  });
+
+  it('a ticket of a shared prefix keeps the project of its workspace as home (PAN-7807)', async () => {
+    git(root, 'clone', '-q', makeOrigin('app'), project);
+    const other = { name: 'Other', path: join(root, 'other'), issue_prefix: 'PAN' };
+    const projectConfig = { name: 'Test', path: project, issue_prefix: 'PAN' };
+    // projects.ts fixed its path at import, before the test database moved the home.
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, JSON.stringify({ projects: { p: projectConfig, q: other } }));
+    invalidateProjectsConfigCache();
+    upsertProjectFromConfig('p', projectConfig as never);
+    const record = join(getOverdeckHome(), 'issue-members', `${FEATURE}.json`);
+
+    try {
+      const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+      expect(result).toMatchObject({ success: true, errors: [] });
+      expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ home: 'p', members: [] });
+
+      const elsewhere = await createWorkspace({ projectConfig: other, featureName: FEATURE });
+      expect(elsewhere).toMatchObject({ success: false, errors: [expect.stringContaining('PAN-6875 has the home project p')] });
+      expect(existsSync(other.path)).toBe(false);
+    } finally {
+      rmSync(record, { force: true });
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      invalidateProjectsConfigCache();
+    }
   });
 
   it('a single repository: a retry after a failed setup keeps the worktree and its work', async () => {

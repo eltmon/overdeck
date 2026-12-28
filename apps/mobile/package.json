@@ -36,12 +36,12 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "autoprefixer": "^10.6.1",
-    "happy-dom": "20.10.6",
+    "happy-dom": "21.0.4",
     "oxc-transform-react": "0.152.0",
-    "sharp": "0.35.4",
+    "sharp": "0.35.5",
     "tailwindcss": "^3.4.19",
     "typescript": "catalog:",
-    "vite": "^8.3.1",
+    "vite": "^8.3.8",
     "vitest": "^4.1.11"
   }
 }
