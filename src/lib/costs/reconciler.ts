@@ -86,6 +86,8 @@ export interface SessionMapping {
   issueId: string | null;
   sessionType: string;  // planning, implementation, review, test, merge
   effort?: EffortLevel;
+  /** When the agent first registered the session; empty for an agent without an index (PAN-7830). */
+  registeredAt?: string;
 }
 
 /**
@@ -191,7 +193,7 @@ export function buildSessionIndex(): Map<string, SessionMapping> {
   for (const agentDir of entries) {
     const agentPath = join(agentsDir, agentDir);
 
-    const sessionIds = readSessionIndexWithLegacy(agentDir).map((entry) => entry.sessionId);
+    const sessions = readSessionIndexWithLegacy(agentDir);
     const effortFor = readLaunchEfforts(agentDir);
 
     // Read state.json for issue/workspace context and role.
@@ -222,12 +224,14 @@ export function buildSessionIndex(): Map<string, SessionMapping> {
     }
 
     // Map each session UUID to this agent
-    for (const sid of sessionIds) {
+    for (const { sessionId: sid, at } of sessions) {
       index.set(sid, {
         agentId: agentDir,
         issueId: issueId ?? resolveUnmappedSessionIssueId({ sessionId: sid, agentId: agentDir }),
         sessionType,
         effort: effortFor(sid),
+        // The first of its entries, in whichever agent folder it is.
+        registeredAt: [index.get(sid)?.registeredAt, at].filter(Boolean).sort()[0],
       });
     }
   }
@@ -605,8 +609,11 @@ function mergeCoverage(
   }
 }
 
+/** The issue in the name of a folder below `~/.claude/projects`, or null. */
+export const issueOfClaudeProjectDir = (dirName: string): string | null => inferIssueFromPath(decodeClaudeDirName(dirName));
+
 /** Today's session-mapping fallbacks, evaluated only after a skip-cache miss. */
-function claudeSessionContext(
+export function claudeSessionContext(
   sessionIndex: Map<string, SessionMapping>,
   sessionId: string,
   pathIssueId: string | null,
@@ -682,8 +689,7 @@ export async function reconcile(
     const projectDir = join(claudeProjectsDir, dirName);
 
     // Infer issue ID from the directory name (decoded path)
-    const decodedPath = decodeClaudeDirName(dirName);
-    const pathIssueId = inferIssueFromPath(decodedPath);
+    const pathIssueId = issueOfClaudeProjectDir(dirName);
 
     // Find all transcript JSONL files (top-level)
     let files: string[];
