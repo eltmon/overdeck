@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:39:33.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7694: A privacy page and terms on overdeck.ai, before any app is listed or public",
-    "updated": "2026-12-27T23:45:06.513Z"
+    "updated": "2026-12-27T23:45:39.945Z"
   },
   "plan": {
     "id": "pan-7694",
     "title": "A privacy page and terms on overdeck.ai, before any app is listed or public",
-    "status": "proposed",
+    "status": "running",
     "uid": "4c721d44-3459-497c-9730-dcf53d4836f0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:39:33.000Z",
-    "updated": "2026-12-27T23:45:06.513Z",
+    "updated": "2026-12-27T23:45:39.945Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7694",
@@ -462,5 +462,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
