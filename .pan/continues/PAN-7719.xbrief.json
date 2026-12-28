@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7719",
   "created": "2026-12-28T05:32:06.664Z",
-  "updated": "2026-12-28T05:40:30.766Z",
+  "updated": "2026-12-28T05:40:31.258Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "asks-sent.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T05:40:30.766Z"
+    },
+    "asks-answered": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7719",
+      "claimedAt": "2026-12-28T05:40:31.258Z"
     }
   }
 }
