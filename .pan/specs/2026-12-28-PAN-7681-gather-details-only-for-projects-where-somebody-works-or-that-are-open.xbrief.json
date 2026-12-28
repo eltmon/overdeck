@@ -4,17 +4,17 @@
     "created": "2026-12-28T02:31:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7681: Gather details only for projects where somebody works or that are open",
-    "updated": "2026-12-28T02:31:50.738Z"
+    "updated": "2026-12-28T02:32:20.717Z"
   },
   "plan": {
     "id": "pan-7681",
     "title": "Gather details only for projects where somebody works or that are open",
-    "status": "proposed",
+    "status": "running",
     "uid": "b766ba23-2410-4f76-bb88-ff82194dd3d5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T02:31:49Z",
-    "updated": "2026-12-28T02:31:50.738Z",
+    "updated": "2026-12-28T02:32:20.717Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7681",
@@ -613,5 +613,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
